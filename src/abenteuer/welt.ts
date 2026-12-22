@@ -68,6 +68,8 @@ export type Zone = {
   /** Missionsgegenstände. Liegen nur da, solange die Mission sie braucht. */
   werkzeuge: readonly Sammelstueck[];
   npcs: readonly NpcPlatz[];
+  /** Wo das Auto beim Start geparkt steht. */
+  auto: { x: number; z: number; blick: number };
   /** Straßen als Rechtecke — nur zum Zeichnen, sie blockieren nichts. */
   strassen: readonly Kasten[];
 };
@@ -240,10 +242,13 @@ const WERKZEUGE_IN_DER_WELT: readonly Sammelstueck[] = [
 const NPCS: readonly NpcPlatz[] = [
   // Am Gartentor gegenüber vom Spawn — der Erste, den man trifft.
   { id: 'nachbarin', x: -9, z: -5.0, blick: 0 },
-  // An der Kreuzung
-  { id: 'mechaniker', x: 6.8, z: -2.0, blick: Math.PI },
+  // An der Kreuzung, auf dem Gehweg. Er stand auf der Fahrbahn — seit es ein
+  // Auto gibt, blieb man dort auf dem direkten Weg an ihm hängen.
+  { id: 'mechaniker', x: 9.2, z: -5.3, blick: Math.PI / 2 },
   // Vor dem Haus im Südosten, diesseits des Zauns.
   { id: 'leo', x: 9.5, z: 5.0, blick: -Math.PI / 2 },
+  // Neben ihrem Flitzer — wer sie anspricht, sieht das Auto gleich dahinter.
+  { id: 'paula', x: -3.6, z: 5.1, blick: -Math.PI / 2 },
 ];
 
 /** Straßenflächen — nur Optik, sie halten niemanden auf. */
@@ -262,6 +267,8 @@ export const WOHNVIERTEL: Zone = {
   // beide Straßen und auf das erste Haus. Ein Startpunkt mit Aussicht ist
   // der billigste Weg, eine Welt größer wirken zu lassen, als sie ist.
   spawn: { x: 0, z: 4, blick: -Math.PI / 2 },
+  // Auf der Fahrbahn, Nase nach Osten: Von hier aus ist jede Straße frei.
+  auto: { x: -3.6, z: 2, blick: 0 },
   haeuser: HAEUSER,
   sperren: SPERREN,
   baeume: BAEUME,

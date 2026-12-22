@@ -3267,17 +3267,47 @@ Realismus aus, auch wenn die Formen rund sind.
 Meter großen Viertel hatte er nichts zu tun, und statt eines Horizonts sah
 man die **Kante der Bodenfläche** als harten Strich. Jetzt 34–72.
 
+### Fahren und Kuriertour
+
+Ronnis Wunsch: „Kannst du mir ein GTA-ähnliches Spiel bauen", dazu „Werte auch die Grafik auf". Kein
+neues Spiel, sondern der Ausbau von Florianville. Bewusst **ohne Gewalt**: keine Waffen, niemand wird
+umgefahren, ein Unfall ist ein Ruck.
+
+- **`fahrzeug.ts` (rein, getestet).** Der Stick ist eine **Himmelsrichtung**, kein Lenkrad: Das Auto dreht sich
+  dorthin und gibt von selbst Gas. Lenken links und Gas rechts wären zwei Finger gleichzeitig — daran ist
+  Flow MTB gescheitert.
+- **Abgleiten statt kleben.** Die erste Fassung bremste an Hindernissen pauschal. Gefunden hat den Fehler ein
+  Test, der Vollgas mit gemütlicher Fahrt vergleicht: Vollgas war **langsamer**, weil der Wagen sechs
+  Sekunden an Kurt Zange hing, der auf der Fahrbahn stand. Übrig bleibt jetzt das Tempo, das nach dem
+  Herausschieben wirklich zurückgelegt wurde, und die Nase dreht zur freien Seite. NPCs gehören auf den Gehweg.
+- **`kurier.ts` (rein, getestet):** Paula Pedal vergibt fünf Ringe in fester Reihenfolge, 45 Sekunden. Die Uhr
+  startet erst am **ersten Ring** und steht im Gespräch; Zeit um heißt zurück auf Anfang, sonst nichts. Ein
+  Fahrer im Test schafft die Tour mit Vollgas und mit 60 Prozent.
+- **Eine unsichtbare Hülle schluckt Tipps.** Der Reden-Knopf lag in einem Kasten über die volle Breite, der
+  auch Tipps annahm — „Einsteigen" daneben war tot. Mit Maus und Tastatur fiel es nie auf, erst mit echten
+  Touch-Ereignissen. Hüllen bekommen `pointer-events: none`, nur der Knopf `auto`.
+
+### Die Optik
+
+- **`kulisse.ts`**: Fenster rundum (die Kamera schaut immer nach Norden und sah die südlichen Häuser nur von der
+  kahlen Rückseite), Fahrbahnmarkierung, Zäune, Bäume, Nachbarhäuser, Hügel, Wolken. Fast alles **Instanzen**.
+  Die Schranken an den Straßenenden erklären die Grenze der Zone.
+- **`auto3d.ts`**: Wagen, Ringe, Wegpfeil, Staub und Bremsspuren (Ringspeicher).
+- **Himmelskuppel statt `scene.background`**: Der Hintergrund klebt am Bildschirm, der Horizont wanderte mit der
+  Kameraneigung.
+- **Nachbearbeitung aus `laufen/effekte.ts`** mit eigenen Leuchtwerten (`leuchten`, neues optionales Argument, Dash
+  City und Flow MTB unverändert). Mit der Standardschwelle leuchtete jede weiße Fläche in der Sonne, das Bild war
+  Nebel. **Neutrale Tonwertkurve** statt ACES, die Cartoonfarben auswäscht. Schatten nur auf Stufe 3.
+- Prüfhaken (nur für Bildschirmfotos): `__stadtStart = { x, z, blick, imAuto, kurier }`, `__stadtQualitaet = 0…3`.
+
 ### Stand und was fehlt
 
-**Fertig:** Zone „Ahornweg" (vier Häuser, Zäune mit Gartentoren, Bäume,
-Laternen, Hecken, Mülltonnen), Bewegung mit Gehen/Rennen/Springen,
-Kollision, feste Kamera, zwölf Sammelstücke (zwei nur per Sprung), drei NPCs
-mit eigenem Aussehen, Touch-Stick und Sprungknopf, Tastatur, Ladezustand,
-Fehlerzustand.
+**Fertig:** Zone „Ahornweg", Gehen/Rennen/Springen, Auto, vier NPCs mit Dialogen, zwei Missionen (Werkzeug,
+Kuriertour), zwölf Sterne, XP-Anschluss, Speichern.
 
-**Fehlt noch** (Ronnis Phasen 9 bis 21): Dialogsystem, Missionen, XP-Anschluss
-an den bestehenden Fortschritt, Speichern des Weltzustands, Fahrzeug,
-Minispiel, Gegner, Boss, Arcade-Modus, Story, weitere Zonen.
+**Geschrieben und getestet, aber noch nicht eingebaut:** Wachhund Struppi (`gegner.ts`).
+
+**Fehlt noch:** weitere Zonen, Verkehr und Fußgänger, Tag und Nacht, weitere Fahrzeuge, Boss, Story.
 
 ## Der Avatar
 

@@ -24,6 +24,25 @@ import {
   type Dialog,
   type Missionsstand,
 } from './mission';
+import {
+  autoAlsKasten,
+  autoAmStart,
+  autoHindernisse,
+  autoTakt,
+  aussteigen,
+  aussteigenMoeglich,
+  einsteigenMoeglich,
+  type Auto,
+} from './fahrzeug';
+import {
+  KURIER_RINGE,
+  kurierBereinigen,
+  kurierMarker,
+  kurierTakt,
+  kurierText,
+  paulaAnsprechen,
+  type Kurier,
+} from './kurier';
 import { WOHNVIERTEL, hindernisse } from './welt';
 import type { Szene } from './szene';
 
@@ -46,7 +65,11 @@ const STICK_TOT = 0.16;
 const STICK_RADIUS = 58;
 
 /** Was gespeichert wird. */
-type Weltstand = { sterne: string[]; mission: Missionsstand };
+type Weltstand = { sterne: string[]; mission: Missionsstand; kurier: Kurier };
+
+/** Nur für Bildschirmfotos — auf einem echten Gerät nie gesetzt. */
+type Pruefhaken = { x?: number; z?: number; blick?: number; imAuto?: boolean; kurier?: Kurier };
+const pruefhaken = () => (globalThis as { __stadtStart?: Pruefhaken }).__stadtStart;
 
 function weltstandLesen(): Weltstand {
   const roh = (abenteuerLesen() ?? {}) as Partial<Weltstand>;
@@ -56,6 +79,7 @@ function weltstandLesen(): Weltstand {
       ? [...new Set(roh.sterne.filter((s) => typeof s === 'string' && bekannt.has(s)))]
       : [],
     mission: missionBereinigen(roh.mission),
+    kurier: pruefhaken()?.kurier ?? kurierBereinigen(roh.kurier),
   };
 }
 
@@ -80,6 +104,21 @@ export function AbenteuerSeite({
   /** Wer gerade in Reichweite steht — für den Reden-Knopf. */
   const nahesterRef = useRef<string | null>(null);
 
+  const haken = pruefhaken();
+  const autoRef = useRef<Auto>({
+    ...autoAmStart(WOHNVIERTEL),
+    ...(haken?.x !== undefined ? { x: haken.x, z: haken.z ?? 0, blick: haken.blick ?? 0 } : {}),
+  });
+  const autoKaestenRef = useRef(autoHindernisse(WOHNVIERTEL));
+  const kurierRef = useRef<Kurier>(gespeichert.kurier);
+  const [imAuto, setImAuto] = useState(haken?.imAuto ?? false);
+  const imAutoRef = useRef(imAuto);
+  const autoKnopfRef = useRef<HTMLDivElement>(null);
+  const kurierZeileRef = useRef<HTMLSpanElement>(null);
+  const tachoRef = useRef<HTMLSpanElement>(null);
+  /** Kurze Einblendung bei Ringen und am Ende der Tour. */
+  const [meldung, setMeldung] = useState<{ text: string; nr: number } | null>(null);
+
   const [mission, setMission] = useState<Missionsstand>(gespeichert.mission);
   const missionRef = useRef(mission);
   missionRef.current = mission;
@@ -93,7 +132,11 @@ export function AbenteuerSeite({
 
   /** Speichert Sterne und Mission. */
   const sichern = useCallback((m: Missionsstand) => {
-    abenteuerSchreiben({ sterne: [...gesammeltRef.current], mission: m });
+    abenteuerSchreiben({
+      sterne: [...gesammeltRef.current],
+      mission: m,
+      kurier: kurierRef.current,
+    });
   }, []);
 
   /** Schreibt Erfahrung in denselben Fortschritt wie der Rest von Flow Games. */
@@ -139,12 +182,13 @@ export function AbenteuerSeite({
         ev.preventDefault();
         // Im Gespräch blättert die Leertaste weiter, statt zu springen.
         if (dialogOffenRef.current) weiterRef.current?.();
-        else eingabeRef.current.springen = true;
+        else aktionRef.current?.();
       }
       if (k === 'e' || k === 'enter') {
         ev.preventDefault();
         if (dialogOffenRef.current) weiterRef.current?.();
-        else redenRef.current?.();
+        else if (nahesterRef.current && !imAutoRef.current) redenRef.current?.();
+        else autoWechselRef.current?.();
       }
     };
 
@@ -163,11 +207,42 @@ export function AbenteuerSeite({
   // ------------------------------------------------------------------
   const redenRef = useRef<(() => void) | null>(null);
   const weiterRef = useRef<(() => void) | null>(null);
+  const autoWechselRef = useRef<(() => void) | null>(null);
+  const aktionRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!meldung) return;
+    const uhr = window.setTimeout(() => setMeldung(null), 1800);
+    return () => window.clearTimeout(uhr);
+  }, [meldung]);
+
+  /** Ein- oder aussteigen, je nachdem, wo man gerade ist. */
+  const autoWechsel = useCallback(() => {
+    if (dialogOffenRef.current) return;
+    if (imAutoRef.current) {
+      if (!aussteigenMoeglich(autoRef.current)) return;
+      spielerRef.current = aussteigen(autoRef.current, kaestenRef.current, WOHNVIERTEL);
+      autoRef.current = { ...autoRef.current, tempo: 0, lenk: 0 };
+      imAutoRef.current = false;
+    } else {
+      if (!einsteigenMoeglich(spielerRef.current, autoRef.current)) return;
+      imAutoRef.current = true;
+    }
+    if (einstellungen.sound) sfx('klick');
+    setImAuto(imAutoRef.current);
+  }, [einstellungen.sound]);
+  autoWechselRef.current = autoWechsel;
+
+  /** Der große Knopf rechts: zu Fuß springen, im Auto hupen. */
+  const aktion = useCallback(() => {
+    if (!imAutoRef.current) eingabeRef.current.springen = true;
+    else if (einstellungen.sound) sfx('klick', -7);
+  }, [einstellungen.sound]);
+  aktionRef.current = aktion;
 
   const reden = useCallback(() => {
     const id = nahesterRef.current;
-    if (!id || dialogOffenRef.current) return;
-    const g = ansprechen(missionRef.current, id);
+    if (!id || dialogOffenRef.current || imAutoRef.current) return;
     // Beim Reden steht die Figur still — sonst läuft sie mit offenem
     // Dialogfenster weiter, weil der Stick noch ausgelenkt liegt.
     const e = eingabeRef.current;
@@ -175,6 +250,17 @@ export function AbenteuerSeite({
     e.z = 0;
     e.rennen = false;
 
+    if (id === 'paula') {
+      const p = paulaAnsprechen(kurierRef.current);
+      kurierRef.current = p.nachher;
+      sichern(missionRef.current);
+      xpGeben(p.xp);
+      if (einstellungen.sound) sfx('klick');
+      setDialog({ dialog: p.dialog, zeile: 0 });
+      return;
+    }
+
+    const g = ansprechen(missionRef.current, id);
     if (g.nachher !== missionRef.current) {
       setMission(g.nachher);
       sichern(g.nachher);
@@ -227,7 +313,7 @@ export function AbenteuerSeite({
       try {
         const { szeneBauen } = await import('./szene');
         if (abgebrochen || !leinwandRef.current) return;
-        szene = szeneBauen(leinwandRef.current, WOHNVIERTEL);
+        szene = szeneBauen(leinwandRef.current, WOHNVIERTEL, einstellungen.reducedMotion);
         setLaedt(false);
       } catch {
         // Kein technischer Fehlertext für ein Kind — ein Satz und ein Knopf.
@@ -250,13 +336,53 @@ export function AbenteuerSeite({
 
         const imGespraech = dialogOffenRef.current;
         const eingabe = imGespraech ? KEINE_EINGABE : eingabeRef.current;
-        spielerRef.current = takt(
-          spielerRef.current,
-          eingabe,
-          WOHNVIERTEL,
-          dt,
-          kaestenRef.current,
-        );
+        const faehrt = imAutoRef.current;
+        if (faehrt) {
+          const a = autoTakt(autoRef.current, eingabe, WOHNVIERTEL, dt, autoKaestenRef.current);
+          if (a.stoss > 0.35 && a.stoss > autoRef.current.stoss && einstellungen.sound) {
+            sfx('schlecht');
+          }
+          autoRef.current = a;
+          // Die Figur sitzt im Wagen: So gelten Sterne und Kamera ohne Sonderfall.
+          spielerRef.current = {
+            x: a.x, y: 0, z: a.z, steigen: 0, blick: a.blick, tempo: a.tempo, amBoden: true,
+          };
+        } else {
+          spielerRef.current = takt(spielerRef.current, eingabe, WOHNVIERTEL, dt, [
+            ...kaestenRef.current,
+            autoAlsKasten(autoRef.current),
+          ]);
+        }
+
+        // --- Kuriertour --- (im Gespräch steht die Uhr)
+        if (!imGespraech) {
+          const k = kurierTakt(kurierRef.current, autoRef.current, faehrt, dt);
+          kurierRef.current = k.stand;
+          if (k.ereignis) {
+            if (einstellungen.sound) {
+              if (k.ereignis === 'ring') sfx('gut', k.stand.naechster * 2);
+              else sfx(k.ereignis === 'geschafft' ? 'stufe' : 'schlecht');
+            }
+            xpGeben(k.xp);
+            sichern(missionRef.current);
+            const text =
+              k.ereignis === 'ring' ? `Ring ${k.stand.naechster} von ${KURIER_RINGE.length}!`
+              : k.ereignis === 'geschafft'
+                ? `Geschafft! ${Math.floor(k.stand.rest)} s übrig · +${k.xp} XP`
+                : 'Zeit um — gleich nochmal!';
+            setMeldung((alt) => ({ text, nr: (alt?.nr ?? 0) + 1 }));
+          }
+        }
+        const zeile = kurierText(kurierRef.current);
+        if (kurierZeileRef.current) {
+          kurierZeileRef.current.style.display = zeile ? '' : 'none';
+          if (zeile && kurierZeileRef.current.textContent !== zeile) {
+            kurierZeileRef.current.textContent = zeile;
+          }
+        }
+        if (tachoRef.current) {
+          tachoRef.current.textContent = String(Math.round(autoRef.current.tempo * 3.6));
+        }
         if (!imGespraech) eingabeRef.current.springen = false;
 
         const m = missionRef.current;
@@ -288,11 +414,22 @@ export function AbenteuerSeite({
         }
 
         // --- Wer ist in Reichweite? ---
-        const npc = naechsterNpc(spielerRef.current, WOHNVIERTEL.npcs);
+        const npc = faehrt ? null : naechsterNpc(spielerRef.current, WOHNVIERTEL.npcs);
+        if (autoKnopfRef.current) {
+          const da =
+            !imGespraech &&
+            (faehrt
+              ? aussteigenMoeglich(autoRef.current)
+              : einsteigenMoeglich(spielerRef.current, autoRef.current));
+          autoKnopfRef.current.style.opacity = da ? '1' : '0';
+          autoKnopfRef.current.style.visibility = da ? 'visible' : 'hidden';
+        }
         nahesterRef.current = npc?.id ?? null;
         if (nahRef.current) {
           nahRef.current.style.opacity = npc && !imGespraech ? '1' : '0';
-          nahRef.current.style.pointerEvents = npc && !imGespraech ? 'auto' : 'none';
+          // Nur der Knopf nimmt Tipps an, nie die Hülle: Sie ist so breit wie der
+          // Schirm und schluckte sonst jeden Tipp auf „Einsteigen" daneben.
+          nahRef.current.style.visibility = npc && !imGespraech ? 'visible' : 'hidden';
           if (npc) {
             const beschriftung = nahRef.current.querySelector('[data-name]');
             if (beschriftung) beschriftung.textContent = NAMEN[npc.id] ?? 'Reden';
@@ -300,7 +437,9 @@ export function AbenteuerSeite({
         }
 
         const zeichen: Record<string, string | null> = {};
-        for (const n of WOHNVIERTEL.npcs) zeichen[n.id] = marker(m, n.id);
+        for (const n of WOHNVIERTEL.npcs) {
+          zeichen[n.id] = n.id === 'paula' ? kurierMarker(kurierRef.current) : marker(m, n.id);
+        }
 
         szene?.zeichnen(
           spielerRef.current,
@@ -308,6 +447,14 @@ export function AbenteuerSeite({
           gesammeltRef.current,
           new Set(offeneWerkzeuge.map((w) => w.id)),
           zeichen,
+          {
+            auto: autoRef.current,
+            imAuto: imAutoRef.current,
+            ring:
+              kurierRef.current.phase === 'bereit' || kurierRef.current.phase === 'unterwegs'
+                ? kurierRef.current.naechster
+                : null,
+          },
         );
         bild = requestAnimationFrame(schritt);
       };
@@ -322,7 +469,7 @@ export function AbenteuerSeite({
       messenAb?.();
       szene?.aufraeumen();
     };
-  }, [einstellungen.sound, sichern]);
+  }, [einstellungen.sound, einstellungen.reducedMotion, sichern, xpGeben]);
 
   // ------------------------------------------------------------------
   // Stick
@@ -368,12 +515,14 @@ export function AbenteuerSeite({
   const zeigeAntworten = amEnde && !!dialog?.dialog.antworten;
 
   return (
-    <div className="spielseite flex flex-1 flex-col">
+    // Das Bild füllt den ganzen Schirm, Kopf und Ziele schweben darüber.
+    <div className="spielseite relative flex flex-1 flex-col" style={{ padding: 0 }}>
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-30">
       <header
-        className="flex shrink-0 items-center gap-3 px-3 pb-2"
+        className="pointer-events-auto flex shrink-0 items-center gap-3 px-3 pb-2"
         style={{
           paddingTop: 'calc(0.5rem + env(safe-area-inset-top))',
-          background: 'linear-gradient(180deg, rgb(10 14 30 / 0.85), transparent)',
+          background: 'linear-gradient(180deg, rgb(10 14 30 / 0.55), transparent)',
         }}
       >
         <button type="button" onClick={onZurueck} className="spielknopf text-sm font-medium">
@@ -397,13 +546,19 @@ export function AbenteuerSeite({
       {/* Das aktuelle Ziel. Steht dicht unter der Kopfzeile und ist die
           einzige dauerhafte Textzeile im Bild — mehr würde vom Spiel
           ablenken, weniger ließe einen ratlos herumlaufen. */}
-      {ziel && (
-        <div className="pointer-events-none z-10 -mt-1 shrink-0 px-3 pb-1">
+      <div className="-mt-1 flex shrink-0 flex-wrap gap-1.5 px-3 pb-1">
+        {ziel && (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1 text-xs font-bold text-white backdrop-blur">
             <span aria-hidden="true">🎯</span> {ziel}
           </span>
-        </div>
-      )}
+        )}
+        <span
+          ref={kurierZeileRef}
+          className="rounded-full bg-amber-300 px-3 py-1 text-xs font-black text-indigo-950 tabular-nums"
+          style={{ display: 'none' }}
+        />
+      </div>
+      </div>
 
       <div ref={buehneRef} className="relative min-h-0 flex-1 overflow-hidden">
         <canvas ref={leinwandRef} className="absolute inset-0 size-full touch-none" />
@@ -424,16 +579,51 @@ export function AbenteuerSeite({
           </div>
         )}
 
+        {meldung && (
+          <div className="pointer-events-none absolute inset-x-0 top-32 z-10 flex justify-center px-4">
+            <span
+              key={meldung.nr}
+              role="status"
+              className="dialog-auf rounded-2xl bg-amber-300 px-5 py-2.5 text-center text-lg font-black text-indigo-950"
+              style={{ boxShadow: 'var(--schatten-3)' }}
+            >
+              {meldung.text}
+            </span>
+          </div>
+        )}
+
+        {/* --- Ein- und Aussteigen --- */}
+        <div
+          ref={autoKnopfRef}
+          className="absolute right-4 bottom-32 flex justify-end"
+          style={{ opacity: 0, visibility: 'hidden', pointerEvents: 'none' }}
+        >
+          <button
+            type="button"
+            onClick={autoWechsel}
+            className="druckbar pointer-events-auto rounded-full bg-amber-300 px-5 py-2.5 text-sm font-black text-indigo-950"
+          >
+            {imAuto ? 'Aussteigen' : 'Einsteigen'}
+          </button>
+        </div>
+
+        {imAuto && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-8 mx-auto w-20 rounded-2xl bg-black/45 py-2 text-center text-white">
+            <span ref={tachoRef} className="block text-2xl leading-none font-black tabular-nums">0</span>
+            <span className="text-[11px] font-bold">km/h</span>
+          </div>
+        )}
+
         {/* --- Reden-Knopf --- */}
         <div
           ref={nahRef}
-          className="absolute inset-x-0 bottom-32 flex justify-center opacity-0"
+          className="absolute inset-x-0 bottom-46 flex justify-center opacity-0"
           style={{ transition: 'opacity var(--zeit-kurz) var(--kurve)', pointerEvents: 'none' }}
         >
           <button
             type="button"
             onClick={reden}
-            className="druckbar flex items-center gap-2 rounded-full bg-white/90 px-5 py-2.5 text-sm font-black text-indigo-900"
+            className="druckbar pointer-events-auto flex items-center gap-2 rounded-full bg-white/90 px-5 py-2.5 text-sm font-black text-indigo-900"
           >
             <span aria-hidden="true">💬</span>
             <span data-name>Reden</span>
@@ -514,14 +704,18 @@ export function AbenteuerSeite({
 
         <button
           type="button"
-          aria-label="Springen"
+          aria-label={imAuto ? 'Hupen' : 'Springen'}
           className="druckbar absolute right-6 bottom-8 grid size-20 touch-none place-items-center rounded-full border-2 border-white/45 bg-white/25 text-3xl backdrop-blur-sm"
           onPointerDown={(ev) => {
             ev.preventDefault();
-            eingabeRef.current.springen = true;
+            aktion();
           }}
         >
-          <span aria-hidden="true">⬆</span>
+          {imAuto ? (
+            <span className="text-sm font-black text-white">Hupe</span>
+          ) : (
+            <span aria-hidden="true">⬆</span>
+          )}
         </button>
       </div>
     </div>

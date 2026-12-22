@@ -146,6 +146,11 @@ export function nachbearbeitungBauen(
    * Jedes Spiel hat seinen eigenen, damit ein gesetzter Wert nie ein anderes Spiel beeinflusst.
    */
   haken = '__dashQualitaet',
+  /**
+   * Stärke des Leuchtens und ab welcher Helligkeit es einsetzt. Eine helle Welt am Tag braucht
+   * eine höhere Schwelle — sonst leuchtet jede weiße Fläche in der Sonne, und das Bild wird Nebel.
+   */
+  leuchten = { staerke: 0.5, schwelle: 1.0 },
 ): Nachbearbeitung {
   let stufe: Stufe = startStufe(haken);
   let breite = 1;
@@ -171,7 +176,7 @@ export function nachbearbeitungBauen(
     composer.addPass(new RenderPass(szene, kamera));
     // Bloom auf halber Auflösung: Ein Leuchten ist ohnehin weich, und der
     // Unterschied zur vollen Auflösung ist nicht zu sehen.
-    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.55, 1.0);
+    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), leuchten.staerke, 0.55, leuchten.schwelle);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
     grade = new ShaderPass(GRADE);
