@@ -1,320 +1,382 @@
 import * as THREE from 'three';
-import { nachWelt, segment, ellipsoid, kugel } from './bauteile';
-import type { Segment } from './bauteile';
+import { Haut, Teile, rohr, tabelle, v3 } from './koerper3d';
 import type { P, Skelett } from './fahrer';
+import { GRIFF_Z } from './radgeo';
 import type { Stoffe } from './stoffe';
 
 /**
- * Der Fahrer als Körper.
+ * Der Fahrer: ein Körper aus durchgehenden Häuten, kein Gestell aus Kugeln und Zylindern.
  *
- * Die **Gelenke** kommen fertig aus `skelettBerechnen` (bzw. `sturzSkelett`), beide rein und
- * getestet — hier wird nur Fleisch darum gelegt. Dadurch sind Reichweite von Arm und Bein,
- * die stabile Ellbogenseite und die Haltung dieselben wie in der 2-D-Fassung; nichts davon
- * ist hier noch einmal zu beweisen.
+ * Die Gelenke kommen fertig aus `skelettBerechnen` (rein, getestet). Hier kommt die dritte Dimension dazu:
+ * Die Ellbogen stehen **außen**, die Knie leicht geöffnet — von der Seite gesehen erst das macht aus einem
+ * Sitzenden einen Fahrer in Angriffshaltung.
  *
- * **Dieselbe Regel wie bei der Figur von Dash City: Überlappung statt Berührung.** Wo zwei
- * Glieder zusammentreffen, sitzt eine Kugel (Schulter, Hüfte, Knie, Ellbogen) und schließt den
- * Spalt. Glieder verjüngen sich zum Ende hin, Schultern und Hüfte sind kräftiger als Handgelenk
- * und Knöchel — „Strichmännchen" entstand in der 2-D-Fassung genau dort, wo alles gleich dick war.
- *
- * Im Bezugssystem des Rades: x nach vorn, y nach oben, **+z ist die rechte Seite**. Die nahe
- * Seite (der Kamera zugewandt) ist also `+z`; die ferne wird mit den dunkleren Stoffen
- * gebaut, damit sie sich vom nahen Bein und Arm absetzt — das war in 2-D schon so.
+ * Achsen: x nach vorn, y nach oben, +z ist die rechte Seite des Fahrers und zeigt zur Kamera.
  */
-
-const _a = new THREE.Vector3();
-const _b = new THREE.Vector3();
-
-function setze(s: Segment, pa: P, za: number, pb: P, zb: number, r: number): void {
-  s.setzen(nachWelt(_a, pa, za), nachWelt(_b, pb, zb), r);
-}
-
-const plus = (p: P, dx: number, dy: number): P => ({ x: p.x + dx, y: p.y + dy });
-const minus = (a: P, b: P): P => ({ x: a.x - b.x, y: a.y - b.y });
-const lern = (a: P, b: P, t: number): P => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-const laenge = (p: P) => Math.hypot(p.x, p.y);
-const norm = (p: P): P => {
-  const l = laenge(p) || 1;
-  return { x: p.x / l, y: p.y / l };
-};
-
-/** Drehung eines Körpers in der Bildebene, wenn er in Richtung `richtung` (y nach unten) zeigen soll. */
-function ausrichten(m: THREE.Object3D, richtung: P): void {
-  // Winkel in der y-nach-oben-Welt: die Richtung (x, −y).
-  m.rotation.z = Math.atan2(-richtung.y, richtung.x);
-}
 
 export type Fahrer3D = {
   gruppe: THREE.Group;
-  /** Setzt alle Körper nach den Gelenken. */
-  setzen: (s: Skelett) => void;
+  /** `frei` = im Sturz: Die Glieder hängen, wie das Skelett sie vorgibt, statt am Lenker anzugreifen. */
+  setzen: (s: Skelett, frei?: boolean) => void;
 };
 
-/** Seitenabstände (z) der Gelenke — hier steckt die „Breite" des Körpers, die man von der Seite nie sieht. */
-const Z = {
-  huefte: 0.1,
-  knie: 0.112,
-  fuss: 0.108,
-  schulter: 0.19,
-  ellbogen: 0.265,
-  hand: 0.335,
+const OBERARM = 0.35;
+const UNTERARM = 0.31;
+const nw = (p: P, z = 0) => v3(p.x, -p.y, z);
+
+/** Punkt auf dem Glied A–B–C, `s` von 0 bis 2, am Gelenk weich um die Ecke. */
+function glied(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, s: number, w = 0.24): { p: THREE.Vector3; t: THREE.Vector3 } {
+  const ab = b.clone().sub(a);
+  const bc = c.clone().sub(b);
+  if (s <= 1 - w) return { p: a.clone().addScaledVector(ab, s), t: ab };
+  if (s >= 1 + w) return { p: b.clone().addScaledVector(bc, s - 1), t: bc };
+  const u = (s - (1 - w)) / (2 * w);
+  const A = a.clone().addScaledVector(ab, 1 - w);
+  const C = b.clone().addScaledVector(bc, w);
+  const p = A.clone().multiplyScalar((1 - u) ** 2).addScaledVector(b, 2 * u * (1 - u)).addScaledVector(C, u * u);
+  return { p, t: b.clone().sub(A).multiplyScalar(1 - u).addScaledVector(C.clone().sub(b), u) };
+}
+
+/** Zwei-Knochen-IK im Raum: Das Gelenk weicht in Richtung `pol` aus. */
+function gelenk(a: THREE.Vector3, c: THREE.Vector3, l1: number, l2: number, pol: THREE.Vector3): THREE.Vector3 {
+  const ac = c.clone().sub(a);
+  const d = Math.min(ac.length(), l1 + l2 - 0.001);
+  ac.normalize();
+  const x = (l1 * l1 + d * d - l2 * l2) / (2 * d);
+  const h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  const q = pol.clone().addScaledVector(ac, -pol.dot(ac)).normalize();
+  return a.clone().addScaledVector(ac, x).addScaledVector(q, h);
+}
+
+// Querschnitte in Metern: [Stelle, vorn, hinten, Seite].
+const RUMPF = tabelle([
+  [-0.2, 0.05, 0.06, 0.08],
+  [-0.12, 0.1, 0.128, 0.152],
+  [-0.02, 0.107, 0.14, 0.164],
+  [0.14, 0.106, 0.112, 0.157],
+  [0.38, 0.112, 0.1, 0.158],
+  [0.62, 0.128, 0.104, 0.178],
+  [0.8, 0.128, 0.108, 0.192],
+  [0.93, 0.108, 0.1, 0.182],
+  [1.03, 0.084, 0.092, 0.132],
+  [1.1, 0.07, 0.078, 0.084],
+  [1.16, 0.064, 0.066, 0.07],
+]);
+const BEIN = tabelle([
+  [-0.12, 0.03, 0.03, 0.03],
+  [-0.07, 0.074, 0.08, 0.076],
+  [0, 0.102, 0.112, 0.1],
+  [0.14, 0.106, 0.11, 0.104],
+  [0.4, 0.1, 0.092, 0.092],
+  [0.75, 0.079, 0.072, 0.076],
+  [1, 0.074, 0.066, 0.072],
+  [1.25, 0.062, 0.078, 0.069],
+  [1.5, 0.056, 0.074, 0.064],
+  [1.8, 0.049, 0.052, 0.052],
+  [1.9, 0.05, 0.053, 0.053],
+]);
+const ARM = tabelle([
+  [-0.3, 0.07, 0.07, 0.075],
+  [0, 0.084, 0.078, 0.082],
+  [0.3, 0.073, 0.07, 0.072],
+  [0.7, 0.059, 0.06, 0.059],
+  [1, 0.057, 0.055, 0.055],
+  [1.3, 0.055, 0.052, 0.053],
+  [1.6, 0.042, 0.042, 0.043],
+  [1.74, 0.039, 0.039, 0.041],
+]);
+
+/** Stoff staut sich dort, wo ein Gelenk knickt: kleine Querwülste auf der Innenseite. */
+const falten = (mitte: number, breite: number, zahl: number, tiefe: number) => (t: number, w: number) => {
+  const g = Math.exp(-(((t - mitte) / breite) ** 2));
+  return g * tiefe * Math.sin(t * zahl + Math.sin(w * 2) * 1.3) * (0.55 - 0.45 * Math.cos(w));
 };
+
+function helmBauen(F: Stoffe['fahrer']): THREE.Group {
+  const g = new THREE.Group();
+  const t = new Teile();
+  /** Oberfläche des Helms: Azimut (0 = vorn) und Höhe, beide in Radiant. */
+  const flaeche = (az: number, el: number, auf = 0): THREE.Vector3 => {
+    const vorn = Math.max(0, Math.cos(az));
+    // Kinnbügel: unterhalb der Augen springt die Form nach vorn.
+    const kinn = Math.exp(-(((el + 0.52) / 0.3) ** 2)) * vorn ** 1.6 * 0.062;
+    // Hinten unten zieht der Helm zum Nacken hin ein, oben läuft er zu einem leichten Grat aus.
+    const nacken = 1 - 0.13 * Math.max(0, -Math.cos(az)) * Math.max(0, -el);
+    const grat = Math.exp(-((Math.sin(az) / 0.35) ** 2)) * Math.max(0, Math.sin(el)) ** 0.7 * 0.007;
+    const x = Math.cos(el) * Math.cos(az) * (0.15 * nacken + auf + grat) + kinn * Math.cos(az);
+    const y = Math.sin(el) * (0.143 + auf + grat);
+    const z = Math.cos(el) * Math.sin(az) * (0.119 * nacken + auf);
+    return v3(x, y, z);
+  };
+  const schale = new THREE.BufferGeometry();
+  {
+    const N = 64;
+    const M = 34;
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    for (let j = 0; j <= M; j++) {
+      const el = -1.12 + (j / M) * (Math.PI / 2 + 1.12);
+      for (let i = 0; i <= N; i++) {
+        const p = flaeche((i / N) * Math.PI * 2, el);
+        pos.push(p.x, p.y, p.z);
+        uv.push(i / N, j / M);
+        if (i < N && j < M) {
+          const a = j * (N + 1) + i;
+          idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2);
+        }
+      }
+    }
+    schale.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    schale.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    schale.setIndex(idx);
+    schale.computeVertexNormals();
+  }
+  t.dazu(F.helm, schale);
+  /** Ein Feld auf der Schale mit rundem Umriss: Öffnung, Brille, Lüftung, Zierstreifen. */
+  const feld = (az: number, el: number, b: number, h: number, auf: number, wulst: number, kante = 3, dreh = 0) => {
+    const R = 7;
+    const K = 40;
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    for (let r = 0; r <= R; r++) {
+      const f = r / R;
+      for (let k = 0; k <= K; k++) {
+        const w = (k / K) * Math.PI * 2;
+        const c = Math.cos(w);
+        const s = Math.sin(w);
+        const e = 2 / kante;
+        const x = Math.sign(c) * Math.abs(c) ** e * b * f;
+        const y = Math.sign(s) * Math.abs(s) ** e * h * f;
+        const p = flaeche(az + x * Math.cos(dreh) - y * Math.sin(dreh), el + x * Math.sin(dreh) + y * Math.cos(dreh), r === R ? -0.004 : auf + wulst * (1 - f * f));
+        pos.push(p.x, p.y, p.z);
+        uv.push(0.5 + x, 0.5 + y);
+        if (r < R && k < K) {
+          const a = r * (K + 1) + k;
+          idx.push(a, a + 1, a + K + 1, a + 1, a + K + 2, a + K + 1);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  };
+  t.dazu(F.dunkel, feld(0, 0.02, 1.12, 0.33, 0.0015, 0, 3.4));
+  t.dazu(F.brille, feld(0, 0.03, 1.0, 0.25, 0.007, 0.008, 3.6));
+  t.dazu(F.linse, feld(0, 0.035, 0.84, 0.17, 0.0135, 0.007, 3.2));
+  for (const s of [1, -1] as const) {
+    // Brillenband, Zierfelder, Lüftung an Kinn und Schläfe.
+    t.dazu(F.brille, feld(s * 1.75, 0.04, 0.72, 0.075, 0.003, 0, 8));
+    t.dazu(F.helmFarbe, feld(s * 1.62, 0.52, 1.0, 0.15, 0.0012, 0, 2.4, -s * 0.24));
+    t.dazu(F.akzent, feld(s * 1.72, 0.36, 0.82, 0.035, 0.0018, 0, 2.2, -s * 0.24));
+    t.dazu(F.helmFarbe, feld(s * 1.05, -0.62, 0.72, 0.15, 0.0012, 0, 2.6, s * 0.12));
+    t.dazu(F.dunkel, feld(s * 0.52, -0.56, 0.17, 0.085, 0.0026, 0, 3, s * 0.2));
+    t.dazu(F.dunkel, feld(s * 2.35, 0.62, 0.2, 0.07, 0.0026, 0, 3));
+    t.dazu(F.dunkel, feld(s * 0.62, 0.86, 0.3, 0.05, 0.0026, 0, 3, s * 0.5));
+  }
+  t.dazu(F.dunkel, feld(0, -0.5, 0.2, 0.1, 0.0028, 0, 4));
+  // Unterkante: dunkle Polsterung.
+  t.dazu(F.dunkel, new THREE.TorusGeometry(1, 0.13, 8, 40).rotateX(Math.PI / 2).scale(0.078, 0.09, 0.062).translate(0.004, -0.126, 0));
+
+  // Schirm: gewölbte Platte über der Stirn, mit Dicke.
+  {
+    const N = 12;
+    const M = 16;
+    const ober: THREE.Vector3[][] = [];
+    for (let i = 0; i <= N; i++) {
+      const u = i / N;
+      const zeile: THREE.Vector3[] = [];
+      for (let k = 0; k <= M; k++) {
+        const q = (k / M) * 2 - 1;
+        const breit = 0.112 - 0.026 * u * u - 0.02 * u ** 6;
+        zeile.push(v3(0.062 + u * 0.165 - Math.abs(q) ** 3 * 0.03 * u, 0.128 + u * 0.018 - 0.03 * u * u - q * q * (0.05 - 0.022 * u) + (Math.abs(q) < 0.24 ? 0.005 * (1 - u) : 0), q * breit));
+      }
+      ober.push(zeile);
+    }
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const vier = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) => {
+      for (const p of [a, b, c, b, d, c]) {
+        pos.push(p.x, p.y, p.z);
+        uv.push(0, 0);
+      }
+    };
+    const unter = (p: THREE.Vector3) => v3(p.x, p.y - 0.006, p.z);
+    for (let i = 0; i < N; i++) for (let k = 0; k < M; k++) {
+      const [a, b, c, d] = [ober[i]![k]!, ober[i]![k + 1]!, ober[i + 1]![k]!, ober[i + 1]![k + 1]!];
+      vier(a, b, c, d);
+      vier(unter(b), unter(a), unter(d), unter(c));
+    }
+    for (let k = 0; k < M; k++) vier(ober[N]![k]!, ober[N]![k + 1]!, unter(ober[N]![k]!), unter(ober[N]![k + 1]!));
+    for (let i = 0; i < N; i++) {
+      vier(ober[i]![M]!, unter(ober[i]![M]!), ober[i + 1]![M]!, unter(ober[i + 1]![M]!));
+      vier(unter(ober[i]![0]!), ober[i]![0]!, unter(ober[i + 1]![0]!), ober[i + 1]![0]!);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+    t.dazu(F.helmFarbe, geo);
+  }
+  t.nach(g);
+  return g;
+}
+
+/** Eine Hand um den Griff. Griffachse = z, Ursprung in der Griffmitte, der Unterarm kommt aus −x. */
+function handBauen(F: Stoffe['fahrer'], seite: 1 | -1): THREE.Group {
+  const g = new THREE.Group();
+  const t = new Teile();
+  // Handrücken: vom Handgelenk über den Griff bis zu den Knöcheln.
+  t.dazu(F.handschuh, rohr([v3(-0.112, 0.012), v3(-0.07, 0.024), v3(-0.02, 0.04), v3(0.018, 0.036)], tabelle([[0, 0.027, 0.027, 0.035], [0.35, 0.023, 0.026, 0.045], [0.8, 0.017, 0.02, 0.05], [1, 0.014, 0.014, 0.046]]), { vorn: v3(0, 1, 0), kante: 2.6, ringe: 14 }));
+  t.dazu(F.handschuhHell, rohr([v3(-0.075, 0.049), v3(-0.045, 0.055), v3(-0.012, 0.061)], () => [0.0015, 0.006, 0.028], { vorn: v3(0, 1, 0), kante: 3, ringe: 8 }));
+  for (let i = 0; i < 4; i++) {
+    const z = (i - 1.5) * 0.0245;
+    const kurz = i === 0 || i === 3 ? 0.9 : 1;
+    const pts: THREE.Vector3[] = [];
+    for (let k = 0; k <= 9; k++) {
+      const w = 1.25 - (k / 9) * 3.9 * kurz;
+      const r = 0.0355 + (k === 0 ? 0.004 : 0);
+      pts.push(v3(Math.cos(w) * r, Math.sin(w) * r, z));
+    }
+    t.dazu(F.handschuh, rohr(pts, (q) => {
+      const kn = 0.0122 + 0.0016 * Math.exp(-(((q - 0.34) / 0.07) ** 2)) + 0.0014 * Math.exp(-((q / 0.08) ** 2)) - q * 0.002;
+      return [kn, kn, kn];
+    }, { ringe: 20, seiten: 10 }));
+  }
+  // Daumen: innen unter dem Griff herum.
+  t.dazu(F.handschuh, rohr([v3(-0.055, 0.004, -seite * 0.036), v3(-0.036, -0.022, -seite * 0.056), v3(-0.002, -0.034, -seite * 0.058), v3(0.026, -0.024, -seite * 0.054)], (q) => [0.0155 - q * 0.003, 0.0155 - q * 0.003, 0.0155 - q * 0.003], { ringe: 12, seiten: 10 }));
+  t.nach(g);
+  return g;
+}
+
+/** Schuh: Ursprung im Knöchel, Sohle waagerecht, Zehen nach +x. */
+function schuhBauen(F: Stoffe['fahrer']): THREE.Group {
+  const g = new THREE.Group();
+  const t = new Teile();
+  const profil = tabelle([
+    // [Stelle, oben, unten, Breite]
+    [0, 0.02, 0.03, 0.03], [0.1, 0.05, 0.036, 0.043], [0.28, 0.06, 0.036, 0.045], [0.5, 0.046, 0.034, 0.047], [0.72, 0.03, 0.03, 0.056], [0.9, 0.02, 0.026, 0.049], [1, 0.006, 0.014, 0.024],
+  ]);
+  const laenge = [v3(-0.078, -0.066), v3(0, -0.066), v3(0.12, -0.072), v3(0.2, -0.074), v3(0.232, -0.076)];
+  t.dazu(F.schuh, rohr(laenge, profil, { vorn: v3(0, 1, 0), kante: 2.7, ringe: 30, seiten: 22 }));
+  // Schaft um den Knöchel, Sohle, Kappe, Riemen.
+  t.dazu(F.schuh, rohr([v3(-0.012, 0.045), v3(-0.008, 0), v3(0.006, -0.05)], tabelle([[0, 0.047, 0.047, 0.043], [0.5, 0.05, 0.05, 0.046], [1, 0.062, 0.05, 0.047]]), { kante: 2.3, ringe: 10, seiten: 20, vorn: v3(1, 0, 0) }));
+  const sohle = [v3(-0.086, -0.108), v3(0, -0.11), v3(0.12, -0.111), v3(0.2, -0.109), v3(0.243, -0.1)];
+  t.dazu(F.sohle, rohr(sohle, tabelle([[0, 0.011, 0.011, 0.034], [0.12, 0.013, 0.013, 0.047], [0.45, 0.012, 0.012, 0.047], [0.72, 0.012, 0.012, 0.06], [0.92, 0.011, 0.011, 0.05], [1, 0.008, 0.008, 0.026]]), { vorn: v3(0, 1, 0), kante: 4.5, ringe: 26, seiten: 20 }));
+  t.dazu(F.schuhHell, rohr([v3(0.05, -0.05), v3(0.075, -0.056)], () => [0.044, 0.02, 0.05], { vorn: v3(0, 1, 0), kante: 2.6, ringe: 4, seiten: 20 }));
+  t.dazu(F.schuhHell, rohr([v3(0.098, -0.059), v3(0.114, -0.062)], () => [0.037, 0.02, 0.0525], { vorn: v3(0, 1, 0), kante: 2.6, ringe: 4, seiten: 20 }));
+  t.nach(g);
+  return g;
+}
 
 export function fahrerBauen(stoffe: Stoffe): Fahrer3D {
   const wurzel = new THREE.Group();
   const F = stoffe.fahrer;
-
-  const rohr = (stoff: THREE.Material, radial: number, verjuengung = 1, breite = 1) => {
-    const s = segment(stoff, { radial, verjuengung, breite });
-    wurzel.add(s.mesh);
-    return s;
-  };
-  const koerper = <T extends THREE.Object3D>(o: T): T => {
-    wurzel.add(o);
-    return o;
+  const netz = (h: Haut, stoff: THREE.Material) => {
+    const m = new THREE.Mesh(h.geo, stoff);
+    m.frustumCulled = false;
+    wurzel.add(m);
+    return h;
   };
 
-  // --- Rumpf ----------------------------------------------------------
-  const rumpf = rohr(F.trikot, 20, 0.78, 1.5);
-  const brust = koerper(ellipsoid(F.trikot, 1, 1, 1, 18));
-  const becken = koerper(ellipsoid(F.hose, 1, 1, 1, 16));
-  const saum = rohr(F.trikotDunkel, 20, 1, 1.45);
-  const hals = rohr(F.haut, 10, 1.0);
-  const kragen = koerper(ellipsoid(F.trikotDunkel, 1, 1, 1, 12));
-  const rucksack = koerper(ellipsoid(F.rucksack, 1, 1, 1, 14));
-  const rucksackTasche = koerper(ellipsoid(F.schoner, 1, 1, 1, 10));
-  const gurt = [rohr(F.rucksack, 6, 1), rohr(F.rucksack, 6, 1)];
-  const schulterKugel = [koerper(kugel(F.trikot, 1, 14)), koerper(kugel(F.trikotDunkel, 1, 14))];
-  const hueftKugel = [koerper(kugel(F.hose, 1, 14)), koerper(kugel(F.hoseDunkel, 1, 14))];
+  const RINGE_RUMPF = 34;
+  const RINGE_GLIED = 38;
+  const rumpf = netz(new Haut(RINGE_RUMPF, 36, 2.25, (t, w) => falten(0.18, 0.16, 58, 0.022)(t, w + Math.PI) + 0.009 * Math.sin(t * 34 + w * 3)), F.trikot);
+  const becken = netz(new Haut(22, 32, 2.15), F.hosenboden);
+  const hals = netz(new Haut(8, 18), F.halstuch);
+  const beinHaut = [0, 1].map(() => netz(new Haut(RINGE_GLIED, 26, 2.1, (t, w) => falten(0.54, 0.09, 88, 0.05)(t, w) + falten(0.97, 0.09, 70, 0.045)(t, w) + falten(0.1, 0.12, 60, 0.03)(t, w + Math.PI)), F.hose));
+  const socke = [0, 1].map(() => netz(new Haut(5, 16), F.halstuch));
+  const armHaut = [0, 1].map(() => netz(new Haut(RINGE_GLIED, 22, 2, (t, w) => falten(0.63, 0.1, 80, 0.06)(t, w) + falten(0.94, 0.07, 90, 0.04)(t, w) + falten(0.2, 0.12, 52, 0.03)(t, w + 1.6)), F.aermel));
+  const manschette = [0, 1].map(() => netz(new Haut(5, 16), F.handschuh));
+  const helm = helmBauen(F);
+  const haende = [handBauen(F, 1), handBauen(F, -1)];
+  const schuhe = [schuhBauen(F), schuhBauen(F)];
+  wurzel.add(helm, ...haende, ...schuhe);
 
-  // --- Kopf -----------------------------------------------------------
-  const kopfGruppe = new THREE.Group();
-  wurzel.add(kopfGruppe);
-  const schaedel = ellipsoid(F.haut, 0.095, 0.1, 0.088, 16);
-  const nase = ellipsoid(F.haut, 0.02, 0.025, 0.02, 8);
-  nase.position.set(0.095, -0.012, 0);
-  // Helmschale: sitzt über Stirn und Hinterkopf, vorn bleibt das Gesicht frei.
-  const schale = ellipsoid(F.helm, 0.132, 0.12, 0.116, 22);
-  schale.position.set(-0.018, 0.03, 0);
-  const streifen = ellipsoid(F.helmRot, 0.134, 0.018, 0.048, 14);
-  streifen.position.set(-0.014, 0.084, 0);
-  streifen.rotation.z = 0.06;
-  const kinnbuegel = ellipsoid(F.helm, 0.064, 0.036, 0.078, 14);
-  kinnbuegel.position.set(0.078, -0.092, 0);
-  kinnbuegel.rotation.z = 0.18;
-  const kinnLueftung = ellipsoid(F.schonerKappe, 0.012, 0.014, 0.04, 8);
-  kinnLueftung.position.set(0.136, -0.086, 0);
-  const schirm = ellipsoid(F.helmTeal, 0.085, 0.01, 0.09, 12);
-  schirm.position.set(0.1, 0.076, 0);
-  schirm.rotation.z = 0.2;
-  const brille = ellipsoid(F.brille, 0.038, 0.042, 0.108, 12);
-  brille.position.set(0.1, 0.0, 0);
-  const linse = ellipsoid(F.linse, 0.016, 0.03, 0.09, 12);
-  linse.position.set(0.131, 0.0, 0);
-  const brillenband = ellipsoid(F.brille, 0.1, 0.012, 0.1, 12);
-  brillenband.position.set(-0.01, 0.0, 0);
-  brillenband.scale.set(0.108, 0.014, 0.11);
-  kopfGruppe.add(schaedel, nase, schale, streifen, kinnbuegel, kinnLueftung, schirm, brille, linse, brillenband);
-
-  // --- Beine ----------------------------------------------------------
-  type Bein = {
-    oberschenkel: Segment;
-    unterschenkel: Segment;
-    knieKugel: THREE.Mesh;
-    knieschoner: THREE.Mesh;
-    schienbein: THREE.Mesh;
-    socke: Segment;
-    schuh: THREE.Mesh;
-    sohle: THREE.Mesh;
-    kappe: THREE.Mesh;
-  };
-  const beinBauen = (nah: boolean): Bein => {
-    const hose = nah ? F.hose : F.hoseDunkel;
-    const schuhStoff = nah ? F.schuh : F.schuhDunkel;
-    return {
-      oberschenkel: rohr(hose, 14, 1.38),
-      unterschenkel: rohr(hose, 14, 1.42),
-      knieKugel: koerper(kugel(hose, 1, 12)),
-      knieschoner: koerper(ellipsoid(F.schoner, 1, 1, 1, 12)),
-      kappe: koerper(ellipsoid(F.schonerKappe, 1, 1, 1, 10)),
-      schienbein: koerper(ellipsoid(F.schoner, 1, 1, 1, 12)),
-      socke: rohr(F.socke, 10, 1.1),
-      schuh: koerper(ellipsoid(schuhStoff, 1, 1, 1, 14)),
-      sohle: koerper(ellipsoid(F.schuhDunkel, 1, 1, 1, 12)),
+  const setzen = (s: Skelett, frei = false) => {
+    const H = nw(s.huefte);
+    const S = nw(s.schulter);
+    const achse = S.clone().sub(H).normalize();
+    const bauch = v3(achse.y, -achse.x); // rechtwinklig zum Rumpf, nach vorn-unten
+    const lang = S.distanceTo(H);
+    /** Die Wirbelsäule: Der Rücken wölbt sich, das Becken bleibt aufrechter als die Brust. */
+    const spine = (t: number) => {
+      const b = Math.max(0, Math.min(1, t));
+      return H.clone().addScaledVector(achse, lang * t).addScaledVector(bauch, -0.052 * Math.sin(b * Math.PI) - 0.02 * Math.max(0, t - 1) * 6);
     };
-  };
-  const beinNah = beinBauen(true);
-  const beinFern = beinBauen(false);
+    const bahn = (t: number) => ({ mitte: spine(t), tangente: spine(t + 0.02).sub(spine(t - 0.02)) });
+    rumpf.formen((i) => {
+      const t = -0.2 + (i / (RINGE_RUMPF - 1)) * 1.36;
+      const [v, h, q] = RUMPF(t);
+      return { ...bahn(t), vorn: bauch, rVorn: v!, rHinten: h!, rSeite: q! };
+    });
+    becken.formen((i) => {
+      const u = i / 21;
+      const t = -0.31 + u * 0.4;
+      const f = Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, u * 2.1)) ** 2)) * (1 - 0.3 * Math.max(0, (u - 0.62) / 0.38) ** 2);
+      return { ...bahn(t), vorn: bauch, rVorn: 0.1 * f, rHinten: 0.135 * f, rSeite: 0.15 * f };
+    });
+    const K = nw(s.kopf);
+    const nacken = spine(1.03);
+    hals.formen((i) => {
+      const u = i / 7;
+      return { mitte: nacken.clone().lerp(K, u * 0.85), tangente: K.clone().sub(nacken), vorn: bauch, rVorn: 0.066 - 0.006 * u, rHinten: 0.068 - 0.004 * u, rSeite: 0.08 - 0.02 * u };
+    });
+    helm.position.copy(K).add(v3(0.022, 0.012));
+    // Der Blick geht voraus, auch wenn der Rücken flach liegt.
+    helm.rotation.z = frei ? -s.lehn : -0.1 - 0.1 * s.lehn;
 
-  // --- Arme -----------------------------------------------------------
-  type Arm = {
-    oberarm: Segment;
-    unterarm: Segment;
-    ellbogenKugel: THREE.Mesh;
-    ellbogenSchoner: THREE.Mesh;
-    manschette: Segment;
-    faust: THREE.Mesh;
-    daumen: THREE.Mesh;
-  };
-  const armBauen = (nah: boolean): Arm => {
-    const stoff = nah ? F.trikot : F.trikotDunkel;
-    return {
-      oberarm: rohr(stoff, 12, 1.22),
-      unterarm: rohr(stoff, 12, 1.28),
-      ellbogenKugel: koerper(kugel(stoff, 1, 12)),
-      ellbogenSchoner: koerper(ellipsoid(F.schoner, 1, 1, 1, 12)),
-      manschette: rohr(F.schonerKappe, 10, 1),
-      faust: koerper(ellipsoid(F.handschuh, 1, 1, 1, 12)),
-      daumen: koerper(ellipsoid(F.handschuh, 1, 1, 1, 8)),
-    };
-  };
-  const armNah = armBauen(true);
-  const armFern = armBauen(false);
+    ([0, 1] as const).forEach((i) => {
+      const z = i === 0 ? 1 : -1;
+      // ---- Bein ----
+      const hue = H.clone().add(v3(0, 0, z * 0.092));
+      const kn = nw(i === 0 ? s.knieNah : s.knieFern, z * (frei ? 0.13 : 0.165));
+      const fu = nw(i === 0 ? s.knoechelNah : s.knoechelFern, z * (frei ? 0.12 : 0.158));
+      const vorn = kn.clone().sub(hue.clone().lerp(fu, 0.5)).setZ(0);
+      if (vorn.lengthSq() < 0.002) vorn.set(1, 0.3, 0);
+      beinHaut[i]!.formen((r) => {
+        const t = -0.12 + (r / (RINGE_GLIED - 1)) * 2.02;
+        const g = glied(hue, kn, fu, t);
+        const [v, h, q] = BEIN(t);
+        return { mitte: g.p, tangente: g.t, vorn, rVorn: v!, rHinten: h!, rSeite: q! };
+      });
+      socke[i]!.formen((r) => {
+        const g = glied(hue, kn, fu, 1.84 + r * 0.05);
+        return { mitte: g.p, tangente: g.t, vorn, rVorn: 0.043, rHinten: 0.045, rSeite: 0.041 };
+      });
+      const sch = schuhe[i]!;
+      sch.position.copy(fu);
+      sch.rotation.set(0, z * -0.1, (i === 0 ? s.sohleNah : s.sohleFern) ?? 0, 'ZYX');
 
-  /** Ein Glied mit Kugel am Ansatz: zeichnet Oberschenkel / Unterschenkel. */
-  const setzen = (s: Skelett) => {
-    // ===== Rumpf =====
-    const huefte = s.huefte;
-    const schulter = s.schulter;
-    const achse = norm(minus(schulter, huefte));
-    // Der Rücken: senkrecht zur Rumpfachse, nach hinten. Für eine senkrechte Achse (0, −1) ergibt
-    // (achse.y, −achse.x) den Vektor (−1, 0), und beim Vorlehnen wandert er mit nach oben.
-    const ruecken: P = { x: achse.y, y: -achse.x };
-
-    setze(rumpf, plus(huefte, achse.x * 0.02, achse.y * 0.02), 0, plus(schulter, -achse.x * 0.06, -achse.y * 0.06), 0, 0.118);
-    setze(saum, plus(huefte, achse.x * 0.0, achse.y * 0.0), 0, plus(huefte, achse.x * 0.075, achse.y * 0.075), 0, 0.107);
-
-    // Brust: breiter als der Rumpf, die Schultern tragen den Körper.
-    nachWelt(brust.position, plus(schulter, -achse.x * 0.1, -achse.y * 0.1));
-    brust.scale.set(0.125, 0.115, 0.19);
-    ausrichten(brust, achse);
-    brust.rotation.z -= Math.PI / 2;
-    // Becken.
-    nachWelt(becken.position, plus(huefte, achse.x * 0.01, achse.y * 0.01));
-    becken.scale.set(0.115, 0.09, 0.15);
-    ausrichten(becken, achse);
-    becken.rotation.z -= Math.PI / 2;
-
-    // Schulter- und Hüftkugeln: die Gelenke, an denen Arm und Bein ansetzen.
-    for (const [i, z] of [
-      [0, Z.schulter],
-      [1, -Z.schulter],
-    ] as const) {
-      const k = schulterKugel[i]!;
-      nachWelt(k.position, plus(schulter, -achse.x * 0.02, -achse.y * 0.02), z);
-      k.scale.setScalar(0.068);
-    }
-    for (const [i, z] of [
-      [0, Z.huefte],
-      [1, -Z.huefte],
-    ] as const) {
-      const k = hueftKugel[i]!;
-      nachWelt(k.position, huefte, z);
-      k.scale.setScalar(0.092);
-    }
-
-    // Hals und Kragen.
-    const kopf = s.kopf;
-    const halsBasis = plus(schulter, -achse.x * 0.03, -achse.y * 0.03);
-    const zumKopf = norm(minus(kopf, schulter));
-    setze(hals, halsBasis, 0, plus(kopf, -zumKopf.x * 0.05, -zumKopf.y * 0.05), 0, 0.056);
-    nachWelt(kragen.position, plus(schulter, achse.x * 0.0 - 0.0, achse.y * 0.0 - 0.01));
-    kragen.scale.set(0.075, 0.045, 0.11);
-    ausrichten(kragen, zumKopf);
-    kragen.rotation.z -= Math.PI / 2;
-
-    // Rucksack auf dem Rücken, bis zur Hüfte.
-    const rm = plus(lern(huefte, schulter, 0.62), ruecken.x * 0.135, ruecken.y * 0.135);
-    nachWelt(rucksack.position, rm);
-    rucksack.scale.set(0.075, 0.19, 0.125);
-    ausrichten(rucksack, achse);
-    rucksack.rotation.z -= Math.PI / 2;
-    // Eine Tasche außen auf dem Rucksack, dunkler — ohne sie ist der Rücken eine einfarbige Wurst.
-    const tm = plus(lern(huefte, schulter, 0.5), ruecken.x * 0.19, ruecken.y * 0.19);
-    nachWelt(rucksackTasche.position, tm);
-    rucksackTasche.scale.set(0.03, 0.09, 0.08);
-    ausrichten(rucksackTasche, achse);
-    rucksackTasche.rotation.z -= Math.PI / 2;
-    // Gurte über die Schultern.
-    for (const [i, z] of [
-      [0, 0.1],
-      [1, -0.1],
-    ] as const) {
-      setze(gurt[i]!, plus(schulter, ruecken.x * 0.03, ruecken.y * 0.03), z, plus(lern(huefte, schulter, 0.6), ruecken.x * 0.04, ruecken.y * 0.04), z * 1.1, 0.012);
-    }
-
-    // ===== Kopf =====
-    // Der Kopf sitzt etwas tiefer als der Skelettpunkt: Dort endet nur der Hals, der Schädel liegt tiefer.
-    nachWelt(kopfGruppe.position, plus(kopf, -zumKopf.x * 0.045, -zumKopf.y * 0.045));
-    // Der Kopf folgt dem Rumpf nur zum Teil: Wer sich weit vorlehnt, hebt den Blick, um die Strecke zu sehen.
-    kopfGruppe.rotation.z = s.lehn * 0.36 - 0.04;
-
-    // ===== Beine =====
-    const bein = (b: Bein, knie: P, knoechel: P, z: number, nah: boolean) => {
-      const zk = z * (Z.knie / Z.huefte);
-      const zf = z * (Z.fuss / Z.huefte);
-      setze(b.oberschenkel, huefte, z, knie, zk, 0.062);
-      setze(b.unterschenkel, knie, zk, plus(knoechel, 0, 0), zf, 0.041);
-      nachWelt(b.knieKugel.position, knie, zk);
-      b.knieKugel.scale.setScalar(0.064);
-
-      // Knieschoner: nach vorn aus dem Knie heraus (die Seite, in die das Knie zeigt).
-      const mitte = lern(huefte, knoechel, 0.5);
-      const vorn = norm(minus(knie, mitte));
-      nachWelt(b.knieschoner.position, plus(knie, vorn.x * 0.05, vorn.y * 0.05), zk);
-      b.knieschoner.scale.set(0.045, 0.08, 0.072);
-      ausrichten(b.knieschoner, minus(knie, huefte));
-      b.knieschoner.rotation.z -= Math.PI / 2 - 0.1;
-      nachWelt(b.kappe.position, plus(knie, vorn.x * 0.082, vorn.y * 0.082), zk);
-      b.kappe.scale.set(0.016, 0.052, 0.052);
-      ausrichten(b.kappe, minus(knie, huefte));
-      b.kappe.rotation.z -= Math.PI / 2 - 0.1;
-      // Schienbeinschützer.
-      const wade = lern(knie, knoechel, 0.45);
-      nachWelt(b.schienbein.position, plus(wade, vorn.x * 0.025, vorn.y * 0.025), zf);
-      b.schienbein.scale.set(0.028, 0.115, 0.05);
-      ausrichten(b.schienbein, minus(knoechel, knie));
-      b.schienbein.rotation.z -= Math.PI / 2 + 0.0;
-      // Socke über dem Schuh.
-      setze(b.socke, plus(knoechel, 0, 0), zf, plus(knoechel, 0.012, 0.06), zf, 0.04);
-      // Schuh: Mittelpunkt vor und unter dem Knöchel, auf dem Pedal.
-      const sc = plus(knoechel, 0.07, 0.075);
-      nachWelt(b.schuh.position, sc, zf);
-      b.schuh.scale.set(0.135, 0.052, 0.056);
-      b.schuh.rotation.z = nah ? -0.03 : -0.03;
-      nachWelt(b.sohle.position, plus(sc, 0.005, 0.038), zf);
-      b.sohle.scale.set(0.14, 0.017, 0.058);
-    };
-    bein(beinNah, s.knieNah, s.knoechelNah, 1 * Z.huefte, true);
-    bein(beinFern, s.knieFern, s.knoechelFern, -1 * Z.huefte, false);
-
-    // ===== Arme =====
-    const arm = (a: Arm, ellbogen: P, hand: P, vorzeichen: 1 | -1) => {
-      const zs = vorzeichen * Z.schulter;
-      const ze = vorzeichen * Z.ellbogen;
-      const zh = vorzeichen * Z.hand;
-      const schulterP = plus(schulter, -achse.x * 0.02, -achse.y * 0.02);
-      setze(a.oberarm, schulterP, zs, ellbogen, ze, 0.046);
-      setze(a.unterarm, ellbogen, ze, hand, zh, 0.034);
-      nachWelt(a.ellbogenKugel.position, ellbogen, ze);
-      a.ellbogenKugel.scale.setScalar(0.05);
-      // Ellbogenschoner: auf der Außenseite des Gelenks, also dort, wohin der Ellbogen knickt.
-      const mitte = lern(schulterP, hand, 0.5);
-      const aussen = norm(minus(ellbogen, mitte));
-      nachWelt(a.ellbogenSchoner.position, plus(ellbogen, aussen.x * 0.032, aussen.y * 0.032), ze);
-      a.ellbogenSchoner.scale.set(0.03, 0.07, 0.06);
-      ausrichten(a.ellbogenSchoner, minus(hand, schulterP));
-      a.ellbogenSchoner.rotation.z -= Math.PI / 2;
-      // Handschuh-Manschette am Handgelenk und die Faust darum.
-      const handgelenk = lern(ellbogen, hand, 0.82);
-      setze(a.manschette, handgelenk, ze + (zh - ze) * 0.82, hand, zh, 0.04);
-      nachWelt(a.faust.position, hand, zh);
-      a.faust.scale.set(0.05, 0.045, 0.058);
-      nachWelt(a.daumen.position, plus(hand, 0.02, 0.035), zh - vorzeichen * 0.01);
-      a.daumen.scale.set(0.022, 0.016, 0.018);
-    };
-    arm(armNah, s.ellbogenNah, s.hand, 1);
-    arm(armFern, s.ellbogenFern, s.handFern ?? s.hand, -1);
+      // ---- Arm ----
+      const sj = spine(0.9).addScaledVector(bauch, 0.012).add(v3(0, 0, z * 0.19));
+      const innen = spine(0.84).add(v3(0, 0, z * 0.07));
+      const handP = i === 1 && s.handFern ? s.handFern : s.hand;
+      const hd = nw(handP, z * (frei || s.handFern ? 0.34 : GRIFF_Z));
+      const el = frei ? nw(i === 0 ? s.ellbogenNah : s.ellbogenFern, z * 0.27) : gelenk(sj, hd, OBERARM, UNTERARM, v3(-0.12, 0.42, z * 0.95));
+      const knick = el.clone().sub(sj.clone().lerp(hd, 0.5));
+      if (knick.lengthSq() < 0.001) knick.set(0, 0.2, z);
+      armHaut[i]!.formen((r) => {
+        const t = -0.3 + (r / (RINGE_GLIED - 1)) * 2.04;
+        // Der Ärmel setzt im Rumpf an und läuft in einem Zug über die Schulter.
+        const g = t < 0.2 ? glied(innen, sj, el, 1 + t * (t < 0 ? 3 : 1), 0.3) : glied(sj, el, hd, t);
+        const [v, h, q] = ARM(t);
+        return { mitte: g.p, tangente: g.t, vorn: knick, rVorn: v!, rHinten: h!, rSeite: q! };
+      });
+      manschette[i]!.formen((r) => {
+        const g = glied(sj, el, hd, 1.56 + r * 0.035);
+        const w = r === 0 ? 0.037 : 0.0415 - r * 0.0022;
+        return { mitte: g.p, tangente: g.t, vorn: knick, rVorn: w, rHinten: w, rSeite: w };
+      });
+      const ha = haende[i]!;
+      ha.position.copy(hd);
+      const zu = hd.clone().sub(el).normalize();
+      ha.rotation.set(0, -Math.asin(Math.max(-0.6, Math.min(0.6, zu.z))) * 0.7, Math.atan2(zu.y, zu.x), 'ZYX');
+    });
   };
 
   return { gruppe: wurzel, setzen };

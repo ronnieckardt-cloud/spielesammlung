@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   POP_FENSTER,
   POP_VOLL,
+  STAMM_MARKE,
   TEMPO_MAX,
   bodenHoehe,
   bodenSteigung,
@@ -10,9 +11,7 @@ import {
   lueckeKante,
 } from './logik';
 import type { Gelaende, Lauf } from './logik';
-import { mischen } from './farben';
 import { streu } from './umgebung';
-import type { Palette } from './umgebung';
 
 /**
  * Alles, was auf und neben der Strecke steht: Rampen, Kanten, Schilder, Tore, Münzen,
@@ -186,6 +185,44 @@ function muenzTextur(): THREE.CanvasTexture {
   return textur(c);
 }
 
+function rindenTextur(): THREE.CanvasTexture {
+  const [c, x] = leinwand(256, 256);
+  x.fillStyle = '#5b4632';
+  x.fillRect(0, 0, 256, 256);
+  // Längsrisse der Borke: das Bild läuft mit u um den Stamm, mit v an ihm entlang.
+  for (let i = 0; i < 420; i++) {
+    const h = 18 + streu(i, 3) * 70;
+    x.fillStyle = streu(i, 4) < 0.55 ? `rgba(24,15,8,${0.25 + streu(i, 5) * 0.45})` : `rgba(168,134,98,${0.15 + streu(i, 5) * 0.3})`;
+    x.fillRect(streu(i, 1) * 256, streu(i, 2) * 256 - h / 2, 1.5 + streu(i, 6) * 4, h);
+  }
+  for (let i = 0; i < 26; i++) {
+    x.fillStyle = `rgba(96,122,58,${0.12 + streu(i, 8) * 0.25})`;
+    x.beginPath();
+    x.ellipse(streu(i, 9) * 256, streu(i, 10) * 256, 6 + streu(i, 11) * 18, 5 + streu(i, 12) * 12, 0, 0, 7);
+    x.fill();
+  }
+  return textur(c, true);
+}
+
+function schnittTextur(): THREE.CanvasTexture {
+  const [c, x] = leinwand(128, 128);
+  x.fillStyle = '#c79a63';
+  x.fillRect(0, 0, 128, 128);
+  for (let i = 1; i < 15; i++) {
+    x.strokeStyle = i % 3 ? 'rgba(130,84,40,0.45)' : 'rgba(96,58,24,0.6)';
+    x.lineWidth = 1 + (i % 3);
+    x.beginPath();
+    x.ellipse(64 + i * 0.3, 64, i * 4.2, i * 4, 0, 0, 7);
+    x.stroke();
+  }
+  x.strokeStyle = '#4a3622';
+  x.lineWidth = 9;
+  x.beginPath();
+  x.arc(64, 64, 61, 0, 7);
+  x.stroke();
+  return textur(c);
+}
+
 function leuchtTextur(farbe = '255,255,255'): THREE.CanvasTexture {
   const [c, x] = leinwand(128, 128);
   const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -288,7 +325,7 @@ function lueckeFreiBis(g: Gelaende, x: number): number {
   return l ? lueckeKante(l) - 1e-4 : x;
 }
 
-export function weltBauen(g: Gelaende, p: Palette, umgebung: THREE.Texture | null, ruhig: boolean): Welt3D {
+export function weltBauen(g: Gelaende, umgebung: THREE.Texture | null, ruhig: boolean): Welt3D {
   const gruppe = new THREE.Group();
   const geometrien: THREE.BufferGeometry[] = [];
   const stoffe: THREE.Material[] = [];
@@ -536,8 +573,7 @@ export function weltBauen(g: Gelaende, p: Palette, umgebung: THREE.Texture | nul
   const zonen: Zone[] = [];
   const laengeZone = TEMPO_MAX * POP_FENSTER;
   const laengeVoll = TEMPO_MAX * POP_VOLL;
-  for (const l of g.luecken) {
-    const a = lueckeKante(l);
+  for (const a of [...g.luecken.map(lueckeKante), ...g.staemme.map((x) => x - STAMM_MARKE)]) {
     const SPALTEN = 22;
     const pos: number[] = [];
     const farb: number[] = [];
@@ -551,11 +587,11 @@ export function weltBauen(g: Gelaende, p: Palette, umgebung: THREE.Texture | nul
       const voll = dA <= laengeVoll;
       const y = bodenHoehe(g, Math.min(wx, a - 1e-4));
       const hoch = voll ? 0.5 + 0.9 * (1 - dA / laengeVoll) : 0.28;
-      const al = Math.min(0.95, (voll ? 0.55 + 0.3 * (1 - dA / laengeVoll) : 0.3) * 1.25);
+      const al = Math.min(0.95, (voll ? 0.55 + 0.3 * (1 - dA / laengeVoll) : 0.3) * 0.62);
       pos.push(wx, y + 0.03, -1.0, wx, y + 0.03 + hoch * 1.15, -1.0);
       farb.push(1, 0.77, 0.16, al, 1, 0.77, 0.16, 0);
       bodenPos.push(wx, y + 0.06, -0.9, wx, y + 0.06, 0.9);
-      const ba = voll ? 0.5 + 0.4 * (1 - dA / laengeVoll) : 0.2;
+      const ba = voll ? 0.34 + 0.34 * (1 - dA / laengeVoll) : 0.1 * (k / SPALTEN) * 2;
       bodenFarb.push(1, 0.85, 0.3, ba, 1, 0.85, 0.3, ba);
     }
     for (let k = 0; k < SPALTEN; k++) {
@@ -591,124 +627,40 @@ export function weltBauen(g: Gelaende, p: Palette, umgebung: THREE.Texture | nul
     zonen.push({ a, vorhang, boden, stoffV: sV, stoffB: sB, index: g.absprung.findIndex((x) => Math.abs(x - a) < 0.01) });
   }
 
-  // ======================== Gras, Blumen, Steine ========================
-  const rnd = (n: number, k: number) => streu(n, k);
-  // Ein Büschel: drei gekreuzte Halme.
-  const halmPos: number[] = [];
-  const halmIdx: number[] = [];
-  for (let k = 0; k < 3; k++) {
-    const w = (k / 3) * Math.PI;
-    const dx = Math.cos(w) * 0.05;
-    const dz = Math.sin(w) * 0.05;
-    const b = halmPos.length / 3;
-    halmPos.push(-dx, 0, -dz, dx, 0, dz, dx * 0.2 + 0.015, 0.2, dz * 0.2);
-    halmIdx.push(b, b + 1, b + 2);
-  }
-  const buescheGeo = geo(new THREE.BufferGeometry());
-  buescheGeo.setAttribute('position', new THREE.Float32BufferAttribute(halmPos, 3));
-  buescheGeo.setIndex(halmIdx);
-  buescheGeo.computeVertexNormals();
-  const buescheStoff = stoff(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }));
-
-  const stellen: { x: number; z: number; s: number; farbe: number }[] = [];
-  for (let x = -12; x < g.laenge + 34; x += 0.3) {
-    const xr = x + (rnd(x, 1) - 0.5) * 0.3;
-    if (!frei(xr, 0.5)) continue;
-    // Vorn am Rand: dicht, aber niedrig — sonst verdeckt es dem Rad die Reifen.
-    stellen.push({ x: xr, z: 1.6 + rnd(x, 2) * 0.5, s: 0.55 + rnd(x, 3) * 0.5, farbe: Math.floor(rnd(x, 4) * 3) });
-    if (rnd(x, 5) < 0.45) stellen.push({ x: xr + 0.2, z: 1.15 + rnd(x, 6) * 0.45, s: 0.4 + rnd(x, 7) * 0.4, farbe: Math.floor(rnd(x, 8) * 3) });
-    // Hinter der Bahn: Gras, höher.
-    if (rnd(x, 9) < 0.6) stellen.push({ x: xr, z: -1.1 - rnd(x, 10) * 4.6, s: 1.0 + rnd(x, 11) * 0.9, farbe: Math.floor(rnd(x, 12) * 3) });
-  }
-  const buesche = new THREE.InstancedMesh(buescheGeo, buescheStoff, stellen.length);
+  // ======================== Baumstämme quer über dem Weg ========================
+  const rinde = tex(rindenTextur());
+  const holzRinde = stoff(new THREE.MeshStandardMaterial({ map: rinde, bumpMap: rinde, bumpScale: 3, roughness: 0.95 }));
+  const holzSchnitt = stoff(new THREE.MeshStandardMaterial({ map: tex(schnittTextur()), roughness: 0.8 }));
+  const stammGeo = geo(new THREE.CylinderGeometry(0.2, 0.225, 3.6, 20, 6).rotateX(Math.PI / 2));
   {
-    const o = new THREE.Object3D();
-    const c = new THREE.Color();
-    stellen.forEach((st, i) => {
-      o.position.set(st.x, bodenHoehe(g, st.x) - 0.01, st.z);
-      o.rotation.set(0, rnd(i, 13) * Math.PI, 0);
-      o.scale.set(st.s, st.s * (0.8 + rnd(i, 14) * 0.5), st.s);
-      o.updateMatrix();
-      buesche.setMatrixAt(i, o.matrix);
-      c.set(p.gras[st.farbe]!);
-      buesche.setColorAt(i, c);
-    });
-    buesche.count = stellen.length;
+    // Kein Dreher kommt aus der Natur: leicht krumm und knorrig.
+    const q = stammGeo.getAttribute('position');
+    for (let i = 0; i < q.count; i++) {
+      const w = Math.atan2(q.getY(i), q.getX(i));
+      const k = 1 + 0.05 * Math.sin(w * 3 + q.getZ(i) * 2) + 0.03 * Math.sin(w * 7 - q.getZ(i) * 5);
+      q.setXYZ(i, q.getX(i) * k, q.getY(i) * k + 0.03 * Math.cos(q.getZ(i) * 0.9), q.getZ(i));
+    }
+    stammGeo.computeVertexNormals();
   }
-  buesche.frustumCulled = false;
-  gruppe.add(buesche);
-
-  // Blumen: ein Stiel und eine Blüte; nachts leuchten sie (Pilze).
-  const blumenStellen: { x: number; z: number; h: number }[] = [];
-  for (let x = -8; x < g.laenge + 30; x += 1.9) {
-    const xr = x + rnd(x, 21) * 1.4;
-    if (!frei(xr, 0.5) || rnd(x, 22) < 0.3) continue;
-    blumenStellen.push({ x: xr, z: rnd(x, 23) < 0.7 ? 1.25 + rnd(x, 24) * 0.8 : -1.2 - rnd(x, 25) * 3.5, h: 0.2 + rnd(x, 26) * 0.12 });
-  }
-  const bluetenStoff = stoff(
-    new THREE.MeshStandardMaterial({ roughness: 0.6, emissive: p.nacht ? '#ffffff' : '#000000', emissiveIntensity: p.nacht ? 0.75 : 0 }),
-  );
-  const bluetenGeo = geo(new THREE.SphereGeometry(0.06, 8, 6));
-  const stielGeo = geo(new THREE.CylinderGeometry(0.006, 0.006, 1, 5).translate(0, 0.5, 0));
-  const stielStoff = stoff(new THREE.MeshLambertMaterial({ color: p.gras[2] }));
-  const bluten = new THREE.InstancedMesh(bluetenGeo, bluetenStoff, Math.max(1, blumenStellen.length));
-  const stiele = new THREE.InstancedMesh(stielGeo, stielStoff, Math.max(1, blumenStellen.length));
-  {
-    const o = new THREE.Object3D();
-    const c = new THREE.Color();
-    blumenStellen.forEach((b, i) => {
-      const y = bodenHoehe(g, b.x);
-      o.position.set(b.x, y, b.z);
-      o.rotation.set(0, 0, 0);
-      o.scale.set(1, b.h, 1);
-      o.updateMatrix();
-      stiele.setMatrixAt(i, o.matrix);
-      o.position.set(b.x, y + b.h, b.z);
-      o.scale.set(1, 0.8, 1);
-      o.updateMatrix();
-      bluten.setMatrixAt(i, o.matrix);
-      c.set(p.blumen[Math.floor(rnd(i, 27) * p.blumen.length)]!);
-      bluten.setColorAt(i, c);
-    });
-    bluten.count = blumenStellen.length;
-    stiele.count = blumenStellen.length;
-  }
-  bluten.frustumCulled = false;
-  stiele.frustumCulled = false;
-  gruppe.add(bluten, stiele);
-
-  // Steine: unregelmäßige Brocken am Rand der Bahn.
-  const steinStellen: { x: number; z: number; s: number }[] = [];
-  for (let x = -10; x < g.laenge + 30; x += 2.6) {
-    const xr = x + rnd(x, 31) * 2.2;
-    if (!frei(xr, 0.5) || rnd(x, 32) < 0.35) continue;
-    steinStellen.push({
-      x: xr,
-      z: rnd(x, 33) < 0.65 ? 1.2 + rnd(x, 34) * 0.9 : -1.3 - rnd(x, 35) * 3.2,
-      s: 0.07 + rnd(x, 36) * 0.18,
-    });
-  }
-  const steinGeo = geo(new THREE.IcosahedronGeometry(1, 0));
-  const steinStoff = stoff(new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }));
-  const steine = new THREE.InstancedMesh(steinGeo, steinStoff, Math.max(1, steinStellen.length));
-  {
-    const o = new THREE.Object3D();
-    const c = new THREE.Color();
-    steinStellen.forEach((s, i) => {
-      o.position.set(s.x, bodenHoehe(g, s.x) + s.s * 0.15, s.z);
-      o.rotation.set(rnd(i, 37) * 3, rnd(i, 38) * 3, rnd(i, 39) * 3);
-      o.scale.set(s.s * (1 + rnd(i, 40) * 0.5), s.s * 0.65, s.s * (0.8 + rnd(i, 41) * 0.5));
-      o.updateMatrix();
-      steine.setMatrixAt(i, o.matrix);
-      c.set(mischen(p.stein, rnd(i, 42) < 0.5 ? '#000000' : '#ffffff', 0.08 + rnd(i, 43) * 0.12));
-      steine.setColorAt(i, c);
-    });
-    steine.count = steinStellen.length;
-  }
-  steine.castShadow = true;
-  steine.receiveShadow = true;
-  steine.frustumCulled = false;
-  gruppe.add(steine);
+  const astGeo = geo(new THREE.CylinderGeometry(0.03, 0.055, 0.3, 8).translate(0, 0.3, 0));
+  const staemme = g.staemme.map((x, i) => {
+    const m = new THREE.Mesh(stammGeo, [holzRinde, holzSchnitt, holzSchnitt]);
+    for (const [z, w] of [[1.1, 0.5], [-0.9, -0.9]] as const) {
+      const a = new THREE.Mesh(astGeo, holzRinde);
+      a.position.z = z;
+      a.rotation.z = w + i;
+      a.castShadow = true;
+      m.add(a);
+    }
+    m.position.set(x, bodenHoehe(g, x) + 0.19, 0);
+    m.rotation.y = (streu(i, 91) - 0.5) * 0.16;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    gruppe.add(m);
+    return { m, x, dreh: m.rotation.y, treffer: -1 };
+  });
+  let bekanntVorbei = 0;
+  let bekanntTreffer = 0;
 
   // ======================== Umschalten je Bild ========================
   const dummy = new THREE.Object3D();
@@ -718,6 +670,23 @@ export function weltBauen(g: Gelaende, p: Palette, umgebung: THREE.Texture | nul
   let letzterMarkenStand = -1;
 
   const aktualisieren = (lauf: Lauf, kameraX: number, uhr: number) => {
+    // --- Baumstämme: ein gestreifter rollt zur Seite ---
+    if (lauf.stammVorbei.size < bekanntVorbei) bekanntVorbei = bekanntTreffer = 0;
+    if (lauf.stammVorbei.size > bekanntVorbei) {
+      if (lauf.stammTreffer > bekanntTreffer) {
+        const letzter = [...lauf.stammVorbei].pop()!;
+        staemme[letzter]!.treffer = uhr;
+      }
+      bekanntVorbei = lauf.stammVorbei.size;
+      bekanntTreffer = lauf.stammTreffer;
+    }
+    for (const st of staemme) {
+      if (st.treffer < 0) continue;
+      const t = 1 - Math.exp(-(uhr - st.treffer) * 2.2);
+      const x = st.x + t * 1.9;
+      st.m.position.set(x, bodenHoehe(g, x) + 0.19, -t * 1.9);
+      st.m.rotation.set(0, st.dreh + t * 0.9, -t * 9, 'YXZ');
+    }
     // --- Münzen: nur die im Bild, nur die noch nicht eingesammelten ---
     const von = kameraX - 16;
     const bis = kameraX + 28;
@@ -789,10 +758,6 @@ export function weltBauen(g: Gelaende, p: Palette, umgebung: THREE.Texture | nul
     muenzLeuchten.dispose();
     padLeuchten.dispose();
     marken.dispose();
-    buesche.dispose();
-    bluten.dispose();
-    stiele.dispose();
-    steine.dispose();
   };
 
   return { gruppe, aktualisieren, freigeben };

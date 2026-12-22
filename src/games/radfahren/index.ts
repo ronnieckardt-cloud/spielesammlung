@@ -3,9 +3,8 @@ import { FlowMtb } from './FlowMtb';
 import { MtbIcon } from './Icon';
 
 /**
- * Nicht duellfähig: Es gibt keine Levelnummer — jede Runde ist eine eigene
- * Strecke. Ein Duell bräuchte für beide Spieler dieselbe Strecke, das wäre
- * eine spätere Erweiterung über `startLevel`.
+ * Die Strecken sind nummeriert und für alle gleich, ein Duell wäre also möglich. Freigeschaltet ist es noch
+ * nicht: Dafür muss erst der Server dieses Spiel als duellfähig kennen.
  */
 export const radfahren: GameApi = {
   id: 'radfahren',

@@ -24,6 +24,10 @@ export type Tageszeit = {
   /** 0 = Tag, 1 = Lichter an. */
   lichter: number;
   belichtung: number;
+  /** Sternenhimmel mit Mondscheibe statt Sonne (nur Flow MTB). */
+  nacht?: boolean;
+  /** 0 bis 1: wie viel Himmel bewölkt ist. Fehlt es, gilt die Bewölkung von Palm Drive. */
+  wolken?: number;
 };
 
 const f = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
@@ -62,8 +66,8 @@ export const ZEITEN: Record<'tag' | 'abend', Tageszeit> = {
   },
 };
 
-export function himmelBacken(renderer: THREE.WebGLRenderer, t: Tageszeit) {
-  const ziel = new THREE.WebGLRenderTarget(2048, 1024, {
+export function himmelBacken(renderer: THREE.WebGLRenderer, t: Tageszeit, breite = 2048) {
+  const ziel = new THREE.WebGLRenderTarget(breite, breite / 2, {
     type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping,
   });
   const stoff = new THREE.ShaderMaterial({
@@ -73,11 +77,13 @@ export function himmelBacken(renderer: THREE.WebGLRenderer, t: Tageszeit) {
       uSonne: { value: t.sonne }, uSonnenfarbe: { value: t.sonnenfarbe },
       uZenit: { value: t.zenit }, uMitte: { value: t.mitte }, uHorizont: { value: t.horizont },
       uHell: { value: t.wolkeHell }, uDunkel: { value: t.wolkeDunkel }, uDunst: { value: t.dunst },
+      uNacht: { value: t.nacht ? 1 : 0 }, uWolken: { value: t.wolken ?? 1 },
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
       uniform vec3 uSonne, uSonnenfarbe, uZenit, uMitte, uHorizont, uHell, uDunkel, uDunst;
+      uniform float uNacht, uWolken;
       float h(vec3 p){ p = fract(p*.3183099+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
       float n(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
         return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
@@ -90,12 +96,18 @@ export function himmelBacken(renderer: THREE.WebGLRenderer, t: Tageszeit) {
         float y=max(r.y,0.);
         vec3 c=mix(uHorizont,uMitte,smoothstep(0.,.28,y)); c=mix(c,uZenit,smoothstep(.2,.95,y));
         float s=max(dot(r,uSonne),0.);
-        c+=uSonnenfarbe*(pow(s,6.)*.16+pow(s,48.)*.45+pow(s,420.)*2.5);
+        c+=uSonnenfarbe*(pow(s,6.)*.16+pow(s,48.)*.45+pow(s,420.)*2.5*(1.-uNacht));
+        if(uNacht>.5){
+          vec3 z=r*190.; vec3 zi=floor(z); float st=h(zi+.5); float a=length(fract(z)-.5);
+          c+=vec3(.8,.9,1.2)*smoothstep(.972,1.,st)*smoothstep(.34,.0,a)*smoothstep(.02,.25,r.y)*2.2;
+          float m=acos(clamp(dot(r,uSonne),-1.,1.));
+          c=mix(c,vec3(1.9,1.95,2.1)*(.78+.3*fbm(r*26.)),smoothstep(.036,.0335,m));
+        }
         if(r.y>.015){
           vec2 p=r.xz/(r.y+.13)*1.15+vec2(3.4,1.2);
-          float d=dichte(p);
+          float d=dichte(p)*uWolken;
           // Selbstschatten: ein Schritt zur Sonne hin. Ist es dort dichter, liegt man im Schatten.
-          float d2=dichte(p+normalize(uSonne.xz)*.16);
+          float d2=dichte(p+normalize(uSonne.xz)*.16)*uWolken;
           float licht=clamp(.75+(d-d2)*1.5-d*.35,0.,1.);
           vec3 wk=mix(uDunkel,uHell,licht)+uSonnenfarbe*pow(s,12.)*.7*(1.-d*.6);
           float cirrus=smoothstep(.52,.9,fbm(vec3(p.x*.35,p.y*1.6,9.)))*.3;

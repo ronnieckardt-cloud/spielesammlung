@@ -1,3 +1,5 @@
+import type { Wischrichtung } from './tricks';
+
 /**
  * Die Wischerkennung für den Absprung — rein, ohne Browser, damit sie sich
  * prüfen lässt.
@@ -47,4 +49,19 @@ export function fingerBewegen(f: Finger, x: number, y: number): boolean {
   if (!wischNachOben(f.x, f.y, x, y)) return false;
   f.ausgeloest = true;
   return true;
+}
+
+/**
+ * Wie `fingerBewegen`, aber für alle vier Richtungen: hoch = Absprung, die anderen drei sind Tricks
+ * (`tricks.ts`). Quer braucht einen etwas längeren Weg — der Daumen rutscht beim Absprung leicht zur Seite.
+ */
+export function wischRichtung(f: Finger, x: number, y: number): Wischrichtung | null {
+  if (f.ausgeloest) return null;
+  if (fingerBewegen(f, x, y)) return 'hoch';
+  const dx = x - f.x;
+  const dy = y - f.y;
+  const r: Wischrichtung | null =
+    dy >= WISCH_SCHWELLE && dy >= Math.abs(dx) * WISCH_STEILHEIT ? 'runter' : Math.abs(dx) >= 24 && Math.abs(dx) > Math.abs(dy) * 1.2 ? (dx < 0 ? 'links' : 'rechts') : null;
+  if (r) f.ausgeloest = true;
+  return r;
 }

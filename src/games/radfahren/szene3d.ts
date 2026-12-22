@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { empfaengtSchatten, schattenEinrichten, umgebungBauen, wirftSchatten } from '../laufen/licht';
+import { himmelBacken } from '../../kuestenstadt/himmel';
+import type { Tageszeit } from '../../kuestenstadt/himmel';
+import { schattenEinrichten, wirftSchatten } from '../laufen/licht';
 import { nachbearbeitungBauen } from '../laufen/effekte';
 import type { Nachbearbeitung, Stufe } from '../laufen/effekte';
 import { skelettBerechnen, sturzSkelett } from './fahrer';
@@ -7,9 +9,13 @@ import type { FahrerPose, Skelett } from './fahrer';
 import { fahrerBauen } from './fahrer3d';
 import { gelaendeBauen3d } from './gelaende3d';
 import type { Gelaende3D } from './gelaende3d';
-import { TEMPO_MAX, bodenHoehe } from './logik';
+import { landschaftBauen } from './landschaft3d';
+import type { Landschaft3D } from './landschaft3d';
+import { TEMPO_MAX, bodenHoehe, bodenSteigung } from './logik';
+import { bodenStoff, oberflaechenBauen } from './oberflaeche3d';
+import { whipDrehung } from './tricks';
 import type { Lauf } from './logik';
-import { PALETTEN, himmelZeichnen } from './umgebung';
+import { PALETTEN } from './umgebung';
 import type { Palette } from './umgebung';
 import { radBauen } from './rad3d';
 import { radGeometrie } from './radgeo';
@@ -64,67 +70,60 @@ export type Pruefstand = Partial<FahrerPose> & {
   sturz?: { zeit: number; schlaff: number; drehung: number };
 };
 
-/** Licht und Farbton je Umgebung — dieselben vier wie in `PALETTEN`. */
-type Stimmung = {
-  sonne: number;
-  sonneStaerke: number;
-  sonnenLage: [number, number, number];
-  hemiStaerke: number;
-  hemiHimmel: string;
-  hemiBoden: string;
-  gegenFarbe: number;
-  gegenStaerke: number;
-  belichtung: number;
-  spiegelung: number;
-  scheinwerfer: boolean;
-};
-
+/**
+ * Tageszeit je Umgebung: Wiese am Vormittag, Abendrot im Gegenlicht, Mondnacht, Herbstnachmittag.
+ *
+ * Der Himmel wird einmal in ein HDR-Bild gerechnet (`kuestenstadt/himmel.ts`) und ist zugleich Hintergrund **und**
+ * Lichtquelle: Lack, Visier und Wasser spiegeln genau den Himmel, den man sieht.
+ */
+const f3 = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
+type Stimmung = Tageszeit & { fuell: number; gegen: number; gegenFarbe: number; nebelNah: number; nebelFern: number; scheinwerfer: boolean };
 const STIMMUNGEN: readonly Stimmung[] = [
-  // Wiese
-  { sonne: 0xfff2d8, sonneStaerke: 2.2, sonnenLage: [-6, 11, 9], hemiStaerke: 0.95, hemiHimmel: '#dff0ff', hemiBoden: '#8a6a45', gegenFarbe: 0xbfe3f4, gegenStaerke: 0.45, belichtung: 1.0, spiegelung: 1, scheinwerfer: false },
-  // Abendrot
-  { sonne: 0xffa56a, sonneStaerke: 2.1, sonnenLage: [9, 5, 9], hemiStaerke: 0.85, hemiHimmel: '#f2b08a', hemiBoden: '#6a3c2c', gegenFarbe: 0xffc9a0, gegenStaerke: 0.4, belichtung: 1.0, spiegelung: 0.8, scheinwerfer: false },
-  // Nacht
-  { sonne: 0x9db8ff, sonneStaerke: 1.7, sonnenLage: [-6, 10, 9], hemiStaerke: 1.05, hemiHimmel: '#5a74b8', hemiBoden: '#2a3354', gegenFarbe: 0x7f98e0, gegenStaerke: 0.6, belichtung: 1.15, spiegelung: 0.45, scheinwerfer: true },
-  // Herbst
-  { sonne: 0xffe0ad, sonneStaerke: 2.1, sonnenLage: [-8, 8, 9], hemiStaerke: 0.9, hemiHimmel: '#f0e2c0', hemiBoden: '#94603a', gegenFarbe: 0xffe9c8, gegenStaerke: 0.4, belichtung: 1.0, spiegelung: 0.9, scheinwerfer: false },
+  {
+    sonne: new THREE.Vector3(-0.52, 0.56, 0.5).normalize(), sonnenfarbe: f3(1, 0.93, 0.8), sonnenkraft: 3.3, umgebung: 0.8,
+    zenit: f3(0.05, 0.17, 0.47), mitte: f3(0.18, 0.42, 0.8), horizont: f3(0.64, 0.8, 0.93), wolkeHell: f3(1.3, 1.27, 1.22), wolkeDunkel: f3(0.55, 0.63, 0.75), dunst: f3(0.6, 0.75, 0.87),
+    wasser: 0, lichter: 0, belichtung: 1.0, wolken: 0.85, fuell: 0.25, gegen: 0.35, gegenFarbe: 0xdcebff, nebelNah: 45, nebelFern: 520, scheinwerfer: false,
+  },
+  {
+    sonne: new THREE.Vector3(0.62, 0.2, -0.62).normalize(), sonnenfarbe: f3(1, 0.66, 0.4), sonnenkraft: 4.4, umgebung: 1.05,
+    zenit: f3(0.07, 0.09, 0.27), mitte: f3(0.42, 0.24, 0.42), horizont: f3(1.4, 0.58, 0.25), wolkeHell: f3(1.7, 0.68, 0.38), wolkeDunkel: f3(0.3, 0.2, 0.34), dunst: f3(0.8, 0.48, 0.38),
+    wasser: 0, lichter: 0, belichtung: 0.95, wolken: 1, fuell: 0.35, gegen: 1.25, gegenFarbe: 0xffc9a4, nebelNah: 30, nebelFern: 330, scheinwerfer: false,
+  },
+  {
+    sonne: new THREE.Vector3(-0.36, 0.46, -0.78).normalize(), sonnenfarbe: f3(0.55, 0.7, 1), sonnenkraft: 2.1, umgebung: 1.7,
+    zenit: f3(0.006, 0.013, 0.045), mitte: f3(0.017, 0.036, 0.1), horizont: f3(0.06, 0.105, 0.2), wolkeHell: f3(0.12, 0.16, 0.26), wolkeDunkel: f3(0.014, 0.02, 0.045), dunst: f3(0.045, 0.075, 0.15),
+    wasser: 0, lichter: 1, belichtung: 1.7, nacht: true, wolken: 0.55, fuell: 0.12, gegen: 0.5, gegenFarbe: 0x9db8ff, nebelNah: 30, nebelFern: 380, scheinwerfer: true,
+  },
+  {
+    sonne: new THREE.Vector3(-0.72, 0.36, 0.42).normalize(), sonnenfarbe: f3(1, 0.8, 0.54), sonnenkraft: 4.1, umgebung: 0.8,
+    zenit: f3(0.1, 0.22, 0.46), mitte: f3(0.36, 0.52, 0.7), horizont: f3(0.98, 0.84, 0.62), wolkeHell: f3(1.35, 1.22, 1.02), wolkeDunkel: f3(0.6, 0.56, 0.56), dunst: f3(0.82, 0.7, 0.54),
+    wasser: 0, lichter: 0, belichtung: 0.92, wolken: 1, fuell: 0.25, gegen: 0.4, gegenFarbe: 0xffe9c8, nebelNah: 28, nebelFern: 360, scheinwerfer: false,
+  },
 ];
+
+/**
+ * Farben der Landschaft. Die Palette der 2-D-Zeichnung ist für flache Flächen gemacht; unter echtem Licht
+ * wirkt ihr Grün wie Kunstrasen. Gras ist in Wahrheit grau-gelblich, Erde kaum orange.
+ */
+const LAND: readonly { stein: string; gras: Palette['gras']; boden: Palette['boden'] }[] = [
+  { stein: '#807a70', gras: ['#566b32', '#7d8646', '#40542a'], boden: { saum: '#a58b69', oben: '#6d563e', rost: '#5b4632', tief: '#33271b' } },
+  { stein: '#857a6c', gras: ['#626b34', '#87833f', '#48522a'], boden: { saum: '#a08667', oben: '#69523f', rost: '#544032', tief: '#2f211a' } },
+  { stein: '#5b6170', gras: ['#3a5a4c', '#4b6f5c', '#29443a'], boden: { saum: '#6b7084', oben: '#474c60', rost: '#363b4e', tief: '#161924' } },
+  { stein: '#8c7a64', gras: ['#80703a', '#a38a4a', '#5e582e'], boden: { saum: '#aa8a62', oben: '#765639', rost: '#604228', tief: '#341f14' } },
+];
+const landPalette = (biom: number): Palette => {
+  const i = ((biom % PALETTEN.length) + PALETTEN.length) % PALETTEN.length;
+  return { ...PALETTEN[i]!, ...LAND[i]! };
+};
 
 const stimmungVon = (biom: number): Stimmung => STIMMUNGEN[((biom % STIMMUNGEN.length) + STIMMUNGEN.length) % STIMMUNGEN.length]!;
 
-/** Der Himmel als Bild auf dem Hintergrund — **fest am Bildschirm**, siehe `umgebung.ts`. */
-function himmelTextur(p: Palette, breite: number, hoehe: number): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  // Klein genug für ein altes iPad, groß genug für einen weichen Verlauf: Der Himmel hat keine
-  // scharfen Kanten außer der Sonnenscheibe.
-  const faktor = Math.min(1, 640 / Math.max(breite, hoehe));
-  c.width = Math.max(64, Math.round(breite * faktor));
-  c.height = Math.max(64, Math.round(hoehe * faktor));
-  const ctx = c.getContext('2d')!;
-  ctx.scale(faktor, faktor);
-  himmelZeichnen({
-    ctx,
-    breite,
-    hoehe,
-    proMeter: 1,
-    kameraX: 0,
-    g: { wellen: [], kicker: [], laenge: 0, muenzen: [], pads: [], absprung: [], luecken: [] },
-    p,
-    uhr: 0.4,
-    bx: (x) => x,
-    by: (y) => y,
-  });
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.minFilter = THREE.LinearFilter;
-  t.generateMipmaps = false;
-  return t;
-}
-
 /** Entfernung der Kamera von der Bahnebene. Weit genug, dass die Seitenansicht lesbar bleibt, nah genug für Tiefe. */
-const KAMERA_ABSTAND = 28;
+const KAMERA_ABSTAND = 21;
 /** Wie hoch über dem Blickpunkt die Kamera sitzt — sie schaut leicht von oben, damit man Boden und Tiefe sieht. */
-const KAMERA_HOEHE = 6;
+const KAMERA_HOEHE = 3.6;
+/** Die Kamera steht etwas hinter dem Rad und schaut voraus: So liest man den Weg, bevor man ihn fährt. */
+const KAMERA_GIER = -0.2;
 
 export function szene3dBauen(leinwand: HTMLCanvasElement, ruhig = false): Szene3D {
   const renderer = new THREE.WebGLRenderer({
@@ -132,34 +131,30 @@ export function szene3dBauen(leinwand: HTMLCanvasElement, ruhig = false): Szene3
     antialias: true,
     powerPreference: 'high-performance',
   });
-  /*
-   * **Neutrale Tonwertkurve statt ACES.** Der Himmel ist ein gemaltes Bild, kein Licht: Er soll
-   * genau so aussehen, wie er in der Palette steht. ACES zieht Farben im mittleren Bereich
-   * auseinander und verfärbt dabei Hellblau; die neutrale Kurve (Khronos PBR Neutral) lässt alles,
-   * was nicht überstrahlt, unverändert und drückt nur die Glanzlichter zusammen.
-   */
-  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const szene = new THREE.Scene();
-  const kamera = new THREE.PerspectiveCamera(40, 1, 1, 260);
+  const kamera = new THREE.PerspectiveCamera(40, 1, 1.5, 1100);
 
   const frei = sammler();
-  let umgebung = umgebungBauen(renderer);
-  const stoffe = stoffeBauen(umgebung ? umgebung.texture : null);
+  let himmel: ReturnType<typeof himmelBacken> | null = null;
+  const stoffe = stoffeBauen(null);
+  const oberflaechen = oberflaechenBauen();
+  const boden = bodenStoff(oberflaechen);
 
-  const hemi = new THREE.HemisphereLight(0xdaf0ff, 0x7a6a55, 0.95);
+  const hemi = new THREE.HemisphereLight(0xdaf0ff, 0x7a6a55, 0.3);
   szene.add(hemi);
   const sonne = new THREE.DirectionalLight(0xfff2d8, 2.2);
   szene.add(sonne, sonne.target);
   schattenEinrichten(sonne);
-  sonne.shadow.camera.left = -11;
-  sonne.shadow.camera.right = 11;
-  sonne.shadow.camera.top = 11;
-  sonne.shadow.camera.bottom = -11;
-  sonne.shadow.camera.far = 60;
+  sonne.shadow.camera.left = -13;
+  sonne.shadow.camera.right = 15;
+  sonne.shadow.camera.top = 14;
+  sonne.shadow.camera.bottom = -12;
+  sonne.shadow.camera.far = 90;
   sonne.shadow.mapSize.set(2048, 2048);
   // Ein schwaches Gegenlicht von vorn setzt die Silhouette vom Hintergrund ab.
   const gegenlicht = new THREE.DirectionalLight(0xbfe3f4, 0.45);
@@ -261,13 +256,11 @@ export function szene3dBauen(leinwand: HTMLCanvasElement, ruhig = false): Szene3
 
   let breite = 1;
   let hoehe = 1;
-  let himmel: THREE.CanvasTexture | null = null;
   let himmelBiom = -1;
-  let himmelB = 0;
-  let himmelH = 0;
 
   let gelaende: Gelaende3D | null = null;
   let welt: Welt3D | null = null;
+  let landschaft: Landschaft3D | null = null;
   let weltBiom = -1;
   let weltGelaende: unknown = null;
 
@@ -282,31 +275,30 @@ export function szene3dBauen(leinwand: HTMLCanvasElement, ruhig = false): Szene3
       if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true;
     });
   };
-  const nach: Nachbearbeitung = nachbearbeitungBauen(renderer, szene, kamera, stufeNeu, ruhig, '__mtbQualitaet');
+  const nach: Nachbearbeitung = nachbearbeitungBauen(renderer, szene, kamera, stufeNeu, ruhig, '__mtbQualitaet', { staerke: 0.2, schwelle: 2.4 });
 
-  const palette = (biom: number): Palette => PALETTEN[((biom % PALETTEN.length) + PALETTEN.length) % PALETTEN.length]!;
+  const palette = landPalette;
 
-  const himmelSetzen = (p: Palette, biom: number) => {
-    if (himmel && himmelBiom === biom && himmelB === breite && himmelH === hoehe) return;
-    himmel?.dispose();
-    himmel = himmelTextur(p, breite, hoehe);
-    szene.background = himmel;
-    himmelBiom = biom;
-    himmelB = breite;
-    himmelH = hoehe;
-  };
-
+  /** Himmel, Licht und Nebel der Umgebung. Der Himmel wird nur beim Wechsel neu gerechnet. */
   const stimmungSetzen = (biom: number): Stimmung => {
     const s = stimmungVon(biom);
-    sonne.color.set(s.sonne);
-    sonne.intensity = s.sonneStaerke;
-    hemi.color.set(s.hemiHimmel);
-    hemi.groundColor.set(s.hemiBoden);
-    hemi.intensity = s.hemiStaerke;
+    if (himmel && himmelBiom === biom) return s;
+    himmel?.aufraeumen();
+    himmel = himmelBacken(renderer, s);
+    himmelBiom = biom;
+    szene.background = himmel.bild;
+    szene.environment = himmel.umgebung;
+    szene.environmentIntensity = s.umgebung;
+    szene.fog = new THREE.Fog(s.dunst, s.nebelNah, s.nebelFern);
+    sonne.color.copy(s.sonnenfarbe);
+    sonne.intensity = s.sonnenkraft;
+    hemi.color.copy(s.horizont);
+    hemi.groundColor.set(palette(biom).boden.oben);
+    hemi.intensity = s.fuell;
     gegenlicht.color.set(s.gegenFarbe);
-    gegenlicht.intensity = s.gegenStaerke;
-    stoffe.spiegelung(s.spiegelung);
-    strahlLicht.intensity = s.scheinwerfer ? 90 : 0;
+    gegenlicht.intensity = s.gegen;
+    stoffe.spiegeln(himmel.umgebung, s.umgebung);
+    strahlLicht.intensity = s.scheinwerfer ? 140 : 0;
     kegel.visible = s.scheinwerfer;
     return s;
   };
@@ -322,10 +314,14 @@ export function szene3dBauen(leinwand: HTMLCanvasElement, ruhig = false): Szene3
       szene.remove(welt.gruppe);
       welt.freigeben();
     }
-    gelaende = gelaendeBauen3d(lauf.gelaende, p);
-    welt = weltBauen(lauf.gelaende, p, umgebung ? umgebung.texture : null, ruhig);
-    szene.add(gelaende.gruppe, welt.gruppe);
-    empfaengtSchatten(gelaende.gruppe);
+    if (landschaft) {
+      szene.remove(landschaft.gruppe);
+      landschaft.freigeben();
+    }
+    gelaende = gelaendeBauen3d(lauf.gelaende, p, boden, oberflaechen.wasser[1], himmel?.umgebung ?? null);
+    landschaft = landschaftBauen(lauf.gelaende, p, biom, boden, stimmungVon(biom).dunst, ruhig);
+    welt = weltBauen(lauf.gelaende, himmel?.umgebung ?? null, ruhig);
+    szene.add(gelaende.gruppe, landschaft.gruppe, welt.gruppe);
     weltBiom = biom;
     weltGelaende = lauf.gelaende;
   };
@@ -352,12 +348,12 @@ export function szene3dBauen(leinwand: HTMLCanvasElement, ruhig = false): Szene3
   };
 
   /** Setzt Rad und Fahrer nach Haltung und Gelenken. */
-  const modellSetzen = (s: Skelett, geo: ReturnType<typeof radGeometrie>, radDrehung: number) => {
-    rad.aktualisieren({ geo, pedalNah: s.pedalNah, pedalFern: s.pedalFern, radDrehung });
+  const modellSetzen = (s: Skelett, geo: ReturnType<typeof radGeometrie>, radDrehung: number, whip = 0) => {
+    rad.aktualisieren({ geo, pedalNah: s.pedalNah, pedalFern: s.pedalFern, radDrehung, whip });
     fahrer.setzen(s);
     // Der Scheinwerfer sitzt am Lenker.
     strahlLicht.position.set(geo.lenker.x + 0.1, -geo.lenker.y + 0.02, 0);
-    kegel.position.set(geo.lenker.x + 0.1, -geo.lenker.y - 0.15, 0.2);
+    kegel.position.set(geo.lenker.x + 0.1, -geo.lenker.y - 0.15, 0);
     kegel.rotation.z = -0.12;
   };
 
@@ -369,14 +365,15 @@ export function szene3dBauen(leinwand: HTMLCanvasElement, ruhig = false): Szene3
   const pruef = (w: Pruefstand) => {
     const biom = w.biom ?? 0;
     const p = palette(biom);
-    himmelSetzen(p, biom);
-    stimmungSetzen(biom);
+    const st = stimmungSetzen(biom);
+    renderer.toneMappingExposure = st.belichtung;
+    if (landschaft) landschaft.gruppe.visible = false;
     if (gelaende) gelaende.gruppe.visible = false;
     if (welt) welt.gruppe.visible = false;
     if (!pruefboden.parent) szene.add(pruefboden);
     pruefbodenStoff.color.set(p.gras[0]);
 
-    const geo = radGeometrie(w.federVorn ?? 0, w.federHinten ?? 0);
+    const geo = radGeometrie(w.federVorn ?? 0.1, w.federHinten ?? 0.15, 1 - (w.stehen ?? 1));
     const pose: FahrerPose = {
       stehen: w.stehen ?? 1,
       hocke: w.hocke ?? 0,
@@ -385,23 +382,23 @@ export function szene3dBauen(leinwand: HTMLCanvasElement, ruhig = false): Szene3
       kurbel: w.kurbel ?? 0.6,
       wind: w.wind ?? 0.6,
       zeit: w.zeit ?? 0.3,
+      trick: w.trick ?? null,
     };
-    const s = skelettBerechnen({ m: 1, tretlager: geo.tretlager, sattel: geo.sitz, lenker: geo.lenker }, pose);
-    modellSetzen(s, geo, w.radDrehung ?? 0.4);
+    const s = skelettBerechnen({ m: 1, tretlager: geo.tretlager, sattel: geo.sitz, lenker: geo.lenker, echt: true }, pose);
+    modellSetzen(s, geo, w.radDrehung ?? 0.4, w.trick?.art === 'whip' ? whipDrehung(w.trick.t) : 0);
     radHalter.position.set(0, 0, 0);
     radHalter.rotation.z = w.winkel ?? 0;
     fahrerHalter.position.copy(radHalter.position);
     fahrerHalter.rotation.z = radHalter.rotation.z;
     if (w.sturz) {
-      fahrer.setzen(sturzSkelett(1, w.sturz.zeit, w.sturz.schlaff));
+      fahrer.setzen(sturzSkelett(1, w.sturz.zeit, w.sturz.schlaff), true);
       fahrerHalter.position.set(0, 1.3, 0);
       fahrerHalter.rotation.z = -w.sturz.drehung;
       radHalter.position.set(-2.4, 0, 0);
     }
     fleck.visible = false;
 
-    const lage = stimmungVon(biom).sonnenLage;
-    sonne.position.set(lage[0], lage[1], lage[2]);
+    sonne.position.copy(st.sonne).multiplyScalar(30);
     sonne.target.position.set(0, 1, 0);
     kameraSetzen(0, w.mitte ?? 1.7, w.sicht ?? 3.4, { x: 0, y: 0 }, ((w.gier ?? 0) * Math.PI) / 180, ((w.nick ?? 6) * Math.PI) / 180, 18, breite / hoehe);
   };
@@ -418,21 +415,8 @@ export function szene3dBauen(leinwand: HTMLCanvasElement, ruhig = false): Szene3
   };
   leinwand.addEventListener('webglcontextrestored', beiKontextNeu);
   const umgebungErneuern = () => {
-    const alt = umgebung;
-    const neu = umgebungBauen(renderer);
-    szene.traverse((o) => {
-      const m = (o as THREE.Mesh).material;
-      if (!m) return;
-      for (const x of Array.isArray(m) ? m : [m]) {
-        const st = x as THREE.MeshStandardMaterial;
-        if (alt && st.envMap === alt.texture && neu) {
-          st.envMap = neu.texture;
-          st.needsUpdate = true;
-        }
-      }
-    });
-    alt?.dispose();
-    umgebung = neu;
+    himmelBiom = -1;
+    weltBiom = -1;
   };
 
   let zitterZustand = 0x1f123bb5;
@@ -442,6 +426,14 @@ export function szene3dBauen(leinwand: HTMLCanvasElement, ruhig = false): Szene3
   };
 
   const zeichnen = (lauf: Lauf, dt: number) => {
+    // `__mtbInfo = {}` sammelt Zeichenaufrufe und Dreiecke des letzten Bildes (nur zum Messen).
+    const info = (globalThis as { __mtbInfo?: Record<string, number> }).__mtbInfo;
+    if (info) {
+      renderer.info.autoReset = false;
+      info['dreiecke'] = renderer.info.render.triangles;
+      info['aufrufe'] = renderer.info.render.calls;
+      renderer.info.reset();
+    }
     if (kontextNeu) {
       kontextNeu = false;
       umgebungErneuern();
@@ -454,58 +446,63 @@ export function szene3dBauen(leinwand: HTMLCanvasElement, ruhig = false): Szene3
     }
     if (pruefboden.parent) szene.remove(pruefboden);
     if (gelaende) gelaende.gruppe.visible = true;
+    if (landschaft) landschaft.gruppe.visible = true;
     if (welt) welt.gruppe.visible = true;
 
     // `__mtbBiom` ist ein Hilfsmittel für Bildschirmfotos am Rechner.
     const biom = (globalThis as { __mtbBiom?: number }).__mtbBiom ?? lauf.biom;
     const p = palette(biom);
     const stimmung = stimmungSetzen(biom);
-    himmelSetzen(p, biom);
     weltSetzen(lauf, biom, p);
 
     const g = lauf.gelaende;
     const { pose, effekte, sicht } = rigSchritt(rig, lauf, dt);
 
     // --- Rad und Fahrer ---
-    const geo = radGeometrie(rig.federVorn, rig.federHinten);
+    const geo = radGeometrie(0.12 + rig.federVorn * 0.8, 0.16 + rig.federHinten * 0.8, 1 - rig.stehen);
     const gestuerzt = lauf.vorbei && !lauf.gewonnen;
     const sturzDreh = gestuerzt ? Math.min(5.6, lauf.sturzZeit * 5.1) : 0;
-    radHalter.position.set(lauf.x, lauf.y, 0);
-    radHalter.rotation.z = lauf.winkel - sturzDreh;
+    radHalter.position.set(lauf.x, rig.hoehe, 0);
+    // In langen Sprüngen legt er das Rad quer — reine Haltung, die Physik weiß nichts davon.
+    radHalter.rotation.set(rig.stil * 0.3, rig.stil * 0.42, rig.winkel - sturzDreh);
 
     if (rig.sturz) {
       // Der Fahrer löst sich vom Rad: eigene Lage, schlaffe Gelenke.
       const sk = sturzSkelett(1, rig.sturz.zeit, rig.sturz.schlaff);
-      fahrer.setzen(sk);
+      fahrer.setzen(sk, true);
       rad.aktualisieren({ geo, pedalNah: geo.tretlager, pedalFern: geo.tretlager, radDrehung: rig.radDrehung });
       fahrerHalter.position.set(rig.sturz.x, rig.sturz.y, 0);
-      fahrerHalter.rotation.z = -rig.sturz.drehung;
+      fahrerHalter.rotation.set(0, 0, -rig.sturz.drehung);
     } else {
-      const s = skelettBerechnen({ m: 1, tretlager: geo.tretlager, sattel: geo.sitz, lenker: geo.lenker }, pose);
-      modellSetzen(s, geo, rig.radDrehung);
+      const s = skelettBerechnen({ m: 1, tretlager: geo.tretlager, sattel: geo.sitz, lenker: geo.lenker, echt: true }, pose);
+      modellSetzen(s, geo, rig.radDrehung, pose.trick?.art === 'whip' ? whipDrehung(pose.trick.t) : 0);
       fahrerHalter.position.copy(radHalter.position);
-      fahrerHalter.rotation.z = radHalter.rotation.z;
+      fahrerHalter.rotation.copy(radHalter.rotation);
     }
 
     // --- Schatten-Fleck unter dem Rad ---
-    const boden = bodenHoehe(g, lauf.x);
-    const ueber = Math.max(0, lauf.y - boden);
+    const unten = bodenHoehe(g, lauf.x);
+    const ueber = Math.max(0, lauf.y - unten);
     const klein = 1 / (1 + ueber * 0.22);
     fleck.visible = ueber < 9;
-    fleck.position.set(lauf.x + 0.35, boden + 0.04, 0);
+    fleck.position.set(lauf.x, unten + 0.04, 0);
+    fleck.rotation.z = Math.atan(bodenSteigung(g, lauf.x));
     fleck.scale.set(3.4 * klein, 1, 1.5 * klein);
-    fleckStoff.opacity = (stufeJetzt >= 3 ? 0.22 : 0.42) * klein;
+    fleckStoff.opacity = (stufeJetzt >= 3 ? 0.26 : 0.5) * klein;
 
     // --- Licht folgt dem Rad (der Schatten gilt nur für die Nähe) ---
-    sonne.position.set(lauf.x + stimmung.sonnenLage[0], lauf.y + stimmung.sonnenLage[1] + 2, stimmung.sonnenLage[2]);
-    sonne.target.position.set(lauf.x, lauf.y + 1, 0);
+    sonne.target.position.set(lauf.x + 2, lauf.y + 1, 0);
+    sonne.position.copy(sonne.target.position).addScaledVector(stimmung.sonne, 42);
+    gegenlicht.position.set(lauf.x + 6, lauf.y + 5, 14);
+    gegenlicht.target.position.set(lauf.x, lauf.y + 1, 0);
+    gegenlicht.target.updateMatrixWorld();
 
     // --- Kamera ---
     const aspekt = breite / hoehe;
     const zittern = ruhig || rig.schuettel <= 0 ? { x: 0, y: 0 } : { x: (zufall() - 0.5) * rig.schuettel * 0.5, y: (zufall() - 0.5) * rig.schuettel * 0.4 };
     // `kameraY` ist die Höhe, die bei 74 % der Bildhöhe liegt — der Blickpunkt liegt entsprechend darüber.
     const sichtHoehe = sicht / aspekt;
-    kameraSetzen(rig.kameraX, rig.kameraY + 0.24 * sichtHoehe, sicht, zittern, 0, Math.atan(KAMERA_HOEHE / KAMERA_ABSTAND), KAMERA_ABSTAND, aspekt);
+    kameraSetzen(rig.kameraX, rig.kameraY + 0.24 * sichtHoehe, sicht, zittern, KAMERA_GIER, Math.atan(KAMERA_HOEHE / KAMERA_ABSTAND), Math.max(KAMERA_ABSTAND, sichtHoehe * 0.8), aspekt);
 
     // --- Teilchen ---
     if (!ruhig) for (const e of effekte) teilchen.erzeugen(e, p);
@@ -513,6 +510,8 @@ export function szene3dBauen(leinwand: HTMLCanvasElement, ruhig = false): Szene3
     teilchen.skala(hoehe / (2 * Math.tan((kamera.fov * Math.PI) / 360)));
 
     welt?.aktualisieren(lauf, rig.kameraX, rig.uhr);
+    landschaft?.aktualisieren(rig.kameraX, rig.uhr);
+    gelaende?.aktualisieren(ruhig ? 0 : rig.uhr);
 
     // Ein Lichtblitz bei einer perfekten Landung, ganz kurz: das Gegenstück zum Wackeln bei einer harten.
     renderer.toneMappingExposure = stimmung.belichtung * (1 + rig.blitz * 0.22);
@@ -533,8 +532,11 @@ export function szene3dBauen(leinwand: HTMLCanvasElement, ruhig = false): Szene3
   const aufraeumen = () => {
     leinwand.removeEventListener('webglcontextrestored', beiKontextNeu);
     nach.aufraeumen();
-    himmel?.dispose();
-    umgebung?.dispose();
+    himmel?.aufraeumen();
+    landschaft?.freigeben();
+    boden.dispose();
+    oberflaechen.freigeben();
+    stoffe.freigeben();
     sonne.shadow.dispose();
     gelaende?.freigeben();
     welt?.freigeben();
@@ -585,13 +587,14 @@ export function heldenbild3d(ziel: HTMLCanvasElement, breiteCss: number, hoeheCs
     renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(1);
     renderer.setSize(b, h, false);
-    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
     const szene = new THREE.Scene();
-    const umgebung = umgebungBauen(renderer);
-    const stoffe = stoffeBauen(umgebung ? umgebung.texture : null);
-    szene.add(new THREE.HemisphereLight(0xdff0ff, 0x8a6a45, 1.0));
-    const sonne = new THREE.DirectionalLight(0xfff2d8, 2.3);
+    const himmel = himmelBacken(renderer, STIMMUNGEN[0]!, 512);
+    const stoffe = stoffeBauen(himmel.umgebung);
+    szene.environment = himmel.umgebung;
+    szene.add(new THREE.HemisphereLight(0xdff0ff, 0x8a6a45, 0.35));
+    const sonne = new THREE.DirectionalLight(0xfff2d8, 3.4);
     sonne.position.set(-5, 9, 8);
     szene.add(sonne);
     const gegen = new THREE.DirectionalLight(0xbfe3f4, 0.6);
@@ -606,9 +609,9 @@ export function heldenbild3d(ziel: HTMLCanvasElement, breiteCss: number, hoeheCs
     szene.add(modell);
     frei.merke(modell);
 
-    const geo = radGeometrie(0.15, 0.2);
+    const geo = radGeometrie(0.15, 0.2, 0);
     const pose: FahrerPose = { stehen: 1, hocke: 0.12, gewicht: 0.25, streck: 0, kurbel: 0.6, wind: 0.6, zeit: 0.3 };
-    const sk = skelettBerechnen({ m: 1, tretlager: geo.tretlager, sattel: geo.sitz, lenker: geo.lenker }, pose);
+    const sk = skelettBerechnen({ m: 1, tretlager: geo.tretlager, sattel: geo.sitz, lenker: geo.lenker, echt: true }, pose);
     rad.aktualisieren({ geo, pedalNah: sk.pedalNah, pedalFern: sk.pedalFern, radDrehung: 0.4 });
     fahrer.setzen(sk);
 
@@ -628,12 +631,12 @@ export function heldenbild3d(ziel: HTMLCanvasElement, breiteCss: number, hoeheCs
     fleck.position.set(0.1, 0.01, 0);
     szene.add(fleck);
 
-    // Kamera: aus drei Vierteln von vorn, so weit weg, dass das Ganze (rund 3,4 m breit) ins Bild passt.
+    // Kamera: aus drei Vierteln von vorn, so weit weg, dass das Ganze ins Bild passt.
     const kamera = new THREE.PerspectiveCamera(26, b / h, 0.5, 80);
     const gier = 0.5;
-    const abstand = 7.9;
-    kamera.position.set(Math.sin(gier) * abstand, 2.3, Math.cos(gier) * abstand);
-    kamera.lookAt(0.1, 1.5, 0);
+    const abstand = 6.3;
+    kamera.position.set(Math.sin(gier) * abstand, 1.7, Math.cos(gier) * abstand);
+    kamera.lookAt(0.02, 0.98, 0);
 
     renderer.render(szene, kamera);
     ziel.width = b;
@@ -648,7 +651,8 @@ export function heldenbild3d(ziel: HTMLCanvasElement, breiteCss: number, hoeheCs
     weichT.dispose();
     fleckS.dispose();
     fleckG.dispose();
-    umgebung?.dispose();
+    himmel.aufraeumen();
+    stoffe.freigeben();
     return true;
   } catch {
     return false;
