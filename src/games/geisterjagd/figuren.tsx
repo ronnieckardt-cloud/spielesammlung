@@ -134,15 +134,18 @@ export function Geist({
   modus,
   farbe,
   blinkt,
+  richtung,
 }: {
   modus: GeistModus;
   farbe: string;
+  /** Wohin er läuft: Die Augen zeigen es. Wer das liest, weiß an der Kreuzung, wohin man ausweicht. */
+  richtung?: Richtung;
   blinkt: boolean;
 }) {
   if (modus === 'augen') {
     return (
       <svg viewBox="0 0 40 40">
-        <Augen />
+        <Augen richtung={richtung} />
       </svg>
     );
   }
@@ -154,18 +157,22 @@ export function Geist({
       <svg viewBox="0 0 40 40">
         <path
           d={GEIST_PFAD}
-          fill={blinkt ? '#e2e8f0' : '#475569'}
+          fill={blinkt ? '#e2e8f0' : '#64748b'}
           stroke={SAUM}
           strokeWidth="1.6"
           paintOrder="stroke"
         />
+        {/* Ein ängstliches Gesicht: kleine Augen, zittriger Mund. */}
+        <g stroke={blinkt ? '#334155' : '#f8fafc'} strokeWidth="2.4" strokeLinecap="round" fill="none">
+          <path d="M14 15v1.5M26 15v1.5M11 24.5l3-2.5 3 2.5 3-2.5 3 2.5 3-2.5 3 2.5" />
+        </g>
       </svg>
     );
   }
 
   return (
     <svg viewBox="0 0 40 40">
-      <GeistTeile farbe={farbe} />
+      <GeistTeile farbe={farbe} richtung={richtung} />
     </svg>
   );
 }
@@ -179,7 +186,7 @@ export function Geist({
  * Geist mit anderem Dach und anderem Saum; änderte sich der Geist im Spiel,
  * lief das Symbol still davon.
  */
-export function GeistTeile({ farbe }: { farbe: string }) {
+export function GeistTeile({ farbe, richtung }: { farbe: string; richtung?: Richtung }) {
   return (
     <>
       {/* Licht oben, Schatten unten — als Verlauf über **derselben** Form,
@@ -197,18 +204,21 @@ export function GeistTeile({ farbe }: { farbe: string }) {
 
       <path d={GEIST_PFAD} fill={farbe} stroke={SAUM} strokeWidth="1.6" paintOrder="stroke" />
       <path d={GEIST_PFAD} fill={`url(#${WOELBUNG_ID})`} />
-      <Augen />
+      <Augen richtung={richtung} />
     </>
   );
 }
 
-function Augen() {
+const BLICK: Record<Richtung, readonly [number, number]> = { up: [0, -1.9], down: [0, 1.9], left: [-1.9, 0], right: [1.9, 0] };
+
+function Augen({ richtung }: { richtung?: Richtung }) {
+  const [dx, dy] = richtung ? BLICK[richtung] : [0, 0];
   return (
     <>
-      <circle cx="14" cy="17" r="4.2" fill="white" />
-      <circle cx="26" cy="17" r="4.2" fill="white" />
-      <circle cx="14" cy="17" r="2" fill="#1e293b" />
-      <circle cx="26" cy="17" r="2" fill="#1e293b" />
+      <circle cx="14" cy="17" r="4.4" fill="white" />
+      <circle cx="26" cy="17" r="4.4" fill="white" />
+      <circle cx={14 + dx} cy={17 + dy} r="2.3" fill="#1e293b" />
+      <circle cx={26 + dx} cy={17 + dy} r="2.3" fill="#1e293b" />
     </>
   );
 }

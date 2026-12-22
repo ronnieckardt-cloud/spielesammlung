@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { labyrinthParsen } from './labyrinth';
+import { botLauf } from './bot';
+import { labyrinthFuerLevel } from './erzeuger';
 import type { Labyrinth } from './labyrinth';
 import {
   STARTLEBEN,
@@ -35,12 +37,25 @@ function offenesLabyrinth(): Labyrinth {
 }
 
 function geist(id: 0 | 1 | 2 | 3, x: number, y: number, teil: Partial<Geist> = {}): Geist {
-  return { id, position: { x, y }, richtung: 'up', modus: 'streuen', angstZeitRest: 0, bewegungRest: 1, ...teil };
+  return { id, position: { x, y }, richtung: 'up', modus: 'streuen', angstZeitRest: 0, bewegungRest: 1, wartet: 0, ...teil };
 }
 
 function spieler(x: number, y: number, teil: Partial<Spieler> = {}): Spieler {
   return { position: { x, y }, richtung: 'left', gepuffert: null, bewegungRest: 1, ...teil };
 }
+
+/** Alles, was mit Version 2 dazukam, in Ruhestellung: kein Countdown, keine Extras. */
+const RUHE = {
+  bereit: 0,
+  kette: 0,
+  extra: null,
+  extrasGezeigt: 2,
+  frostRest: 0,
+  tempoRest: 0,
+  schild: false,
+  schonRest: 0,
+  ereignis: { tick: 0, art: 'keins', punkte: 0 },
+} as const;
 
 describe('gueltigeRichtungen', () => {
   const labyrinth = offenesLabyrinth();
@@ -229,6 +244,7 @@ describe('zeitFortschritt — Spielerbewegung und Fressen', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const nach = zeitFortschritt(z, 0.01);
     expect(nach.spieler.position).toEqual({ x: 7, y: 6 }); // noch nicht bewegt
@@ -253,6 +269,7 @@ describe('zeitFortschritt — Spielerbewegung und Fressen', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const nach = zeitFortschritt(z, 0.02);
     expect(nach.spieler.position).toEqual({ x: 7, y: 5 });
@@ -283,6 +300,7 @@ describe('zeitFortschritt — Spielerbewegung und Fressen', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const nach = zeitFortschritt(z, 0.02);
     expect(nach.score).toBe(50);
@@ -318,6 +336,7 @@ describe('zeitFortschritt — Kollisionen', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const nach = zeitFortschritt(z, 0.001);
     expect(nach.geister[0]!.modus).toBe('augen');
@@ -325,7 +344,7 @@ describe('zeitFortschritt — Kollisionen', () => {
     expect(nach.vorbei).toBe(false);
   });
 
-  it('sind danach alle vier Geister im Augen-Modus, ist die Runde als Sieg vorbei', () => {
+  it('sind danach alle vier Geister im Augen-Modus, ist das Level sofort geschafft', () => {
     const labyrinth = offenesLabyrinth();
     const z: Zustand = {
       labyrinth,
@@ -346,12 +365,14 @@ describe('zeitFortschritt — Kollisionen', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const nach = zeitFortschritt(z, 0.001);
-    expect(nach.geister[0]!.modus).toBe('augen');
-    expect(nach.vorbei).toBe(true);
+    expect(nach.vorbei).toBe(false);
     expect(nach.gewonnen).toBe(true);
-    expect(nach.score).toBe(200 + 1000);
+    expect(nach.level).toBe(2);
+    expect(nach.score).toBe(200 + 1000 + 250);
+    expect(nach.bereit).toBeGreaterThan(0);
   });
 
   it('bleiben nicht alle Geister gleichzeitig im Augen-Modus, geht die Runde normal weiter', () => {
@@ -375,6 +396,7 @@ describe('zeitFortschritt — Kollisionen', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const nach = zeitFortschritt(z, 0.001);
     expect(nach.vorbei).toBe(false);
@@ -402,6 +424,7 @@ describe('zeitFortschritt — Kollisionen', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const nach = zeitFortschritt(z, 0.001);
     expect(nach.leben).toBe(STARTLEBEN - 1);
@@ -430,6 +453,7 @@ describe('zeitFortschritt — Kollisionen', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const nach = zeitFortschritt(z, 0.001);
     expect(nach.leben).toBe(0);
@@ -470,6 +494,7 @@ describe('zeitFortschritt — Kollisionen', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const nach = zeitFortschritt(z, 0.002);
     expect(nach.leben).toBe(STARTLEBEN - 1);
@@ -497,6 +522,7 @@ describe('zeitFortschritt — Kollisionen', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const nach = zeitFortschritt(z, 0.001);
     expect(nach.leben).toBe(STARTLEBEN);
@@ -520,6 +546,7 @@ describe('zeitFortschritt — Modus-Zeittabelle', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const nach = zeitFortschritt(z, 0.02);
     expect(nach.modusPhase).toBe(1);
@@ -545,18 +572,20 @@ describe('zeitFortschritt — Level abgeschlossen', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const nach = zeitFortschritt(z, 0.02);
     expect(nach.level).toBe(2);
-    expect(nach.punkte.size).toBe(labyrinth.punkteStart.size); // neu befüllt
-    expect(nach.score).toBe(110); // Punktestand bleibt erhalten
+    expect(nach.punkte.size).toBe(labyrinthFuerLevel(2).punkteStart.size); // ein neues Labyrinth, neu befüllt
+    expect(nach.score).toBe(100 + 10 + 250); // Punktestand bleibt erhalten
     expect(nach.modusPhase).toBe(0); // Modus-Zeittabelle beginnt von vorn
   });
 });
 
 describe('Schwierigkeit über Level 6 hinaus', () => {
-  it('das Tempo ist ab Level 6 am Anschlag — genau das war der Anlass', () => {
-    expect(spielerIntervall(10)).toBe(spielerIntervall(6));
+  it('das Tempo ist ab Level 9 am Anschlag — danach greifen die beiden anderen Stellschrauben', () => {
+    expect(spielerIntervall(20)).toBe(spielerIntervall(9));
+    expect(spielerIntervall(6)).toBeLessThan(spielerIntervall(3));
   });
 
   it('die Angst-Dauer sinkt mit dem Level und bleibt bei drei Sekunden stehen', () => {
@@ -605,6 +634,7 @@ describe('Schwierigkeit über Level 6 hinaus', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const stufe1 = zeitFortschritt(basis, 0.02);
     const stufe10 = zeitFortschritt({ ...basis, level: 10 }, 0.02);
@@ -631,8 +661,66 @@ describe('Tunnel', () => {
       vorbei: false,
       gewonnen: false,
       saat: 1,
+      ...RUHE,
     };
     const nach = zeitFortschritt(z, 0.02);
     expect(nach.spieler.position.x).toBe(6); // am rechten Rand wieder aufgetaucht (Breite 7)
+  });
+});
+
+describe('Version 2 — Extras, Kette, Schild', () => {
+  const basis = (mehr: Partial<Zustand> = {}): Zustand => ({
+    ...neuesSpiel(1, offenesLabyrinth()),
+    ...RUHE,
+    spieler: spieler(7, 6, { bewegungRest: 999 }),
+    geister: [0, 1, 2, 3].map((id) => geist(id as 0 | 1 | 2 | 3, 1, 1, { modus: 'jagen', bewegungRest: 999 })),
+    ...mehr,
+  });
+  const beiSpieler = (teil: Partial<Geist>, mehr: Partial<Zustand> = {}) => {
+    const z = basis(mehr);
+    return { ...z, geister: z.geister.map((g) => (g.id === 0 ? { ...g, position: { x: 7, y: 6 }, ...teil } : g)) };
+  };
+
+  it('wartet vor jedem Level, und die Geister laufen nacheinander los', () => {
+    const z = neuesSpiel(1);
+    const nach = zeitFortschritt(z, 0.5);
+    expect(nach.spieler).toEqual(z.spieler);
+    expect(new Set(z.geister.map((g) => g.wartet)).size).toBe(4);
+  });
+  it('zählt Geister einer Kraftpille 200, 400, 800', () => {
+    const werte = [0, 1, 2].map((kette) => zeitFortschritt(beiSpieler({ modus: 'angst', angstZeitRest: 5 }, { kette }), 0.001).score);
+    expect(werte).toEqual([200, 400, 800]);
+  });
+  it('der Schild schluckt genau einen Treffer', () => {
+    const nach = zeitFortschritt(beiSpieler({}, { schild: true }), 0.001);
+    expect(nach.leben).toBe(STARTLEBEN);
+    expect(nach.schild).toBe(false);
+    expect(nach.schonRest).toBeGreaterThan(1);
+    expect(nach.geister[0]!.modus).toBe('augen');
+    expect(zeitFortschritt(beiSpieler({}), 0.001).leben).toBe(STARTLEBEN - 1);
+  });
+  it('Frost hält die Geister an, aber nur eine Weile', () => {
+    const z = basis({ frostRest: 1, geister: [0, 1, 2, 3].map((id) => geist(id as 0 | 1 | 2 | 3, 1, 1, { modus: 'jagen', bewegungRest: 0.01 })) });
+    expect(zeitFortschritt(z, 0.05).geister[0]!.position).toEqual({ x: 1, y: 1 });
+    expect(zeitFortschritt({ ...z, frostRest: 0 }, 0.05).geister[0]!.position).not.toEqual({ x: 1, y: 1 });
+  });
+  it('nach einem Drittel der Punkte erscheint ein Extra und verschwindet wieder', () => {
+    const z = basis({ extrasGezeigt: 0, punkte: new Set(['1,1']), spieler: spieler(7, 7, { richtung: 'down', bewegungRest: 0.01 }) });
+    const mit = zeitFortschritt(z, 0.02);
+    expect(mit.extra?.position).toEqual(mit.labyrinth.spielerStart);
+    let weg = { ...mit, spieler: { ...mit.spieler, bewegungRest: 999 } };
+    for (let i = 0; i < 100; i++) weg = zeitFortschritt(weg, 0.1);
+    expect(weg.extra).toBeNull();
+  });
+});
+
+describe('Spieler mit Reaktionszeit (bot.ts)', () => {
+  it('kommt weiter, je schneller er reagiert, und schafft das erste Level auch gemütlich', () => {
+    const lauf = (traege: number) => [1, 2, 3, 4, 5].map((s) => botLauf(neuesSpiel(s), 240, traege).z.level);
+    const summe = (a: number[]) => a.reduce((x, y) => x + y, 0);
+    const flink = lauf(0.1);
+    const langsam = lauf(0.45);
+    expect(summe(flink)).toBeGreaterThan(summe(langsam));
+    expect(langsam.filter((l) => l >= 2).length).toBeGreaterThanOrEqual(4);
   });
 });

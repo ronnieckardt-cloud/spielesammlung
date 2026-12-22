@@ -1,5 +1,6 @@
 import { schritt } from '../../core/rng';
-import { LABYRINTH, istWand, schluessel } from './labyrinth';
+import { labyrinthFuerLevel } from './erzeuger';
+import { istWand, schluessel } from './labyrinth';
 import type { Labyrinth, Position } from './labyrinth';
 
 /**
@@ -35,7 +36,11 @@ export type Geist = {
   modus: GeistModus;
   angstZeitRest: number;
   bewegungRest: number;
+  /** Sekunden, bis der Geist losläuft. Vier auf einmal gleich zu Beginn wären eine Wand. */
+  wartet: number;
 };
+
+export type ExtraArt = 'frost' | 'schild' | 'tempo';
 
 export type Spieler = {
   position: Position;
@@ -56,10 +61,37 @@ export type Zustand = {
   modusPhase: number;
   modusZeitRest: number;
   vorbei: boolean;
-  /** true = Runde durch "alle Geister gefressen" gewonnen, nicht durch Leben verloren. */
+  /** true = in dieser Runde gelang ein Volltreffer (alle vier Geister gleichzeitig gefangen). */
   gewonnen: boolean;
   saat: number;
+  /** Sekunden bis zum Losgehen, zu Beginn eines Levels und nach einem verlorenen Leben. */
+  bereit: number;
+  /** Wie viele Geister mit derselben Kraftpille schon gefangen sind. */
+  kette: number;
+  /** Was gerade zum Einsammeln daliegt, samt Restzeit. */
+  extra: { art: ExtraArt; position: Position; rest: number } | null;
+  /** Wie viele Extras in diesem Level schon erschienen sind. */
+  extrasGezeigt: number;
+  frostRest: number;
+  tempoRest: number;
+  schild: boolean;
+  /** Kurz unverwundbar, nachdem der Schild einen Treffer geschluckt hat. */
+  schonRest: number;
+  /** Was gerade passiert ist, nur für Ton und Anzeige. `tick` zählt hoch. */
+  ereignis: { tick: number; art: Ereignis; punkte: number };
 };
+
+export type Ereignis = 'keins' | 'geist' | 'extra' | 'schild' | 'leben' | 'level' | 'volltreffer';
+
+export const BEREIT_DAUER = 1.6;
+export const FROST_DAUER = 4;
+export const TEMPO_DAUER = 6;
+export const EXTRA_LIEGT = 9;
+const PUNKTE_PRO_EXTRA = 100;
+const PUNKTE_PRO_LEVEL = 250;
+const EXTRA_FOLGE: readonly ExtraArt[] = ['schild', 'frost', 'tempo'];
+/** So lange wartet jeder Geist, bevor er losläuft. */
+const GEIST_WARTET = [0, 1.5, 4, 7] as const;
 
 export const STARTLEBEN = 3;
 /** Angst-Dauer auf Level 1. Ab da sinkt sie, siehe `angstDauerFuerLevel`. */
@@ -85,15 +117,15 @@ const MODUS_ZEITTABELLE: readonly { modus: 'streuen' | 'jagen'; dauer: number }[
 ];
 
 export function spielerIntervall(level: number): number {
-  return Math.max(0.11, 0.16 - (level - 1) * 0.01);
+  return Math.max(0.115, 0.165 - (level - 1) * 0.008);
 }
 
 function geistBasisIntervall(level: number): number {
-  return Math.max(0.13, 0.18 - (level - 1) * 0.01);
+  return Math.max(0.12, 0.21 - (level - 1) * 0.012);
 }
 
 /**
- * Beide Tempo-Regler oben sind ab Level 6 am Anschlag (0,11 und 0,13) — ohne
+ * Beide Tempo-Regler oben sind ab Level 8 am Anschlag (0,115 und 0,12) — ohne
  * eine weitere Stellschraube wurde das Spiel ab da nie wieder schwerer, egal
  * wie weit man kam. Die Streuen-Phasen sind der billigste Hebel dagegen: Sie
  * sind die einzigen Pausen, in denen die Geister nicht hinter dem Spieler her
@@ -130,6 +162,15 @@ export function angstDauerFuerLevel(level: number): number {
 
 function istTunnelfeld(labyrinth: Labyrinth, position: Position): boolean {
   return !labyrinth.waende.has(schluessel(0, position.y)) && (position.x <= 2 || position.x >= labyrinth.breite - 3);
+}
+
+/** Wie lange ein Schritt des Spielers gerade dauert — auch die Anzeige gleitet genau so lange. */
+export function spielerSchrittdauer(z: Zustand): number {
+  return spielerIntervall(z.level) * (z.tempoRest > 0 ? 0.7 : 1);
+}
+
+export function geistSchrittdauer(z: Zustand, geist: Geist): number {
+  return geistIntervall(geist, z.labyrinth, z.level);
 }
 
 function geistIntervall(geist: Geist, labyrinth: Labyrinth, level: number): number {
@@ -275,11 +316,11 @@ function anfangsGeister(labyrinth: Labyrinth, level: number, modus: 'streuen' | 
     modus,
     angstZeitRest: 0,
     bewegungRest: geistBasisIntervall(level),
+    wartet: GEIST_WARTET[i]!,
   }));
 }
 
-export function neuesSpiel(saat: number): Zustand {
-  const labyrinth = LABYRINTH;
+export function neuesSpiel(saat: number, labyrinth: Labyrinth = labyrinthFuerLevel(1)): Zustand {
   return {
     labyrinth,
     spieler: {
@@ -299,6 +340,15 @@ export function neuesSpiel(saat: number): Zustand {
     vorbei: false,
     gewonnen: false,
     saat,
+    bereit: BEREIT_DAUER,
+    kette: 0,
+    extra: null,
+    extrasGezeigt: 0,
+    frostRest: 0,
+    tempoRest: 0,
+    schild: false,
+    schonRest: 0,
+    ereignis: { tick: 0, art: 'keins', punkte: 0 },
   };
 }
 
@@ -314,7 +364,7 @@ function spielerBewegenSchritt(z: Zustand): Zustand {
 
   const gepuffert = richtung === spieler.gepuffert ? null : spieler.gepuffert;
   const ziel = nachbarPosition(labyrinth, spieler.position, richtung);
-  const bewegungRest = spielerIntervall(z.level);
+  const bewegungRest = spielerSchrittdauer(z);
 
   if (istWand(labyrinth, ziel.x, ziel.y)) {
     return { ...z, spieler: { ...spieler, richtung, gepuffert, bewegungRest } };
@@ -338,16 +388,49 @@ function startpositionenZuruecksetzen(z: Zustand): Zustand {
       bewegungRest: spielerIntervall(z.level),
     },
     geister: anfangsGeister(z.labyrinth, z.level, MODUS_ZEITTABELLE[z.modusPhase]!.modus),
+    bereit: BEREIT_DAUER,
+    kette: 0,
+    frostRest: 0,
+    tempoRest: 0,
   };
 }
 
-function naechstesLevel(z: Zustand): Zustand {
+/** Das nächste Level hat ein neues Labyrinth. Ein Schild nimmt man mit. */
+function naechstesLevel(z: Zustand, art: 'level' | 'volltreffer'): Zustand {
   const level = z.level + 1;
-  const zurueckgesetzt = startpositionenZuruecksetzen({ ...z, level, modusPhase: 0, modusZeitRest: modusDauer(0, level) });
+  const labyrinth = labyrinthFuerLevel(level);
+  const bonus = PUNKTE_PRO_LEVEL * z.level;
   return {
-    ...zurueckgesetzt,
-    punkte: new Set(z.labyrinth.punkteStart),
-    kraftpillen: new Set(z.labyrinth.kraftpillenStart),
+    ...startpositionenZuruecksetzen({ ...z, labyrinth, level, modusPhase: 0, modusZeitRest: modusDauer(0, level) }),
+    score: z.score + bonus,
+    punkte: new Set(labyrinth.punkteStart),
+    kraftpillen: new Set(labyrinth.kraftpillenStart),
+    extra: null,
+    extrasGezeigt: 0,
+    ereignis: { tick: z.ereignis.tick + 1, art, punkte: bonus },
+  };
+}
+
+/** Nach einem und nach zwei Dritteln der Punkte erscheint ein Extra am Startplatz. */
+function extraErscheinen(z: Zustand): Zustand {
+  const alle = z.labyrinth.punkteStart.size;
+  const gegessen = alle - z.punkte.size;
+  if (z.extra || z.extrasGezeigt >= 2 || gegessen < (alle * (z.extrasGezeigt + 1)) / 3) return z;
+  const art = EXTRA_FOLGE[(z.level - 1 + z.extrasGezeigt) % EXTRA_FOLGE.length]!;
+  return { ...z, extra: { art, position: z.labyrinth.spielerStart, rest: EXTRA_LIEGT }, extrasGezeigt: z.extrasGezeigt + 1 };
+}
+
+function extraNehmen(z: Zustand): Zustand {
+  const e = z.extra;
+  if (!e || e.position.x !== z.spieler.position.x || e.position.y !== z.spieler.position.y) return z;
+  return {
+    ...z,
+    extra: null,
+    score: z.score + PUNKTE_PRO_EXTRA,
+    schild: z.schild || e.art === 'schild',
+    frostRest: e.art === 'frost' ? FROST_DAUER : z.frostRest,
+    tempoRest: e.art === 'tempo' ? TEMPO_DAUER : z.tempoRest,
+    ereignis: { tick: z.ereignis.tick + 1, art: 'extra', punkte: PUNKTE_PRO_EXTRA },
   };
 }
 
@@ -359,6 +442,7 @@ function spielerBewegenUndFressen(z: Zustand): Zustand {
   let kraftpillen = bewegt.kraftpillen;
   let score = bewegt.score;
   let geister = bewegt.geister;
+  let kette = bewegt.kette;
 
   if (punkte.has(schl)) {
     punkte = neuesSetOhne(punkte, schl);
@@ -366,6 +450,7 @@ function spielerBewegenUndFressen(z: Zustand): Zustand {
   } else if (kraftpillen.has(schl)) {
     kraftpillen = neuesSetOhne(kraftpillen, schl);
     score += PUNKTE_PRO_KRAFTPILLE;
+    kette = 0;
     const angstDauer = angstDauerFuerLevel(bewegt.level);
     geister = geister.map((g) =>
       g.modus === 'augen'
@@ -374,9 +459,9 @@ function spielerBewegenUndFressen(z: Zustand): Zustand {
     );
   }
 
-  const zustand: Zustand = { ...bewegt, punkte, kraftpillen, score, geister };
-  if (punkte.size === 0 && kraftpillen.size === 0) return naechstesLevel(zustand);
-  return zustand;
+  const zustand: Zustand = { ...bewegt, punkte, kraftpillen, score, geister, kette };
+  if (punkte.size === 0 && kraftpillen.size === 0) return naechstesLevel(zustand, 'level');
+  return extraNehmen(extraErscheinen(zustand));
 }
 
 function modusPhaseFortschritt(z: Zustand, dt: number): Zustand {
@@ -415,6 +500,8 @@ function geisterFortschritt(z: Zustand, dt: number): Zustand {
   const geisterVorher = z.geister;
 
   const geister = geisterVorher.map((g) => {
+    if (g.wartet > 0) return { ...g, wartet: g.wartet - dt };
+    if (z.frostRest > 0 && g.modus !== 'augen') return g;
     const bewegungRest = g.bewegungRest - dt;
     if (bewegungRest > 0) return { ...g, bewegungRest };
 
@@ -450,22 +537,45 @@ function kollisionenPruefen(z: Zustand): Zustand {
     const geister = z.geister.map((g) =>
       g.id === treffer.id ? { ...g, modus: 'augen' as const, angstZeitRest: 0 } : g,
     );
-    const score = z.score + PUNKTE_PRO_GEIST;
+    // Jeder weitere Geist derselben Kraftpille zählt doppelt: 200, 400, 800, 1600.
+    const gewinn = PUNKTE_PRO_GEIST * 2 ** Math.min(3, z.kette);
+    const score = z.score + gewinn;
 
-    // Sind jetzt alle vier gleichzeitig auf dem Heimweg (Augen-Modus), hat
-    // der Spieler die ganze Geisterbande gefressen — das zählt als Sieg,
-    // unabhängig davon, wie viele Punkte noch im Labyrinth liegen.
+    /*
+     * Alle vier gleichzeitig auf dem Heimweg: Volltreffer. Das Level ist sofort
+     * geschafft, ganz gleich, was noch im Labyrinth liegt. Früher war damit die
+     * ganze Runde zu Ende — die beste Leistung des Spiels beendete das Spiel.
+     */
     if (geister.every((g) => g.modus === 'augen')) {
-      return { ...z, geister, score: score + PUNKTE_ALLE_GEISTER_BONUS, vorbei: true, gewonnen: true };
+      return naechstesLevel({ ...z, geister, score: score + PUNKTE_ALLE_GEISTER_BONUS, gewonnen: true }, 'volltreffer');
     }
-    return { ...z, geister, score };
+    return {
+      ...z,
+      geister,
+      score,
+      kette: z.kette + 1,
+      ereignis: { tick: z.ereignis.tick + 1, art: 'geist', punkte: gewinn },
+    };
   }
 
-  if (treffer.modus === 'augen') return z;
+  if (treffer.modus === 'augen' || z.schonRest > 0) return z;
+
+  if (z.schild) {
+    // Der Schild zerspringt, der Geist muss heim, und man hat kurz Luft.
+    return {
+      ...z,
+      schild: false,
+      schonRest: 1.5,
+      geister: z.geister.map((g) => (g.id === treffer.id ? { ...g, modus: 'augen' as const, wartet: 0 } : g)),
+      ereignis: { tick: z.ereignis.tick + 1, art: 'schild', punkte: 0 },
+    };
+  }
 
   const leben = z.leben - 1;
-  if (leben <= 0) return { ...z, leben: 0, vorbei: true, gewonnen: false };
-  return startpositionenZuruecksetzen({ ...z, leben });
+  const ereignis = { tick: z.ereignis.tick + 1, art: 'leben' as const, punkte: 0 };
+  // `gewonnen` bleibt stehen, wenn unterwegs ein Volltreffer gelang.
+  if (leben <= 0) return { ...z, leben: 0, vorbei: true, ereignis };
+  return startpositionenZuruecksetzen({ ...z, leben, ereignis });
 }
 
 /** Die vom Spieler gewünschte Richtung merken — angewendet, sobald es an der Reihe ist. */
@@ -493,8 +603,23 @@ export function richtungEingeben(z: Zustand, richtung: Richtung): Zustand {
  */
 export function zeitFortschritt(z: Zustand, dt: number): Zustand {
   if (z.vorbei) return z;
+  if (z.bereit > 0) return { ...z, bereit: Math.max(0, z.bereit - dt) };
 
-  let zustand = modusPhaseFortschritt(z, dt);
+  const extraRest = z.extra ? z.extra.rest - dt : 0;
+  const levelVorher = z.level;
+  const lebenVorher = z.leben;
+  let zustand = modusPhaseFortschritt(
+    {
+      ...z,
+      frostRest: Math.max(0, z.frostRest - dt),
+      tempoRest: Math.max(0, z.tempoRest - dt),
+      schonRest: Math.max(0, z.schonRest - dt),
+      extra: z.extra && extraRest > 0 ? { ...z.extra, rest: extraRest } : null,
+    },
+    dt,
+  );
+  /** Neues Level oder neuer Anlauf: Der Rest dieses Bildes gehört nicht mehr dazu. */
+  const neuBegonnen = () => zustand.level !== levelVorher || zustand.leben !== lebenVorher;
 
   const spielerBewegungRest = zustand.spieler.bewegungRest - dt;
   zustand =
@@ -502,10 +627,10 @@ export function zeitFortschritt(z: Zustand, dt: number): Zustand {
       ? spielerBewegenUndFressen({ ...zustand, spieler: { ...zustand.spieler, bewegungRest: spielerBewegungRest } })
       : { ...zustand, spieler: { ...zustand.spieler, bewegungRest: spielerBewegungRest } };
 
-  if (zustand.vorbei) return zustand;
+  if (zustand.vorbei || neuBegonnen()) return zustand;
 
   zustand = kollisionenPruefen(zustand);
-  if (zustand.vorbei) return zustand;
+  if (zustand.vorbei || neuBegonnen()) return zustand;
 
   zustand = geisterFortschritt(zustand, dt);
   zustand = angstTimerFortschritt(zustand, dt);
