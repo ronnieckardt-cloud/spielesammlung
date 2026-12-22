@@ -82,6 +82,7 @@ export const NAMEN: Record<string, string> = {
   mechaniker: 'Kurt Zange',
   nachbarin: 'Frau Brummel',
   leo: 'Leo',
+  paula: 'Paula Pedal',
 };
 
 const KURT = NAMEN.mechaniker!;

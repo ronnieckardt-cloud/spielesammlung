@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { FIGUR_HOEHE, type Zone } from './welt';
 import type { Spieler } from './logik';
+import type { Auto } from './fahrzeug';
+import { KURIER_RINGE } from './kurier';
+import { autoBauen, ringeBauen, spurenBauen } from './auto3d';
+import { nachbearbeitungBauen } from '../games/laufen/effekte';
+import { kulisseBauen } from './kulisse';
 
 /**
  * Florianville — die Darstellung.
  *
- * **Der einzige Ort in diesem Ordner, der three.js kennt.** Wird von
+ * **Nur diese Datei, `auto3d.ts` und `kulisse.ts` kennen three.js.** Wird von
  * `AbenteuerSeite.tsx` nachgeladen und landet dadurch im selben `three`-
  * Brocken wie Dash City; wer nur Snake Rush spielt, lädt weiterhin nichts
  * davon. Enthält **keine** Spielregeln — sie bekommt einen `Spieler` und
@@ -35,6 +40,14 @@ const GRAS = 0x6fb84a;
 const ASPHALT = 0x6b6f77;
 const GEHWEG = 0xc9c6bd;
 
+/** Alles rund ums Fahren, was gezeichnet werden muss. */
+export type Fahrsicht = {
+  auto: Auto;
+  imAuto: boolean;
+  /** Index des nächsten Kurier-Rings, oder `null`, wenn keine Tour läuft. */
+  ring: number | null;
+};
+
 export type Szene = {
   zeichnen: (
     spieler: Spieler,
@@ -42,6 +55,7 @@ export type Szene = {
     eingesammelt: ReadonlySet<string>,
     werkzeugeDa: ReadonlySet<string>,
     marker: Readonly<Record<string, string | null>>,
+    fahrt: Fahrsicht,
   ) => void;
   groesseAendern: (breite: number, hoehe: number) => void;
   aufraeumen: () => void;
@@ -178,11 +192,13 @@ function figurBauen(farben: {
   return { gruppe, armL, armR, beinL, beinR, kopf };
 }
 
-export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
+export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone, ruhig: boolean): Szene {
   const renderer = new THREE.WebGLRenderer({ canvas: leinwand, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  // Neutral statt ACES: Die filmische Kurve wäscht kräftige Farben aus, und ein
+  // Cartoon lebt von ihnen.
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.18;
 
   const szene = new THREE.Scene();
 
@@ -191,14 +207,25 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
   himmelLeinwand.width = 4;
   himmelLeinwand.height = 256;
   const hs = himmelLeinwand.getContext('2d')!;
-  const v = hs.createLinearGradient(0, 0, 0, 256);
+  // Bildmitte = Horizont: Der Verlauf läuft nur über die obere Hälfte.
+  const v = hs.createLinearGradient(0, 40, 0, 126);
   v.addColorStop(0, `#${HIMMEL_OBEN.toString(16).padStart(6, '0')}`);
   v.addColorStop(1, `#${HIMMEL_UNTEN.toString(16).padStart(6, '0')}`);
   hs.fillStyle = v;
   hs.fillRect(0, 0, 4, 256);
   const himmel = new THREE.CanvasTexture(himmelLeinwand);
   himmel.colorSpace = THREE.SRGBColorSpace;
-  szene.background = himmel;
+  /*
+   * Eine Kuppel statt `scene.background`: Der Hintergrund klebt am Bildschirm,
+   * sein heller Streifen lag dadurch je nach Kameraneigung über oder unter
+   * dem Horizont. Auf der Kuppel liegt er immer genau dort.
+   */
+  himmel.wrapT = THREE.ClampToEdgeWrapping;
+  const kuppel = new THREE.Mesh(
+    new THREE.SphereGeometry(190, 24, 24),
+    new THREE.MeshBasicMaterial({ map: himmel, side: THREE.BackSide, fog: false, depthWrite: false }),
+  );
+  szene.add(kuppel);
   /*
    * Dunst schon ab 34 Metern, dicht bei 72. Das Viertel ist nur 44 Meter
    * groß — ein weiter Dunst hätte gar nichts zu tun, und man sähe statt
@@ -224,12 +251,38 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
    * Beleuchtung sähe dieselbe Szene sofort nach Rendering aus statt nach
    * Zeichnung.
    */
-  szene.add(new THREE.HemisphereLight(0xffffff, 0x88aa66, 2.2));
-  const sonne = new THREE.DirectionalLight(0xfff6e0, 1.8);
-  sonne.position.set(-20, 40, -14);
+  szene.add(new THREE.HemisphereLight(0xeaf4ff, 0x9ab06a, 2));
+  const sonne = new THREE.DirectionalLight(0xfff0d0, 2.6);
+  /*
+   * Die Sonne steht **links vorn** (Südwesten), nicht hinter den Häusern: Die
+   * Kamera schaut immer nach Norden, sieht also immer die Südseiten. Stünde
+   * die Sonne im Norden, lägen genau die Wände im Schatten, die man sieht.
+   */
+  sonne.position.set(-22, 38, 20);
+  sonne.castShadow = true;
+  sonne.shadow.mapSize.set(2048, 2048);
+  const sk = sonne.shadow.camera;
+  sk.left = sk.bottom = -34;
+  sk.right = sk.top = 34;
+  sk.near = 5;
+  sk.far = 110;
+  sonne.shadow.bias = -0.0006;
+  sonne.shadow.normalBias = 0.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   szene.add(sonne);
 
   const toon = (farbe: number | string) => new THREE.MeshToonMaterial({ color: farbe });
+
+  /*
+   * Leuchten, Farbabstimmung und Vignette — derselbe Baustein wie bei Dash City
+   * und Flow MTB. Er misst die Bildzeit und schaltet auf schwachen Geräten von
+   * selbst zurück; echte Schatten gibt es nur auf der höchsten Stufe.
+   */
+  const nach = nachbearbeitungBauen(
+    renderer, szene, kamera, (stufe) => { sonne.castShadow = stufe >= 3; }, ruhig, '__stadtQualitaet',
+    { staerke: 0.35, schwelle: 1.7 },
+  );
 
   // --- Boden ---
   // Deutlich größer als die Zone: Die Kante muss weit hinter dem Dunst liegen.
@@ -276,58 +329,10 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
     dach.rotation.y = Math.PI / 4;
     szene.add(dach);
 
-    // Tür und Fenster zur Straßenseite (dorthin, wo die Kreuzung liegt).
-    const zurMitte = h.z > 0 ? -1 : 1;
-    const tuer = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2, 0.12), toon(0x7a4a2b));
-    tuer.position.set(h.x, 1, h.z + (zurMitte * h.tiefe) / 2);
-    szene.add(tuer);
-
-    for (let g = 0; g < h.geschosse; g++) {
-      for (const seite of [-1, 1]) {
-        const fenster = new THREE.Mesh(
-          new THREE.BoxGeometry(1.2, 1.1, 0.12),
-          toon(g === 0 ? 0xffe9a8 : 0xbfe3f4),
-        );
-        fenster.position.set(
-          h.x + seite * (h.breite * 0.28),
-          1.4 + g * 2.6,
-          h.z + (zurMitte * h.tiefe) / 2,
-        );
-        szene.add(fenster);
-      }
-    }
   }
 
-  // --- Zäune, Hecken, Tonnen ---
-  for (const s of zone.sperren) {
-    const farbe = s.hoehe > 1.2 ? 0x3f7f3a : 0xe8e2d4;
-    const kasten = new THREE.Mesh(
-      new THREE.BoxGeometry(s.breite, s.hoehe, s.tiefe),
-      toon(farbe),
-    );
-    kasten.position.set(s.x, s.hoehe / 2, s.z);
-    szene.add(kasten);
-  }
-
-  // --- Bäume ---
-  const stammGeo = new THREE.CylinderGeometry(0.16, 0.24, 1.9, 8);
-  const laubGeo = new THREE.IcosahedronGeometry(1, 0);
-  for (const b of zone.baeume) {
-    const stamm = new THREE.Mesh(stammGeo, toon(0x6b4b32));
-    stamm.position.set(b.x, 0.95 * b.groesse, b.z);
-    stamm.scale.setScalar(b.groesse);
-    szene.add(stamm);
-    for (const [dy, gr] of [
-      [2.3, 1],
-      [3.1, 0.7],
-    ] as const) {
-      const laub = new THREE.Mesh(laubGeo, toon(0x4f9e3f));
-      laub.position.set(b.x, dy * b.groesse, b.z);
-      laub.scale.setScalar(gr * b.groesse * 1.15);
-      szene.add(laub);
-      sichtblocker.push(laub);
-    }
-  }
+  const kulisse = kulisseBauen(szene, zone);
+  sichtblocker.push(...kulisse.sichtblocker);
 
   // --- Laternen ---
   const mastGeo = new THREE.CylinderGeometry(0.08, 0.1, 4.6, 8);
@@ -428,6 +433,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
     nachbarin: { haut: 0xf2c19b, oben: 0xe86a92, unten: 0x51406b, haar: 0xa8452c },
     mechaniker: { haut: 0xd8a171, oben: 0x4f6f9c, unten: 0x3a4257, haar: 0x2f2a26 },
     leo: { haut: 0xf6c9a0, oben: 0x3fbf7f, unten: 0xd9541e, haar: 0x4a2f1c },
+    paula: { haut: 0xc98d62, oben: 0xffb52e, unten: 0x2f6f73, haar: 0x1f1a24 },
   };
   const npcs = zone.npcs.map((n) => {
     const f = figurBauen(NPC_FARBEN[n.id] ?? NPC_FARBEN.leo!);
@@ -437,7 +443,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
 
     const schild = new THREE.Mesh(
       markerGeo,
-      new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }),
     );
     schild.position.set(n.x, 2.5, n.z);
     schild.visible = false;
@@ -450,13 +456,33 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
   const held = figurBauen({ haut: 0xf6c9a0, oben: 0x3aa0ff, unten: 0x2b3f7a, haar: 0x6b3f1e });
   szene.add(held.gruppe);
 
-  // Bodenschatten — ein weicher Fleck, kein echter Schattenwurf.
+  const wagen = autoBauen();
+  szene.add(wagen.gruppe);
+  const spuren = spurenBauen();
+  szene.add(spuren.gruppe);
+  const ringe = ringeBauen(KURIER_RINGE);
+  szene.add(ringe.gruppe);
+
+  /*
+   * Schatten bekommt und wirft alles Gezeichnete — außer den Konturen und
+   * Leuchtflächen (`MeshBasicMaterial`), die sonst doppelt schatteten. Flache
+   * Ebenen empfangen nur.
+   */
+  szene.traverse((teil) => {
+    const netz = teil as THREE.Mesh;
+    if (!netz.isMesh || !(netz.material instanceof THREE.MeshToonMaterial)) return;
+    netz.receiveShadow = true;
+    netz.castShadow = netz.geometry.type !== 'PlaneGeometry';
+  });
+
+  // Bodenschatten — ein weicher Fleck direkt unter den Füßen. Er bleibt neben
+  // dem echten Schatten, weil er im Sprung zeigt, **wo man landet**.
   const schattenLeinwand = document.createElement('canvas');
   schattenLeinwand.width = 64;
   schattenLeinwand.height = 64;
   const ss = schattenLeinwand.getContext('2d')!;
   const sv = ss.createRadialGradient(32, 32, 0, 32, 32, 32);
-  sv.addColorStop(0, 'rgba(0,0,0,0.5)');
+  sv.addColorStop(0, 'rgba(0,0,0,0.35)');
   sv.addColorStop(1, 'rgba(0,0,0,0)');
   ss.fillStyle = sv;
   ss.fillRect(0, 0, 64, 64);
@@ -487,6 +513,11 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
   const vonFigur = new THREE.Vector3();
 
   let laufzeit = 0;
+  let schrittPhase = 0;
+  /** 0 = zu Fuß, 1 = im Auto — die Kamera gleitet dazwischen. */
+  let weit = 0;
+
+
   // Die Kamera folgt gedämpft — hart mitzuziehen wirkt hektisch.
   const kameraZiel = new THREE.Vector3(zone.spawn.x, 1.4, zone.spawn.z);
 
@@ -496,8 +527,15 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
     eingesammelt: ReadonlySet<string>,
     werkzeugeDa: ReadonlySet<string>,
     markerProNpc: Readonly<Record<string, string | null>>,
+    fahrt: Fahrsicht,
   ) => {
     laufzeit += dt;
+    kuppel.position.set(kamera.position.x, 0, kamera.position.z);
+    spuren.zeigen(fahrt.auto, dt, fahrt.imAuto);
+    kulisse.bewegen(laufzeit);
+    wagen.zeigen(fahrt.auto, dt);
+    ringe.zeigen(fahrt.ring, laufzeit, fahrt.imAuto ? fahrt.auto : null);
+    held.gruppe.visible = !fahrt.imAuto;
 
     // --- Figur ---
     held.gruppe.position.set(spieler.x, spieler.y, spieler.z);
@@ -506,7 +544,10 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
     held.gruppe.rotation.y = -spieler.blick + Math.PI / 2;
 
     const laeuft = spieler.tempo > 0.2 && spieler.amBoden;
-    const takt = laufzeit * (6 + spieler.tempo * 1.6);
+    // Die Phase läuft weiter, nur ihr Tempo ändert sich — sonst springen die
+    // Beine bei jedem Tempowechsel.
+    schrittPhase += dt * (6 + spieler.tempo * 1.6);
+    const takt = schrittPhase;
     const schwung = laeuft ? Math.sin(takt) * Math.min(1, spieler.tempo / 5) : 0;
     held.beinL.rotation.x = spieler.amBoden ? schwung : -0.5;
     held.beinR.rotation.x = spieler.amBoden ? -schwung : 0.3;
@@ -515,7 +556,8 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
     // Ein leichtes Auf und Ab. Ohne das gleitet die Figur, statt zu laufen.
     held.gruppe.position.y = spieler.y + (laeuft ? Math.abs(Math.sin(takt)) * 0.05 : 0);
 
-    schatten.position.set(spieler.x, 0.03, spieler.z);
+    schatten.visible = !fahrt.imAuto;
+    schatten.position.set(spieler.x, 0.05, spieler.z);
     const hoch = Math.min(1, spieler.y / 2.5);
     schatten.scale.setScalar(1 - hoch * 0.45);
     schattenStoff.opacity = 1 - hoch * 0.6;
@@ -573,13 +615,22 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
      * bleibt Norden, und die Figur dreht sich frei darin.
      */
     const glaettung = Math.min(1, dt * 6);
-    kamera.position.x += (spieler.x - kamera.position.x) * glaettung;
-    kamera.position.z += (spieler.z + 6.2 - kamera.position.z) * glaettung;
-    kamera.position.y += (spieler.y + 3.4 - kamera.position.y) * glaettung;
+    /*
+     * Im Auto rückt die Kamera höher und weiter weg und schaut in die
+     * Fahrtrichtung voraus. Bei elf Metern je Sekunde ist Voraussicht
+     * dasselbe wie Reaktionszeit.
+     */
+    weit += ((fahrt.imAuto ? 1 : 0) - weit) * Math.min(1, dt * 3);
+    const voraus = fahrt.imAuto ? fahrt.auto.tempo * 0.28 : 0;
+    const zx = spieler.x + Math.cos(spieler.blick) * voraus;
+    const zz = spieler.z + Math.sin(spieler.blick) * voraus;
+    kamera.position.x += (zx - kamera.position.x) * glaettung;
+    kamera.position.z += (zz + 6.2 + weit * 3.6 - kamera.position.z) * glaettung;
+    kamera.position.y += (spieler.y + 3.4 + weit * 4 - kamera.position.y) * glaettung;
 
-    kameraZiel.x += (spieler.x - kameraZiel.x) * glaettung;
-    kameraZiel.y += (spieler.y + 1.55 - kameraZiel.y) * glaettung;
-    kameraZiel.z += (spieler.z - kameraZiel.z) * glaettung;
+    kameraZiel.x += (zx - kameraZiel.x) * glaettung;
+    kameraZiel.y += (spieler.y + 1.55 - weit * 0.6 - kameraZiel.y) * glaettung;
+    kameraZiel.z += (zz - kameraZiel.z) * glaettung;
 
     // Steht etwas im Weg? Dann bis kurz davor aufrücken.
     vonFigur.set(spieler.x, spieler.y + 1.3, spieler.z);
@@ -600,13 +651,13 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
 
     kamera.lookAt(kameraZiel);
 
-    renderer.render(szene, kamera);
+    nach.rendern(dt, { tempo: fahrt.imAuto ? Math.max(0, fahrt.auto.tempo / 11.5 - 0.55) : 0, turbo: 0 });
   };
 
   const groesseAendern = (breite: number, hoehe: number) => {
     kamera.aspect = breite / hoehe;
     kamera.updateProjectionMatrix();
-    renderer.setSize(breite, hoehe, false);
+    nach.groesse(breite, hoehe);
   };
 
   const aufraeumen = () => {
@@ -622,12 +673,14 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone): Szene {
       else if (m) frei(m as THREE.Material);
     });
     himmel.dispose();
+    sonne.shadow.dispose();
     /*
      * `dispose()` allein gibt den Zeichenkontext **nicht** frei — genau
      * daran ist Dash City schon einmal gestorben („Der 3-D-Teil lässt sich
      * hier nicht starten"). Browser erlauben nur acht bis sechzehn
      * gleichzeitig, und jeder Neustart legt einen neuen an.
      */
+    nach.aufraeumen();
     renderer.forceContextLoss();
     renderer.dispose();
   };
