@@ -68,7 +68,7 @@ export function stickLesen(x: number, y: number): Omit<Eingabe, 'handbremse'> {
 const vor = (b: number) => ({ x: -Math.sin(b), z: -Math.cos(b) });
 
 /** Wie tief der Wagen in etwas steckt (0 = frei). */
-function steckt(x: number, z: number, blick: number, kaesten: readonly Kasten[]): number {
+export function steckt(x: number, z: number, blick: number, kaesten: readonly Kasten[]): number {
   const g = vor(blick);
   let tief = 0;
   for (const k of kaesten) {

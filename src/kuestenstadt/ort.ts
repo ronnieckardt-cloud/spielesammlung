@@ -136,7 +136,7 @@ export const ORT = bauen();
 
 /** Mauerstücke zwischen Park und Strand; an den Querstraßen geht es zum Strand durch. */
 export const MAUERN: Kasten[] = QUERSTRASSEN.map((q) => ({
-  x: MAUER_X, z: q + 60, breite: 0.5, tiefe: 120 - 2 * 8, hoehe: 0.65,
+  x: MAUER_X, z: q + 60, breite: 0.5, tiefe: 120 - 2 * 8, hoehe: 0.75,
 }));
 
 /** Rettungsturm am Strand. */

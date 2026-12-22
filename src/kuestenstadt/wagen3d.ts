@@ -121,8 +121,8 @@ export type WagenArt = 'pickup' | 'limousine' | 'kombi' | 'flach';
 
 const ACHSE = 1.52;
 
-export function wagenBauen(art: WagenArt, mitRaedern: boolean) {
-  fein = art === 'pickup';
+export function wagenBauen(art: WagenArt, mitRaedern: boolean, eigener = art === 'pickup') {
+  fein = eigener;
   const s: Sammler = new Map();
   const zu = (t: Teil, ...g: THREE.BufferGeometry[]) => s.set(t, [...(s.get(t) ?? []), ...g]);
   const kiste = (t: Teil, x: number, y: number, l: number, sx: number, sy: number, sl: number, r = 0.02) => {
@@ -303,5 +303,5 @@ export function wagenBauen(art: WagenArt, mitRaedern: boolean) {
 
   const teile = new Map<Teil, THREE.BufferGeometry>();
   for (const [t, g] of s) teile.set(t, zusammen(g));
-  return { teile, rad: einRad, achse: ACHSE, spur: B / 2 - 0.15, heck };
+  return { teile, rad: einRad, achse: ACHSE, spur: B / 2 - 0.15, heck, dach };
 }

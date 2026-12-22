@@ -2,6 +2,9 @@ import {
   ARTEN, ART_NAME, KISTEN, STUFEN, ZEITSTERN, offen, sterneGesamt, type Art, type Lauf, type Stand,
 } from './auftrag';
 
+import { MUSCHELN } from './fuss';
+import { LACKE, WAGEN, lackOffen, wagenOffen, type Wahl } from './garage';
+
 const WAS: Record<Art, string> = {
   lieferung: 'Kisten laden und heil ans Ziel bringen. Harte Stöße kosten eine Kiste.',
   rennen: 'Durch alle Tore, bevor die Zeit um ist.',
@@ -106,8 +109,8 @@ function saetze(l: Lauf): string[] {
   return s;
 }
 
-export function ErgebnisTafel({ lauf, xp, stand, onStart, onAlle, onZu }: {
-  lauf: Lauf; xp: number; stand: Stand; onStart: (a: Art, s: number) => void; onAlle: () => void; onZu: () => void;
+export function ErgebnisTafel({ lauf, xp, neu, stand, onStart, onAlle, onZu }: {
+  lauf: Lauf; xp: number; neu: string[]; stand: Stand; onStart: (a: Art, s: number) => void; onAlle: () => void; onZu: () => void;
 }) {
   const { art, stufe } = lauf.auftrag;
   const gut = lauf.ausgang === 'geschafft';
@@ -123,6 +126,7 @@ export function ErgebnisTafel({ lauf, xp, stand, onStart, onAlle, onZu }: {
           <div className="mt-3"><Sterne zahl={lauf.sterne} gross /></div>
           {saetze(lauf).map((s) => <p key={s} className="mt-2 text-base">{s}</p>)}
           {xp > 0 && <p className="mt-2 font-bold" style={{ color: '#c9b6ff' }}>+{xp} XP</p>}
+          {neu.length > 0 && <p className="mt-2 font-bold">Neu in der Garage: {neu.join(', ')}</p>}
           <div className="mt-5 grid gap-2">
             {weiter && gut && (
               <button type="button" onClick={() => onStart(art, stufe + 1)} className="spielknopf justify-center font-black" style={gold}>Weiter mit Stufe {stufe + 1}</button>
@@ -132,6 +136,88 @@ export function ErgebnisTafel({ lauf, xp, stand, onStart, onAlle, onZu }: {
             <button type="button" onClick={onZu} className="spielknopf justify-center font-bold">Frei fahren</button>
           </div>
         </div>
+      }
+    />
+  );
+}
+
+const Schloss = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4"><path d="M6 11V8a6 6 0 0112 0v3h1v10H5V11zm3 0h6V8a3 3 0 00-6 0z" fill="currentColor" fillRule="evenodd" /></svg>
+);
+
+/** Seitenriss je Wagenart — die Form unterscheidet sie, nicht nur der Name. */
+const RISS: Record<string, string> = {
+  pickup: 'M4 27h7a6 6 0 0112 0h30a6 6 0 0112 0h7v-7l-12-3-7-9H36v9H4z',
+  kombi: 'M4 27h7a6 6 0 0112 0h30a6 6 0 0112 0h7v-8l-12-3-9-9H7z',
+  limousine: 'M4 27h7a6 6 0 0112 0h30a6 6 0 0112 0h7v-7l-13-3-9-8H26l-9 8-13 1z',
+  flach: 'M4 27h7a6 6 0 0112 0h30a6 6 0 0112 0h7v-5l-21-5-10-6H27l-11 6-12 2z',
+};
+
+export function GarageTafel({ sterne, muscheln, wahl, onWahl, onZu }: {
+  sterne: number; muscheln: number; wahl: Wahl; onWahl: (w: Wahl) => void; onZu: () => void;
+}) {
+  const lack = `#${LACKE[wahl.lack]!.farbe.toString(16).padStart(6, '0')}`;
+  return (
+    <Rahmen
+      titel="Garage"
+      kinder={
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-2xl font-black">Garage</h2>
+            <span className="text-sm font-bold">{sterne} Sterne, {muscheln} von {MUSCHELN.length} Muscheln</span>
+          </div>
+          <p className="mt-1 text-sm text-white/80">Alle Autos fahren sich gleich. Such dir aus, was dir gefällt.</p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {WAGEN.map((w, i) => {
+              const frei = wagenOffen(i, sterne);
+              const an = wahl.wagen === i;
+              return (
+                <button
+                  key={w.art}
+                  type="button"
+                  disabled={!frei}
+                  aria-pressed={an}
+                  onClick={() => onWahl({ ...wahl, wagen: i })}
+                  className="druckbar rounded-2xl px-3 py-2 text-left"
+                  style={{ background: '#2a3a4a', border: `3px solid ${an ? '#ffb01f' : 'transparent'}`, opacity: frei ? 1 : 0.6 }}
+                >
+                  <svg viewBox="0 0 76 36" aria-hidden="true" className="w-full">
+                    <path d={RISS[w.art]} fill={frei ? lack : '#7b8894'} />
+                    <circle cx="17" cy="28" r="5" fill="#0f1418" /><circle cx="59" cy="28" r="5" fill="#0f1418" />
+                  </svg>
+                  <span className="block font-black">{w.name}</span>
+                  <span className="flex items-center gap-1 text-sm">{an ? 'Fährst du gerade' : frei ? 'Nehmen' : <><Schloss /> ab {w.ab} Sternen</>}</span>
+                </button>
+              );
+            })}
+          </div>
+          <h3 className="mt-4 text-lg font-black">Lack</h3>
+          <div className="mt-2 grid grid-cols-4 gap-2">
+            {LACKE.map((l, i) => {
+              const frei = lackOffen(i, sterne, muscheln);
+              const an = wahl.lack === i;
+              const preis = l.ab < 0 ? 'alle Muscheln' : `${l.ab} Sterne`;
+              return (
+                <button
+                  key={l.name}
+                  type="button"
+                  disabled={!frei}
+                  aria-pressed={an}
+                  aria-label={`${l.name}${frei ? '' : `, gesperrt, ${preis}`}`}
+                  onClick={() => onWahl({ ...wahl, lack: i })}
+                  className="druckbar rounded-xl p-1.5 text-center"
+                  style={{ background: '#2a3a4a', border: `3px solid ${an ? '#ffb01f' : 'transparent'}` }}
+                >
+                  <span className="mx-auto grid h-9 w-full place-items-center rounded-lg" style={{ background: `#${l.farbe.toString(16).padStart(6, '0')}`, opacity: frei ? 1 : 0.45 }}>
+                    {!frei && <Schloss />}
+                  </span>
+                  <span className="mt-1 block text-[11px] leading-tight font-bold break-words hyphens-auto">{frei ? l.name : preis}</span>
+                </button>
+              );
+            })}
+          </div>
+          <button type="button" onClick={onZu} className="spielknopf mt-5 w-full justify-center font-black" style={{ background: '#ffb01f', color: '#1b1405', borderColor: '#ffb01f' }}>Fertig</button>
+        </>
       }
     />
   );

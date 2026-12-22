@@ -45,6 +45,9 @@ const ring = (d: number) => ((d % RING) + RING) % RING;
 /** Vorzeichenbehafteter kürzester Abstand auf dem Ring. */
 export const ringAbstand = (d: number) => ring(d + RING / 2) - RING / 2;
 
+/** Etwas, vor dem der Verkehr hält: der eigene Wagen oder jemand zu Fuß (`zuFuss`). */
+export type ImWeg = { x: number; z: number; vz: number; zuFuss?: boolean };
+
 export function verkehrAmStart(): Wagen[] {
   const w = rng(77);
   const alle: Wagen[] = [];
@@ -72,9 +75,10 @@ export function verkehrAmStart(): Wagen[] {
  */
 export function verkehrTakt(
   alle: readonly Wagen[],
-  spieler: { x: number; z: number; vz: number },
+  spieler: ImWeg | readonly ImWeg[],
   dtRoh: number,
 ): Wagen[] {
+  const imWeg = Array.isArray(spieler) ? (spieler as readonly ImWeg[]) : [spieler as ImWeg];
   const dt = Math.min(0.05, Math.max(0, dtRoh));
   return alle.map((a) => {
     const s = SPUREN[a.spur]!;
@@ -89,8 +93,14 @@ export function verkehrTakt(
     };
     for (const b of alle) if (b !== a && b.spur === a.spur) pruefen(b.z, b.v);
     // Hinter dem Spieler bleibt mehr Luft: Dort hängt die Kamera, sonst stünde sie im Kühler.
-    if (Math.abs(spieler.x - s.x) < 2.3 && ring((spieler.z - a.z) * s.richtung) > WAGEN_LAENGE) {
-      pruefen(spieler.z - s.richtung * Math.min(6.5, ring((spieler.z - a.z) * s.richtung) - WAGEN_LAENGE - 0.05), spieler.vz * s.richtung);
+    for (const p of imWeg) {
+      const d = ring((p.z - a.z) * s.richtung);
+      if (p.zuFuss) {
+        // Wer am Fahrbahnrand steht, bekommt Vorrang — wie am Zebrastreifen.
+        if (Math.abs(p.x - s.x) < 2 && d > WAGEN_LAENGE / 2) pruefen(p.z + s.richtung * (WAGEN_LAENGE / 2 - Math.min(1.6, Math.max(0, d - WAGEN_LAENGE - 0.1))), 0);
+      } else if (Math.abs(p.x - s.x) < 2.3 && d > WAGEN_LAENGE) {
+        pruefen(p.z - s.richtung * Math.min(6.5, d - WAGEN_LAENGE - 0.05), p.vz * s.richtung);
+      }
     }
 
     const frei = 1 - Math.pow(a.v / a.wunsch, 4);

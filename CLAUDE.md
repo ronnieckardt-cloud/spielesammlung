@@ -3342,7 +3342,7 @@ Fußgänger, Meer, Tag und Abend. Eigener Bereich wie Florianville (`#/palmdrive
 - Wiederverwendet: `ausKastenSchieben` (Florianville) und `laufen/effekte.ts` (Nachbearbeitung, automatische Stufen).
 - Prüfhaken (nur für Bildschirmfotos): `__kuesteStart = { auto, zeit, halt }`, `__kuesteQualitaet = 0…3`.
 - **Nicht geprüft:** Bildrate auf einem echten iPad — hier läuft nur ein Software-Renderer.
-- **Fehlt noch:** Aussteigen, weitere Viertel, Motorklang.
+- **Fehlt noch:** weitere Viertel, Motorklang.
 
 ### Aufträge (`auftrag.ts`, `AuftragsTafel.tsx`, `ziel3d.ts`)
 
@@ -3366,6 +3366,21 @@ Drei Arten, je fünf Stufen, je drei Sterne; ein Stern öffnet die nächste Stuf
 - Der Strandstreifen bis x = −34 bleibt frei von Schirmen: Dort führen die Strecken entlang.
 - Erfahrung: 10 je geschafftem Auftrag plus 20 je **neuem** Stern. Gespeichert unter `palmdrive`.
 - Prüfhaken zusätzlich: `__kuesteStart = { auftrag: ['rennen', 1], schritt, nachher }`.
+
+### Zu Fuß und Garage (`fuss.ts`, `held3d.ts`, `garage.ts`)
+
+- Der Knopf über dem Tacho ist je nach Lage **Aussteigen** (nur im Stehen, nicht im Auftrag), **Einsteigen** oder **Auto
+  rufen** (ab 14 m; stellt den Wagen auf einen freien Platz neben die Fahrspuren). „Drift" wird zu „Springen".
+- Der Stick zeigt zu Fuß, wohin man **auf dem Bild** will; seitlich dreht die Kamera mit, beim Umkehren nicht.
+- **Niemand wird angefahren.** Fahrende Autos sind für Fußgänger so lang wie ihr Bremsweg (`verkehrFuerFuss`): Man kann
+  gar nicht vor ein Auto laufen, das nicht mehr halten könnte. Steht man auf der Spur, hält der Verkehr. Ein Test irrt
+  zehn Minuten blind über die Straße.
+- **20 goldene Muscheln** (`MUSCHELN`) sind der Grund auszusteigen; drei liegen auf der Strandmauer und kosten einen
+  Sprung. Eine Flutfüllung im Test beweist, dass man jede erreicht. Zu Fuß stehen sie als Punkte auf der Karte.
+- **Garage:** vier Autos und acht Lacke für Auftragssterne, Goldlack für alle Muscheln. **Alle Wagen fahren sich gleich** —
+  die Fristen sind mit einem Fahrverhalten geeicht. Wer eine Annahme zu Fuß trifft, sitzt danach im Auto.
+- Gespeichert wird alles zusammen unter `palmdrive` (`sichern` in der Seite) — nie nur einen Teil schreiben.
+- Prüfhaken zusätzlich: `__kuesteStart = { fuss: { x, z, kam }, wahl: { wagen, lack } }`.
 
 ## Der Avatar
 
