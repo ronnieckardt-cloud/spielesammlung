@@ -207,6 +207,7 @@ export function bestenlisteLoeschen(spielId?: string): void {
     // Auch der Levelstand: Level 12 zu behalten, während alle Punkte
     // gelöscht sind, wäre derselbe Widerspruch wie beim Fortschritt.
     localStorage.removeItem(`${PRAEFIX}${LEVELSTAND}`);
+    localStorage.removeItem(`${PRAEFIX}${PALMDRIVE}`);
     // Ebenso die noch nicht abgeschickten Runden und alles, was vom Server
     // kam — sonst tauchen die gelöschten Werte gleich wieder auf.
     localStorage.removeItem(`${PRAEFIX}${AUSGANG}`);
@@ -292,6 +293,17 @@ export function abenteuerLesen(): unknown {
 
 export function abenteuerSchreiben(stand: unknown): void {
   schreiben(ABENTEUER, stand);
+}
+
+const PALMDRIVE = 'palmdrive';
+
+/** Sterne der Aufträge in Palm Drive — roh, geprüft wird in `kuestenstadt/auftrag.ts`. */
+export function palmDriveLesen(): unknown {
+  return lesen<unknown>(PALMDRIVE, null);
+}
+
+export function palmDriveSchreiben(stand: unknown): void {
+  schreiben(PALMDRIVE, stand);
 }
 
 const LEVELSTAND = 'levelstand';
