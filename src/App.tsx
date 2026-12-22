@@ -15,6 +15,7 @@ import { StatistikSeite } from './shell/StatistikSeite';
 import { DuellSeite } from './shell/DuellSeite';
 import { Unternavigation, type NavZiel } from './shell/Unternavigation';
 import { AbenteuerSeite } from './abenteuer/AbenteuerSeite';
+import { KuestenstadtSeite } from './kuestenstadt/KuestenstadtSeite';
 import { einstellungenLesen, einstellungenSchreiben } from './shell/speicher';
 import { abgleichen, duelleHolen, kontoBeobachten, kontoLaden } from './shell/konto';
 import type { Duell, Konto } from './shell/konto';
@@ -28,6 +29,7 @@ import type { Duell, Konto } from './shell/konto';
 export type Ansicht =
   | { art: 'menue' }
   | { art: 'abenteuer' }
+  | { art: 'palmdrive' }
   | { art: 'spiele' }
   | { art: 'fortschritt' }
   | { art: 'mehr' }
@@ -46,6 +48,7 @@ function ansichtAusAdresse(): Ansicht {
     return { art: 'spiel', id: teile[1] };
   }
   if (teile[0] === 'abenteuer') return { art: 'abenteuer' };
+  if (teile[0] === 'palmdrive') return { art: 'palmdrive' };
   if (teile[0] === 'spiele') return { art: 'spiele' };
   if (teile[0] === 'fortschritt') return { art: 'fortschritt' };
   if (teile[0] === 'mehr') return { art: 'mehr' };
@@ -65,6 +68,8 @@ function adresseFuer(ansicht: Ansicht): string {
       return `#/spiel/${ansicht.id}`;
     case 'abenteuer':
       return '#/abenteuer';
+    case 'palmdrive':
+      return '#/palmdrive';
     case 'spiele':
       return '#/spiele';
     case 'fortschritt':
@@ -209,6 +214,10 @@ export default function App() {
     return <AbenteuerSeite einstellungen={einstellungen} onZurueck={zumMenue} />;
   }
 
+  if (ansicht.art === 'palmdrive') {
+    return <KuestenstadtSeite einstellungen={einstellungen} onZurueck={zumMenue} />;
+  }
+
   if (ansicht.art === 'duell') {
     return (
       <Duellrunde
@@ -268,6 +277,7 @@ export default function App() {
             onSpielen={spielen}
             onAlleSpiele={() => zeige({ art: 'spiele' })}
             onAbenteuer={() => zeige({ art: 'abenteuer' })}
+            onPalmDrive={() => zeige({ art: 'palmdrive' })}
             onKonto={zumKonto}
           />
         );

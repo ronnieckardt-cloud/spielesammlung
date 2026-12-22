@@ -126,6 +126,36 @@ function Wortmarke() {
   );
 }
 
+/** Der Einstieg nach Palm Drive: Abendhimmel, Sonne überm Meer, Palmen im Gegenlicht. */
+function PalmDriveKarte({ onOeffnen }: { onOeffnen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOeffnen}
+      className="druckbar rein-von-unten relative mt-3 w-full overflow-hidden rounded-3xl border border-white/25 p-4 text-left"
+      style={{ background: 'linear-gradient(180deg, #2a2358 0%, #a63f6f 52%, #f0884a 100%)' }}
+    >
+      <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[24%]" style={{ background: '#3a2350' }} />
+      <svg viewBox="0 0 200 100" aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 h-full">
+        <circle cx="118" cy="66" r="21" fill="#ffd98a" />
+        <rect y="76" width="200" height="24" fill="#3a2350" />
+        <path d="M104 80h28M109 85h18M113 90h10" stroke="#ffc46e" strokeWidth="1.6" strokeLinecap="round" />
+        {[[168, 34, 1], [146, 50, 0.72], [190, 52, 0.66]].map(([x, y, m]) => (
+          <g key={x} transform={`translate(${x} ${y}) scale(${m})`} fill="none" stroke="#1d1430" strokeLinecap="round">
+            <path d="M0 0Q3 30 -3 96" strokeWidth="4" />
+            <path d="M0 0Q-14 -14 -27 -3M0 0Q-16 -4 -23 13M0 0Q-5 -18 -16 -21M0 0Q14 -14 27 -3M0 0Q16 -4 23 13M0 0Q5 -18 16 -21" strokeWidth="4.6" />
+          </g>
+        ))}
+      </svg>
+      <span className="relative block text-[11px] font-black tracking-[0.2em] text-white/80 uppercase">Neu · Freie Fahrt</span>
+      <span className="relative mt-0.5 block text-2xl font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]">
+        Palm Drive
+      </span>
+      <span className="relative mt-0.5 block max-w-[62%] text-sm text-white">Cruise am Strand entlang und drifte durch die Stadt.</span>
+    </button>
+  );
+}
+
 /**
  * Der Einstieg nach Florianville.
  *
@@ -174,12 +204,14 @@ export function StartSeite({
   onSpielen,
   onAlleSpiele,
   onAbenteuer,
+  onPalmDrive,
   onKonto,
 }: {
   konto: Konto | null;
   onSpielen: (id: string) => void;
   onAlleSpiele: () => void;
   onAbenteuer: () => void;
+  onPalmDrive: () => void;
   onKonto: () => void;
 }) {
   // Frisch bei jedem Rendern gelesen. Beim Zurückkommen aus einem Spiel wird
@@ -272,6 +304,7 @@ export function StartSeite({
         <div className="lg:flex lg:flex-col lg:gap-3">
           <div className="mb-3 lg:mb-0">
             <Abenteuerkarte onOeffnen={onAbenteuer} />
+            <PalmDriveKarte onOeffnen={onPalmDrive} />
           </div>
 
           {weiter && <Weiterkarte spiel={weiter} onSpielen={onSpielen} />}

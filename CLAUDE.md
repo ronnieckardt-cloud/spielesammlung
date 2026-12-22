@@ -3309,6 +3309,41 @@ Kuriertour), zwölf Sterne, XP-Anschluss, Speichern.
 
 **Fehlt noch:** weitere Zonen, Verkehr und Fußgänger, Tag und Nacht, weitere Fahrzeuge, Boss, Story.
 
+## Palm Drive — die Küstenstadt (`src/kuestenstadt/`)
+
+Ronni zeigte Videos von „Opus-Spielen" und schrieb: „Ich meine ein Game auf diesem Level." Kein Cartoon also,
+sondern eine realistisch beleuchtete Strandpromenade: türkiser Pickup, Palmen, Art-déco-Hotels, Verkehr,
+Fußgänger, Meer, Tag und Abend. Eigener Bereich wie Florianville (`#/palmdrive`, Karte auf der Startseite), **kein**
+`GameApi`-Spiel. Bisher **freie Fahrt**: keine Aufgaben, keine Punkte, nichts wird gespeichert.
+
+| Datei | Zweck |
+|---|---|
+| `ort.ts`, `fahren.ts`, `verkehr.ts` | Grundriss, Fahrphysik, Verkehr und Fußgänger — rein, getestet |
+| `himmel.ts`, `texturen.ts` | Himmel und alle Oberflächen, im Code gerechnet (keine Bilddateien) |
+| `bauer.ts`, `wagen3d.ts`, `stadt3d.ts` | Körper sammeln und je Werkstoff verschmelzen; Wagen; die Stadt |
+| `szene.ts` | Kamera, Licht, Wasser, alles Bewegte |
+| `KuestenstadtSeite.tsx` | Schleife, Eingaben, Anzeige |
+
+- **Woher der Realismus kommt:** Der Himmel wird einmal in ein HDR-Bild gerechnet und ist zugleich Hintergrund **und**
+  Lichtquelle — Lack, Glas, Chrom und Wasser spiegeln genau den Himmel, den man sieht. Dazu physikalische
+  Werkstoffe mit Relief, eine tief stehende Sonne mit langen Schatten und echte Tiefe in den Fassaden (Fenster
+  liegen hinter Pfeilern und Simsen). *Merksatz:* Erst Licht und Tiefe, dann Details.
+- **Die Stadt ist ein 240-Meter-Stück, fünfmal aufgestellt.** Die Kopien teilen sich Körper und Werkstoffe. Die
+  Querstraßen enden an Pflanztrögen (`SPERRE_X`), dahinter ist alles Kulisse.
+- **Nur der eigene Wagen ist fein gebaut** (`fein` in `wagen3d.ts`, 37.000 Dreiecke, alle anderen rund 4.700). Mit
+  feinen Fremdwagen waren es 3,8 Millionen Dreiecke je Bild, jetzt rund 0,76 (Stufe 0, ohne Schatten) — im Bild
+  kein Unterschied. Messen: `__kuesteInfo = {}` setzen und danach auslesen.
+- **Niemand wird angefahren.** Fußgänger weichen immer aus (`MENSCH_ABSTAND`), Tests halten das fest. Keine Gewalt.
+- **Ein Daumen genügt:** Der Stick entsteht, wo der Daumen aufsetzt (vor = Gas, seitlich = lenken, zurück = bremsen).
+  Drift ist der zweite, freiwillige Finger.
+- **In einer Nische bleibt der Wagen in der letzten freien Lage stehen** (`steckt`). Zwischen Palme und Parkauto gibt
+  es Stellen ohne Lösung; mehr Auflösungsrunden halfen dort nicht.
+- Hinter dem Spieler hält der Verkehr mehr Abstand: Dort hängt die Kamera, sonst stünde sie im Kühler.
+- Wiederverwendet: `ausKastenSchieben` (Florianville) und `laufen/effekte.ts` (Nachbearbeitung, automatische Stufen).
+- Prüfhaken (nur für Bildschirmfotos): `__kuesteStart = { auto, zeit, halt }`, `__kuesteQualitaet = 0…3`.
+- **Nicht geprüft:** Bildrate auf einem echten iPad — hier läuft nur ein Software-Renderer.
+- **Fehlt noch:** Aufgaben (Lieferfahrten, Rennen), Aussteigen, weitere Viertel, Motorklang.
+
 ## Der Avatar
 
 Eine menschliche Figur aus acht Teilen — Hautfarbe, Frisur, Haarfarbe,
