@@ -29,6 +29,8 @@ export type Raetsel = {
   paare: readonly Paar[];
   /** Der gedachte Lösungsweg je Paar — nur für Tests und Hinweise. */
   loesung: readonly (readonly Zelle[])[];
+  /** Felder, die nicht mitspielen. */
+  steine: readonly Zelle[];
 };
 
 export const zuXY = (z: Zelle, breite: number) => ({ x: z % breite, y: Math.floor(z / breite) });
@@ -148,32 +150,98 @@ export function zerschneiden(weg: readonly Zelle[], anzahl: number, saat: number
   return stuecke;
 }
 
-/** Feldgröße und Farbzahl steigen mit dem Level, beides gedeckelt. */
+/**
+ * Feldgröße und Farbzahl steigen mit dem Level, beides gedeckelt.
+ *
+ * Nie breiter als sieben: Darüber wird ein Feld auf einem kleinen Handy zu schmal zum
+ * Treffen. Nach **unten** ist im Hochformat dagegen Platz, dort wächst es weiter.
+ */
 export function massFuerLevel(level: number): { breite: number; hoehe: number; farben: number } {
-  // 5×5 bis 7×7: Darüber wird ein Feld auf einem 375er-Handy zu klein zum
-  // Treffen, und die Rätsel werden für ein Kind zäh statt kniffliger.
-  const kante = Math.min(7, 5 + Math.floor((level - 1) / 3));
-  // Mehr Farben = mehr Wege = kniffliger. Nie mehr als es Farben gibt.
-  const farben = Math.min(6, 3 + Math.floor((level - 1) / 2));
-  return { breite: kante, hoehe: kante, farben };
+  const breite = Math.min(7, 5 + Math.floor((level - 1) / 3));
+  const hoehe = breite + (level >= 9 ? 1 : 0) + (level >= 14 ? 1 : 0);
+  const farben = Math.min(9, 3 + Math.ceil((level - 1) / 2));
+  return { breite, hoehe, farben };
 }
+
+/** Ab Level 6 liegen in jedem zweiten Level Steine im Feld. */
+export function steineFuerLevel(level: number): number {
+  if (level < 6 || level % 2 === 1) return 0;
+  return Math.min(6, 2 + Math.floor((level - 6) / 4));
+}
+
+/** Teilt den Weg in ungefähr gleich lange Stücke — keines unter drei Feldern. */
+export function gleichmaessigZerschneiden(weg: readonly Zelle[], anzahl: number, saat: number): Zelle[][] {
+  const stuecke: Zelle[][] = [];
+  let start = 0;
+  let s = saat;
+  for (let i = 0; i < anzahl; i++) {
+    const uebrig = anzahl - i;
+    const rest = weg.length - start;
+    if (uebrig === 1) {
+      stuecke.push([...weg.slice(start)]);
+      break;
+    }
+    const a = schritt(s);
+    s = a.saat;
+    const schnitt = rest / uebrig;
+    const laenge = Math.min(rest - (uebrig - 1) * 3, Math.max(3, Math.round(schnitt * (0.55 + a.wert * 0.95))));
+    stuecke.push([...weg.slice(start, start + laenge)]);
+    start += laenge;
+  }
+  return stuecke;
+}
+
+/**
+ * Wie langweilig ein Rätsel ist — je kleiner, desto besser.
+ *
+ * Zwei Punkte nebeneinander sind ein geschenktes Paar. Die erste Fassung zerschnitt
+ * blind: In 55 von 60 Leveln gab es so etwas, und dafür schlängelte sich ein einziger
+ * Weg über das halbe Brett. Und wo ein Weg **sich selbst** berührt, ließe er sich
+ * abkürzen; dann gibt es mehrere Lösungen, und Nachdenken hilft weniger.
+ */
+export function maengel(stuecke: readonly (readonly Zelle[])[], breite: number, hoehe: number): number {
+  let summe = 0;
+  for (const weg of stuecke) {
+    if (sindNachbarn(weg[0]!, weg[weg.length - 1]!, breite, hoehe)) summe += 100;
+    const stelle = new Map(weg.map((z, i) => [z, i] as const));
+    weg.forEach((z, i) => {
+      for (const n of nachbarn(z, breite, hoehe)) if ((stelle.get(n) ?? -1) > i + 1) summe += 3;
+    });
+  }
+  return summe;
+}
+
+/** So viele Kandidaten werden verglichen. Zusammen einige Millisekunden. */
+const WEGE = 12;
+const SCHNITTE = 25;
 
 export function raetselErzeugen(saat: number, level: number): Raetsel {
   const { breite, hoehe, farben } = massFuerLevel(level);
-  // Reichlich mischen: Faustregel aus der Literatur ist ein Vielfaches der
-  // Feldzahl. Bei 49 Feldern sind das rund 1000 Rückbisse — auf jedem Gerät
-  // eine Sache von Millisekunden, weil jeder Schritt nur eine Umkehrung ist.
-  const weg = hamiltonweg(breite, hoehe, saat, breite * hoehe * 20);
-  const stuecke = zerschneiden(weg, farben, saat ^ 0x9e3779b9);
+  const steinzahl = steineFuerLevel(level);
+  let beste: { wert: number; stuecke: Zelle[][]; steine: Zelle[] } | null = null;
 
+  for (let w = 0; w < WEGE; w++) {
+    const wegSaat = (saat + w * 7919) >>> 0;
+    // Reichlich mischen: Faustregel ist ein Vielfaches der Feldzahl.
+    const ganz = hamiltonweg(breite, hoehe, wegSaat, breite * hoehe * 20);
+    // Steine sind einfach die abgeschnittenen Enden des Wegs. So bleibt der Rest von
+    // selbst lückenlos lösbar — beliebig hingelegte Steine müsste man erst prüfen.
+    const vorn = Math.floor(schritt(wegSaat ^ 0x51ed270b).wert * (steinzahl + 1));
+    const weg = ganz.slice(vorn, ganz.length - (steinzahl - vorn));
+    const steine = [...ganz.slice(0, vorn), ...ganz.slice(ganz.length - (steinzahl - vorn))];
+    for (let k = 0; k < SCHNITTE; k++) {
+      const stuecke = gleichmaessigZerschneiden(weg, farben, ((wegSaat ^ 0x9e3779b9) + k * 104729) >>> 0);
+      const wert = maengel(stuecke, breite, hoehe);
+      if (!beste || wert < beste.wert) beste = { wert, stuecke, steine };
+    }
+  }
+
+  const { stuecke, steine } = beste!;
   return {
     breite,
     hoehe,
-    paare: stuecke.map((stueck, i) => ({
-      farbe: i,
-      a: stueck[0]!,
-      b: stueck[stueck.length - 1]!,
-    })),
+    paare: stuecke.map((stueck, i) => ({ farbe: i, a: stueck[0]!, b: stueck[stueck.length - 1]! })),
     loesung: stuecke,
+    steine,
   };
 }

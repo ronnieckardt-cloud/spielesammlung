@@ -1,5 +1,7 @@
 import { saatAus } from '../../core/rng';
-import { formErzeugen, genauigkeit, punkteFuerSchnitt, schneiden } from './geometrie';
+import { auftragFuer, durchStift, ideallinie, kleinerAnteil, treffer } from './auftrag';
+import type { Auftrag } from './auftrag';
+import { formErzeugen, punkteFuerSchnitt, schneiden } from './geometrie';
 import type { Form, Punkt } from './geometrie';
 
 /**
@@ -27,6 +29,10 @@ export type Schnitt = {
   /** 0 bis 100. */
   genau: number;
   punkte: number;
+  /** Anteil des kleineren Stücks, 0 bis 0,5. */
+  anteil: number;
+  /** Wo der Schnitt richtig gewesen wäre. */
+  ideal: { a: Punkt; b: Punkt } | null;
 };
 
 export type Zustand = {
@@ -34,6 +40,7 @@ export type Zustand = {
   /** Welche Form der Runde gerade dran ist, 0-basiert. */
   index: number;
   form: Form;
+  auftrag: Auftrag;
   /** Erst nach dem Schnitt gesetzt; bis dahin darf man ziehen. */
   schnitt: Schnitt | null;
   punkte: number;
@@ -44,11 +51,17 @@ function formFuer(level: number, index: number): Form {
   return formErzeugen(saatAus('halbieren', level, index), level);
 }
 
+/** Form und Auftrag gehören zusammen — der Stift liegt ja in genau dieser Form. */
+function aufgabe(level: number, index: number): { form: Form; auftrag: Auftrag } {
+  const form = formFuer(level, index);
+  return { form, auftrag: auftragFuer(level, index, form) };
+}
+
 export function neuesLevel(level: number): Zustand {
   return {
     level,
     index: 0,
-    form: formFuer(level, 0),
+    ...aufgabe(level, 0),
     schnitt: null,
     punkte: 0,
     vorbei: false,
@@ -125,21 +138,22 @@ export function geradeAus(
  * beim Wischen kommt auf einem Handy gern ein zweites `pointerup` an, und
  * ohne diese Sperre zählte der Nachzügler als neuer Versuch.
  */
-export function schneidenAn(z: Zustand, a: Punkt, b: Punkt): Zustand {
+export function schneidenAn(z: Zustand, von: Punkt, bis: Punkt): Zustand {
   if (z.schnitt || z.vorbei) return z;
 
   // Zu kurzer Wisch: Das ist ein Antippen, keine Schnittgerade. Ohne diese
   // Prüfung stünden a und b praktisch aufeinander und die „Gerade" wäre
   // gar keine.
-  if (istZuKurz(a, b)) return z;
+  if (istZuKurz(von, bis)) return z;
 
+  const { a, b } = durchStift(z.auftrag, von, bis);
   const { links, rechts } = schneiden(z.form, a, b);
-  const genau = genauigkeit(links, rechts);
+  const genau = treffer(links, rechts, z.auftrag.anteil);
   const punkte = punkteFuerSchnitt(genau);
 
   return {
     ...z,
-    schnitt: { a, b, links, rechts, genau, punkte },
+    schnitt: { a, b, links, rechts, genau, punkte, anteil: kleinerAnteil(links, rechts), ideal: ideallinie(z.form, z.auftrag, a, b) },
     punkte: z.punkte + punkte,
   };
 }
@@ -149,7 +163,7 @@ export function naechsteForm(z: Zustand): Zustand {
   if (!z.schnitt) return z;
   const index = z.index + 1;
   if (index >= FORMEN_PRO_LEVEL) return { ...z, vorbei: true };
-  return { ...z, index, form: formFuer(z.level, index), schnitt: null };
+  return { ...z, index, ...aufgabe(z.level, index), schnitt: null };
 }
 
 /** Wie gut war das? Für die kurze Rückmeldung nach jedem Schnitt. */
