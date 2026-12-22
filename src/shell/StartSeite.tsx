@@ -147,11 +147,11 @@ function PalmDriveKarte({ onOeffnen }: { onOeffnen: () => void }) {
           </g>
         ))}
       </svg>
-      <span className="relative block text-[11px] font-black tracking-[0.2em] text-white/80 uppercase">Neu · Freie Fahrt</span>
+      <span className="relative block text-[11px] font-black tracking-[0.2em] text-white/80 uppercase">Neu · 15 Aufträge</span>
       <span className="relative mt-0.5 block text-2xl font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]">
         Palm Drive
       </span>
-      <span className="relative mt-0.5 block max-w-[62%] text-sm text-white">Cruise am Strand entlang und drifte durch die Stadt.</span>
+      <span className="relative mt-0.5 block max-w-[62%] text-sm text-white">Liefere Kisten, fahr Rennen und drifte am Strand.</span>
     </button>
   );
 }

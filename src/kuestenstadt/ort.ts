@@ -100,6 +100,12 @@ function bauen() {
     palmen.push({ x: 10.4, z, hoehe: 8 + w.zahl() * 2, dreh: w.zahl() * 6.28 });
   }
 
+  // Die Durchfahrten zum Strand bleiben frei. (Eine Palme stand genau in der Mitte einer Durchfahrt —
+  // gefunden hat das erst der Testfahrer der Aufträge, der dort hängen blieb.)
+  for (let i = palmen.length - 1; i >= 0; i--) {
+    if (palmen[i]!.x < -9 && abstandQuer(palmen[i]!.z) < 7) palmen.splice(i, 1);
+  }
+
   const laternen: { x: number; z: number }[] = [];
   // Raster ab der Querstraße gezählt, damit nie eine Laterne in der Einmündung steht.
   for (const q of QUERSTRASSEN) {

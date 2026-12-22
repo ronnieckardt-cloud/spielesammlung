@@ -3314,7 +3314,7 @@ Kuriertour), zwölf Sterne, XP-Anschluss, Speichern.
 Ronni zeigte Videos von „Opus-Spielen" und schrieb: „Ich meine ein Game auf diesem Level." Kein Cartoon also,
 sondern eine realistisch beleuchtete Strandpromenade: türkiser Pickup, Palmen, Art-déco-Hotels, Verkehr,
 Fußgänger, Meer, Tag und Abend. Eigener Bereich wie Florianville (`#/palmdrive`, Karte auf der Startseite), **kein**
-`GameApi`-Spiel. Bisher **freie Fahrt**: keine Aufgaben, keine Punkte, nichts wird gespeichert.
+`GameApi`-Spiel. Freie Fahrt und **15 Aufträge** (siehe unten).
 
 | Datei | Zweck |
 |---|---|
@@ -3342,7 +3342,30 @@ Fußgänger, Meer, Tag und Abend. Eigener Bereich wie Florianville (`#/palmdrive
 - Wiederverwendet: `ausKastenSchieben` (Florianville) und `laufen/effekte.ts` (Nachbearbeitung, automatische Stufen).
 - Prüfhaken (nur für Bildschirmfotos): `__kuesteStart = { auto, zeit, halt }`, `__kuesteQualitaet = 0…3`.
 - **Nicht geprüft:** Bildrate auf einem echten iPad — hier läuft nur ein Software-Renderer.
-- **Fehlt noch:** Aufgaben (Lieferfahrten, Rennen), Aussteigen, weitere Viertel, Motorklang.
+- **Fehlt noch:** Aussteigen, weitere Viertel, Motorklang.
+
+### Aufträge (`auftrag.ts`, `AuftragsTafel.tsx`, `ziel3d.ts`)
+
+Drei Arten, je fünf Stufen, je drei Sterne; ein Stern öffnet die nächste Stufe. Jede Art hat **eine** Entscheidung:
+**Lieferung** — schnell oder vorsichtig (jeder harte Stoß kostet eine von drei Kisten). **Rennen** — Lücken im Verkehr.
+**Drift** — weiterrutschen oder die Kette sichern (ein Stoß löscht die offene Kette, nie Gesichertes).
+
+- **Die Uhr startet nie beim Annehmen**, sondern beim Laden, am ersten Tor, beim ersten Rutschen. Scheitern kostet nichts.
+- **Die Fristen kommen aus einem Testfahrer im echten Verkehr** (`bot.ts`, höchstens 24 m/s, bremst, wechselt die Spur). Er
+  schafft jede Stufe von drei Startstellen; ihm bleibt anfangs die halbe Zeit, auf Stufe 5 meist 15 bis 30 Prozent.
+  Trödeln (7 m/s) scheitert dort. Messen: `MESSEN=5 npx vitest run src/kuestenstadt/auftrag.test.ts --disable-console-intercept`.
+- **Der Testfahrer hat vier Fehler gefunden, die am Schreibtisch niemand sieht:** eine Palme mitten in der Durchfahrt zum
+  Strand (war schon online); Ziele so tief im Hof, dass man rangieren musste; Zonen so nah an der Kurve, dass man
+  darum kreiste; und einen Wegweiser, der an der Ausfahrt auf die nächste umsprang, weil beide Wege dort gleich
+  lang sind (`um` in `route` bevorzugt deshalb die nahe). *Merksatz:* Hängt der Testfahrer, zuerst fragen, ob es
+  einem Kind genauso ginge — erst danach den Testfahrer klüger machen.
+- **Ein Daumen reicht für alle Stufen:** Im Sand rutscht der Wagen auch ohne Drift-Knopf genug für den ersten Stern (Test);
+  die besten Drift-Sterne brauchen den Knopf.
+- Zone (Ring mit Lichtsäule, **anhalten**) und Tor (Bogen, **durchfahren**) sind zwei Formen, nicht zwei Farben. Der Weg
+  steht als Linie auf der Karte und als Pfeil mit Metern neben der Uhr.
+- Der Strandstreifen bis x = −34 bleibt frei von Schirmen: Dort führen die Strecken entlang.
+- Erfahrung: 10 je geschafftem Auftrag plus 20 je **neuem** Stern. Gespeichert unter `palmdrive`.
+- Prüfhaken zusätzlich: `__kuesteStart = { auftrag: ['rennen', 1], schritt, nachher }`.
 
 ## Der Avatar
 

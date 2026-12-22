@@ -405,7 +405,8 @@ export function stadtBauen(t: Texturen) {
   // --- Strand: Schirme, Liegen, Rettungsturm ---
   const BUNT = [0xe2574c, 0x2fa39a, 0xf0b23a, 0x3b7fb5, 0xffffff, 0xd9547e];
   for (let i = 0; i < 46; i++) {
-    const x = -27 - w.zahl() * 16;
+    // Der Streifen an der Mauer bleibt frei: Dort führen Rennen und Lieferungen entlang.
+    const x = -36.5 - w.zahl() * 9;
     const z = 6 + w.zahl() * (L - 12);
     if (Math.abs(z - TURM.z) < 7 || Math.abs(z - 120) < 8) continue;
     const y = bodenhoehe(x, z);

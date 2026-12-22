@@ -6,6 +6,7 @@ import { ZEITEN, himmelBacken } from './himmel';
 import { L, WASSERKANTE, bodenhoehe } from './ort';
 import { TYPEN, stadtBauen, wagenStoffe } from './stadt3d';
 import { texturenBauen } from './texturen';
+import { zieleBauen, type Markierung } from './ziel3d';
 import { SPUREN, nahe, type Mensch, type Wagen } from './verkehr';
 import { wagenBauen } from './wagen3d';
 
@@ -17,7 +18,7 @@ import { wagenBauen } from './wagen3d';
  * `three`-Brocken wie Dash City.
  */
 
-export type Bild = { auto: Auto; eingabe: Eingabe; verkehr: readonly Wagen[]; menschen: readonly Mensch[] };
+export type Bild = { auto: Auto; eingabe: Eingabe; verkehr: readonly Wagen[]; menschen: readonly Mensch[]; marken: readonly Markierung[]; kisten: number };
 export type Szene = {
   zeichnen: (b: Bild, dt: number) => void;
   zeitSetzen: (z: 'tag' | 'abend') => void;
@@ -119,6 +120,26 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
   };
   beschriften(t.heck, 1.2, 0.225, 0, 0.76, 2.562, true);
   beschriften(t.kennzeichen, 0.36, 0.18, 0, 0.46, 2.716, false);
+  // --- Fracht: drei Kisten auf der Ladefläche ---
+  const kistenStoff = new THREE.MeshStandardMaterial({ color: 0xd9a766, roughness: 0.85 });
+  const bandStoff = new THREE.MeshStandardMaterial({ color: 0xd2362f, roughness: 0.7 });
+  const kisten = [[-0.36, 0.75], [0.36, 0.85], [0.02, 1.62]].map(([x, z], i) => {
+    const k = new THREE.Group();
+    const h = i === 2 ? 0.5 : 0.58;
+    for (const [geo, stoff] of [
+      [new THREE.BoxGeometry(0.62, h, 0.62), kistenStoff], [new THREE.BoxGeometry(0.635, h + 0.015, 0.1), bandStoff],
+    ] as const) {
+      const n = new THREE.Mesh(geo, stoff);
+      n.castShadow = true;
+      n.receiveShadow = true;
+      k.add(n);
+    }
+    k.position.set(x!, 0.66 + h / 2, z!);
+    k.rotation.y = (i - 1) * 0.12;
+    aufbau.add(k);
+    return k;
+  });
+  const zieleZeigen = zieleBauen(szene);
   const raeder = [-1, 1].flatMap((seite) =>
     [modell.achse, -modell.achse].map((l) => {
       const lenker = new THREE.Group();
@@ -308,6 +329,9 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
     }
     const bremst = b.eingabe.bremse > 0 || b.eingabe.handbremse;
     (eigen.rot as THREE.MeshStandardMaterial).emissiveIntensity = bremst ? 2.6 : zeit === 'abend' ? 0.55 : 0.12;
+
+    kisten.forEach((k, i) => { k.visible = i < b.kisten; });
+    zieleZeigen(b.marken, laufzeit, ruhig);
 
     // --- Rauch und Spuren beim Rutschen ---
     const rutscht = Math.abs(a.rutsch) > 2.4 || (b.eingabe.handbremse && Math.abs(a.v) > 5);
