@@ -473,6 +473,24 @@
     inset 0 -3px 0 rgba(0, 0, 0, 0.26);
 }
 
+/* Line Fall: der Lichtschweif hinter einem hart gefallenen Stein und die
+   kurze Meldung über dem Brett. */
+@keyframes reihenfall-schweif {
+  from { opacity: 0.6; }
+  to { opacity: 0; }
+}
+.reihenfall-schweif {
+  animation: reihenfall-schweif 260ms ease-out forwards;
+}
+@keyframes reihenfall-meldung {
+  0% { opacity: 0; scale: 0.6; }
+  18% { opacity: 1; scale: 1.12; }
+  30%, 100% { opacity: 1; scale: 1; }
+}
+.reihenfall-meldung {
+  animation: reihenfall-meldung 420ms ease-out;
+}
+
 /* Das Rundenende-Fenster fährt auf, statt hart zu erscheinen. */
 @keyframes dialog-auf {
   0% {

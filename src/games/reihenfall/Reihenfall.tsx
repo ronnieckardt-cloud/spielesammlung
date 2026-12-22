@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { useGameLoop } from '../../core/useGameLoop';
 import { useInput } from '../../core/useInput';
+import { haptik } from '../../core/haptik';
 import { sfx } from '../../core/sfx';
 import { saatAus } from '../../core/rng';
 import { Komboherz } from '../../core/Komboherz';
@@ -14,16 +15,21 @@ import {
   HOEHE,
   aktionAnwenden,
   geisterStein,
+  kannRaeumen,
   miniZellgroesse,
   neuesSpiel,
+  raeumerEinsetzen,
   zeitFortschritt,
   zellenVonStein,
 } from './logik';
 import type { Aktion, TeilTyp, Zustand } from './logik';
-import { TEIL_NAMEN, reihenfallFarbe } from './farben';
+import { reihenfallFarbe } from './farben';
+import { gesteBeenden, gesteBeginnen, gesteBewegen, neuerSteinUnterFinger } from './geste';
+import type { Geste } from './geste';
 import { ReihenfallIcon } from './Icon';
 
-const ZELLE_PX = 22;
+/** Größte Zelle: darüber wirken die Steine auf dem iPad wie Möbel. */
+const ZELLE_PX = 38;
 
 /**
  * Feld, Stein-Aufsatz und Zerbrösel-Animation liegen als drei Ebenen
@@ -52,6 +58,31 @@ const GEWINN_SCHWELLE = 100;
 const MINI_LUECKE = 2;
 /** Innenmaß der Kästen: `size-12` (48 px) minus je ein Pixel Rand. */
 const MINI_KASTEN = 46;
+
+/** Der Schein hinter dem Brett wandert mit dem Level — hinter dem Brett, nie darauf. */
+const LEVEL_FARBEN = ['#6366f1', '#0ea5e9', '#14b8a6', '#84cc16', '#f59e0b', '#f43f5e', '#d946ef'] as const;
+
+/** Ein Stein mit Wölbung: Licht von oben links, wie bei allen Figuren der Sammlung. */
+function steinStil(farbe: number): CSSProperties {
+  return {
+    backgroundColor: reihenfallFarbe(farbe),
+    backgroundImage:
+      'radial-gradient(circle at 30% 24%, rgba(255,255,255,0.5), rgba(255,255,255,0) 46%), linear-gradient(145deg, rgba(255,255,255,0.16), rgba(0,0,0,0.24))',
+  };
+}
+
+const ZEILEN_WORT = ['', '', 'Doppelt!', 'Dreifach!', 'VIERFACH!'] as const;
+
+/** Was über dem Brett kurz aufleuchtet. Leer heißt: nichts zu melden. */
+function meldungFuer(z: Zustand): { gross: string; klein: string } | null {
+  const e = z.ereignis;
+  if (e.art === 'rettung') return { gross: 'Gerettet!', klein: `Räumer verbraucht, noch ${z.raeumer}` };
+  if (e.art === 'raeumer' || e.art === 'keins') return null;
+  const gross = [e.eingedreht ? 'Eingedreht!' : '', ZEILEN_WORT[e.zeilen] ?? ''].filter(Boolean).join(' ');
+  const klein = [e.raeumerDazu ? 'Räumer dazu' : '', e.levelNeu ? `Level ${z.level}` : ''].filter(Boolean).join(' · ');
+  if (gross) return { gross, klein };
+  return klein ? { gross: klein, klein: '' } : null;
+}
 
 /** Zeitversatz je Spalte beim Zerbröseln — die Zeile löst sich von links
  *  nach rechts auf statt schlagartig. Bei zehn Spalten macht das rund
@@ -92,7 +123,7 @@ function ZerbroeselndeZeilen({
     <div
       // Der Schlüssel ist der Auslöser: Bei jeder neuen Löschung wird das
       // Raster neu eingehängt, und die CSS-Animationen laufen von vorn.
-      key={geloescht.tick}
+      key={`zeilen-${geloescht.tick}`}
       aria-hidden="true"
       className="pointer-events-none absolute inset-0"
       style={RASTER_STIL}
@@ -265,7 +296,7 @@ function WiederholKnopf({
       }}
       // Ohne das öffnet langes Drücken auf einem Handy das Auswahlmenü.
       onContextMenu={(e) => e.preventDefault()}
-      className="spielknopf touch-none select-none text-xl"
+      className="spielknopf h-13 flex-1 touch-none select-none text-2xl"
     >
       <span aria-hidden="true">{symbol}</span>
     </button>
@@ -347,6 +378,9 @@ function Startbildschirm({ bestScore, onStart }: { bestScore: number; onStart: (
         <p className="mt-3 text-sm font-semibold text-white/80">
           {bestScore > 0 ? `🏆 Beste Punktzahl: ${bestScore}` : 'Bereit, Reihen zu räumen?'}
         </p>
+        <p className="mx-auto mt-3 max-w-72 text-sm leading-snug text-white/75">
+          Zieh den Stein mit dem Finger. Antippen dreht, nach unten schnipsen lässt ihn fallen.
+        </p>
       </div>
 
       <button
@@ -365,9 +399,20 @@ export function Reihenfall({ onScore, onGameOver, settings, bestScore, istErsteR
   // Nach „Nochmal" direkt weiterspielen statt wieder über den
   // Startbildschirm zu gehen — der gehört nur ans Betreten des Spiels.
   const [gestartet, setGestartet] = useState(!istErsteRunde);
-  const [z, setZ] = useState<Zustand>(() => neuesSpiel(saatAus('reihenfall', Date.now())));
+  const [z, setZ] = useState<Zustand>(() => ({
+    ...neuesSpiel(saatAus('reihenfall', Date.now())),
+    // Nur für Bildschirmfotos gesetzt, nie auf einem echten Gerät.
+    ...(globalThis as { __reihenStart?: Partial<Zustand> }).__reihenStart,
+  }));
+  const pruefstand = globalThis as { __reihenStart?: unknown; __reihenStand?: Zustand };
+  if (pruefstand.__reihenStart) pruefstand.__reihenStand = z;
   const feldRef = useRef<HTMLDivElement>(null);
-  const zeilenVorherRef = useRef(0);
+  const brettRef = useRef<HTMLDivElement>(null);
+  /** Losgelöst vom Bild: `useInput` liefert hier nur die Tastatur, die Finger gehören `geste.ts`. */
+  const nurTastatur = useRef<HTMLElement>(document.createElement('div'));
+  const fallTickRef = useRef(0);
+  const [raeumerNeu, setRaeumerNeu] = useState(false);
+  const [meldung, setMeldung] = useState<{ tick: number; gross: string; klein: string } | null>(null);
 
   /*
    * `gestartet` gehört mit in die Bedingung — und das ist kein Feinschliff.
@@ -409,8 +454,56 @@ export function Reihenfall({ onScore, onGameOver, settings, bestScore, istErsteR
           break;
       }
     },
-    { bereich: feldRef, wiederholen: ['left', 'right', 'down'], tippen: 'select', aktiv: !z.vorbei },
+    { bereich: nurTastatur, wiederholen: ['left', 'right', 'down'], aktiv: gestartet && !z.vorbei },
   );
+
+  /*
+   * Der Stein hängt am Finger. Zugehört wird auf der ganzen Bühne, nicht nur
+   * auf dem Brett: Auf einem Handy ist das Brett schmal, und der Daumen
+   * verdeckt sonst genau das, was man sehen will.
+   */
+  const gesteRef = useRef<{ id: number; g: Geste } | null>(null);
+  useEffect(() => {
+    const flaeche = feldRef.current;
+    if (!gestartet || z.vorbei || !flaeche) return;
+    const ab = (e: globalThis.PointerEvent) => {
+      if (gesteRef.current || (e.target instanceof Element && e.target.closest('button'))) return;
+      gesteRef.current = { id: e.pointerId, g: gesteBeginnen(e.clientX, e.clientY, e.timeStamp) };
+    };
+    const bewegt = (e: globalThis.PointerEvent) => {
+      const lauf = gesteRef.current;
+      if (!lauf || lauf.id !== e.pointerId) return;
+      const zelle = (brettRef.current?.clientWidth ?? 220) / BREITE;
+      const { geste, aktionen } = gesteBewegen(lauf.g, e.clientX, e.clientY, e.timeStamp, Math.max(20, zelle));
+      lauf.g = geste;
+      for (const a of aktionen) anwenden(a);
+    };
+    const auf = (e: globalThis.PointerEvent) => {
+      const lauf = gesteRef.current;
+      if (!lauf || lauf.id !== e.pointerId) return;
+      gesteRef.current = null;
+      for (const a of gesteBeenden(lauf.g, e.clientX, e.clientY, e.timeStamp)) anwenden(a);
+    };
+    const weg = (e: globalThis.PointerEvent) => {
+      if (gesteRef.current?.id === e.pointerId) gesteRef.current = null;
+    };
+    flaeche.addEventListener('pointerdown', ab);
+    // Am Fenster, damit ein Zug nicht abreißt, sobald der Finger die Bühne verlässt.
+    window.addEventListener('pointermove', bewegt);
+    window.addEventListener('pointerup', auf);
+    window.addEventListener('pointercancel', weg);
+    return () => {
+      gesteRef.current = null;
+      flaeche.removeEventListener('pointerdown', ab);
+      window.removeEventListener('pointermove', bewegt);
+      window.removeEventListener('pointerup', auf);
+      window.removeEventListener('pointercancel', weg);
+    };
+  }, [gestartet, z.vorbei]);
+
+  useEffect(() => {
+    if (gesteRef.current) gesteRef.current.g = neuerSteinUnterFinger(gesteRef.current.g);
+  }, [z.steinNummer]);
 
   // Zusätzliche Taste fürs Halten — kein Platz mehr in den sieben
   // Aktionen von useInput, deshalb ein eigener, schmaler Listener.
@@ -437,12 +530,36 @@ export function Reihenfall({ onScore, onGameOver, settings, bestScore, istErsteR
   const gewinn = usePunktegewinn(z.punkte, GEWINN_SCHWELLE);
 
   useEffect(() => {
-    const differenz = z.zeilenGesamt - zeilenVorherRef.current;
-    zeilenVorherRef.current = z.zeilenGesamt;
-    // Höher bei einer Serie von Vierfach-Löschungen, siehe core/sfx.ts.
-    if (differenz >= 4) sfx('stufe', Math.max(0, z.vierfachStreak - 1) * 3);
-    else if (differenz > 0) sfx('gut', differenz - 1);
-  }, [z.zeilenGesamt]);
+    const e = z.ereignis;
+    if (e.art === 'keins') return;
+    if (e.zeilen === 4) sfx('stufe', Math.max(0, z.vierfachStreak - 1) * 3);
+    else if (e.art === 'rettung' || e.art === 'raeumer') sfx('stufe');
+    else if (e.zeilen > 0) sfx('gut', Math.min(12, (z.kombo - 1) * 2 + e.zeilen - 1));
+    else if (e.eingedreht) sfx('gut');
+    else sfx('klick');
+    if (e.zeilen === 4 || e.art === 'rettung') haptik('jubel');
+    if (e.raeumerDazu) setRaeumerNeu(true);
+    if (e.art === 'raeumer' || e.art === 'rettung') setRaeumerNeu(false);
+
+    const text = meldungFuer(z);
+    if (text) setMeldung({ tick: e.tick, ...text });
+    // Das Brett gibt unter dem Aufprall nach. Nur beim harten Fall und bei Reihen, sonst wackelt es dauernd.
+    if (!settings.reducedMotion && (e.zeilen > 0 || z.fall.tick !== fallTickRef.current)) {
+      const tiefe = 2 + e.zeilen * 1.5;
+      brettRef.current?.animate(
+        [{ translate: '0 0' }, { translate: `0 ${tiefe}px`, offset: 0.3 }, { translate: '0 0' }],
+        { duration: 170, easing: 'ease-out' },
+      );
+    }
+    fallTickRef.current = z.fall.tick;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [z.ereignis.tick]);
+
+  useEffect(() => {
+    if (!meldung) return;
+    const uhr = window.setTimeout(() => setMeldung(null), 1150);
+    return () => window.clearTimeout(uhr);
+  }, [meldung]);
 
   useEffect(() => {
     if (z.vorbei) {
@@ -472,10 +589,8 @@ export function Reihenfall({ onScore, onGameOver, settings, bestScore, istErsteR
           zeile.map((farbe, x) => (
             <div
               key={`${x},${y}`}
-              className={`rounded-[3px] ${farbe !== null ? 'glanzstein' : ''}`}
-              style={{
-                backgroundColor: farbe === null ? 'var(--color-flaeche)' : reihenfallFarbe(farbe),
-              }}
+              className={`rounded-[4px] ${farbe !== null ? 'glanzstein' : ''}`}
+              style={farbe === null ? { backgroundColor: x % 2 ? '#141828' : '#171c2e' } : steinStil(farbe)}
             />
           )),
         )}
@@ -498,165 +613,193 @@ export function Reihenfall({ onScore, onGameOver, settings, bestScore, istErsteR
     );
   }
 
+  const levelFarbe = LEVEL_FARBEN[(z.level - 1) % LEVEL_FARBEN.length]!;
+  const steinFarbe = z.aktuell ? reihenfallFarbe(FARB_INDEX[z.aktuell.typ]) : '#ffffff';
+  const eng = z.feld.slice(0, 6).some((zeile) => zeile.some((c) => c !== null));
+  const raeumbar = kannRaeumen(z);
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3 spielseite">
-      <div className="flex w-full items-center justify-center gap-6 text-sm text-gedaempft">
-        <span>Level {z.level}</span>
-        <span>Zeilen {z.zeilenGesamt}</span>
-      </div>
-
-      {/* Halten und Vorschau als schmale Zeile über dem Brett. Nebeneinander
-          nahmen sie dem Brett die Breite weg — auf einem kleinen Handy blieb
-          davon fast nichts übrig. */}
-      <div className="flex w-full max-w-xs items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[10px] text-gedaempft">Halten</span>
-          {/* `overflow-hidden` ist die Absicherung: Sollte die Zellgröße je
-              wieder nicht zum Kasten passen, bleibt der Überstand wenigstens
-              im Kasten und liegt nicht über dem Nachbarn. */}
-          <div className="grid size-12 place-items-center overflow-hidden rounded-lg border border-rand bg-flaeche">
-            {z.haltePosition && <MiniTeil typ={z.haltePosition} abgedunkelt={z.halteBenutzt} />}
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="text-[10px] text-gedaempft">Nächste</span>
-          {z.warteschlange.slice(0, 3).map((typ, i) => (
-            <div
-              key={i}
-              className="grid size-12 place-items-center overflow-hidden rounded-lg border border-rand bg-flaeche"
-            >
-              <MiniTeil typ={typ} />
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="spielbuehne relative">
-        {/* Dasselbe Kombo-Herz wie in Block Burst. Hier zählt es die Serie
-            von Vierfach-Löschungen — die ist selten, und genau deshalb darf
-            sie auffallen. */}
-        <Komboherz
-          kombo={z.vierfachStreak}
-          ruhig={settings.reducedMotion}
-          beschriftung="Vierfach"
-          className="absolute -top-2 right-0 z-10"
-        />
-        <div
-          ref={feldRef}
-          className="spielbrett spielbrett-rahmen relative touch-none bg-rand"
-          style={{ maxWidth: BREITE * ZELLE_PX, '--vz': BREITE / HOEHE } as CSSProperties}
-          role="img"
-          aria-label={`Spielfeld, Level ${z.level}, ${z.zeilenGesamt} Zeilen geschafft.${z.vorbei ? ' Spiel vorbei.' : ''}`}
-        >
-          {ruhendesFeld}
-
-          {/* Der fallende Stein und sein Schatten als dünner Aufsatz über dem
-              ruhenden Feld — acht Elemente je Bild statt zweihundert. Zellen
-              oberhalb der Feldkante (y < 0) fallen weg, sie haben keine
-              Rasterzeile. */}
-          <div className="pointer-events-none absolute inset-0" style={RASTER_STIL} aria-hidden="true">
-            {geist &&
-              zellenVonStein(geist)
-                .filter((p) => p.y >= 0 && !aktuelleZellen.has(`${p.x},${p.y}`))
-                .map((p) => (
-                  <div
-                    key={`geist-${p.x},${p.y}`}
-                    className="rounded-[3px]"
-                    style={{
-                      gridColumn: p.x + 1,
-                      gridRow: p.y + 1,
-                      outline: '2px solid var(--color-gedaempft)',
-                      outlineOffset: -2,
-                    }}
-                  />
-                ))}
-            {z.aktuell &&
-              zellenVonStein(z.aktuell)
-                .filter((p) => p.y >= 0)
-                .map((p) => (
-                  <div
-                    key={`stein-${p.x},${p.y}`}
-                    className="glanzstein rounded-[3px]"
-                    style={{
-                      gridColumn: p.x + 1,
-                      gridRow: p.y + 1,
-                      backgroundColor: reihenfallFarbe(FARB_INDEX[z.aktuell!.typ]),
-                    }}
-                  />
-                ))}
-          </div>
-
-          <ZerbroeselndeZeilen geloescht={z.geloescht} ruhig={settings.reducedMotion} />
-
-          {/* Das „+N" liegt im Brett, nicht in der Bühne — so macht es Ghost
-              Chase, und das ist die haltbarere Bauweise: Es erscheint mittig
-              über dem Feld statt mittig über der ganzen (breiteren) Bühne,
-              und es hängt nicht an der Sonderregel `.spielbuehne > .absolute`
-              in index.css, die genau dieses Popup einmal zum zweiten
-              Flex-Kind gemacht und das Brett zur Seite geschoben hat. */}
-          <Punktegewinn gewinn={gewinn} />
-
-          {/* Kein eigenes „Vorbei" mehr im Feld — die Hülle legt direkt
-              darüber ihr Rundenende-Fenster, das stand doppelt. */}
-        </div>
-
-      </div>
-
-      {/* Zwei Reihen, nicht eine: Fünf Knöpfe nebeneinander passen auf einem
-          Handy nicht mehr in die Breite (die drei beschrifteten allein
-          brauchen rund 270 Pixel). Oben steht, was man ständig braucht —
-          seitwärts und drehen. */}
-      <div className="flex flex-col items-center gap-2">
-        <div className="flex gap-2">
-          <WiederholKnopf
-            onAktion={() => anwenden('links')}
-            beschriftung="Nach links"
-            symbol="←"
-            aktiv={!z.vorbei}
-          />
-          <button
-            type="button"
-            onClick={() => anwenden('drehenUhr')}
-            disabled={z.vorbei}
-            className="spielknopf text-sm"
-          >
-            <span aria-hidden="true">↺</span> Drehen
-          </button>
-          <WiederholKnopf
-            onAktion={() => anwenden('rechts')}
-            beschriftung="Nach rechts"
-            symbol="→"
-            aktiv={!z.vorbei}
-          />
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => anwenden('hartFallen')}
-            disabled={z.vorbei}
-            className="spielknopf text-sm"
-          >
-            <span aria-hidden="true">⬇</span> Fallen
-          </button>
+    <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-2 spielseite">
+      {/* Halten und Vorschau stehen links und rechts vom Brett. Das Brett ist halb so breit wie hoch, der
+          Platz daneben ist auf jedem Gerät ohnehin leer — darüber kosteten sie Höhe und damit Brettgröße. */}
+      <div ref={feldRef} className="flex min-h-0 w-full max-w-xl flex-1 touch-none items-stretch justify-center gap-2 select-none">
+        <div className="flex w-14 shrink-0 flex-col items-center gap-3 pt-1 text-center">
           <button
             type="button"
             onClick={() => anwenden('halten')}
             disabled={z.vorbei || z.halteBenutzt}
-            className="spielknopf text-sm"
+            aria-label={`Stein beiseitelegen${z.haltePosition ? ', es liegt schon einer da' : ''}`}
+            className="flex w-14 flex-col items-center gap-1 rounded-xl border border-white/15 bg-white/5 pt-1 pb-1 transition-transform active:scale-95 disabled:opacity-50"
           >
-            <span aria-hidden="true">⇄</span> Halten
+            <span className="grid size-12 place-items-center overflow-hidden">
+              {z.haltePosition ? (
+                <MiniTeil typ={z.haltePosition} abgedunkelt={z.halteBenutzt} />
+              ) : (
+                <span aria-hidden="true" className="text-xl text-white/50">⇄</span>
+              )}
+            </span>
+            <span className="text-[11px] font-semibold text-white/80">Halten</span>
           </button>
+          <Zahl name="Level" wert={z.level} />
+          <Zahl name="Reihen" wert={z.zeilenGesamt} />
+          {/* Reihen bis zum nächsten Level, als zehn Striche von unten nach oben. */}
+          <div className="flex flex-col-reverse gap-[3px]" aria-hidden="true">
+            {Array.from({ length: 10 }, (_, i) => (
+              <span
+                key={i}
+                className="h-1 w-8 rounded-full"
+                style={{ backgroundColor: i < z.zeilenGesamt % 10 ? levelFarbe : 'rgba(255,255,255,0.14)' }}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="spielbuehne relative min-w-0" style={{ '--spielfarbe': levelFarbe } as CSSProperties}>
+          <div
+            ref={brettRef}
+            className="spielbrett spielbrett-rahmen relative"
+            style={{ maxWidth: BREITE * ZELLE_PX, '--vz': BREITE / HOEHE, backgroundColor: '#0b0e19' } as CSSProperties}
+            role="img"
+            aria-label={`Spielfeld, Level ${z.level}, ${z.zeilenGesamt} Reihen geschafft.${z.vorbei ? ' Spiel vorbei.' : ''}`}
+          >
+            {ruhendesFeld}
+
+            {/* Lichtschweif des harten Falls: zeigt, woher der Stein kam. */}
+            {!settings.reducedMotion && z.fall.tick > 0 && (
+              <div key={`schweif-${z.fall.tick}`} className="reihenfall-schweif pointer-events-none absolute inset-0" aria-hidden="true">
+                {z.fall.spalten.map((f) => (
+                  <span
+                    key={f.x}
+                    className="absolute"
+                    style={{
+                      left: `${f.x * 10}%`,
+                      width: '10%',
+                      top: `${f.von * 5}%`,
+                      height: `${(f.bis - f.von) * 5}%`,
+                      background: `linear-gradient(180deg, transparent, ${reihenfallFarbe(z.fall.farbe)})`,
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Der fallende Stein und sein Schatten als dünner Aufsatz — acht Elemente je Bild statt zweihundert.
+                Zellen oberhalb der Feldkante fallen weg, sie haben keine Rasterzeile. */}
+            <div className="pointer-events-none absolute inset-0" style={RASTER_STIL} aria-hidden="true">
+              {geist &&
+                zellenVonStein(geist)
+                  .filter((p) => p.y >= 0 && !aktuelleZellen.has(`${p.x},${p.y}`))
+                  .map((p) => (
+                    <div
+                      key={`geist-${p.x},${p.y}`}
+                      className="rounded-[4px]"
+                      style={{
+                        gridColumn: p.x + 1,
+                        gridRow: p.y + 1,
+                        backgroundColor: `${steinFarbe}2e`,
+                        outline: `2px solid ${steinFarbe}`,
+                        outlineOffset: -2,
+                      }}
+                    />
+                  ))}
+              {z.aktuell &&
+                zellenVonStein(z.aktuell)
+                  .filter((p) => p.y >= 0)
+                  .map((p) => (
+                    <div
+                      key={`stein-${p.x},${p.y}`}
+                      className="glanzstein rounded-[4px]"
+                      style={{ gridColumn: p.x + 1, gridRow: p.y + 1, ...steinStil(FARB_INDEX[z.aktuell!.typ]) }}
+                    />
+                  ))}
+            </div>
+
+            <ZerbroeselndeZeilen geloescht={z.geloescht} ruhig={settings.reducedMotion} />
+            <Punktegewinn gewinn={gewinn} />
+
+            {/* Im oberen Drittel: Unten liegt der Stapel, auf den man schaut. */}
+            {meldung && (
+              <div
+                key={`meldung-${meldung.tick}`}
+                className="reihenfall-meldung pointer-events-none absolute inset-x-0 top-[16%] z-10 text-center font-black text-white"
+                style={{ textShadow: '0 2px 0 rgba(0,0,0,0.55), 0 0 16px rgba(0,0,0,0.8)' }}
+              >
+                <div className="text-xl leading-tight">{meldung.gross}</div>
+                {meldung.klein && <div className="text-sm text-amber-300">{meldung.klein}</div>}
+              </div>
+            )}
+          </div>
+          <span className="sr-only" aria-live="polite">
+            {meldung ? `${meldung.gross} ${meldung.klein}` : ''}
+          </span>
+        </div>
+
+        <div className="flex w-14 shrink-0 flex-col items-center gap-2 pt-1">
+          <div className="flex w-14 flex-col items-center rounded-xl border border-white/15 bg-white/5 pb-1">
+            {z.warteschlange.slice(0, 3).map((typ, i) => (
+              <div key={i} className="grid h-11 w-12 place-items-center overflow-hidden" style={{ opacity: 1 - i * 0.2 }}>
+                <MiniTeil typ={typ} />
+              </div>
+            ))}
+            <span className="text-[11px] font-semibold text-white/80">Nächste</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setZ((alt) => raeumerEinsetzen(alt))}
+            disabled={!raeumbar}
+            aria-label={`Räumer: die untersten fünf Reihen wegnehmen. Noch ${z.raeumer}.`}
+            className={`relative flex w-14 flex-col items-center gap-0.5 rounded-xl border-2 py-1.5 transition-transform active:scale-95 disabled:opacity-40 ${raeumerNeu ? 'punkte-bumsen' : ''}`}
+            style={{
+              borderColor: raeumbar && eng ? '#fbbf24' : 'rgba(255,255,255,0.2)',
+              backgroundColor: raeumbar && eng ? 'rgba(251,191,36,0.28)' : 'rgba(255,255,255,0.05)',
+            }}
+          >
+            <RaeumerZeichen />
+            <span className="text-[11px] font-semibold text-white/80">Räumer</span>
+            <span className="absolute -top-2 -right-1 grid size-5 place-items-center rounded-full bg-amber-400 text-xs font-black text-black">
+              {z.raeumer}
+            </span>
+          </button>
+          {/* Zählt die Löschungen kurz hintereinander. */}
+          <Komboherz kombo={z.kombo} ruhig={settings.reducedMotion} beschriftung="Kombo" className="-mx-4 shrink-0" />
         </div>
       </div>
 
-      <p className="nur-bei-platz max-w-sm text-center text-xs text-gedaempft">
-        Pfeiltasten, Wischen oder die Pfeilknöpfe bewegen — gedrückt halten
-        wiederholt. X oder Antippen dreht, Leertaste oder schnelles Wischen
-        nach unten lässt hart fallen. Aktuell:{' '}
-        {z.aktuell ? TEIL_NAMEN[z.aktuell.typ] : '–'}.
-      </p>
+      <div className="flex w-full max-w-md gap-2">
+        <WiederholKnopf onAktion={() => anwenden('links')} beschriftung="Nach links" symbol="←" aktiv={!z.vorbei} />
+        <button type="button" onClick={() => anwenden('drehenUhr')} disabled={z.vorbei} className="spielknopf h-13 flex-1 flex-col text-xs font-semibold" style={{ gap: 0 }}>
+          <span aria-hidden="true" className="text-xl leading-none">↻</span>Drehen
+        </button>
+        <button type="button" onClick={() => anwenden('hartFallen')} disabled={z.vorbei} className="spielknopf h-13 flex-1 flex-col text-xs font-semibold" style={{ gap: 0 }}>
+          <span aria-hidden="true" className="text-xl leading-none">⤓</span>Fallen
+        </button>
+        <WiederholKnopf onAktion={() => anwenden('rechts')} beschriftung="Nach rechts" symbol="→" aktiv={!z.vorbei} />
+      </div>
 
-      {settings.reducedMotion && <span className="sr-only">Animationen sind reduziert.</span>}
+      <p className="nur-bei-platz max-w-sm text-center text-xs text-gedaempft">
+        Ziehen bewegt, Antippen dreht, nach unten schnipsen lässt fallen, nach oben wischen legt beiseite.
+      </p>
     </div>
+  );
+}
+
+function Zahl({ name, wert }: { name: string; wert: number }) {
+  return (
+    <div className="leading-none">
+      <div className="text-2xl font-black text-white">{wert}</div>
+      <div className="mt-0.5 text-[11px] font-semibold text-white/70">{name}</div>
+    </div>
+  );
+}
+
+/** Drei Reihen, die unterste wird weggeschoben. */
+function RaeumerZeichen() {
+  return (
+    <svg viewBox="0 0 32 24" className="h-6 w-8" aria-hidden="true">
+      <rect x="4" y="2" width="24" height="5" rx="1.5" fill="#94a3b8" />
+      <rect x="4" y="9" width="24" height="5" rx="1.5" fill="#cbd5e1" />
+      <rect x="10" y="17" width="13" height="5" rx="1.5" fill="#fbbf24" />
+      <path d="M8 15.5 3 19.5 8 23.5Z M25 15.5 30 19.5 25 23.5Z" fill="#fbbf24" />
+    </svg>
   );
 }

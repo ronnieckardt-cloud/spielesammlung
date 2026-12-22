@@ -65,7 +65,50 @@ export type Zustand = {
    * unterscheiden, und die Animation liefe kein zweites Mal an.
    */
   geloescht: Geloescht;
+  /** Wie viele Löschungen kurz hintereinander kamen, siehe `KOMBO_PAUSE`. */
+  kombo: number;
+  /** Steine ohne volle Zeile seit der letzten Löschung. */
+  ohneZeile: number;
+  /** Vorrat an Räumern: Einer nimmt die untersten Reihen weg. */
+  raeumer: number;
+  /** War die letzte gelungene Bewegung eine Drehung? Nur dann kann ein Stein „eingedreht" sein. */
+  zuletztGedreht: boolean;
+  /** Zählt die Steine — die Anzeige merkt daran, dass ein neuer dran ist. */
+  steinNummer: number;
+  /** Was gerade passiert ist, nur für Anzeige und Ton. `tick` zählt hoch. */
+  ereignis: Ereignis;
+  /** Die Bahn des letzten harten Falls, nur für den Lichtschweif. */
+  fall: { tick: number; spalten: readonly { x: number; von: number; bis: number }[]; farbe: number };
 };
+
+export type Ereignis = {
+  tick: number;
+  /** `rettung`: Der Stapel war oben, ein Räumer sprang von selbst ein. */
+  art: 'keins' | 'abgelegt' | 'zeilen' | 'raeumer' | 'rettung';
+  zeilen: number;
+  eingedreht: boolean;
+  raeumerDazu: boolean;
+  levelNeu: boolean;
+};
+
+/**
+ * So viele Reihen nimmt ein Räumer weg — selbst eingesetzt mehr, als wenn er
+ * im letzten Moment von allein einspringt. Mit gleichen Zahlen war Warten
+ * immer besser (gemessen mit `bot.ts`), der Knopf also überflüssig.
+ */
+export const RAEUMER_REIHEN = 5;
+export const RETTUNG_REIHEN = 3;
+export const RAEUMER_START = 1;
+export const RAEUMER_MAX = 3;
+/**
+ * So viele Steine ohne volle Zeile verzeiht die Kombo. Im Vorbild reißt sie
+ * beim ersten — das schaffen nur Profis, und die Anzeige bliebe für alle
+ * anderen für immer leer.
+ */
+export const KOMBO_PAUSE = 1;
+/** Ab dieser Kombo gibt es einen Räumer, einmal je Kombo. */
+export const KOMBO_FUER_RAEUMER = 4;
+const KOMBO_DECKEL = 5;
 
 /** Siehe `Zustand.geloescht`. */
 export type Geloescht = {
@@ -216,8 +259,8 @@ export function zeilenEntfernen(feld: Feld, zeilen: readonly number[]): Feld {
   return [...neueLeer, ...rest];
 }
 
-const PUNKTE_PRO_ZEILEN: Record<number, number> = { 1: 100, 2: 300, 3: 500, 4: 800 };
-const VIERFACH_BONUS_PRO_STUFE = 200;
+const PUNKTE_PRO_ZEILEN: Record<number, number> = { 1: 100, 2: 300, 3: 500, 4: 1200 };
+const VIERFACH_BONUS_PRO_STUFE = 400;
 
 /** 1/2/3/4 Zeilen ungleich gewichtet, plus Bonus für mehrere Vierfachlöschungen hintereinander. */
 export function punkteFuerZeilen(anzahl: number, level: number, vierfachStreakNachher: number): number {
@@ -227,6 +270,26 @@ export function punkteFuerZeilen(anzahl: number, level: number, vierfachStreakNa
     punkte += VIERFACH_BONUS_PRO_STUFE * level * (vierfachStreakNachher - 1);
   }
   return punkte;
+}
+
+/** Zuschlag ab der zweiten Löschung einer Kombo. */
+export function punkteFuerKombo(kombo: number, level: number): number {
+  return 50 * Math.max(0, Math.min(kombo, KOMBO_DECKEL) - 1) * level;
+}
+
+/** Eindrehen lohnt sich auch ohne volle Zeile ein wenig — so probiert man es überhaupt aus. */
+export function punkteFuerEindrehen(zeilen: number, level: number): number {
+  return (zeilen === 0 ? 50 : 300 * zeilen) * level;
+}
+
+/**
+ * „Eingedreht": Der Stein kam mit einer Drehung an seinen Platz und kommt
+ * dort weder zur Seite noch nach oben wieder heraus. Gilt für alle Teile,
+ * nicht nur für das T — eine Regel, die man sehen kann, statt einer Ausnahme.
+ */
+export function istEingedreht(feld: Feld, stein: Stein, zuletztGedreht: boolean): boolean {
+  if (!zuletztGedreht || stein.typ === 'O') return false;
+  return !bewegen(feld, stein, -1, 0) && !bewegen(feld, stein, 1, 0) && !bewegen(feld, stein, 0, -1);
 }
 
 export function punkteFuerHartesFallen(zellen: number): number {
@@ -262,9 +325,14 @@ export function miniZellgroesse(kastenPx: number, luecke: number): number {
   return Math.max(1, Math.floor(platz / MAX_TEIL_BREITE));
 }
 
-/** Sekunden pro Feld Fallzeit — wird mit dem Level kürzer, nie unter einen Sockel. */
+/**
+ * Sekunden pro Feld Fallzeit. Bis Level 12 gleichmäßig schneller, danach
+ * sanft weiter: Mit dem früheren festen Sockel von 0,1 s änderte sich ab dort
+ * gar nichts mehr.
+ */
 export function fallintervallFuerLevel(level: number): number {
-  return Math.max(0.1, 1 - (level - 1) * 0.08);
+  if (level <= 12) return 1 - (level - 1) * 0.08;
+  return Math.max(0.03, 0.12 * 0.85 ** (level - 12));
 }
 
 function steinErzeugen(typ: TeilTyp): Stein {
@@ -338,7 +406,42 @@ export function neuesSpiel(saat: number): Zustand {
     vorbei: false,
     vierfachStreak: 0,
     geloescht: { tick: 0, zeilen: [] },
+    kombo: 0,
+    ohneZeile: 0,
+    raeumer: RAEUMER_START,
+    zuletztGedreht: false,
+    steinNummer: 1,
+    ereignis: { tick: 0, art: 'keins', zeilen: 0, eingedreht: false, raeumerDazu: false, levelNeu: false },
+    fall: { tick: 0, spalten: [], farbe: 0 },
   };
+}
+
+/** Die untersten Reihen wegnehmen. Der fallende Stein weicht nach oben aus, falls ihm etwas entgegenkommt. */
+function raeumen(z: Zustand, art: 'raeumer' | 'rettung'): Zustand {
+  const anzahl = art === 'raeumer' ? RAEUMER_REIHEN : RETTUNG_REIHEN;
+  const zeilen = Array.from({ length: anzahl }, (_, i) => HOEHE - anzahl + i);
+  const feld = zeilenEntfernen(z.feld, zeilen);
+  let aktuell = z.aktuell;
+  while (aktuell && kollidiert(feld, aktuell)) aktuell = { ...aktuell, y: aktuell.y - 1 };
+  return {
+    ...z,
+    feld,
+    aktuell,
+    raeumer: z.raeumer - 1,
+    zuletztGedreht: false,
+    sperrZeitRest: SPERR_VERZOEGERUNG,
+    geloescht: { tick: z.geloescht.tick + 1, zeilen: zeilen.map((y) => ({ y, farben: z.feld[y]! })) },
+    ereignis: { tick: z.ereignis.tick + 1, art, zeilen: 0, eingedreht: false, raeumerDazu: false, levelNeu: false },
+  };
+}
+
+/** Geht nur, wenn einer da ist und unten überhaupt etwas liegt — sonst wäre er verschenkt. */
+export function kannRaeumen(z: Zustand): boolean {
+  return !z.vorbei && z.raeumer > 0 && z.feld[HOEHE - 1]!.some((c) => c !== null);
+}
+
+export function raeumerEinsetzen(z: Zustand): Zustand {
+  return kannRaeumen(z) ? raeumen(z, 'raeumer') : z;
 }
 
 function einrasten(z: Zustand): Zustand {
@@ -349,14 +452,33 @@ function einrasten(z: Zustand): Zustand {
 
   const zeilenGesamt = z.zeilenGesamt + zeilen.length;
   const level = levelFuerZeilen(zeilenGesamt);
-  const vierfachStreak = zeilen.length === 4 ? z.vierfachStreak + 1 : 0;
-  const punkte = z.punkte + punkteFuerZeilen(zeilen.length, z.level, vierfachStreak);
+  /*
+   * Die Serie reißt nur durch eine **kleinere** Löschung. Früher setzte sie
+   * jeder Stein ohne volle Zeile zurück — zwischen zwei Vierfachen liegen
+   * aber immer mindestens zehn solche Steine, der Bonus kam also nie vor.
+   */
+  const vierfachStreak = zeilen.length === 4 ? z.vierfachStreak + 1 : zeilen.length > 0 ? 0 : z.vierfachStreak;
+  const eingedreht = istEingedreht(z.feld, z.aktuell, z.zuletztGedreht);
+  const ohneZeile = zeilen.length > 0 ? 0 : z.ohneZeile + 1;
+  const kombo = zeilen.length > 0 ? z.kombo + 1 : ohneZeile > KOMBO_PAUSE ? 0 : z.kombo;
+  const punkte =
+    z.punkte +
+    punkteFuerZeilen(zeilen.length, z.level, vierfachStreak) +
+    (eingedreht ? punkteFuerEindrehen(zeilen.length, z.level) : 0) +
+    (zeilen.length > 0 ? punkteFuerKombo(kombo, z.level) : 0);
+  const verdient =
+    zeilen.length === 4 ||
+    (eingedreht && zeilen.length > 0) ||
+    (zeilen.length > 0 && kombo === KOMBO_FUER_RAEUMER);
+  const raeumer = verdient ? Math.min(RAEUMER_MAX, z.raeumer + 1) : z.raeumer;
 
   const gezogen = ausWarteschlangeZiehen(z);
   const neuerStein = steinErzeugen(gezogen.typ);
-  const vorbei = kollidiert(feld, neuerStein);
+  const voll = kollidiert(feld, neuerStein);
+  // Ein Räumer rettet von selbst: Er soll nicht in dem Augenblick verfallen, in dem man ihn braucht.
+  const vorbei = voll && raeumer === 0;
 
-  return {
+  const danach: Zustand = {
     ...z,
     feld,
     aktuell: vorbei ? null : neuerStein,
@@ -384,7 +506,21 @@ function einrasten(z: Zustand): Zustand {
             zeilen: zeilen.map((y) => ({ y, farben: eingebettet[y]! })),
           }
         : z.geloescht,
+    kombo,
+    ohneZeile,
+    raeumer,
+    zuletztGedreht: false,
+    steinNummer: z.steinNummer + 1,
+    ereignis: {
+      tick: z.ereignis.tick + 1,
+      art: zeilen.length > 0 ? 'zeilen' : 'abgelegt',
+      zeilen: zeilen.length,
+      eingedreht,
+      raeumerDazu: raeumer > z.raeumer,
+      levelNeu: level > z.level,
+    },
   };
+  return voll && !vorbei ? raeumen(danach, 'rettung') : danach;
 }
 
 function verlaengereWennAmBoden(z: Zustand): Zustand {
@@ -397,6 +533,8 @@ function verlaengereWennAmBoden(z: Zustand): Zustand {
 
 function haltenAnwenden(z: Zustand): Zustand {
   if (!z.aktuell || z.halteBenutzt) return z;
+  // Oben ist kein Platz für den anderen Stein: Dann bleibt alles, wie es ist, statt ihn im Stapel stecken zu lassen.
+  if (kollidiert(z.feld, steinErzeugen(z.haltePosition ?? z.warteschlange[0]!))) return z;
 
   if (z.haltePosition === null) {
     const gezogen = ausWarteschlangeZiehen(z);
@@ -409,7 +547,10 @@ function haltenAnwenden(z: Zustand): Zustand {
       beutel: gezogen.beutel,
       saat: gezogen.saat,
       sperrZeitRest: SPERR_VERZOEGERUNG,
+      sperrVerlaengerungenUebrig: MAX_SPERR_VERLAENGERUNGEN,
       fallzeitRest: fallintervallFuerLevel(z.level),
+      zuletztGedreht: false,
+      steinNummer: z.steinNummer + 1,
     };
   }
 
@@ -419,7 +560,10 @@ function haltenAnwenden(z: Zustand): Zustand {
     haltePosition: z.aktuell.typ,
     halteBenutzt: true,
     sperrZeitRest: SPERR_VERZOEGERUNG,
+    sperrVerlaengerungenUebrig: MAX_SPERR_VERLAENGERUNGEN,
     fallzeitRest: fallintervallFuerLevel(z.level),
+    zuletztGedreht: false,
+    steinNummer: z.steinNummer + 1,
   };
 }
 
@@ -432,7 +576,19 @@ export function aktionAnwenden(z: Zustand, aktion: Aktion): Zustand {
   if (aktion === 'hartFallen') {
     const ziel = geisterStein(z.feld, z.aktuell);
     const zellen = ziel.y - z.aktuell.y;
-    return einrasten({ ...z, aktuell: ziel, punkte: z.punkte + punkteFuerHartesFallen(zellen) });
+    const oben = new Map<number, number>();
+    for (const p of zellenVonStein(z.aktuell)) oben.set(p.x, Math.min(p.y, oben.get(p.x) ?? HOEHE));
+    return einrasten({
+      ...z,
+      aktuell: ziel,
+      zuletztGedreht: z.zuletztGedreht && zellen === 0,
+      punkte: z.punkte + punkteFuerHartesFallen(zellen),
+      fall: {
+        tick: z.fall.tick + 1,
+        spalten: [...oben].map(([x, y]) => ({ x, von: Math.max(0, y), bis: Math.max(0, y) + zellen })),
+        farbe: FARB_INDEX[z.aktuell.typ],
+      },
+    });
   }
 
   if (aktion === 'weichFallen') {
@@ -441,6 +597,7 @@ export function aktionAnwenden(z: Zustand, aktion: Aktion): Zustand {
     return verlaengereWennAmBoden({
       ...z,
       aktuell: runter,
+      zuletztGedreht: false,
       punkte: z.punkte + punkteFuerWeichesFallen(1),
       fallzeitRest: fallintervallFuerLevel(z.level),
     });
@@ -456,7 +613,8 @@ export function aktionAnwenden(z: Zustand, aktion: Aktion): Zustand {
           : rotieren(z.feld, z.aktuell, -1);
 
   if (!neuerStein) return z;
-  return verlaengereWennAmBoden({ ...z, aktuell: neuerStein });
+  const gedreht = aktion === 'drehenUhr' || aktion === 'drehenGegenUhr';
+  return verlaengereWennAmBoden({ ...z, aktuell: neuerStein, zuletztGedreht: gedreht });
 }
 
 /**
@@ -480,7 +638,14 @@ export function zeitFortschritt(z: Zustand, dt: number): Zustand {
       stein = naechster;
       fallzeitRest += fallintervallFuerLevel(z.level);
     }
-    return { ...z, aktuell: stein, fallzeitRest, sperrZeitRest: SPERR_VERZOEGERUNG };
+    const gefallen = stein !== z.aktuell;
+    return {
+      ...z,
+      aktuell: stein,
+      fallzeitRest,
+      zuletztGedreht: z.zuletztGedreht && !gefallen,
+      sperrZeitRest: SPERR_VERZOEGERUNG,
+    };
   }
 
   const sperrZeitRest = z.sperrZeitRest - dt;

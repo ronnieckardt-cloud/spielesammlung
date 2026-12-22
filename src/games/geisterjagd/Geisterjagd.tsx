@@ -1,25 +1,41 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useGameLoop } from '../../core/useGameLoop';
 import { useInput } from '../../core/useInput';
 import { Steuerkreuz } from '../../core/Steuerkreuz';
 import { Punktegewinn, usePunktegewinn } from '../../core/Punktegewinn';
+import { haptik } from '../../core/haptik';
 import { sfx } from '../../core/sfx';
 import { saatAus } from '../../core/rng';
 import { Startbildschirm } from '../../core/Startbildschirm';
 import type { DekoTeil } from '../../core/Startbildschirm';
 import type { GameProps } from '../../core/types';
 import { GeisterjagdIcon } from './Icon';
-import { istWand, schluessel } from './labyrinth';
-import { STARTLEBEN, neuesSpiel, richtungEingeben, zeitFortschritt } from './logik';
-import type { Richtung, Zustand } from './logik';
-import { GEIST_FARBEN, PILLE_FARBE, PUNKT_FARBE, WAND_FARBE } from './farben';
+import {
+  BEREIT_DAUER,
+  FROST_DAUER,
+  STARTLEBEN,
+  TEMPO_DAUER,
+  geistSchrittdauer,
+  neuesSpiel,
+  richtungEingeben,
+  spielerSchrittdauer,
+  zeitFortschritt,
+} from './logik';
+import type { ExtraArt, Richtung, Zustand } from './logik';
+import { wischen } from './wischen';
+import type { Wisch } from './wischen';
+import { EXTRA_FARBEN, EXTRA_NAMEN, ExtraZeichen, Futter, Mauern, wandFarbe } from './Brett';
+import { GEIST_FARBEN, PILLE_FARBE } from './farben';
 import { Geist, GeistTeile, KRAFTPILLE_PFAD, Spieler } from './figuren';
 
 /** Größte Kachelgröße. Auf schmalen Handys wird kleiner gerechnet, siehe
  *  unten — vorher stand hier eine feste Größe, und 21 Spalten mal 18 Pixel
  *  passten auf einem 375er-Handy nicht mehr in die Breite. */
-const MAX_ZELLE_PX = 18;
+const MAX_ZELLE_PX = 34;
+
+/** Die Mauern sind schmaler als ihr Feld, die Figuren dürfen deshalb größer sein als eine Kachel. */
+const FIGUR_GROESSE = 1.3;
 
 /**
  * Meldet, welche Figuren seit dem letzten Bild um mehr als eine Kachel
@@ -95,7 +111,16 @@ export function Geisterjagd({ onScore, onGameOver, settings, bestScore, istErste
   // Nach „Nochmal" direkt weiterspielen statt wieder über den
   // Startbildschirm zu gehen — der gehört nur ans Betreten des Spiels.
   const [gestartet, setGestartet] = useState(!istErsteRunde);
-  const [z, setZ] = useState<Zustand>(() => neuesSpiel(saatAus('geisterjagd', Date.now())));
+  const [z, setZ] = useState<Zustand>(() => ({
+    ...neuesSpiel(saatAus('geisterjagd', Date.now())),
+    // Nur für Bildschirmfotos gesetzt, nie auf einem echten Gerät.
+    ...(globalThis as { __geisterStart?: Partial<Zustand> }).__geisterStart,
+  }));
+  const pruefstand = globalThis as { __geisterStart?: unknown; __geisterStand?: Zustand };
+  if (pruefstand.__geisterStart) pruefstand.__geisterStand = z;
+  /** Losgelöst vom Bild: `useInput` liefert hier nur die Tastatur, die Finger gehören `wischen.ts`. */
+  const nurTastatur = useRef<HTMLElement>(document.createElement('div'));
+  const [meldung, setMeldung] = useState<{ tick: number; text: string; klein: string } | null>(null);
   const bereich = useRef<HTMLDivElement>(null);
 
   const bewege = useCallback(
@@ -108,8 +133,37 @@ export function Geisterjagd({ onScore, onGameOver, settings, bestScore, istErste
       if (!istRichtung(aktion)) return;
       bewege(aktion);
     },
-    { bereich, aktiv: gestartet && !z.vorbei },
+    { bereich: nurTastatur, aktiv: gestartet && !z.vorbei },
   );
+
+  // Gewischt wird auf der ganzen Bühne und ohne abzusetzen: Der Finger darf liegen bleiben und abbiegen.
+  useEffect(() => {
+    const flaeche = bereich.current;
+    if (!gestartet || z.vorbei || !flaeche) return;
+    let finger: { id: number; w: Wisch } | null = null;
+    const ab = (e: PointerEvent) => {
+      finger = { id: e.pointerId, w: { x: e.clientX, y: e.clientY, zuletzt: null } };
+    };
+    const bewegt = (e: PointerEvent) => {
+      if (finger?.id !== e.pointerId) return;
+      const { wisch, richtung } = wischen(finger.w, e.clientX, e.clientY);
+      finger.w = wisch;
+      if (richtung) bewege(richtung);
+    };
+    const auf = (e: PointerEvent) => {
+      if (finger?.id === e.pointerId) finger = null;
+    };
+    flaeche.addEventListener('pointerdown', ab);
+    window.addEventListener('pointermove', bewegt);
+    window.addEventListener('pointerup', auf);
+    window.addEventListener('pointercancel', auf);
+    return () => {
+      flaeche.removeEventListener('pointerdown', ab);
+      window.removeEventListener('pointermove', bewegt);
+      window.removeEventListener('pointerup', auf);
+      window.removeEventListener('pointercancel', auf);
+    };
+  }, [gestartet, z.vorbei, bewege]);
 
   useGameLoop((dt) => setZ((alt) => zeitFortschritt(alt, dt)), {
     fps: 60,
@@ -120,25 +174,40 @@ export function Geisterjagd({ onScore, onGameOver, settings, bestScore, istErste
     onScore(z.score);
   }, [z.score, onScore]);
 
-  const vorScoreRef = useRef(z.score);
   useEffect(() => {
-    const differenz = z.score - vorScoreRef.current;
-    vorScoreRef.current = z.score;
-    if (differenz >= 200) sfx('stufe'); // Geist gefressen
-    else if (differenz >= 50) sfx('gut'); // Kraftpille
-  }, [z.score]);
+    const e = z.ereignis;
+    if (e.art === 'keins') return;
+    // Jeder weitere Geist derselben Kraftpille klingt höher.
+    if (e.art === 'geist') sfx('stufe', (z.kette - 1) * 3);
+    else if (e.art === 'leben') sfx('schlecht');
+    else if (e.art === 'level' || e.art === 'volltreffer') sfx('stufe');
+    else sfx('gut');
+    if (e.art === 'leben') haptik('fehler');
+    if (e.art === 'volltreffer' || e.art === 'level') haptik('jubel');
+    const text =
+      e.art === 'volltreffer'
+        ? { text: 'Volltreffer!', klein: 'Alle vier Geister — Level geschafft' }
+        : e.art === 'level'
+          ? { text: `Level ${z.level}`, klein: `Geschafft: +${e.punkte}` }
+          : e.art === 'schild'
+            ? { text: 'Schild zersprungen!', klein: '' }
+            : null;
+    setMeldung(text && { tick: e.tick, ...text });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [z.ereignis.tick]);
 
-  const vorLebenRef = useRef(z.leben);
   useEffect(() => {
-    if (z.leben < vorLebenRef.current) sfx('schlecht');
-    vorLebenRef.current = z.leben;
-  }, [z.leben]);
+    if (!meldung) return;
+    const uhr = window.setTimeout(() => setMeldung(null), BEREIT_DAUER * 1000);
+    return () => window.clearTimeout(uhr);
+  }, [meldung]);
 
-  const vorLevelRef = useRef(z.level);
+  const pillen = z.kraftpillen.size;
+  const vorPillenRef = useRef(pillen);
   useEffect(() => {
-    if (z.level > vorLevelRef.current) sfx('stufe');
-    vorLevelRef.current = z.level;
-  }, [z.level]);
+    if (pillen < vorPillenRef.current) sfx('gut');
+    vorPillenRef.current = pillen;
+  }, [pillen]);
 
   useEffect(() => {
     if (z.vorbei) onGameOver(z.score, z.gewonnen);
@@ -160,65 +229,6 @@ export function Geisterjagd({ onScore, onGameOver, settings, bestScore, istErste
   // dafür nur einen Ton.
   const gewinn = usePunktegewinn(z.score, 50);
 
-  /**
-   * Das Labyrinth wird nur neu gezeichnet, wenn sich wirklich etwas darin
-   * ändert — also wenn ein Punkt oder eine Kraftpille gefressen wurde.
-   *
-   * Ohne das war dies die mit Abstand teuerste Stelle im ganzen Projekt:
-   * 21 × 22 = 462 Zellen, und weil die Spielschleife sechzigmal je Sekunde
-   * einen frischen Zustand liefert, wurden sie alle sechzigmal je Sekunde
-   * neu abgeglichen — rund 28 000 React-Elemente in der Sekunde für ein
-   * Raster, das sich fast nie ändert. Auf einem iPad hieß das Ruckler und
-   * warmer Akku.
-   *
-   * `z.labyrinth` ist über die ganze Runde dasselbe Objekt, `z.punkte` und
-   * `z.kraftpillen` wechseln ihre Identität nur beim Fressen — die drei
-   * Abhängigkeiten reichen also aus.
-   */
-  const raster = useMemo(
-    () => (
-      <div
-        className="absolute inset-0 grid"
-        style={{
-          gridTemplateColumns: `repeat(${breite}, 1fr)`,
-          gridTemplateRows: `repeat(${hoehe}, 1fr)`,
-        }}
-      >
-        {Array.from({ length: breite * hoehe }, (_, i) => {
-          const x = i % breite;
-          const y = Math.floor(i / breite);
-          const wand = istWand(z.labyrinth, x, y);
-          const schl = schluessel(x, y);
-          const hatPunkt = z.punkte.has(schl);
-          const hatPille = z.kraftpillen.has(schl);
-          return (
-            <div key={i} className="relative">
-              {wand && (
-                <div
-                  className="absolute inset-[1px] rounded-[3px]"
-                  style={{ backgroundColor: WAND_FARBE }}
-                />
-              )}
-              {hatPunkt && (
-                <div className="absolute inset-0 grid place-items-center">
-                  <div className="size-[5px] rounded-full" style={{ backgroundColor: PUNKT_FARBE }} />
-                </div>
-              )}
-              {hatPille && (
-                <div className="pulsiert absolute inset-0 grid place-items-center">
-                  <svg viewBox="0 0 24 24" className="size-3.5" fill={PILLE_FARBE} aria-hidden="true">
-                    <path d={KRAFTPILLE_PFAD} />
-                  </svg>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    ),
-    [z.labyrinth, z.punkte, z.kraftpillen, breite, hoehe],
-  );
-
   if (!gestartet) {
     return (
       <Startbildschirm
@@ -237,81 +247,131 @@ export function Geisterjagd({ onScore, onGameOver, settings, bestScore, istErste
   // Alles in Prozent statt in Pixeln: Eine Verschiebung um 100 % ist bei
   // einer kachelgroßen Figur genau eine Kachel — dadurch stimmt die
   // Anordnung bei jeder Feldgröße, ohne dass irgendwo gemessen werden muss.
-  const zelleBreite = 100 / breite;
-  const zelleHoehe = 100 / hoehe;
+  const kachel = { width: `${100 / breite}%`, height: `${100 / hoehe}%` };
+  /*
+   * Eine Figur gleitet **genau so lange, wie ihr Schritt dauert**. Vorher
+   * waren es feste 100 ms bei einem Schritt von bis zu 180: gleiten, stehen,
+   * gleiten, stehen — das ganze Spiel wirkte ruckelig, obwohl es flüssig lief.
+   */
+  const ort = (id: string, p: { x: number; y: number }, dauer: number): CSSProperties => ({
+    ...kachel,
+    transform: `translate(${p.x * 100}%, ${p.y * 100}%)`,
+    transition: spruenge.has(id) || z.bereit > 0 ? 'none' : `transform ${Math.round(dauer * 1000)}ms linear`,
+  });
+  const gross: CSSProperties = { transform: `scale(${FIGUR_GROESSE})` };
+  const angst = Math.max(0, ...z.geister.map((g) => (g.modus === 'angst' ? g.angstZeitRest : 0)));
+  const leuchten: { art: ExtraArt; anteil: number }[] = [];
+  if (z.schild) leuchten.push({ art: 'schild', anteil: 1 });
+  if (z.frostRest > 0) leuchten.push({ art: 'frost', anteil: z.frostRest / FROST_DAUER });
+  if (z.tempoRest > 0) leuchten.push({ art: 'tempo', anteil: z.tempoRest / TEMPO_DAUER });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3 spielseite">
-      <div className="flex items-center justify-center gap-6 text-sm text-gedaempft">
+      <div className="flex h-8 w-full max-w-md items-center justify-between text-sm font-bold text-white">
         <span>Level {z.level}</span>
-        <span aria-label={`${z.leben} von ${STARTLEBEN} Leben`}>
+        <span className="flex items-center gap-1.5">
+          {leuchten.map((l) => (
+            <span
+              key={l.art}
+              className="relative flex items-center gap-1 overflow-hidden rounded-full border py-0.5 pr-2 pl-0.5 text-xs"
+              style={{ borderColor: EXTRA_FARBEN[l.art] }}
+            >
+              <span
+                className="absolute inset-y-0 left-0 opacity-30"
+                style={{ width: `${l.anteil * 100}%`, backgroundColor: EXTRA_FARBEN[l.art] }}
+              />
+              <span className="relative size-5"><ExtraZeichen art={l.art} /></span>
+              <span className="relative">{EXTRA_NAMEN[l.art]}</span>
+            </span>
+          ))}
+        </span>
+        <span className="text-base text-rose-400" aria-label={`${z.leben} von ${STARTLEBEN} Leben`}>
           {'♥'.repeat(z.leben)}
           <span className="opacity-30">{'♥'.repeat(Math.max(0, STARTLEBEN - z.leben))}</span>
         </span>
       </div>
 
-      <div className="spielbuehne">
       <div
         ref={bereich}
-        className="spielbrett spielbrett-rahmen relative touch-none"
-        style={
-          {
-            maxWidth: breite * MAX_ZELLE_PX,
-            '--vz': breite / hoehe,
-          } as CSSProperties
-        }
-        role="img"
-        aria-label={`Labyrinth, Level ${z.level}, ${z.leben} Leben, ${z.score} Punkte.${z.gewonnen ? ' Alle Geister gefressen, gewonnen!' : z.vorbei ? ' Spiel vorbei.' : ''}`}
+        className="flex min-h-0 w-full flex-1 touch-none select-none"
       >
-        {raster}
-        <Punktegewinn gewinn={gewinn} />
-
-        <div
-          className="absolute ease-linear"
-          style={{
-            width: `${zelleBreite}%`,
-            height: `${zelleHoehe}%`,
-            transform: `translate(${z.spieler.position.x * 100}%, ${z.spieler.position.y * 100}%)`,
-            transition: spruenge.has('spieler') ? 'none' : 'transform 100ms linear',
-          }}
-        >
-          <Spieler
-            richtung={z.spieler.richtung}
-            laeuft={laeuft && !settings.reducedMotion && !z.vorbei}
-          />
-        </div>
-
-        {z.geister.map((g) => (
+        <div className="spielbuehne" style={{ '--spielfarbe': wandFarbe(z.level) } as CSSProperties}>
           <div
-            key={g.id}
-            className="absolute ease-linear"
-            style={{
-              width: `${zelleBreite}%`,
-              height: `${zelleHoehe}%`,
-              transform: `translate(${g.position.x * 100}%, ${g.position.y * 100}%)`,
-              transition: spruenge.has(`g${g.id}`) ? 'none' : 'transform 100ms linear',
-            }}
+            className="spielbrett relative overflow-hidden rounded-xl"
+            style={
+              {
+                maxWidth: breite * MAX_ZELLE_PX,
+                '--vz': breite / hoehe,
+                background: 'radial-gradient(ellipse at 50% 45%, #1a1d3a 0%, #0c0e1f 75%)',
+              } as CSSProperties
+            }
+            role="img"
+            aria-label={`Labyrinth, Level ${z.level}, ${z.leben} Leben, ${z.score} Punkte.${z.vorbei ? ' Spiel vorbei.' : ''}`}
           >
-            <Geist
-              modus={g.modus}
-              farbe={GEIST_FARBEN[g.id]!}
-              blinkt={g.modus === 'angst' && g.angstZeitRest < 2 && Math.floor(g.angstZeitRest * 5) % 2 === 0}
-            />
+            <Mauern labyrinth={z.labyrinth} level={z.level} />
+            <Futter labyrinth={z.labyrinth} punkte={z.punkte} kraftpillen={z.kraftpillen} />
+
+            {z.extra && (
+              <div className="absolute" style={{ ...ort('extra', z.extra.position, 0), opacity: z.extra.rest < 2 ? 0.55 : 1 }}>
+                <div className="pulsiert" style={gross}><ExtraZeichen art={z.extra.art} /></div>
+              </div>
+            )}
+
+            <div className="absolute" style={ort('spieler', z.spieler.position, spielerSchrittdauer(z))}>
+              <div className="relative" style={gross}>
+                {(z.schild || z.schonRest > 0) && (
+                  <span
+                    className="absolute -inset-[12%] rounded-full border-2"
+                    style={{ borderColor: EXTRA_FARBEN.schild, borderStyle: z.schild ? 'solid' : 'dashed', backgroundColor: 'rgba(74,222,128,0.16)' }}
+                  />
+                )}
+                <Spieler richtung={z.spieler.richtung} laeuft={laeuft && !settings.reducedMotion && !z.vorbei} />
+              </div>
+            </div>
+
+            {z.geister.map((g) => (
+              <div key={g.id} className="absolute" style={ort(`g${g.id}`, g.position, geistSchrittdauer(z, g))}>
+                <div className="relative" style={{ ...gross, opacity: g.wartet > 0 ? 0.6 : 1 }}>
+                  <Geist
+                    modus={g.modus}
+                    farbe={GEIST_FARBEN[g.id]!}
+                    richtung={g.richtung}
+                    blinkt={g.modus === 'angst' && g.angstZeitRest < 2 && Math.floor(g.angstZeitRest * 3) % 2 === 0}
+                  />
+                  {z.frostRest > 0 && g.modus !== 'augen' && (
+                    <span className="absolute inset-0 rounded-md border border-sky-100/80 bg-sky-200/45" />
+                  )}
+                </div>
+              </div>
+            ))}
+
+            <Punktegewinn gewinn={gewinn} />
+
+            {/* Wie lange die Geister noch zu fangen sind. */}
+            {angst > 0 && (
+              <div className="absolute inset-x-[6%] top-[0.6%] h-1 overflow-hidden rounded-full bg-black/50">
+                <div className="h-full rounded-full" style={{ width: `${Math.min(100, angst * 12.5)}%`, backgroundColor: PILLE_FARBE }} />
+              </div>
+            )}
+
+            {(z.bereit > 0 || meldung) && !z.vorbei && (
+              <div className="pointer-events-none absolute inset-x-0 top-[57%] flex justify-center">
+                <div className="rounded-xl bg-black/75 px-4 py-1.5 text-center font-black text-white">
+                  <div className="text-lg leading-tight">{meldung?.text ?? 'Bereit?'}</div>
+                  {meldung?.klein && <div className="text-xs font-bold text-amber-300">{meldung.klein}</div>}
+                </div>
+              </div>
+            )}
           </div>
-        ))}
+        </div>
       </div>
 
-      </div>
-
-      <Steuerkreuz onRichtung={bewege} aktiv={!z.vorbei} />
+      <Steuerkreuz onRichtung={bewege} aktiv={!z.vorbei} kompakt />
 
       <p className="nur-bei-platz max-w-sm text-center text-xs text-gedaempft">
-        Pfeiltasten, Wischen oder die Pfeilknöpfe unten bewegen. Die großen Sterne
-        machen die Geister kurz ängstlich — dann kannst du sie fangen. Frisst
-        du alle vier auf einmal, ist die Runde sofort gewonnen!
+        Wische und lass den Finger liegen — so biegst du ab, ohne abzusetzen. Nach einem großen Stern kannst du
+        die Geister fangen: 200, 400, 800. Alle vier auf einmal schaffen das ganze Level!
       </p>
-
-      {settings.reducedMotion && <span className="sr-only">Animationen sind reduziert.</span>}
     </div>
   );
 }

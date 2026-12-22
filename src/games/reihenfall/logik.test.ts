@@ -4,22 +4,28 @@ import {
   FARB_INDEX,
   FORMEN,
   HOEHE,
+  KOMBO_PAUSE,
   MAX_SPERR_VERLAENGERUNGEN,
   MAX_TEIL_BREITE,
   SPERR_VERZOEGERUNG,
+  RAEUMER_REIHEN,
+  RETTUNG_REIHEN,
   VORSCHAU_ANZAHL,
   aktionAnwenden,
   bewegen,
   fallintervallFuerLevel,
   geisterStein,
+  istEingedreht,
   kollidiert,
   leeresFeld,
   levelFuerZeilen,
   miniZellgroesse,
   neuesSpiel,
   punkteFuerHartesFallen,
+  punkteFuerKombo,
   punkteFuerWeichesFallen,
   punkteFuerZeilen,
+  raeumerEinsetzen,
   rotieren,
   steinEinbetten,
   volleZeilen,
@@ -27,6 +33,7 @@ import {
   zeitFortschritt,
   zellenVonStein,
 } from './logik';
+import { botZug } from './bot';
 import type { Feld, Stein, TeilTyp, Zelle, Zustand } from './logik';
 
 const TEIL_TYPEN: readonly TeilTyp[] = ['I', 'O', 'T', 'S', 'Z', 'J', 'L'];
@@ -424,6 +431,7 @@ describe('Spielende', () => {
     ];
     const z: Zustand = {
       ...neuesSpiel(1),
+      raeumer: 0, // sonst springt der Räumer rettend ein
       feld,
       aktuell: { typ: 'I', lage: 0, x: 3, y: -1 }, // spawnt exakt in Reihe 0
       warteschlange: ['O', 'O', 'O', 'O'],
@@ -517,5 +525,131 @@ describe('miniZellgroesse — die kleinen Kästen für Halten und Vorschau', () 
 
   it('bleibt auch bei einem winzigen Kasten mindestens ein Pixel groß', () => {
     expect(miniZellgroesse(4, LUECKE)).toBeGreaterThanOrEqual(1);
+  });
+});
+
+/** Ein Feld aus Text, unten ausgerichtet: `#` belegt, `.` leer. */
+function feldAus(...zeilen: string[]): Feld {
+  const leer = [...leeresFeld()].slice(0, HOEHE - zeilen.length);
+  return [...leer, ...zeilen.map((r) => [...r].map((c): Zelle => (c === '#' ? 0 : null)))];
+}
+const mit = (feld: Feld, aktuell: Stein, mehr: Partial<Zustand> = {}): Zustand => ({ ...neuesSpiel(3), feld, aktuell, ...mehr });
+
+describe('Vierfach-Serie', () => {
+  it('überlebt Steine ohne volle Reihe und reißt nur bei einer kleineren Löschung', () => {
+    let z = mit(leeresFeld(), { typ: 'O', lage: 0, x: 0, y: 0 }, { vierfachStreak: 1 });
+    z = aktionAnwenden(z, 'hartFallen');
+    expect(z.vierfachStreak).toBe(1);
+    const viermal = mit(feldAus(...Array(4).fill('#########.')), { typ: 'I', lage: 1, x: 7, y: 0 }, { vierfachStreak: 1 });
+    expect(aktionAnwenden(viermal, 'hartFallen').vierfachStreak).toBe(2);
+    const einmal = mit(feldAus('#########.'), { typ: 'I', lage: 1, x: 7, y: 0 }, { vierfachStreak: 1 });
+    expect(aktionAnwenden(einmal, 'hartFallen').vierfachStreak).toBe(0);
+  });
+
+  it('ein Vierfacher bringt mehr als vier einzelne Reihen in einer Kombo', () => {
+    const einzeln = [1, 2, 3, 4].reduce((a, k) => a + punkteFuerZeilen(1, 1, 0) + punkteFuerKombo(k, 1), 0);
+    expect(punkteFuerZeilen(4, 1, 1)).toBeGreaterThan(einzeln * 1.4);
+  });
+});
+
+describe('Kombo', () => {
+  const eine = (kombo: number, ohneZeile: number) =>
+    mit(feldAus('#########.'), { typ: 'I', lage: 1, x: 7, y: 0 }, { kombo, ohneZeile });
+  const keine = (kombo: number, ohneZeile: number) => mit(leeresFeld(), { typ: 'O', lage: 0, x: 0, y: 0 }, { kombo, ohneZeile });
+  it('zählt Löschungen und verzeiht genau einen Stein dazwischen', () => {
+    expect(aktionAnwenden(eine(1, 0), 'hartFallen').kombo).toBe(2);
+    expect(aktionAnwenden(keine(2, 0), 'hartFallen').kombo).toBe(2);
+    expect(aktionAnwenden(keine(2, KOMBO_PAUSE), 'hartFallen').kombo).toBe(0);
+  });
+  it('gibt bei der vierten einen Räumer, bei der fünften nicht noch einen', () => {
+    expect(aktionAnwenden(eine(3, 0), 'hartFallen').raeumer).toBe(2);
+    expect(aktionAnwenden(eine(4, 0), 'hartFallen').raeumer).toBe(1);
+  });
+});
+
+describe('Eingedreht', () => {
+  // Ein T unter einem Überhang: hinein geht es nur mit einer Drehung.
+  const T: Stein = { typ: 'T', lage: 2, x: 3, y: HOEHE - 3 };
+  it('gilt nur nach einer Drehung und nur, wenn der Stein nicht mehr herauskommt', () => {
+    const eng = feldAus('...#......', '###...####', '####.#####');
+    expect(istEingedreht(eng, T, true)).toBe(true);
+    expect(istEingedreht(eng, T, false)).toBe(false);
+    expect(istEingedreht(leeresFeld(), T, true)).toBe(false);
+  });
+  it('bringt mit voller Reihe Punkte und einen Räumer', () => {
+    const eng = feldAus('...#......', '###...####', '####.#####');
+    const mitDreh = aktionAnwenden(mit(eng, T, { zuletztGedreht: true }), 'hartFallen');
+    const ohne = aktionAnwenden(mit(eng, T), 'hartFallen');
+    expect(mitDreh.ereignis).toMatchObject({ zeilen: 2, eingedreht: true, raeumerDazu: true });
+    expect(mitDreh.punkte - ohne.punkte).toBe(600);
+  });
+  it('vergisst die Drehung, sobald der Stein danach fällt oder rückt', () => {
+    let z = neuesSpiel(4);
+    z = aktionAnwenden({ ...z, aktuell: { typ: 'T', lage: 0, x: 3, y: 3 } }, 'drehenUhr');
+    expect(z.zuletztGedreht).toBe(true);
+    expect(aktionAnwenden(z, 'links').zuletztGedreht).toBe(false);
+    expect(aktionAnwenden(z, 'weichFallen').zuletztGedreht).toBe(false);
+    expect(zeitFortschritt(z, 1.1).zuletztGedreht).toBe(false);
+  });
+});
+
+describe('Räumer', () => {
+  const hoch = feldAus(...Array(12).fill('########..'));
+  const O: Stein = { typ: 'O', lage: 0, x: 0, y: 0 };
+  const hoehe = (f: Feld) => f.filter((r) => r.some((c) => c !== null)).length;
+  it('nimmt selbst eingesetzt fünf Reihen, als Rettung drei', () => {
+    const z = raeumerEinsetzen(mit(hoch, O));
+    expect(hoehe(z.feld)).toBe(12 - RAEUMER_REIHEN);
+    expect(z.raeumer).toBe(0);
+    const voll = feldAus(...Array(19).fill('########..'));
+    const g = aktionAnwenden(mit(voll, { typ: 'I', lage: 0, x: 3, y: -1 }, { warteschlange: ['O', 'O', 'O', 'O'] }), 'hartFallen');
+    expect(g.vorbei).toBe(false);
+    expect(g.ereignis.art).toBe('rettung');
+    expect(g.raeumer).toBe(0);
+    expect(kollidiert(g.feld, g.aktuell!)).toBe(false);
+    expect(hoehe(g.feld)).toBe(20 - RETTUNG_REIHEN);
+  });
+  it('tut nichts ohne Vorrat oder bei leerem Feld', () => {
+    const leer = mit(leeresFeld(), O);
+    expect(raeumerEinsetzen(leer)).toBe(leer);
+    const ohne = mit(hoch, O, { raeumer: 0 });
+    expect(raeumerEinsetzen(ohne)).toBe(ohne);
+  });
+  it('lässt den fallenden Stein nie im Stapel stecken', () => {
+    const z = raeumerEinsetzen(mit(feldAus('##........', ...Array(6).fill('........##')), { ...O, y: HOEHE - 5 }));
+    expect(kollidiert(z.feld, z.aktuell!)).toBe(false);
+  });
+});
+
+describe('Halten bei vollem Feld', () => {
+  it('steckt keinen Stein in den Stapel', () => {
+    const z = mit(feldAus(...Array(19).fill('########..')), { typ: 'I', lage: 0, x: 3, y: -1 }, { haltePosition: 'O' });
+    expect(aktionAnwenden(z, 'halten')).toBe(z);
+  });
+});
+
+describe('Spieler mit Fehlern (bot.ts)', () => {
+  const lauf = (raeumerAb: number, mitRaeumer = true) => {
+    let punkte = 0;
+    let steine = 0;
+    for (let s = 1; s <= 24; s++) {
+      let z = neuesSpiel(s);
+      let saat = s * 77;
+      for (let i = 0; i < 300 && !z.vorbei; i++) {
+        if (!mitRaeumer) z = { ...z, raeumer: 0 };
+        ({ z, saat } = botZug(z, saat, { fehler: 0.15, ziel: 'sicher', raeumerAb }));
+        steine++;
+      }
+      expect(z.raeumer).toBeGreaterThanOrEqual(0);
+      punkte += z.punkte;
+    }
+    return { punkte, steine };
+  };
+  it('hält mit Räumer länger durch, und ihn selbst einzusetzen lohnt sich', () => {
+    const ohne = lauf(99, false);
+    const wartet = lauf(99);
+    const nutzt = lauf(12);
+    expect(wartet.steine).toBeGreaterThan(ohne.steine);
+    expect(nutzt.punkte).toBeGreaterThan(wartet.punkte);
   });
 });

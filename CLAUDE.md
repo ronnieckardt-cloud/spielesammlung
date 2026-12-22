@@ -797,6 +797,22 @@ nicht mehr im Code stehen:
   Tetromino-Farben (`DEKO_BLOECKE`) — angelehnt an die Stimmung von Tetris,
   ohne dessen Logo/Branding nachzubauen.
 
+### Version 2 — Finger, Kombo, Räumer
+
+- **Der Stein hängt am Finger** (`geste.ts`, rein, getestet): seitlich ziehen = je Zellbreite eine Spalte, antippen = drehen,
+  nach unten ziehen = Feld für Feld, nach unten **schnipsen** = fallen (entschieden beim Loslassen), nach oben = halten.
+  Kommt ein neuer Stein, während der Finger liegt, reißt der alte Zug ihn nicht mit (`neuerSteinUnterFinger`).
+  `useInput` hört nur noch auf Tasten (`nurTastatur`, ein losgelöstes Element).
+- **Die Vierfach-Serie kam vorher nie vor:** Jeder Stein ohne volle Reihe setzte sie zurück. Jetzt reißt sie nur durch eine
+  kleinere Löschung.
+- **Kombo** verzeiht einen Stein ohne Reihe (`KOMBO_PAUSE`). **Eingedreht**: per Drehung an einen Platz, aus dem der Stein
+  nicht mehr herauskommt — gilt für alle Teile außer O.
+- **Räumer** (Start 1, höchstens 3; verdient durch Vierfach, Eingedreht mit Reihe, vierte Kombo): selbst eingesetzt fünf
+  Reihen, als automatische Rettung nur drei. Mit gleichen Zahlen war Warten immer besser (gemessen mit `bot.ts`), der
+  Knopf also überflüssig.
+- Halten und Vorschau stehen **neben** dem Brett (das ist halb so breit wie hoch, der Platz ist ohnehin leer).
+- Prüfhaken: `__reihenStart` (Teil-Zustand), `__reihenStand`.
+
 ## Geisterjagd — Besonderheiten
 
 - `labyrinth.ts`: Das Labyrinth ist ein reines Textraster (`ROHES_LABYRINTH`)
@@ -869,6 +885,22 @@ nicht mehr im Code stehen:
   Punkte noch im Labyrinth liegen. Die Hülle zeigt dafür „🎉 Gewonnen!"
   statt „Vorbei" — dafür wurde `GameProps.onGameOver` um ein optionales
   zweites Argument erweitert (siehe „Die Schnittstelle" oben).
+
+### Version 2 — ein Labyrinth je Level
+
+Wo dieser Abschnitt dem älteren Text darüber widerspricht, gilt er.
+
+- **`erzeuger.ts` baut jedes Level neu** (17 × 19, gespiegelt, aus der Levelnummer). Zusagen im Test über 60 Level: alles
+  hängt zusammen, **keine Sackgasse**, jeder Gang ein Feld breit. `ROHES_LABYRINTH` dient nur noch den Tests.
+- **Eine Figur gleitet genau so lange, wie ihr Schritt dauert** (`spielerSchrittdauer`, `geistSchrittdauer`). Vorher feste
+  100 ms bei Schritten bis 180: gleiten, stehen, gleiten — das war das Ruckeln.
+- **Abbiegen ohne Absetzen** (`wischen.ts`): Der Ankerpunkt wandert mit dem Finger.
+- **Volltreffer** (alle vier Geister gleichzeitig) schafft das Level, statt die Runde zu beenden; `gewonnen` bleibt für das
+  Rundenende stehen. Fangkette 200, 400, 800. Geister laufen nacheinander los, vor jedem Anlauf „Bereit?".
+- **Extras** am Startplatz nach einem und zwei Dritteln der Punkte: Schild, Frost, Turbo.
+- Die Augen der Geister zeigen ihre Laufrichtung. Mauern sind **ein** Linienzug, zweimal gemalt (`Brett.tsx`).
+- `bot.ts` hat Reaktionszeit: bei 0,2 s im Median Level 3, bei 0,5 s Level 1 bis 2.
+- Prüfhaken: `__geisterStart` (Teil-Zustand), `__geisterStand`.
 
 ## Antwort-Rückmeldung (Brain Blitz, Even Cut, Flow Link und die Leiter)
 

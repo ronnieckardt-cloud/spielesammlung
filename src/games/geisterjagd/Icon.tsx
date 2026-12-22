@@ -1,5 +1,5 @@
 import { AppSymbol } from '../../core/AppSymbol';
-import { GEIST_FARBEN, PILLE_FARBE, PUNKT_FARBE, WAND_FARBE } from './farben';
+import { GEIST_FARBEN, PILLE_FARBE, PUNKT_FARBE } from './farben';
 import { GeistTeile, KRAFTPILLE_PFAD } from './figuren';
 
 /**
@@ -16,7 +16,7 @@ import { GeistTeile, KRAFTPILLE_PFAD } from './figuren';
  *    ihr entfernt, und genau das will `CLAUDE.md` mit „der Einblick soll
  *    wirklich das Spiel zeigen" verhindern.
  * 2. **Die Wände brauchen ihr dunkles Brett.** Im Spiel sind sie
- *    `WAND_FARBE` (#334155) auf fast schwarzem Grund. Dieselbe Farbe direkt
+ *    #334155 auf fast schwarzem Grund. Dieselbe Farbe direkt
  *    auf den Verlauf dieses Symbols gelegt ergibt gegen dessen Mitte
  *    (#3730a3) einen Kontrast von 1,04:1 — die Wände wären schlicht
  *    unsichtbar, derselbe Fehler wie einst bei Box Push. Deshalb liegt
@@ -93,7 +93,7 @@ export function GeisterjagdIcon({ className }: { className?: string }) {
         strokeWidth="0.8"
       />
 
-      <g fill="none" stroke={WAND_FARBE} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+      <g fill="none" stroke="#334155" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
         {WAENDE.map((d) => (
           <path key={d} d={d} />
         ))}
