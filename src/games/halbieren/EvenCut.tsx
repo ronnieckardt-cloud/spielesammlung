@@ -4,8 +4,9 @@ import { Startbildschirm } from '../../core/Startbildschirm';
 import { levelstand } from '../../core/levelstand';
 import type { DekoTeil } from '../../core/Startbildschirm';
 import { sfx } from '../../core/sfx';
+import { useGameLoop } from '../../core/useGameLoop';
 import type { GameProps } from '../../core/types';
-import { schwerpunkt } from './geometrie';
+import { flaeche, schwerpunkt } from './geometrie';
 import type { Form, Punkt } from './geometrie';
 import {
   FORMEN_PRO_LEVEL,
@@ -21,6 +22,9 @@ import {
   schneidenAn,
 } from './logik';
 import type { Zustand } from './logik';
+import { AB_LEVEL, durchStift } from './auftrag';
+import type { Auftrag, Auftragsart } from './auftrag';
+import { ZUTATEN, Zutat } from './Zutat';
 import { HalbierenIcon } from './Icon';
 
 /**
@@ -41,7 +45,7 @@ const FELD = 52;
 const AUSEINANDER = 9;
 
 /** Wie lange das Ergebnis stehen bleibt, bevor die nächste Form kommt. */
-const SCHAU_MS = 1250;
+const SCHAU_MS = 1900;
 
 /** So lange steht ein Hinweis wie „zu kurz", danach kommt die Grundanleitung zurück. */
 const HINWEIS_MS = 2600;
@@ -63,23 +67,42 @@ const DEKO: readonly DekoTeil[] = [
   { x: 5, y: 72, winkel: 26, verzoegerung: 0.35, inhalt: <DekoForm ecken={5} /> },
 ];
 
-/** Eine geteilte Deko-Form für den Startbildschirm. */
+/** Eine Deko-Form für den Startbildschirm — dieselben Zutaten wie im Spiel. */
 function DekoForm({ ecken }: { ecken: number }) {
-  const punkte = Array.from({ length: ecken }, (_, i) => {
+  const form = Array.from({ length: ecken }, (_, i) => {
     const w = (i / ecken) * 2 * Math.PI - Math.PI / 2;
-    return `${(Math.cos(w) * 16).toFixed(1)},${(Math.sin(w) * 16).toFixed(1)}`;
-  }).join(' ');
+    return { x: Math.cos(w) * 36, y: Math.sin(w) * 36 };
+  });
   return (
-    <svg viewBox="-20 -20 40 40" className="size-12">
-      <polygon points={punkte} fill="#fbbf24" opacity={0.85} />
-      <line x1={-19} y1={0} x2={19} y2={0} stroke="#ffffff" strokeWidth={1.6} opacity={0.9} />
+    <svg viewBox="-42 -42 84 90" className="size-16">
+      <Zutat form={form} ganz={form} art={ZUTATEN[ecken - 3]!} id={`evencut-deko${ecken}`} dicke={{ x: 0, y: 6 }} />
     </svg>
   );
 }
 
-/** Ein Vieleck als SVG-Punkteliste. */
-function alsPunkte(form: Form): string {
-  return form.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
+const AUFTRAGSTEXT: Record<Auftragsart, { titel: string; hilfe: string }> = {
+  haelfte: { titel: 'Halbiere', hilfe: 'Wische quer über die Form.' },
+  stift: { titel: 'Halbiere durch den Stift', hilfe: 'Der Schnitt geht immer durch den Stift. Du bestimmst die Richtung.' },
+  drittel: { titel: 'Schneide ein Drittel ab', hilfe: 'Ein Stück soll doppelt so groß sein wie das andere.' },
+  dreht: { titel: 'Halbiere im Drehen', hilfe: 'Lege die Linie und lass im richtigen Moment los.' },
+  viertel: { titel: 'Schneide ein Viertel ab', hilfe: 'Ein Stück soll dreimal so groß sein wie das andere.' },
+};
+
+/** Zeigt den gewünschten Anteil als Balken — für alle, die Brüche noch nicht hatten. */
+function Anteilbalken({ auftrag }: { auftrag: Auftrag }) {
+  const teile = Math.round(1 / auftrag.anteil);
+  return (
+    <span className="flex h-3 w-20 gap-0.5" aria-hidden="true">
+      {Array.from({ length: teile }, (_, i) => (
+        <span key={i} className={`flex-1 rounded-sm ${i === 0 ? 'bg-amber-400' : 'bg-white/25'}`} />
+      ))}
+    </span>
+  );
+}
+
+/** Dreht einen Punkt um den Nullpunkt. */
+function gedreht(p: Punkt, w: number): Punkt {
+  return { x: p.x * Math.cos(w) - p.y * Math.sin(w), y: p.x * Math.sin(w) + p.y * Math.cos(w) };
 }
 
 /**
@@ -122,7 +145,7 @@ export function EvenCut({
     onLevel?.(n);
   };
   const [gestartet, setGestartet] = useState(!istErsteRunde);
-  const [z, setZ] = useState<Zustand>(() => neuesLevel(festesLevel ?? levelStand.anfang(startLevel)));
+  const [z, setZ] = useState<Zustand>(() => neuesLevel(festesLevel ?? (globalThis as { __cutLevel?: number }).__cutLevel ?? levelStand.anfang(startLevel)));
   /** Der Wisch, während er noch läuft. */
   const [zug, setZug] = useState<{ von: Punkt; bis: Punkt } | null>(null);
   /** Eine Bildfolge später auf true — erst dann rutschen die Stücke weg. */
@@ -137,6 +160,11 @@ export function EvenCut({
   /** Kurze Zusatzmeldung unter dem Brett, etwa nach einem zu kurzen Wisch. */
   const [hinweis, setHinweis] = useState<string | null>(null);
   const brettRef = useRef<SVGSVGElement>(null);
+  /** Drehwinkel der Form. Läuft an React vorbei, direkt ins `transform` der Gruppe. */
+  const winkelRef = useRef(0);
+  const formRef = useRef<SVGGElement>(null);
+  /** Winkel im Moment des Schnitts — dort bleibt die Form stehen. */
+  const [stand, setStand] = useState(0);
   const gemeldet = useRef(false);
 
   /** Bildschirmpunkt in Form-Koordinaten umrechnen. */
@@ -150,14 +178,31 @@ export function EvenCut({
   }, []);
 
   /** Schneidet an einer fertigen Geraden — von der Wischgeste wie von der Tastatur. */
-  const schneiden = useCallback((a: Punkt, b: Punkt) => {
-    setZ((alt) => {
-      const neu = schneidenAn(alt, a, b);
-      if (neu === alt) return alt;
-      sfx(neu.schnitt!.punkte > 0 ? 'stufe' : 'schlecht');
-      return neu;
-    });
-  }, []);
+  const schneiden = useCallback(
+    (a: Punkt, b: Punkt) => {
+      // Die Logik kennt keine Drehung: Statt der Form wird die Linie zurückgedreht.
+      const w = winkelRef.current;
+      const neu = schneidenAn(z, gedreht(a, -w), gedreht(b, -w));
+      if (neu === z) return;
+      sfx(neu.schnitt!.punkte >= 90 ? 'stufe' : neu.schnitt!.punkte > 0 ? 'gut' : 'schlecht');
+      setStand(w);
+      setZ(neu);
+    },
+    [z],
+  );
+
+  // Die Drehung. Bei „weniger Bewegung" langsamer statt gar nicht — sie ist hier die Aufgabe.
+  useEffect(() => {
+    winkelRef.current = 0;
+    formRef.current?.removeAttribute('transform');
+  }, [z.level, z.index]);
+  useGameLoop(
+    (dt) => {
+      winkelRef.current += z.auftrag.drehung * dt * (settings.reducedMotion ? 0.5 : 1);
+      formRef.current?.setAttribute('transform', `rotate(${(winkelRef.current * 180) / Math.PI})`);
+    },
+    { running: gestartet && z.auftrag.drehung !== 0 && !z.schnitt && !z.vorbei },
+  );
 
   const beiZiehStart = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (z.schnitt || z.vorbei) return;
@@ -303,7 +348,7 @@ export function EvenCut({
     return (
       <Startbildschirm
         titel="Even Cut"
-        untertitel="Ein Wisch, zwei gleich große Hälften. Je genauer, desto mehr Punkte."
+        untertitel="Hälfte, Drittel, Viertel: Ein Wisch, und es muss passen. Je genauer, desto mehr Punkte."
         bestScore={bestScore}
         verlauf="linear-gradient(160deg, #0f766e 0%, #115e59 45%, #422006 100%)"
         deko={DEKO}
@@ -315,6 +360,11 @@ export function EvenCut({
   }
 
   const schnitt = z.schnitt;
+  const text = AUFTRAGSTEXT[z.auftrag.art];
+  const istNeu = z.level > 1 && AB_LEVEL[z.auftrag.art] === z.level;
+  const zutat = ZUTATEN[(z.level + z.index) % ZUTATEN.length]!;
+  // Die Dicke zeigt auf dem Bildschirm immer nach unten, auch bei gedrehter Form.
+  const dicke = gedreht({ x: 0, y: 5 }, schnitt ? -stand : 0);
   // Bei „weniger Bewegung" rutschen die Stücke sofort auseinander, statt zu
   // gleiten — das Ergebnis ist dasselbe, nur ohne Weg dorthin.
   const versatz = getrennt || settings.reducedMotion ? AUSEINANDER : 0;
@@ -327,6 +377,11 @@ export function EvenCut({
           Level {z.level} · Form {z.index + 1} von {FORMEN_PRO_LEVEL}
         </span>
         <span className="text-lg font-black tabular-nums">{z.punkte}</span>
+      </div>
+      <div className="flex min-h-8 items-center justify-center gap-3">
+        <Anteilbalken auftrag={z.auftrag} />
+        <h2 className="text-lg leading-tight font-black">{text.titel}</h2>
+        {istNeu && <span className="rounded-full bg-amber-300 px-2 py-0.5 text-xs font-bold text-slate-900">Neu</span>}
       </div>
 
       <div className="spielbuehne">
@@ -346,16 +401,9 @@ export function EvenCut({
           aria-label={
             schnitt
               ? `${bewertung(schnitt.genau)} — ${schnitt.punkte} Punkte.`
-              : `Form ${z.index + 1} von ${FORMEN_PRO_LEVEL}. Wische quer darüber, um sie zu halbieren. Mit der Tastatur: Pfeiltasten drehen und verschieben die Schnittlinie, Umschalt dazu für feine Schritte, Leertaste schneidet.`
+              : `Form ${z.index + 1} von ${FORMEN_PRO_LEVEL}. Auftrag: ${text.titel}. Wische quer darüber. Mit der Tastatur: Pfeiltasten drehen und verschieben die Schnittlinie, Umschalt dazu für feine Schritte, Leertaste schneidet.`
           }
         >
-          <defs>
-            <linearGradient id="evencut-form" x1="0" y1="0" x2="0.4" y2="1">
-              <stop offset="0" stopColor="#fcd34d" />
-              <stop offset="1" stopColor="#d97706" />
-            </linearGradient>
-          </defs>
-
           {/* Hilfslinien durch die Mitte: Sie sagen nicht, wo der richtige
               Schnitt liegt — die Formen sind ja gedreht —, geben dem Auge
               aber einen Bezugspunkt. Ohne sie wirkt die Fläche leer. */}
@@ -364,47 +412,68 @@ export function EvenCut({
             <line x1={0} y1={-FELD} x2={0} y2={FELD} />
           </g>
 
-          {!schnitt && (
-            <polygon points={alsPunkte(z.form)} fill="url(#evencut-form)" stroke="#78350f" strokeWidth={1} />
-          )}
+          <ellipse cx="0" cy="8" rx="42" ry="40" fill="#000000" opacity="0.16" />
 
-          {schnitt &&
-            (
-              [
-                { teil: schnitt.links, id: 'links' },
-                { teil: schnitt.rechts, id: 'rechts' },
-              ] as const
-            ).map(({ teil, id }) => {
-              if (teil.length < 3) return null;
-              const richtung = wegrichtung(teil, schnitt.a, schnitt.b);
-              return (
-                <polygon
-                  key={id}
-                  points={alsPunkte(teil)}
-                  fill="url(#evencut-form)"
-                  stroke="#78350f"
-                  strokeWidth={1}
-                  style={{
-                    transform: `translate(${(richtung.x * versatz).toFixed(2)}px, ${(richtung.y * versatz).toFixed(2)}px)`,
-                    transition: settings.reducedMotion ? undefined : 'transform 0.45s ease-out',
-                  }}
-                />
-              );
-            })}
+          <g ref={formRef} key={`${z.level}-${z.index}`} transform={schnitt ? `rotate(${(stand * 180) / Math.PI})` : undefined}>
+            {!schnitt && (
+              <Zutat
+                form={z.form} ganz={z.form} art={zutat} id="evencut-ganz"
+                // Bei der drehenden Form rundum gleich: Die Dicke wanderte sonst mit.
+                dicke={z.auftrag.drehung !== 0 ? { x: 0, y: 0 } : dicke}
+              />
+            )}
+            {schnitt &&
+              (
+                [
+                  { teil: schnitt.links, id: 'links' },
+                  { teil: schnitt.rechts, id: 'rechts' },
+                ] as const
+              ).map(({ teil, id }) => {
+                if (teil.length < 3) return null;
+                const richtung = wegrichtung(teil, schnitt.a, schnitt.b);
+                return (
+                  <g
+                    key={id}
+                    style={{
+                      transform: `translate(${(richtung.x * versatz).toFixed(2)}px, ${(richtung.y * versatz).toFixed(2)}px)`,
+                      transition: settings.reducedMotion ? undefined : 'transform 0.45s ease-out',
+                    }}
+                  >
+                    <Zutat form={teil} ganz={z.form} art={zutat} id={`evencut-${id}`} dicke={dicke} />
+                    <Anteil teil={teil} ganz={z.form} drehung={stand} />
+                  </g>
+                );
+              })}
+            {!schnitt && z.auftrag.stift && (
+              <g transform={`translate(${z.auftrag.stift.x} ${z.auftrag.stift.y})`}>
+                <circle r="4.4" fill="#0f172a" />
+                <circle r="3.2" fill="#38bdf8" />
+                <circle cx="-1" cy="-1" r="1.1" fill="#ffffff" />
+              </g>
+            )}
+            {/* Wo es richtig gewesen wäre. Nur wenn man es verfehlt hat — ein perfekter
+                Schnitt braucht keine Belehrung. */}
+            {schnitt?.ideal && schnitt.genau < 99.5 && (
+              <line
+                x1={schnitt.ideal.a.x} y1={schnitt.ideal.a.y} x2={schnitt.ideal.b.x} y2={schnitt.ideal.b.y}
+                stroke="#4ade80" strokeWidth="1.6" strokeDasharray="0.1 3.4" strokeLinecap="round"
+              />
+            )}
+          </g>
 
           {/* Die Schnittlinie beim Ziehen — über die ganze Fläche verlängert,
               damit man sieht, wo sie wirklich durchgeht. Nur das Stück
               zwischen den Fingern zu zeigen wäre irreführend: Geschnitten
               wird entlang der ganzen Geraden. */}
           {zug && (
-            <ZiehLinie von={zug.von} bis={zug.bis} />
+            <ZiehLinie {...linieImBild(z.auftrag, zug.von, zug.bis)} fingerspitze={zug.bis} />
           )}
 
           {/* Dieselbe Gerade, nur mit den Pfeiltasten gelegt. Kein Punkt am
               Ende: Bei der Tastatur gibt es keine Fingerspitze, die man
               markieren könnte. */}
           {!zug && tastenGerade && (
-            <ZiehLinie von={tastenGerade.a} bis={tastenGerade.b} mitPunkt={false} />
+            <ZiehLinie von={tastenGerade.a} bis={tastenGerade.b} />
           )}
         </svg>
       </div>
@@ -426,7 +495,7 @@ export function EvenCut({
               {bewertung(schnitt.genau)} +{schnitt.punkte}
             </p>
             <p className="text-xs text-gedaempft tabular-nums">
-              {schnitt.genau.toFixed(1)} % gleich geteilt
+              {schnitt.genau.toFixed(1)} % genau{schnitt.genau < 99.5 && schnitt.ideal ? ' · grün wäre richtig gewesen' : ''}
             </p>
           </>
         ) : hinweis ? (
@@ -435,24 +504,38 @@ export function EvenCut({
           <p className="text-center text-xs text-gedaempft">
             {tastenlinie
               ? 'Pfeiltasten drehen und schieben · Leertaste schneidet'
-              : 'Wische quer über die Form.'}
+              : text.hilfe}
           </p>
         )}
       </div>
 
-      <p className="nur-bei-platz max-w-md text-center text-xs text-gedaempft">
-        Wische quer über die Form. Geschnitten wird entlang der ganzen Linie — je gleicher die
-        beiden Hälften werden, desto mehr Punkte. Mit der Tastatur geht es auch: Pfeiltasten legen
-        die Linie, Umschalt macht die Schritte fein, Leertaste schneidet. Nach fünf Formen ist die
-        Runde vorbei; „Nochmal" startet das nächste Level.
-      </p>
 
     </div>
   );
 }
 
+/** Beim Stift rastet die Linie sofort durch ihn ein: Man sieht, was geschnitten wird. */
+function linieImBild(auftrag: Auftrag, von: Punkt, bis: Punkt): { von: Punkt; bis: Punkt } {
+  const { a, b } = durchStift(auftrag, von, bis);
+  return { von: a, bis: b };
+}
+
+/** Der Anteil in Prozent, aufrecht auf dem Stück. */
+function Anteil({ teil, ganz, drehung }: { teil: Form; ganz: Form; drehung: number }) {
+  const m = schwerpunkt(teil);
+  return (
+    <text
+      transform={`translate(${m.x} ${m.y}) rotate(${(-drehung * 180) / Math.PI})`}
+      textAnchor="middle" dominantBaseline="central"
+      fontSize="8" fontWeight="900" fill="#ffffff" stroke="#0f172a" strokeWidth="2" paintOrder="stroke" strokeLinejoin="round"
+    >
+      {Math.round((flaeche(teil) / flaeche(ganz)) * 100)} %
+    </text>
+  );
+}
+
 /** Die gestrichelte Schnittgerade, über das ganze Feld verlängert. */
-function ZiehLinie({ von, bis, mitPunkt = true }: { von: Punkt; bis: Punkt; mitPunkt?: boolean }) {
+function ZiehLinie({ von, bis, fingerspitze }: { von: Punkt; bis: Punkt; fingerspitze?: Punkt }) {
   const dx = bis.x - von.x;
   const dy = bis.y - von.y;
   const laenge = Math.hypot(dx, dy);
@@ -471,7 +554,7 @@ function ZiehLinie({ von, bis, mitPunkt = true }: { von: Punkt; bis: Punkt; mitP
         strokeDasharray="4 3"
         opacity={0.9}
       />
-      {mitPunkt && <circle cx={bis.x} cy={bis.y} r={2.2} fill="#ffffff" opacity={0.9} />}
+      {fingerspitze && <circle cx={fingerspitze.x} cy={fingerspitze.y} r={2.2} fill="#ffffff" opacity={0.9} />}
     </g>
   );
 }

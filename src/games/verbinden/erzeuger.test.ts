@@ -6,6 +6,7 @@ import {
   nachbarn,
   raetselErzeugen,
   sindNachbarn,
+  steineFuerLevel,
   zerschneiden,
   zuXY,
   zuZelle,
@@ -97,7 +98,8 @@ describe('massFuerLevel', () => {
     expect(massFuerLevel(1).farben).toBe(3);
     expect(massFuerLevel(20).breite).toBe(7);
     expect(massFuerLevel(999).breite).toBe(7);
-    expect(massFuerLevel(999).farben).toBe(6);
+    expect(massFuerLevel(999).hoehe).toBe(9);
+    expect(massFuerLevel(999).farben).toBe(9);
   });
 
   it('hat nie mehr Farben als Felderpaare hergeben', () => {
@@ -112,7 +114,8 @@ describe('raetselErzeugen', () => {
   it('liefert für Level 1 bis 60 ein sauberes, lösbares Rätsel', () => {
     for (let level = 1; level <= 60; level++) {
       const r = raetselErzeugen(saatAus('verbinden', level), level);
-      const felder = r.breite * r.hoehe;
+      const felder = r.breite * r.hoehe - r.steine.length;
+      expect(r.steine).toHaveLength(steineFuerLevel(level));
 
       expect(r.paare).toHaveLength(massFuerLevel(level).farben);
 
@@ -120,6 +123,7 @@ describe('raetselErzeugen', () => {
       const alle = r.loesung.flat();
       expect(alle).toHaveLength(felder);
       expect(new Set(alle).size).toBe(felder);
+      expect(alle.some((zelle) => r.steine.includes(zelle))).toBe(false);
 
       for (let i = 0; i < r.paare.length; i++) {
         const paar = r.paare[i]!;
@@ -134,6 +138,16 @@ describe('raetselErzeugen', () => {
           expect(sindNachbarn(weg[k - 1]!, weg[k]!, r.breite, r.hoehe)).toBe(true);
         }
       }
+    }
+  });
+
+  it('verschenkt kein Paar und lässt keinen Weg das halbe Brett füllen', () => {
+    for (let level = 1; level <= 60; level++) {
+      const r = raetselErzeugen(saatAus('verbinden', level), level);
+      for (const p of r.paare) expect(sindNachbarn(p.a, p.b, r.breite, r.hoehe), `Level ${level}`).toBe(false);
+      const laengen = r.loesung.map((w) => w.length);
+      expect(Math.min(...laengen)).toBeGreaterThanOrEqual(3);
+      expect(Math.max(...laengen) / laengen.reduce((a, b) => a + b)).toBeLessThan(0.5);
     }
   });
 

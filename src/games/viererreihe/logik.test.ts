@@ -1,18 +1,22 @@
 import { describe, it, expect } from 'vitest';
 import {
   SPALTEN,
+  STUFEN,
   ZEILEN,
+  aufgeben,
   einwerfen,
   einwurfZeile,
   feldMitStein,
   feldVoll,
   gewinnlinieAb,
+  kannZurueck,
   leeresFeld,
   moeglicheSpalten,
   neuesSpiel,
   punkteFuer,
+  zurueck,
 } from './logik';
-import type { Feld, Spieler, Zelle } from './logik';
+import type { Feld, Spieler, Zelle, Zustand } from './logik';
 import { besterZug, bewerten } from './gegner';
 import { EINBLICK } from './Icon';
 import { BAND_OBEN } from '../../core/AppSymbol';
@@ -238,25 +242,69 @@ describe('Gegner — Zugwahl', () => {
     expect(zug).not.toBe(3);
   });
 
-  it('schlägt die leichte Stufe, wenn die schwere gegen sie spielt', () => {
-    // Der eigentliche Beweis, dass Suchtiefe etwas bringt: Beide spielen
-    // eine ganze Partie gegeneinander, die schwere Stufe fängt an.
-    let feld = leeresFeld();
-    let amZug: Spieler = 1;
-    let sieger: Spieler | null = null;
-    for (let zug = 0; zug < SPALTEN * ZEILEN; zug++) {
-      const stufe = amZug === 1 ? 'schwer' : 'leicht';
-      const x = besterZug(feld, amZug, stufe, zug + 1);
-      if (x === null) break;
-      const y = einwurfZeile(feld, x)!;
-      feld = feldMitStein(feld, x, y, amZug);
-      if (gewinnlinieAb(feld, x, y)) {
-        sieger = amZug;
-        break;
+  it.each([
+    ['locker', 'winzig'],
+    ['leicht', 'locker'],
+    ['mittel', 'leicht'],
+    ['schwer', 'mittel'],
+  ] as const)('%s gewinnt deutlich öfter gegen %s als umgekehrt', (stark, schwach) => {
+    // Der eigentliche Beweis, dass die Gegner eine Reihenfolge haben. Eine einzelne
+    // Partie sagt nichts: Mit der früheren Bewertung gewann „schwer" genau die eine,
+    // die hier geprüft wurde — und im Schnitt so oft, wie sie verlor.
+    let gewonnen = 0;
+    let verloren = 0;
+    for (let n = 0; n < (schwach === 'winzig' ? 60 : 14); n++) {
+      const starkIst: Spieler = n % 2 === 0 ? 0 : 1;
+      let z = { ...neuesSpiel('leicht'), joker: 0 };
+      z = einwerfen(einwerfen(z, n % 7), (n * 3 + 2) % 7);
+      for (let i = 1; !z.vorbei; i++) {
+        z = einwerfen(z, besterZug(z.feld, z.amZug, z.amZug === starkIst ? stark : schwach, n * 100 + i)!);
       }
-      amZug = amZug === 0 ? 1 : 0;
+      if (z.gewinner === starkIst) gewonnen++;
+      else if (z.gewinner !== null) verloren++;
     }
-    expect(sieger).toBe(1);
+    expect(gewonnen).toBeGreaterThan(verloren * 1.5);
+  }, 30_000);
+});
+
+describe('Rückgängig', () => {
+  const verlorenes = (): Zustand => {
+    // Computer hat drei nebeneinander, der Mensch legt daneben.
+    const z = { ...neuesSpiel('leicht'), feld: feldAus(...LEER.slice(0, 5), 'CCC..MM') };
+    return einwerfen(einwerfen(z, 6), 3);
+  };
+
+  it('gibt eine letzte Chance, statt die Partie zu beenden', () => {
+    const z = verlorenes();
+    expect(z.letzteChance).toBe(true);
+    expect(z.vorbei).toBe(false);
+    expect(einwerfen(z, 0)).toBe(z);
+  });
+
+  it('stellt den Stand vor dem eigenen Zug wieder her und ist danach verbraucht', () => {
+    const z = zurueck(verlorenes());
+    expect(z.amZug).toBe(0);
+    expect(z.gewinner).toBeNull();
+    expect(z.feld[4]![6]).toBeNull();
+    expect(z.joker).toBe(0);
+    expect(kannZurueck(einwerfen(einwerfen(z, 3), 0))).toBe(false);
+  });
+
+  it('beendet die Partie beim Aufgeben ohne Punkte', () => {
+    const z = aufgeben(verlorenes());
+    expect(z.vorbei).toBe(true);
+    expect(z.punkte).toBe(0);
+  });
+
+  it('verliert ohne Joker sofort', () => {
+    const z = { ...neuesSpiel('leicht'), joker: 0, feld: feldAus(...LEER.slice(0, 5), 'CCC..MM') };
+    expect(einwerfen(einwerfen(z, 6), 3).vorbei).toBe(true);
+  });
+
+  it('ordnet Siege so, dass der stärkere Gegner immer mehr bringt', () => {
+    for (let i = 1; i < STUFEN.length; i++) {
+      expect(punkteFuer(STUFEN[i]!, 21, 'gewonnen', true)).toBeGreaterThan(punkteFuer(STUFEN[i - 1]!, 4, 'gewonnen'));
+    }
   });
 });
 

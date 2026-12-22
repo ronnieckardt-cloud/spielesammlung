@@ -8,9 +8,13 @@ import type { GameProps } from '../../core/types';
 import { zuXY, zuZelle } from './erzeuger';
 import type { Zelle } from './erzeuger';
 import {
+  TIPP_PREIS,
+  feldzahl,
   fertig,
+  leeren,
   neuesLevel,
   punkteFuerZuege,
+  tippen,
   ziehenBeenden,
   ziehenBis,
   ziehenStarten,
@@ -66,6 +70,7 @@ const DEKO: readonly DekoTeil[] = FARBEN.slice(0, 4).map((f, i) => ({
 export function FlowLink({
   onScore,
   onGameOver,
+  settings,
   bestScore,
   istErsteRunde,
   level: festesLevel,
@@ -86,7 +91,7 @@ export function FlowLink({
     onLevel?.(n);
   };
   const [gestartet, setGestartet] = useState(!istErsteRunde);
-  const [z, setZ] = useState<Zustand>(() => neuesLevel(festesLevel ?? levelStand.anfang(startLevel)));
+  const [z, setZ] = useState<Zustand>(() => neuesLevel(festesLevel ?? (globalThis as { __linkLevel?: number }).__linkLevel ?? levelStand.anfang(startLevel)));
   const brettRef = useRef<SVGSVGElement>(null);
   const gemeldet = useRef(false);
   const { breite, hoehe } = z.raetsel;
@@ -163,8 +168,8 @@ export function FlowLink({
   );
 
   useEffect(() => {
-    onScore(z.geloest ? punkteFuerZuege(z.level, z.raetsel.paare.length, z.zuege) : 0);
-  }, [z.geloest, z.level, z.raetsel.paare.length, z.zuege, onScore]);
+    onScore(z.geloest ? punkteFuerZuege(z.level, z.raetsel.paare.length, z.zuege, z.tipps) : 0);
+  }, [z.geloest, z.level, z.raetsel.paare.length, z.zuege, z.tipps, onScore]);
 
   useEffect(() => {
     if (!z.geloest || gemeldet.current) return;
@@ -174,11 +179,11 @@ export function FlowLink({
     // zu lösen wäre sinnlos, man weiß ja noch, wie es geht.
     if (festesLevel === undefined) meldeLevel(z.level + 1);
     const uhr = window.setTimeout(
-      () => onGameOver(punkteFuerZuege(z.level, z.raetsel.paare.length, z.zuege), true),
+      () => onGameOver(punkteFuerZuege(z.level, z.raetsel.paare.length, z.zuege, z.tipps), true),
       FEIER_MS,
     );
     return () => window.clearTimeout(uhr);
-  }, [z.geloest, z.level, z.raetsel.paare.length, z.zuege, onGameOver]);
+  }, [z.geloest, z.level, z.raetsel.paare.length, z.zuege, z.tipps, onGameOver]);
 
   if (!gestartet) {
     return (
@@ -196,7 +201,12 @@ export function FlowLink({
   }
 
   const geschafft = z.raetsel.paare.filter((_, f) => fertig(z, f)).length;
-  const belegt = new Set(z.wege.flat()).size;
+  // Ein angetippter, noch nicht gezogener Punkt füllt sein Feld noch nicht.
+  const farbeAuf = new Map<Zelle, number>();
+  z.wege.forEach((weg, f) => weg.length > 1 && weg.forEach((zelle) => farbeAuf.set(zelle, f)));
+  const belegt = farbeAuf.size;
+  const spitze = z.zieht === null ? null : (z.wege[z.zieht]!.at(-1) ?? null);
+  const alleVerbunden = geschafft === z.raetsel.paare.length;
 
   return (
     <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pt-2">
@@ -225,7 +235,8 @@ export function FlowLink({
           </button>
         </div>
         <span className="tabular-nums text-gedaempft">
-          {geschafft}/{z.raetsel.paare.length} verbunden · {belegt}/{breite * hoehe} Felder
+          {geschafft}/{z.raetsel.paare.length} Paare · {belegt}/{feldzahl(z.raetsel)}
+          <span className="max-[359px]:hidden"> Felder</span>
         </span>
       </div>
 
@@ -240,18 +251,32 @@ export function FlowLink({
           onPointerUp={beiEnde}
           onPointerCancel={beiEnde}
           role="img"
-          aria-label={`Flow Link, Level ${z.level}. ${geschafft} von ${z.raetsel.paare.length} Paaren verbunden, ${belegt} von ${breite * hoehe} Feldern belegt.`}
+          aria-label={`Flow Link, Level ${z.level}. ${geschafft} von ${z.raetsel.paare.length} Paaren verbunden, ${belegt} von ${feldzahl(z.raetsel)} Feldern belegt.`}
         >
-          {/* Das Raster. Bewusst nur zarte Linien: Die Wege sind das Bild,
-              das Gitter ist nur die Hilfslinie darunter. */}
-          <g stroke="currentColor" strokeWidth={0.25} opacity={0.18}>
-            {Array.from({ length: breite + 1 }, (_, i) => (
-              <line key={`s${i}`} x1={i * FELD} y1={0} x2={i * FELD} y2={hoehe * FELD} />
-            ))}
-            {Array.from({ length: hoehe + 1 }, (_, i) => (
-              <line key={`z${i}`} x1={0} y1={i * FELD} x2={breite * FELD} y2={i * FELD} />
-            ))}
-          </g>
+          {/* Die Felder. Ein belegtes färbt sich in der Farbe seines Wegs ein: Man sieht
+              auf einen Blick, wo noch Löcher sind — „alles voll" ist ja die Aufgabe. */}
+          {Array.from({ length: breite * hoehe }, (_, zelle) => {
+            const { x, y } = zuXY(zelle, breite);
+            if (z.raetsel.steine.includes(zelle)) {
+              return (
+                <g key={zelle} transform={`translate(${x * FELD} ${y * FELD})`}>
+                  <rect x="0.7" y="1" width="8.6" height="8.4" rx="2.2" fill="#1e293b" />
+                  <rect x="0.7" y="0.6" width="8.6" height="7.6" rx="2.2" fill="#64748b" />
+                  <path d="M2.4 3.4l1.8-1.3h2.6" fill="none" stroke="#cbd5e1" strokeWidth="0.7" strokeLinecap="round" />
+                </g>
+              );
+            }
+            const f = farbeAuf.get(zelle);
+            return (
+              <rect
+                key={zelle}
+                x={x * FELD + 0.35} y={y * FELD + 0.35} width={FELD - 0.7} height={FELD - 0.7} rx="1.6"
+                fill={f === undefined ? '#ffffff' : wegfarbe(f).hex}
+                opacity={f === undefined ? 0.06 : z.geloest ? 0.55 : 0.24}
+                style={{ transition: settings.reducedMotion ? undefined : `opacity 300ms ${z.geloest ? (x + y) * 35 : 0}ms, fill 150ms` }}
+              />
+            );
+          })}
 
           {/* Die Wege als ein durchgehender Linienzug je Farbe. Runde Ecken
               und Enden — dieselbe Machart wie die Schlange in Snake Rush;
@@ -266,16 +291,11 @@ export function FlowLink({
               })
               .join(' ');
             return (
-              <polyline
-                key={f}
-                points={punkte}
-                fill="none"
-                stroke={wegfarbe(f).hex}
-                strokeWidth={FELD * 0.52}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                opacity={0.95}
-              />
+              <g key={f} fill="none" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points={punkte} stroke="#020617" strokeWidth={FELD * 0.5} opacity={0.45} transform="translate(0 0.5)" />
+                <polyline points={punkte} stroke={wegfarbe(f).hex} strokeWidth={FELD * 0.42} />
+                <polyline points={punkte} stroke="#ffffff" strokeWidth={FELD * 0.07} opacity={0.4} transform="translate(-0.6 -0.9)" />
+              </g>
             );
           })}
 
@@ -290,12 +310,14 @@ export function FlowLink({
               const zu = fertig(z, paar.farbe);
               return (
                 <g key={`${paar.farbe}-${zelle}`} transform={`translate(${mx} ${my})`}>
+                  <circle r={FELD * 0.38} cy={0.5} fill="#020617" opacity={0.45} />
                   <circle r={FELD * 0.36} fill={f.hex} stroke={f.rand} strokeWidth={0.6} />
                   {/* Das Zeichen macht das Paar auch ohne Farbe erkennbar. */}
                   <path d={f.zeichen} fill={f.rand} opacity={0.85} transform="scale(0.62)" />
                   {/* Ein heller Ring zeigt: dieses Paar ist durchverbunden. */}
                   {zu && (
                     <circle
+                      className="flow-verbunden"
                       r={FELD * 0.44}
                       fill="none"
                       stroke="#ffffff"
@@ -307,29 +329,66 @@ export function FlowLink({
               );
             }),
           )}
+
+          {/* Die Spitze unter dem Finger, etwas größer als er verdeckt. */}
+          {spitze !== null && z.zieht !== null && (
+            <circle
+              cx={zuXY(spitze, breite).x * FELD + FELD / 2}
+              cy={zuXY(spitze, breite).y * FELD + FELD / 2}
+              r={FELD * 0.85}
+              fill={wegfarbe(z.zieht).hex}
+              opacity={0.28}
+              pointerEvents="none"
+            />
+          )}
         </svg>
       </div>
 
-      <div className="flex h-8 items-center justify-center">
+      {/* Auf kurzen Handys nur eine Zeile: Dort zählt jeder Pixel fürs Brett. */}
+      <div className="flex h-5 items-center justify-center text-center sm:h-8" aria-live="polite">
         {z.geloest ? (
-          <p className="antwort-richtig text-lg font-black text-emerald-300">
-            🎉 Geschafft in {z.zuege} Zügen!
+          <p className="antwort-richtig text-lg leading-5 font-black text-emerald-300">
+            🎉 Geschafft in {z.zuege} {z.zuege === 1 ? 'Zug' : 'Zügen'}!
+          </p>
+        ) : alleVerbunden ? (
+          // Der häufigste Irrtum des Spiels: alles verbunden, aber nichts passiert.
+          <p className="text-sm font-bold text-amber-300">
+            Fast! Noch {feldzahl(z.raetsel) - belegt} {feldzahl(z.raetsel) - belegt === 1 ? 'Feld ist' : 'Felder sind'} leer.
           </p>
         ) : (
           <p className="text-xs text-gedaempft">
             {z.zieht !== null
-              ? `${wegfarbe(z.zieht).name} — zieh zum zweiten Punkt.`
-              : 'Halte einen Punkt und zieh zu seinem Zwilling.'}
+              ? `${wegfarbe(z.zieht).name}: zieh zum zweiten Punkt.`
+              : 'Verbinde gleiche Punkte und fülle jedes Feld.'}
           </p>
         )}
       </div>
 
-      <p className="nur-bei-platz max-w-md text-center text-xs text-gedaempft">
-        Verbinde jedes Punktepaar. Wege dürfen sich nicht kreuzen — und am Ende muss
-        <em> jedes</em> Feld belegt sein. Läufst du über einen fremden Weg, wird der dort
-        gekappt. Ein Punkt noch einmal angetippt löscht seinen Weg.
-        {festesLevel === undefined && ' Zu schwer? Mit den Pfeilen oben wechselst du das Level.'}
-      </p>
+      <div className="flex items-center justify-center gap-3 pb-1">
+        <button
+          type="button"
+          onClick={() => {
+            sfx('klick');
+            setZ(leeren);
+          }}
+          disabled={z.geloest || belegt === 0}
+          className="spielknopf text-sm font-medium"
+        >
+          <span aria-hidden="true">⟳</span> Leeren
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            sfx('gut', 4);
+            setZ(tippen);
+          }}
+          disabled={z.geloest}
+          className="spielknopf text-sm font-medium"
+          aria-label={`Tipp: zeigt einen Weg, kostet ${TIPP_PREIS} Punkte`}
+        >
+          <span aria-hidden="true">💡</span> Tipp <span className="text-gedaempft">−{TIPP_PREIS}</span>
+        </button>
+      </div>
     </div>
   );
 }

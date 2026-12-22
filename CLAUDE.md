@@ -1821,6 +1821,23 @@ dieselbe Überlegung wie bei Pair Up.
   tippt irgendwo in die Spalte, nicht auf ein bestimmtes Loch.
 
 
+### Version 2 — sechs Gegner
+
+Gilt vor dem älteren Text darüber.
+
+- **Sechs Gegner mit Namen und Gesicht** (`GEGNERARTEN`, `Gesicht.tsx`): Pip, Nela, Bruno, Zara, Kubo, Orakel. Pip und
+  Nela **träumen** manchmal (`traeumt`) und übersehen dann einen Dreier; vorher war schon „Leicht" für ein Kind kaum zu
+  schlagen. Nach einem Sieg kommt der Nächste. Wen man geschlagen hat, liest der Startbildschirm aus `bestScore` ab: Jeder
+  Sieg bringt mehr als jeder gegen einen Schwächeren (Test).
+- **„Schwer" war nicht schwerer als „Mittel".** Sechs Halbzüge gewannen gegen vier so oft, wie sie verloren. Schuld war die
+  Bewertung, nicht die Suche: Eine Lücke zählt jetzt danach, in welcher **Zeile** sie liegt (`zeilenwert`). Der Test spielt je
+  Paarung viele Partien — vorher prüfte er genau eine, und die ging zufällig gut.
+- **Orakel** rechnet nach **gezählten Stellungen** weiter (`NOCH_TIEFER`), nicht nach der Uhr: Sonst spielte er auf jedem Gerät
+  anders. Höchstens 0,7 s hier.
+- **Ein Rückgängig je Partie**, auch wenn der Computer schon vier hat (`letzteChance`). Kostet den Zuschlag fürs Tempo.
+- Über das Brett ziehen wählt die Spalte, ein zweites Antippen wirft ein. Das Rundenende wartet 1,5 s, damit man die Viererreihe sieht.
+- Prüfhaken: `__viererStart` (Teil-Zustand).
+
 ## Was aus dem großen Audit umgesetzt wurde
 
 Drei Agenten haben Konsistenz, Startseite und Technik durchgesehen. Die
@@ -2819,6 +2836,17 @@ Slice; der Name ist wie immer ein eigener. Interne `id` ist `halbieren`.
   mehr. Ein Schnitt „irgendwo durch" soll sich nicht schon wie ein Treffer
   anfühlen.
 
+### Version 2 — Aufträge statt fünfmal dasselbe
+
+- **Der stumpfe Schnitt durch die Mitte brachte 76 von 100 Punkten.** `auftrag.ts` (rein, getestet) nimmt diese Abkürzung weg:
+  Hälfte, Hälfte **durch einen Stift**, Drittel, Hälfte **im Drehen**, Viertel. Neues kommt in Level 2, 3, 5 und 7 dazu. Jetzt
+  bringt er in den späteren Leveln unter 30.
+- Ein Test schneidet jede Form aus 30 Leveln in drei Richtungen entlang der `ideallinie`. Sie wird nach einem Fehlschnitt grün
+  gezeigt — vorher erfuhr man nie, wo es richtig gewesen wäre.
+- Gedreht wird nur die **Anzeige**; die Schnittlinie wird vor der Rechnung zurückgedreht.
+- `Zutat.tsx`: Melone, Käse, Pizza, Schokolade, Keks. Immer ganz gezeichnet und aufs Stück beschnitten, so passen die Hälften zusammen.
+- Prüfhaken: `__cutLevel`.
+
 ## Flow Link — Besonderheiten
 
 Gleichfarbige Punkte verbinden, ohne sich zu kreuzen — und am Ende muss
@@ -2849,6 +2877,17 @@ jedes Feld belegt sein. Interne `id` ist `verbinden`.
   ausdrücklich in Ordnung: Für ein Kind zählt „alle verbunden und alles
   voll". Bei Nonogrammen wäre das anders — deshalb steht Pixel Paint
   weiterhin auf der zurückgestellten Liste.
+
+### Version 2 — bessere Rätsel
+
+- **In 55 von 60 Leveln lagen zwei Punkte eines Paares direkt nebeneinander** (ein Drittel aller Paare war geschenkt), dafür lief
+  ein Weg über das halbe Brett. `raetselErzeugen` vergleicht jetzt 300 Zerlegungen und nimmt die mit den wenigsten `maengel`.
+- Bis 7 × 9 Felder, neun Farben (jede mit eigenem Zeichen), ab Level 6 **Steine**: Sie sind die abgeschnittenen Enden des
+  Lösungswegs, der Rest bleibt dadurch von selbst lösbar.
+- Einen Weg kann man **überall wieder aufnehmen**, das kostet keinen Zug. „Tipp" zieht den längsten fehlenden Lösungsweg (−40).
+- Alles verbunden, aber Felder leer: Das sagt jetzt eine eigene Zeile. Es war der häufigste Irrtum.
+- Die Höchstpunktzahl bleibt bei rund 500 wie vorher (die Obergrenze des Servers ist hier nicht nachgesehen).
+- Prüfhaken: `__linkLevel`.
 
 ## Wenn Animationen „einfach weg" sind
 

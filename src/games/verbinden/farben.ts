@@ -1,5 +1,5 @@
 /**
- * Die sechs Wegfarben.
+ * Die neun Wegfarben.
  *
  * Zu jeder Farbe gehört ein **Zeichen** im Punkt. Bei einem Spiel, das aus
  * „welcher Punkt gehört zu welchem?" besteht, wäre reine Farbunterscheidung
@@ -20,7 +20,7 @@ export type Wegfarbe = {
   zeichen: string;
 };
 
-/** Kreis, Quadrat, Dreieck, Raute, Kreuz, Stern — sechs klar verschiedene Umrisse. */
+/** Kreis, Quadrat, Dreieck, Raute, Kreuz, Stern, Mond, Sanduhr, Balken — neun klar verschiedene Umrisse. */
 export const FARBEN: readonly Wegfarbe[] = [
   {
     hex: '#f87171',
@@ -57,6 +57,24 @@ export const FARBEN: readonly Wegfarbe[] = [
     rand: '#155e75',
     name: 'Türkis',
     zeichen: 'M0,-3.4 L1,-1 L3.4,-1 L1.5,0.6 L2.2,3.1 L0,1.6 L-2.2,3.1 L-1.5,0.6 L-3.4,-1 L-1,-1 Z',
+  },
+  {
+    hex: '#f1f5f9',
+    rand: '#334155',
+    name: 'Weiß',
+    zeichen: 'M1.6,-3.2 A3.3,3.3 0 1,0 1.6,3.2 A4,4 0 0,1 1.6,-3.2 Z',
+  },
+  {
+    hex: '#8b5cf6',
+    rand: '#2e1065',
+    name: 'Violett',
+    zeichen: 'M-3,-3 H3 L0.6,0 L3,3 H-3 L-0.6,0 Z',
+  },
+  {
+    hex: '#b45309',
+    rand: '#fde68a',
+    name: 'Braun',
+    zeichen: 'M-3.3,-2.6 H3.3 V-0.7 H-3.3 Z M-3.3,0.7 H3.3 V2.6 H-3.3 Z',
   },
 ];
 

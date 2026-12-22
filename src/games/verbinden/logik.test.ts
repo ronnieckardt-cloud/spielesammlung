@@ -4,9 +4,11 @@ import type { Raetsel } from './erzeuger';
 import {
   fertig,
   istGeloest,
+  leeren,
   neuesLevel,
   punkteFuerZuege,
   punktFarbe,
+  tippen,
   wegFarbe,
   ziehenBeenden,
   ziehenBis,
@@ -36,8 +38,8 @@ function allesLoesen(z: Zustand): Zustand {
  * zu beliebig.
  */
 function brettVonHand(paare: Raetsel['paare']): Zustand {
-  const raetsel: Raetsel = { breite: 3, hoehe: 3, paare, loesung: paare.map(() => []) };
-  return { level: 1, raetsel, wege: paare.map(() => []), zieht: null, zuege: 0, geloest: false };
+  const raetsel: Raetsel = { breite: 3, hoehe: 3, paare, loesung: paare.map(() => []), steine: [] };
+  return { level: 1, raetsel, wege: paare.map(() => []), zieht: null, zuege: 0, tipps: 0, geloest: false };
 }
 
 describe('neuesLevel', () => {
@@ -242,6 +244,48 @@ describe('Lösung', () => {
   });
 });
 
+describe('Weiterziehen, Tipp und Leeren', () => {
+  it('setzt mitten im Weg fort, ohne einen Zug zu kosten', () => {
+    const z = loesungZiehen(neuesLevel(1), 0);
+    const weg = z.wege[0]!;
+    const neu = ziehenStarten(z, weg[1]!);
+    expect(neu.wege[0]).toEqual(weg.slice(0, 2));
+    expect(neu.zuege).toBe(z.zuege);
+    expect(ziehenNach(neu, weg[2]!).wege[0]).toHaveLength(3);
+  });
+
+  it('läuft über den zweiten Punkt nicht hinaus', () => {
+    const z = ziehenBis(ziehenStarten(brettVonHand([{ farbe: 0, a: 0, b: 1 }]), 0), 1);
+    expect(ziehenNach(z, 2)).toBe(z);
+  });
+
+  it('betritt keinen Stein', () => {
+    const brett = brettVonHand([{ farbe: 0, a: 0, b: 8 }]);
+    const z = ziehenStarten({ ...brett, raetsel: { ...brett.raetsel, steine: [1] } }, 0);
+    expect(ziehenNach(z, 1)).toBe(z);
+  });
+
+  it('löst jedes Rätsel allein mit Tipps — auch aus einem verfahrenen Stand', () => {
+    for (let level = 1; level <= 20; level++) {
+      let z = neuesLevel(level);
+      // Erst Unsinn ziehen: von jedem Punkt quer übers Brett.
+      for (const p of z.raetsel.paare) z = ziehenBeenden(ziehenBis(ziehenStarten(z, p.b), p.a));
+      for (let i = 0; i < z.raetsel.paare.length && !z.geloest; i++) z = tippen(z);
+      expect(z.geloest, `Level ${level}`).toBe(true);
+    }
+  });
+
+  it('leert das Brett, vergisst aber die Züge nicht', () => {
+    const z = leeren(loesungZiehen(neuesLevel(1), 0));
+    expect(z.wege.flat()).toHaveLength(0);
+    expect(z.zuege).toBe(1);
+  });
+
+  it('macht jeden Tipp teurer als einen Umweg', () => {
+    expect(punkteFuerZuege(9, 7, 7, 1)).toBeLessThan(punkteFuerZuege(9, 7, 9));
+  });
+});
+
 describe('punkteFuerZuege', () => {
   it('belohnt den Weg ohne Umwege am meisten', () => {
     expect(punkteFuerZuege(1, 3, 3)).toBeGreaterThan(punkteFuerZuege(1, 3, 8));
@@ -261,9 +305,9 @@ describe('punkteFuerZuege', () => {
       return punkteFuerZuege(l, farben, farben);
     };
     expect(beiLevel(7)).toBeGreaterThan(beiLevel(1));
-    // Ab Level 7 sind Feldgröße und Farbzahl gedeckelt. Gäbe es trotzdem
+    // Ab Level 14 sind Feldgröße und Farbzahl gedeckelt. Gäbe es trotzdem
     // weiter mehr Punkte, wäre die Bestenliste nur noch eine Ausdauerliste.
-    expect(beiLevel(30)).toBe(beiLevel(7));
-    expect(beiLevel(99)).toBe(beiLevel(7));
+    expect(beiLevel(30)).toBe(beiLevel(14));
+    expect(beiLevel(99)).toBe(beiLevel(14));
   });
 });

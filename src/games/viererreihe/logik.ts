@@ -20,7 +20,9 @@ export type Zelle = Spieler | null;
 export type Feld = readonly (readonly Zelle[])[];
 export type Punkt = { x: number; y: number };
 
-export type Stufe = 'leicht' | 'mittel' | 'schwer';
+/** Sechs Gegner, vom Anfänger bis zum Meister — ihre Eigenarten stehen in `gegner.ts`. */
+export const STUFEN = ['winzig', 'locker', 'leicht', 'mittel', 'schwer', 'meister'] as const;
+export type Stufe = (typeof STUFEN)[number];
 
 export type Zustand = {
   feld: Feld;
@@ -36,6 +38,16 @@ export type Zustand = {
   punkte: number;
   /** Zuletzt gelegter Stein — die Anzeige lässt ihn hineinfallen. */
   letzter: Punkt | null;
+  /** Wie oft sich noch ein Zug zurücknehmen lässt. */
+  joker: number;
+  /** Der Stand vor dem letzten eigenen Zug. */
+  davor: Zustand | null;
+  /**
+   * Der Computer hat vier, aber es ist noch ein Rückgängig da. Die Partie ist
+   * dann noch nicht zu Ende — sonst verfiele es genau in dem Augenblick, in dem
+   * man es braucht. `aufgeben` beendet sie.
+   */
+  letzteChance: boolean;
 };
 
 export function leeresFeld(): Feld {
@@ -56,6 +68,9 @@ export function neuesSpiel(stufe: Stufe): Zustand {
     vorbei: false,
     punkte: 0,
     letzter: null,
+    joker: 1,
+    davor: null,
+    letzteChance: false,
   };
 }
 
@@ -122,7 +137,17 @@ export function feldMitStein(feld: Feld, x: number, y: number, wer: Spieler): Fe
   return feld.map((zeile, zy) => (zy === y ? zeile.map((z, zx) => (zx === x ? wer : z)) : zeile));
 }
 
-const GRUNDPUNKTE: Record<Stufe, number> = { leicht: 150, mittel: 400, schwer: 900 };
+export const GRUNDPUNKTE: Record<Stufe, number> = {
+  winzig: 50, locker: 90, leicht: 150, mittel: 400, schwer: 900, meister: 1300,
+};
+/**
+ * Zuschlag je gespartem Zug. So bemessen, dass ein Sieg immer mehr bringt als jeder
+ * Sieg gegen einen schwächeren Gegner — daran liest der Startbildschirm ab, wen man
+ * schon geschlagen hat, ohne dass das Spiel selbst etwas speichern müsste.
+ */
+const ZUGPUNKTE: Record<Stufe, number> = {
+  winzig: 1, locker: 2, leicht: 4, mittel: 10, schwer: 23, meister: 5,
+};
 
 /**
  * Punkte einer Partie. Ein Sieg auf der schweren Stufe muss deutlich mehr
@@ -132,11 +157,12 @@ const GRUNDPUNKTE: Record<Stufe, number> = { leicht: 150, mittel: 400, schwer: 9
  * Ein schneller Sieg zählt zusätzlich: Mit vier Zügen geht es frühestens,
  * mit 21 ist das Feld voll.
  */
-export function punkteFuer(stufe: Stufe, zuege: number, ergebnis: 'gewonnen' | 'verloren' | 'unentschieden'): number {
+export function punkteFuer(stufe: Stufe, zuege: number, ergebnis: 'gewonnen' | 'verloren' | 'unentschieden', mitHilfe = false): number {
   if (ergebnis === 'verloren') return 0;
   const grund = GRUNDPUNKTE[stufe];
   if (ergebnis === 'unentschieden') return Math.round(grund / 3);
-  const zuegeBonus = Math.max(0, 21 - zuege) * Math.round(grund / 40);
+  // Wer zurückgenommen hat, bekommt den Sieg, aber nicht den Zuschlag fürs Tempo.
+  const zuegeBonus = mitHilfe ? 0 : Math.max(0, 21 - zuege) * ZUGPUNKTE[stufe];
   return grund + zuegeBonus;
 }
 
@@ -145,7 +171,7 @@ export function punkteFuer(stufe: Stufe, zuege: number, ergebnis: 'gewonnen' | '
  * nicht erlaubt ist — die Anzeige muss also nichts selbst prüfen.
  */
 export function einwerfen(z: Zustand, x: number): Zustand {
-  if (z.vorbei) return z;
+  if (z.vorbei || z.letzteChance) return z;
   const y = einwurfZeile(z.feld, x);
   if (y === null) return z;
 
@@ -154,17 +180,23 @@ export function einwerfen(z: Zustand, x: number): Zustand {
   const linie = gewinnlinieAb(feld, x, y);
   const zuege = wer === 0 ? z.zuege + 1 : z.zuege;
   const letzter = { x, y };
+  const davor = wer === 0 ? { ...z, davor: null } : z.davor;
+
+  if (linie && wer === 1 && z.joker > 0) {
+    return { ...z, feld, letzter, zuege, davor, gewinner: 1, gewinnlinie: linie, letzteChance: true };
+  }
 
   if (linie) {
     return {
       ...z,
       feld,
       letzter,
+      davor,
       zuege,
       gewinner: wer,
       gewinnlinie: linie,
       vorbei: true,
-      punkte: punkteFuer(z.stufe, zuege, wer === 0 ? 'gewonnen' : 'verloren'),
+      punkte: punkteFuer(z.stufe, zuege, wer === 0 ? 'gewonnen' : 'verloren', z.joker === 0),
     };
   }
 
@@ -173,6 +205,7 @@ export function einwerfen(z: Zustand, x: number): Zustand {
       ...z,
       feld,
       letzter,
+      davor,
       zuege,
       unentschieden: true,
       vorbei: true,
@@ -180,5 +213,21 @@ export function einwerfen(z: Zustand, x: number): Zustand {
     };
   }
 
-  return { ...z, feld, letzter, zuege, amZug: wer === 0 ? 1 : 0 };
+  return { ...z, feld, letzter, davor, zuege, amZug: wer === 0 ? 1 : 0 };
+}
+
+export function kannZurueck(z: Zustand): boolean {
+  return z.joker > 0 && z.davor !== null && !z.vorbei && (z.amZug === 0 || z.letzteChance);
+}
+
+/** Nimmt den letzten eigenen Zug samt Antwort des Computers zurück. */
+export function zurueck(z: Zustand): Zustand {
+  if (!kannZurueck(z)) return z;
+  return { ...z.davor!, joker: z.joker - 1, davor: null };
+}
+
+/** Schlägt die letzte Chance aus — erst dann ist die Partie verloren. */
+export function aufgeben(z: Zustand): Zustand {
+  if (!z.letzteChance) return z;
+  return { ...z, letzteChance: false, vorbei: true, punkte: 0 };
 }

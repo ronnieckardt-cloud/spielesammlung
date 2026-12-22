@@ -22,6 +22,8 @@ export type Zustand = {
   zieht: number | null;
   /** Wie oft angesetzt wurde — Grundlage der Punkte. */
   zuege: number;
+  /** Wie oft die Hilfe benutzt wurde. */
+  tipps: number;
   geloest: boolean;
 };
 
@@ -33,8 +35,14 @@ export function neuesLevel(level: number): Zustand {
     wege: raetsel.paare.map(() => []),
     zieht: null,
     zuege: 0,
+    tipps: 0,
     geloest: false,
   };
+}
+
+/** Alle Felder, die gefüllt werden müssen. */
+export function feldzahl(r: Raetsel): number {
+  return r.breite * r.hoehe - r.steine.length;
 }
 
 /** Welche Farbe hat ihren Punkt auf diesem Feld? `null`, wenn keine. */
@@ -72,7 +80,7 @@ export function fertig(z: Zustand, farbe: number): boolean {
 export function istGeloest(z: Zustand): boolean {
   if (!z.raetsel.paare.every((_, f) => fertig(z, f))) return false;
   const belegt = new Set(z.wege.flat());
-  return belegt.size === z.raetsel.breite * z.raetsel.hoehe;
+  return belegt.size === feldzahl(z.raetsel);
 }
 
 /**
@@ -86,7 +94,15 @@ export function istGeloest(z: Zustand): boolean {
 export function ziehenStarten(z: Zustand, zelle: Zelle): Zustand {
   if (z.geloest) return z;
   const farbe = punktFarbe(z, zelle);
-  if (farbe === null) return z;
+  if (farbe === null) {
+    // Mitten im Weg angefasst: ab hier weiterziehen. Kostet keinen Zug — wer nur
+    // kurz absetzt, hat nichts neu angefangen. Vorher ging gar nichts, und man
+    // musste einen langen Weg von seinem Punkt aus noch einmal ganz ziehen.
+    const alter = wegFarbe(z, zelle);
+    if (alter === null) return z;
+    const wege = z.wege.map((weg, f) => (f === alter ? weg.slice(0, weg.indexOf(zelle) + 1) : weg));
+    return { ...z, wege, zieht: alter };
+  }
 
   const wege = z.wege.map((weg, f) => (f === farbe ? [zelle] : weg));
   return { ...z, wege, zieht: farbe, zuege: z.zuege + 1 };
@@ -113,6 +129,9 @@ export function ziehenNach(z: Zustand, zelle: Zelle): Zustand {
 
   if (zelle === letzt) return z;
   if (!sindNachbarn(letzt, zelle, z.raetsel.breite, z.raetsel.hoehe)) return z;
+  if (z.raetsel.steine.includes(zelle)) return z;
+  // Am zweiten Punkt ist Schluss, weiter geht es nur rückwärts.
+  if (eigener.length > 1 && punktFarbe(z, letzt) === farbe && !eigener.includes(zelle)) return z;
 
   // Fall 4: fremder Punkt — nicht begehbar.
   const punkt = punktFarbe(z, zelle);
@@ -192,6 +211,43 @@ export function ziehenBeenden(z: Zustand): Zustand {
   return { ...z, zieht: null, geloest: istGeloest(z) };
 }
 
+/** Stimmt der Weg dieser Farbe schon mit der gedachten Lösung überein? */
+function wieGedacht(z: Zustand, farbe: number): boolean {
+  const soll = z.raetsel.loesung[farbe]!;
+  const ist = z.wege[farbe]!;
+  if (ist.length !== soll.length) return false;
+  const vorwaerts = ist[0] === soll[0];
+  return ist.every((zelle, i) => zelle === soll[vorwaerts ? i : soll.length - 1 - i]);
+}
+
+/**
+ * Zieht einen Weg der Lösung — den **längsten**, der noch fehlt: Der klärt am meisten,
+ * und die kurzen findet man danach selbst. Was im Weg liegt, wird gekappt.
+ */
+export function tippen(z: Zustand): Zustand {
+  if (z.geloest) return z;
+  const offen = z.raetsel.paare.map((p) => p.farbe).filter((f) => !wieGedacht(z, f));
+  if (offen.length === 0) return z;
+  const farbe = offen.reduce((a, b) => (z.raetsel.loesung[b]!.length > z.raetsel.loesung[a]!.length ? b : a));
+  const neuer = z.raetsel.loesung[farbe]!;
+  const wege = z.wege.map((weg, f) => {
+    if (f === farbe) return neuer;
+    const treffer = weg.findIndex((zelle) => neuer.includes(zelle));
+    return treffer >= 0 ? weg.slice(0, treffer) : weg;
+  });
+  const neu: Zustand = { ...z, wege, zieht: null, tipps: z.tipps + 1 };
+  return { ...neu, geloest: istGeloest(neu) };
+}
+
+/** Alles wegwischen. Züge und Tipps bleiben stehen, sonst wäre es ein Gratis-Neustart. */
+export function leeren(z: Zustand): Zustand {
+  if (z.geloest) return z;
+  return { ...z, wege: z.wege.map(() => []), zieht: null };
+}
+
+/** So viel kostet ein Tipp. */
+export const TIPP_PREIS = 40;
+
 /**
  * Punkte für ein gelöstes Rätsel.
  *
@@ -207,9 +263,9 @@ export function ziehenBeenden(z: Zustand): Zustand {
  * spielt. Die Werte sind so gewählt, dass bis Level 7 fast dasselbe
  * herauskommt wie mit der alten Formel (Level 1 auf den Punkt genau).
  */
-export function punkteFuerZuege(level: number, farben: number, zuege: number): number {
+export function punkteFuerZuege(level: number, farben: number, zuege: number, tipps = 0): number {
   const { breite, hoehe } = massFuerLevel(level);
-  const grund = breite * hoehe * 6 + farben * 30;
+  const grund = breite * hoehe * 5 + farben * 20;
   const zuviel = Math.max(0, zuege - farben);
-  return Math.max(50, grund - zuviel * 20);
+  return Math.max(50, grund - zuviel * 10 - tipps * TIPP_PREIS);
 }

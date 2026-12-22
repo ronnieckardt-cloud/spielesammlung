@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { sfx } from '../../core/sfx';
 import type { GameProps } from '../../core/types';
-import { SPALTEN, ZEILEN, einwerfen, einwurfZeile, neuesSpiel } from './logik';
+import { haptik } from '../../core/haptik';
+import {
+  GRUNDPUNKTE, SPALTEN, STUFEN, ZEILEN, aufgeben, einwerfen, einwurfZeile, kannZurueck, neuesSpiel, zurueck,
+} from './logik';
 import type { Spieler, Stufe, Zustand } from './logik';
-import { besterZug } from './gegner';
+import { GEGNERARTEN, besterZug } from './gegner';
+import { Gesicht } from './Gesicht';
+import type { Laune } from './Gesicht';
 import { DropFourIcon } from './Icon';
 
 /** Wie lange der Computer „nachdenkt", bevor sein Stein fällt. */
@@ -16,13 +21,8 @@ const FARBE: Record<Spieler, string> = {
 };
 const FARBE_DUNKEL: Record<Spieler, string> = { 0: '#0369a1', 1: '#c2410c' };
 
-const NAME: Record<Spieler, string> = { 0: 'Du', 1: 'Computer' };
-
-const STUFEN: readonly { wert: Stufe; titel: string; text: string }[] = [
-  { wert: 'leicht', titel: 'Leicht', text: 'Er passt auf, aber plant nicht.' },
-  { wert: 'mittel', titel: 'Mittel', text: 'Denkt zwei Züge voraus.' },
-  { wert: 'schwer', titel: 'Schwer', text: 'Denkt drei Züge voraus. Viel Glück.' },
-];
+/** Wie lange die fertige Partie noch zu sehen ist, bevor der Abschluss darüberliegt. */
+const SCHLUSS_MS = 1500;
 
 /**
  * Ein Spielstein.
@@ -32,14 +32,18 @@ const STUFEN: readonly { wert: Stufe; titel: string; text: string }[] = [
  * Spiel, in dem man ständig „wem gehört dieser Stein?" beantworten muss,
  * wäre sonst für farbfehlsichtige Spieler kaum spielbar.
  */
-function Stein({ wer, faellt, siegt, fallhoehe }: { wer: Spieler; faellt: boolean; siegt: boolean; fallhoehe: number }) {
+function Stein({ wer, faellt, siegt, blass, umrandet, fallhoehe }: {
+  wer: Spieler; faellt: boolean; siegt: boolean; blass: boolean; umrandet: boolean; fallhoehe: number;
+}) {
   return (
     <span
       className={`grid size-full place-items-center rounded-full ${faellt ? 'stein-faellt' : ''} ${siegt ? 'siegerstein' : ''}`}
       style={
         {
           background: `radial-gradient(circle at 34% 28%, ${FARBE[wer]}, ${FARBE_DUNKEL[wer]})`,
-          boxShadow: `inset 0 -2px 4px rgba(0,0,0,0.35), inset 0 2px 3px rgba(255,255,255,0.4)`,
+          boxShadow: `${umrandet ? '0 0 0 3px #ffffff, ' : ''}inset 0 -2px 4px rgba(0,0,0,0.35), inset 0 2px 3px rgba(255,255,255,0.4)`,
+          opacity: blass ? 0.35 : 1,
+          transition: 'opacity 300ms',
           '--fallhoehe': `${fallhoehe}%`,
         } as CSSProperties
       }
@@ -61,41 +65,63 @@ function Startbildschirm({
   bestScore: number;
   onStart: (stufe: Stufe) => void;
 }) {
+  const naechster = STUFEN.find((s) => bestScore < GRUNDPUNKTE[s]);
   return (
     <div
-      className="relative flex flex-1 flex-col items-center justify-center gap-6 overflow-y-auto p-6 text-center"
+      className="relative flex flex-1 flex-col items-center overflow-y-auto p-4 text-center"
       style={{ background: 'linear-gradient(160deg, #0369a1 0%, #4338ca 50%, #7c2d12 100%)' }}
     >
-      <DropFourIcon className="relative size-28 rounded-[1.75rem] shadow-2xl" />
+      <div className="my-auto flex w-full max-w-md flex-col items-center gap-4">
+        <div className="flex items-center gap-4 text-left">
+          <DropFourIcon className="size-20 shrink-0 rounded-[1.4rem] shadow-2xl" />
+          <div>
+            <h1
+              className="text-4xl leading-none font-black tracking-tight text-white"
+              style={{ textShadow: '0 4px 0 rgba(0,0,0,0.28), 0 10px 24px rgba(0,0,0,0.4)' }}
+            >
+              Drop Four
+            </h1>
+            <p className="mt-2 text-sm font-semibold text-white/85">
+              {bestScore > 0 ? `🏆 Beste Punktzahl: ${bestScore}` : 'Vier in einer Reihe. Gegen wen?'}
+            </p>
+          </div>
+        </div>
 
-      <div className="relative">
-        <h1
-          className="text-5xl leading-none font-black tracking-tight text-white"
-          style={{ textShadow: '0 4px 0 rgba(0,0,0,0.28), 0 10px 24px rgba(0,0,0,0.4)' }}
-        >
-          Drop Four
-        </h1>
-        <p className="mt-3 text-sm font-semibold text-white/85">
-          {bestScore > 0 ? `🏆 Beste Punktzahl: ${bestScore}` : 'Vier in einer Reihe — gegen den Computer.'}
-        </p>
-      </div>
-
-      {/* Die Stufe wird hier gewählt und nicht im Spiel: Mitten in einer
-          Partie umzuschalten würde die Punktewertung sinnlos machen. */}
-      <div className="relative flex w-full max-w-xs flex-col gap-2">
-        {STUFEN.map((s, i) => (
-          <button
-            key={s.wert}
-            type="button"
-            autoFocus={i === 1}
-            onClick={() => onStart(s.wert)}
-            className="startknopf-puls rounded-2xl bg-white px-6 py-3 text-left shadow-2xl transition-transform active:scale-95"
-            style={{ animationDelay: `${i * 0.18}s` }}
-          >
-            <span className="block text-lg font-extrabold text-sky-800">{s.titel}</span>
-            <span className="block text-xs font-medium text-slate-500">{s.text}</span>
-          </button>
-        ))}
+        {/* Der Gegner wird hier gewählt und nicht im Spiel: Mitten in einer
+            Partie umzuschalten würde die Punktewertung sinnlos machen. */}
+        <div className="grid w-full grid-cols-2 gap-2">
+          {STUFEN.map((s) => {
+            const art = GEGNERARTEN[s];
+            // Jeder Sieg bringt mehr als alle Siege gegen Schwächere, die
+            // Bestleistung sagt also, wen man schon geschlagen hat.
+            const geschlagen = bestScore >= GRUNDPUNKTE[s];
+            return (
+              <button
+                key={s}
+                type="button"
+                autoFocus={s === naechster}
+                onClick={() => onStart(s)}
+                className={`druckbar relative flex flex-col items-center rounded-2xl bg-white p-2 shadow-xl ${
+                  s === naechster ? 'ring-4 ring-amber-300' : ''
+                }`}
+              >
+                <Gesicht stufe={s} laune={geschlagen ? 'traurig' : 'ruhig'} className="size-14" />
+                <span className="mt-1 text-base leading-tight font-extrabold text-slate-900">{art.name}</span>
+                <span className="mt-0.5 text-xs leading-tight font-medium text-slate-600">{art.spruch}</span>
+                {geschlagen && (
+                  <span className="absolute top-1.5 right-1.5 rounded-full bg-emerald-700 px-1.5 text-xs font-bold text-white">
+                    ✓<span className="sr-only"> geschlagen</span>
+                  </span>
+                )}
+                {s === naechster && (
+                  <span className="absolute top-1.5 left-1.5 rounded-full bg-amber-300 px-1.5 text-xs font-bold text-slate-900">
+                    Nächster
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -111,13 +137,18 @@ function Startbildschirm({
  * den Rest der Sitzung unerreichbar. Dieselbe Lösung wie in Even Cut und
  * Flow Link, wo sie sich bewährt hat.
  */
-let zuletztGewaehlteStufe: Stufe = 'mittel';
+let zuletztGewaehlteStufe: Stufe = 'winzig';
+
+/** `__viererStart` ist nur für Bildschirmfotos gesetzt, auf einem echten Gerät nie. */
+function anfang(stufe: Stufe): Zustand {
+  return { ...neuesSpiel(stufe), ...(globalThis as { __viererStart?: Partial<Zustand> }).__viererStart };
+}
 
 export function DropFour({ onScore, onGameOver, settings, bestScore, istErsteRunde }: GameProps) {
   const [stufe, setStufe] = useState<Stufe | null>(
     istErsteRunde ? null : zuletztGewaehlteStufe,
   );
-  const [z, setZ] = useState<Zustand>(() => neuesSpiel(zuletztGewaehlteStufe));
+  const [z, setZ] = useState<Zustand>(() => anfang(zuletztGewaehlteStufe));
 
   /**
    * Welche Spalte gerade **vorgemerkt** ist — noch nicht eingeworfen.
@@ -139,21 +170,46 @@ export function DropFour({ onScore, onGameOver, settings, bestScore, istErsteRun
    */
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
 
+  /**
+   * Gilt, wenn der Finger über mehrere Spalten gezogen hat: Er **wählt** dann nur.
+   * Kommt er zur Ausgangsspalte zurück, meldet der Browser trotzdem ein Antippen —
+   * ohne diesen Merker fiele der Stein, obwohl man noch am Aussuchen war.
+   */
+  const zug = useRef<{ start: number; gezogen: boolean } | null>(null);
+  const spalteUnter = (e: ReactPointerEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return Math.min(SPALTEN - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * SPALTEN)));
+  };
+  const beiZiehen = (e: ReactPointerEvent<HTMLElement>) => {
+    if (!zug.current || z.amZug !== 0 || z.vorbei || z.letzteChance) return;
+    const x = spalteUnter(e);
+    if (!zug.current.gezogen && x === zug.current.start) return;
+    zug.current.gezogen = true;
+    if (x === gewaehlt || einwurfZeile(z.feld, x) === null) return;
+    setGewaehlt(x);
+    sfx('klick');
+  };
+
   const beiSpalte = useCallback(
     (x: number) => {
+      if (zug.current?.gezogen) return;
       // Nur wenn der Mensch am Zug ist — sonst könnte man dem Computer
       // dazwischenfunken, solange er „nachdenkt".
-      setZ((alt) => {
-        if (alt.amZug !== 0) return alt;
-        if (gewaehlt !== x) return alt; // nur vormerken, siehe unten
-        return einwerfen(alt, x);
-      });
-      setGewaehlt((vorher) => (vorher === x ? null : x));
-      // Zwei verschiedene Töne: Vormerken klingt leiser als Einwerfen.
+      if (z.amZug !== 0 || z.vorbei || z.letzteChance) return;
+      // Zwei verschiedene Töne: Vormerken klingt tiefer als Einwerfen.
       sfx('klick', gewaehlt === x ? 5 : 0);
+      if (gewaehlt === x) {
+        setGewaehlt(null);
+        setZ((alt) => (alt.amZug === 0 ? einwerfen(alt, x) : alt));
+      } else setGewaehlt(x);
     },
-    [gewaehlt],
+    [gewaehlt, z.amZug, z.vorbei, z.letzteChance],
   );
+
+  const beiZurueck = () => {
+    sfx('klick', -4);
+    setZ(zurueck);
+  };
 
   // Die Vormerkung gilt immer nur für den eigenen Zug. Sobald der Computer
   // dran ist oder die Partie vorbei ist, ist sie hinfällig — sonst stünde
@@ -168,18 +224,18 @@ export function DropFour({ onScore, onGameOver, settings, bestScore, istErsteRun
   // dass überhaupt jemand geantwortet hat.
   const zugZaehlerRef = useRef(0);
   useEffect(() => {
-    if (z.vorbei || z.amZug !== 1) return;
+    if (stufe === null || z.vorbei || z.letzteChance || z.amZug !== 1) return;
     zugZaehlerRef.current += 1;
     const saat = zugZaehlerRef.current;
     const uhr = window.setTimeout(() => {
       setZ((alt) => {
-        if (alt.vorbei || alt.amZug !== 1) return alt;
+        if (alt.vorbei || alt.letzteChance || alt.amZug !== 1) return alt;
         const x = besterZug(alt.feld, 1, alt.stufe, saat);
         return x === null ? alt : einwerfen(alt, x);
       });
     }, BEDENKZEIT_MS);
     return () => window.clearTimeout(uhr);
-  }, [z.amZug, z.vorbei, z.feld]);
+  }, [stufe, z.amZug, z.vorbei, z.letzteChance, z.feld]);
 
   useEffect(() => {
     onScore(z.punkte);
@@ -192,9 +248,20 @@ export function DropFour({ onScore, onGameOver, settings, bestScore, istErsteRun
   }, [z.letzter]);
 
   useEffect(() => {
+    if (z.letzteChance) haptik('fehler');
+  }, [z.letzteChance]);
+
+  useEffect(() => {
     if (!z.vorbei) return;
     sfx(z.gewinner === 0 ? 'stufe' : 'ende');
-    onGameOver(z.punkte, z.gewinner === 0);
+    // Nach einem Sieg wartet der Nächste; wer verliert, bekommt Revanche.
+    if (z.gewinner === 0) {
+      zuletztGewaehlteStufe = STUFEN[Math.min(STUFEN.length - 1, STUFEN.indexOf(z.stufe) + 1)]!;
+    }
+    // Die Viererreihe muss man erst einmal **sehen**. Vorher lag das Rundenende
+    // im selben Augenblick darüber, und man wusste nicht, woran man verloren hat.
+    const uhr = window.setTimeout(() => onGameOver(z.punkte, z.gewinner === 0), SCHLUSS_MS);
+    return () => window.clearTimeout(uhr);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [z.vorbei]);
 
@@ -206,14 +273,17 @@ export function DropFour({ onScore, onGameOver, settings, bestScore, istErsteRun
           // Auch für das nächste „Nochmal" merken.
           zuletztGewaehlteStufe = gewaehlt;
           setStufe(gewaehlt);
-          setZ(neuesSpiel(gewaehlt));
+          setZ(anfang(gewaehlt));
         }}
       />
     );
   }
 
   const siegerZellen = new Set((z.gewinnlinie ?? []).map((p) => `${p.x},${p.y}`));
-  const stufenTitel = STUFEN.find((s) => s.wert === stufe)!.titel;
+  const gegner = GEGNERARTEN[z.stufe].name;
+  const NAME: Record<Spieler, string> = { 0: 'Du', 1: gegner };
+  const laune: Laune =
+    z.letzteChance || (z.vorbei && z.gewinner === 1) ? 'froh' : z.vorbei && z.gewinner === 0 ? 'traurig' : z.amZug === 1 ? 'denkt' : 'ruhig';
   // Umstellen nur, solange noch kein Stein liegt. Mitten in der Partie
   // wäre die Wertung sinnlos — direkt nach „Nochmal" ist es dagegen genau
   // der Moment, in dem man die Stufe wechseln will.
@@ -221,38 +291,45 @@ export function DropFour({ onScore, onGameOver, settings, bestScore, istErsteRun
 
   return (
     <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3">
-      {/* Feste Mindesthöhe: Der Stufenknopf verschwindet nach dem ersten
-          Stein, und ohne sie würde das Brett in diesem Moment springen. */}
-      <div className="flex min-h-11 items-center gap-2 text-sm font-semibold">
-        <span
-          aria-hidden="true"
-          className="size-3 rounded-full"
-          style={{ backgroundColor: FARBE[z.vorbei ? (z.gewinner ?? 0) : z.amZug] }}
-        />
-        <span aria-live="polite">
-          {z.vorbei
-            ? z.unentschieden
-              ? 'Unentschieden!'
-              : z.gewinner === 0
-                ? 'Du hast gewonnen!'
-                : 'Der Computer hat gewonnen.'
-            : z.amZug === 0
-              ? 'Du bist dran'
-              : 'Der Computer überlegt …'}
-        </span>
+      {/* Feste Höhe: Was hier steht, wechselt ständig — das Brett darf dabei nicht springen. */}
+      <div className="flex h-14 w-full max-w-md items-center gap-3">
+        <Gesicht stufe={z.stufe} laune={laune} className="size-14 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="text-base leading-tight font-bold">{gegner}</p>
+          <p aria-live="polite" className="text-sm leading-tight text-gedaempft">
+            {z.letzteChance
+              ? 'hat vier in einer Reihe!'
+              : z.vorbei
+                ? z.unentschieden
+                  ? 'Unentschieden!'
+                  : z.gewinner === 0
+                    ? 'gibt sich geschlagen!'
+                    : 'hat gewonnen.'
+                : z.amZug === 1
+                  ? 'überlegt …'
+                  : z.zuege === 0
+                    ? 'wartet. Du fängst an.'
+                    : 'wartet auf dich.'}
+          </p>
+        </div>
         {darfStufeWechseln ? (
-          <button
-            type="button"
-            // Zurück auf den Startbildschirm: Dort steht die Stufenwahl
-            // schon, samt Erklärung, was die drei Stufen unterscheidet.
-            onClick={() => setStufe(null)}
-            className="spielknopf text-xs"
-            aria-label={`Stufe ändern, gerade ${stufenTitel}`}
-          >
-            Stufe: {stufenTitel}
+          <button type="button" onClick={() => setStufe(null)} className="spielknopf shrink-0 text-sm">
+            Gegner
           </button>
         ) : (
-          <span className="text-gedaempft">· {stufenTitel}</span>
+          !z.vorbei && (
+            <button
+              type="button"
+              disabled={!kannZurueck(z)}
+              onClick={beiZurueck}
+              className="spielknopf shrink-0 text-sm"
+              // Inline, weil `.spielknopf` die Tailwind-Farben überstimmt.
+              style={z.letzteChance ? { backgroundColor: '#fbbf24', borderColor: '#fde68a', color: '#1c1917' } : undefined}
+              aria-label={`Rückgängig, noch ${z.joker}`}
+            >
+              ↶ Rückgängig
+            </button>
+          )
         )}
       </div>
 
@@ -282,12 +359,18 @@ export function DropFour({ onScore, onGameOver, settings, bestScore, istErsteRun
               boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.14), inset 0 -3px 0 rgba(0,0,0,0.3)',
             } as CSSProperties
           }
+          onPointerDown={(e) => {
+            zug.current = { start: spalteUnter(e), gezogen: false };
+          }}
+          onPointerMove={(e) => {
+            if (e.buttons > 0) beiZiehen(e);
+          }}
           role="group"
-          aria-label={`Drop Four, Stufe ${stufenTitel}. ${z.vorbei ? 'Partie beendet.' : `${NAME[z.amZug]} am Zug.`}`}
+          aria-label={`Drop Four gegen ${gegner}. ${z.vorbei ? 'Partie beendet.' : `${NAME[z.amZug]} am Zug.`}`}
         >
           {Array.from({ length: SPALTEN }, (_, x) => {
             const landung = einwurfZeile(z.feld, x);
-            const spielbar = !z.vorbei && z.amZug === 0 && landung !== null;
+            const spielbar = !z.vorbei && !z.letzteChance && z.amZug === 0 && landung !== null;
             // Von unten nach oben vorlesen — so, wie die Steine liegen.
             const belegung = Array.from({ length: ZEILEN }, (_, y) => z.feld[ZEILEN - 1 - y]![x])
               .filter((wer): wer is Spieler => wer !== null)
@@ -325,6 +408,8 @@ export function DropFour({ onScore, onGameOver, settings, bestScore, istErsteRun
                         <Stein
                           wer={wer}
                           faellt={istLetzter && !settings.reducedMotion}
+                          blass={siegerZellen.size > 0 && !siegerZellen.has(`${x},${y}`)}
+                          umrandet={siegerZellen.has(`${x},${y}`)}
                           siegt={siegerZellen.has(`${x},${y}`) && !settings.reducedMotion}
                           fallhoehe={fallhoehe}
                         />
@@ -361,11 +446,21 @@ export function DropFour({ onScore, onGameOver, settings, bestScore, istErsteRun
         </div>
       </div>
 
-      <p className="nur-bei-platz max-w-sm text-center text-xs text-gedaempft">
-        Tippe eine Spalte an — der Stein zeigt sich erst als Schatten. Noch
-        einmal antippen wirft ihn ein. Wer zuerst vier in einer Reihe hat —
-        waagerecht, senkrecht oder schräg — gewinnt.
-      </p>
+      {/* Dieselbe Höhe mit und ohne letzte Chance, damit das Brett stehen bleibt. */}
+      <div className="grid min-h-12 w-full max-w-md place-items-center">
+        {z.letzteChance ? (
+          <div className="flex w-full items-center justify-between gap-3">
+            <p className="text-sm font-semibold">Einmal darfst du deinen letzten Zug zurücknehmen.</p>
+            <button type="button" onClick={() => setZ(aufgeben)} className="spielknopf shrink-0 text-sm">
+              Aufgeben
+            </button>
+          </div>
+        ) : (
+          <p className="text-center text-xs text-gedaempft">
+            Spalte antippen oder über das Brett ziehen, dann noch einmal antippen zum Einwerfen.
+          </p>
+        )}
+      </div>
 
       {settings.reducedMotion && <span className="sr-only">Animationen sind reduziert.</span>}
     </div>
