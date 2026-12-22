@@ -3,13 +3,18 @@ import { haptik } from '../core/haptik';
 import { sfx } from '../core/sfx';
 import type { Einstellungen } from '../core/types';
 import { fortschrittLesen, fortschrittSchreiben, palmDriveLesen, palmDriveSchreiben } from '../shell/speicher';
-import { AuftragsTafel, ErgebnisTafel } from './AuftragsTafel';
+import { AuftragsTafel, ErgebnisTafel, GarageTafel } from './AuftragsTafel';
 import {
-  auftragErzeugen, auftragTakt, ketteFaktor, laufAmStart, route, standBereinigen, verbuchen, wegLaenge,
+  auftragErzeugen, auftragTakt, ketteFaktor, laufAmStart, route, standBereinigen, sterneGesamt, verbuchen, wegLaenge,
   type Art, type Lauf, type Punkt,
 } from './auftrag';
 import { KEINE_EINGABE, autoAmStart, autoTakt, stickLesen, type Auto, type Eingabe } from './fahren';
-import { hindernisseNah } from './ort';
+import {
+  ALLE_MUSCHELN_XP, MUSCHELN, MUSCHEL_XP, aussteigen, autoKaesten, autoRufen, darfAussteigen, darfEinsteigen, fussTakt, muschelBei,
+  muschelnBereinigen, verkehrFuerFuss, type Fuss,
+} from './fuss';
+import { LACKE, WAGEN, neuFrei, wahlBereinigen, type Wahl } from './garage';
+import { L, hindernisseNah } from './ort';
 import type { Szene } from './szene';
 import type { Markierung } from './ziel3d';
 import { SPUREN, menschenAmStart, menschenTakt, nahe, verkehrAmStart, verkehrKaesten, verkehrTakt } from './verkehr';
@@ -24,7 +29,7 @@ import { SPUREN, menschenAmStart, menschenTakt, nahe, verkehrAmStart, verkehrKae
 const STICK = 62;
 
 /** Nur für Bildschirmfotos — auf einem echten Gerät nie gesetzt. */
-type Haken = { auto?: Partial<Auto>; zeit?: 'tag' | 'abend'; halt?: boolean; nachher?: Partial<Auto>; auftrag?: [Art, number]; schritt?: number };
+type Haken = { auto?: Partial<Auto>; zeit?: 'tag' | 'abend'; halt?: boolean; nachher?: Partial<Auto>; auftrag?: [Art, number]; schritt?: number; fuss?: Partial<Fuss>; wahl?: Wahl };
 
 export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen: Einstellungen; onZurueck: () => void }) {
   const buehne = useRef<HTMLDivElement>(null);
@@ -48,9 +53,24 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
   const lauf = useRef<Lauf | null>(null);
   const [stand, setStand] = useState(() => standBereinigen(palmDriveLesen()));
   const standRef = useRef(stand);
+  const [muscheln, setMuscheln] = useState<ReadonlySet<number>>(() => new Set(muschelnBereinigen(palmDriveLesen())));
+  const muschelRef = useRef(muscheln);
+  const [wahl, setWahl] = useState<Wahl>(() => haken?.wahl ?? wahlBereinigen(palmDriveLesen(), sterneGesamt(stand), muscheln.size));
+  const wahlRef = useRef(wahl);
+  const sichern = useCallback(() => {
+    palmDriveSchreiben({ ...standRef.current, muscheln: [...muschelRef.current], garage: wahlRef.current });
+  }, []);
+
+  // --- Zu Fuß ---
+  const fuss = useRef<Fuss | null>(null);
+  const stick = useRef({ x: 0, y: 0 });
+  const springen = useRef(false);
+  /** Was der Knopf über dem Tacho gerade kann. */
+  const [tuer, setTuer] = useState<'aus' | 'ein' | 'rufen' | null>(null);
+  const [zuFuss, setZuFuss] = useState(false);
   const [aktiv, setAktiv] = useState<{ art: Art; stufe: number } | null>(null);
-  const [tafel, setTafel] = useState<'wahl' | 'ergebnis' | null>(null);
-  const [ergebnis, setErgebnis] = useState<{ lauf: Lauf; xp: number } | null>(null);
+  const [tafel, setTafel] = useState<'wahl' | 'ergebnis' | 'garage' | null>(null);
+  const [ergebnis, setErgebnis] = useState<{ lauf: Lauf; xp: number; neu: string[] } | null>(null);
   const pause = useRef(false);
   const anzeige = useRef<HTMLParagraphElement>(null);
   const uhr = useRef<HTMLSpanElement>(null);
@@ -58,31 +78,46 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
   const weit = useRef<HTMLSpanElement>(null);
   const meldung = useRef<HTMLParagraphElement>(null);
 
+  const verkehrRef = useRef<ReturnType<typeof verkehrAmStart>>([]);
+
   const melden = useCallback((text: string) => {
     const m = meldung.current;
     if (!m) return;
     m.textContent = text;
     m.getAnimations().forEach((a) => a.cancel());
+    m.style.fontSize = text.length > 22 ? '1.25rem' : '';
     m.animate([{ opacity: 1 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: 1900, fill: 'forwards' });
   }, []);
   const ruhen = useCallback(() => {
     // Ein Finger, der beim Öffnen der Tafel noch lag, darf danach nicht weiter Gas geben.
     finger.current = null;
     eingabe.current = { ...KEINE_EINGABE };
+    stick.current = { x: 0, y: 0 };
     if (knubbel.current) knubbel.current.style.transform = '';
     if (basis.current) basis.current.style.transform = '';
   }, []);
-  const tafelZeigen = useCallback((t: 'wahl' | 'ergebnis' | null) => {
+  const tafelZeigen = useCallback((t: 'wahl' | 'ergebnis' | 'garage' | null) => {
     pause.current = t !== null;
     ruhen();
     setTafel(t);
   }, [ruhen]);
+  const einsteigen = useCallback(() => {
+    fuss.current = null;
+    setZuFuss(false);
+    ruhen();
+  }, [ruhen]);
   const starten = useCallback((art: Art, stufe: number) => {
+    // Aufträge fährt man: Wer zu Fuß annimmt, sitzt danach im Auto, notfalls einem herbeigerufenen.
+    const f = fuss.current;
+    if (f && !darfEinsteigen(f, auto.current)) {
+      auto.current = autoRufen(f, [...hindernisseNah(f.z, 40), ...verkehrKaesten(verkehrRef.current, f.z)]) ?? auto.current;
+    }
+    einsteigen();
     lauf.current = laufAmStart(auftragErzeugen(art, stufe, auto.current));
     setAktiv({ art, stufe });
     setHinweis(false);
     tafelZeigen(null);
-  }, [tafelZeigen]);
+  }, [einsteigen, tafelZeigen]);
   const abbrechen = () => {
     lauf.current = null;
     setAktiv(null);
@@ -106,6 +141,7 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
         return;
       }
       szene.current = s;
+      s.wagenSetzen(WAGEN[wahlRef.current.wagen]!.art, LACKE[wahlRef.current.lack]!.farbe);
       const messen = () => {
         const k = buehne.current?.getBoundingClientRect();
         if (k && k.width > 0) s.groesseAendern(k.width, k.height);
@@ -125,14 +161,48 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
         auto.current = { ...auto.current, ...haken.nachher };
         if (lauf.current && haken.schritt) lauf.current = { ...lauf.current, naechstes: haken.schritt, laeuft: true };
       }
+      if (haken?.fuss) {
+        const f = aussteigen(auto.current, autoKaesten(auto.current));
+        if (f) {
+          fuss.current = { ...f, ...haken.fuss };
+          setZuFuss(true);
+        }
+      }
+      let tuerVorher: 'aus' | 'ein' | 'rufen' | null = null;
       const schritt = (jetzt: number) => {
         if (weg) return;
         const dt = Math.min(0.05, (jetzt - letzte) / 1000);
         letzte = jetzt;
         const vorher = auto.current;
         if (!haken?.halt && !pause.current) {
-          verkehr = verkehrTakt(verkehr, vorher, dt);
-          const a = autoTakt(vorher, eingabe.current, dt, [...hindernisseNah(vorher.z), ...verkehrKaesten(verkehr, vorher.z)]);
+          const f = fuss.current;
+          verkehr = verkehrTakt(verkehr, f ? [vorher, { x: f.x, z: f.z, vz: 0, zuFuss: true }] : vorher, dt);
+          verkehrRef.current = verkehr;
+          if (f) {
+            const leute = menschen.flatMap((m) => {
+              const z = nahe(m.z, f.z);
+              return Math.abs(z - f.z) < 2 ? [{ x: m.x, z, breite: 0.35, tiefe: 0.35, hoehe: 1.7 }] : [];
+            });
+            const n = fussTakt(f, { ...stick.current, springen: springen.current }, dt, [
+              ...hindernisseNah(f.z), ...verkehrFuerFuss(verkehr, f.z), ...autoKaesten(vorher), ...leute,
+            ]);
+            springen.current = false;
+            fuss.current = n;
+            const m = muschelBei(n, muschelRef.current);
+            if (m >= 0) {
+              const neu = new Set(muschelRef.current).add(m);
+              muschelRef.current = neu;
+              setMuscheln(neu);
+              sichern();
+              const alle = neu.size === MUSCHELN.length;
+              const p = fortschrittLesen();
+              fortschrittSchreiben({ ...p, xp: p.xp + MUSCHEL_XP + (alle ? ALLE_MUSCHELN_XP : 0) });
+              if (sound) sfx(alle ? 'stufe' : 'gut', alle ? 0 : Math.min(12, neu.size));
+              haptik(alle ? 'jubel' : 'gut');
+              melden(alle ? 'Alle Muscheln! Goldlack in der Garage' : `Muschel ${neu.size} von ${MUSCHELN.length}`);
+            }
+          }
+          const a = f ? { ...vorher, vx: 0, vz: 0, v: 0, rutsch: 0, lenk: 0, stoss: 0 } : autoTakt(vorher, eingabe.current, dt, [...hindernisseNah(vorher.z), ...verkehrKaesten(verkehr, vorher.z)]);
           menschen = menschenTakt(menschen, a, dt);
           if (a.stoss > 0.18 && a.stoss > vorher.stoss + 0.1) {
             if (sound) sfx('schlecht', -5);
@@ -153,10 +223,12 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
             else if (ereignis === 'riss') { ton('schlecht'); melden('Kette gerissen'); }
             else if (ereignis === 'ende') {
               const v = verbuchen(standRef.current, n);
+              let neu: string[] = [];
               if (n.ausgang === 'geschafft') {
+                neu = neuFrei(sterneGesamt(standRef.current), sterneGesamt(v.stand));
                 standRef.current = v.stand;
                 setStand(v.stand);
-                palmDriveSchreiben(v.stand);
+                sichern();
                 const f = fortschrittLesen();
                 fortschrittSchreiben({ ...f, xp: f.xp + v.xp });
                 haptik('jubel');
@@ -164,7 +236,7 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
               ton(n.ausgang === 'geschafft' ? 'stufe' : 'ende');
               lauf.current = null;
               setAktiv(null);
-              setErgebnis({ lauf: n, xp: v.xp });
+              setErgebnis({ lauf: n, xp: v.xp, neu });
               tafelZeigen('ergebnis');
             }
           }
@@ -181,12 +253,20 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
             }))
           : [];
         pfad = ziel ? route(auto.current, ziel) : [];
-        s.zeichnen({ auto: auto.current, eingabe: eingabe.current, verkehr, menschen, marken, kisten: l?.auftrag.art === 'lieferung' && l.naechstes > 0 ? l.kisten : 0 }, pause.current ? 0 : dt);
+        s.zeichnen({ auto: auto.current, eingabe: eingabe.current, verkehr, menschen, marken, kisten: l?.auftrag.art === 'lieferung' && l.naechstes > 0 ? l.kisten : 0, fuss: fuss.current, gefunden: muschelRef.current }, pause.current ? 0 : dt);
         if (tacho.current) tacho.current.textContent = String(Math.round(Math.abs(auto.current.v) * 3.6));
         radarZeit += dt;
         if (radarZeit > 0.066) {
           radarZeit = 0;
-          radarMalen(radar.current, auto.current, verkehr, pfad);
+          const f = fuss.current;
+          radarMalen(radar.current, auto.current, verkehr, pfad, f, muschelRef.current);
+          const t = f
+            ? darfEinsteigen(f, auto.current) ? 'ein' : Math.hypot(f.x - auto.current.x, f.z - auto.current.z) > 14 ? 'rufen' : null
+            : !l && darfAussteigen(auto.current) ? 'aus' : null;
+          if (t !== tuerVorher) {
+            tuerVorher = t;
+            setTuer(t);
+          }
           if (l) {
             if (uhr.current) {
               const knapp = l.laeuft && l.rest < 10;
@@ -218,7 +298,7 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
       szene.current?.aufraeumen();
       szene.current = null;
     };
-  }, [einstellungen, haken, melden, starten, tafelZeigen]);
+  }, [einstellungen, haken, melden, sichern, starten, tafelZeigen]);
 
   // --- Tastatur (Zugabe für den Rechner) ---
   useEffect(() => {
@@ -231,12 +311,14 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
         bremse: h('arrowdown', 's'),
         handbremse: unten.has(' '),
       };
+      stick.current = { x: eingabe.current.lenken, y: eingabe.current.bremse - eingabe.current.gas };
     };
     const TASTEN = ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd', ' '];
     const taste = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if (!TASTEN.includes(k) || (k === ' ' && e.target instanceof HTMLButtonElement)) return;
       e.preventDefault();
+      if (e.type === 'keydown' && k === ' ' && !e.repeat) springen.current = true;
       if (e.type === 'keydown') unten.add(k);
       else unten.delete(k);
       setHinweis(false);
@@ -264,15 +346,48 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
     const dy = y - f.y;
     const k = Math.min(1, STICK / (Math.hypot(dx, dy) || 1));
     if (knubbel.current) knubbel.current.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    stick.current = { x: (dx * k) / STICK, y: (dy * k) / STICK };
     Object.assign(eingabe.current, stickLesen((dx * k) / STICK, (dy * k) / STICK));
   }, []);
   const loslassen = useCallback((id: number) => {
     if (finger.current?.id !== id) return;
     finger.current = null;
+    stick.current = { x: 0, y: 0 };
     Object.assign(eingabe.current, { lenken: 0, gas: 0, bremse: 0 });
     if (knubbel.current) knubbel.current.style.transform = '';
     if (basis.current) basis.current.style.transform = '';
   }, []);
+
+  const tuerNutzen = () => {
+    const a = auto.current;
+    const f = fuss.current;
+    if (einstellungen.sound) sfx('klick', -4);
+    if (!f) {
+      const neu = aussteigen(a, [...hindernisseNah(a.z), ...verkehrFuerFuss(verkehrRef.current, a.z), ...autoKaesten(a)]);
+      if (!neu) {
+        melden('Hier ist kein Platz zum Aussteigen');
+        return;
+      }
+      ruhen();
+      fuss.current = neu;
+      setZuFuss(true);
+      setHinweis(false);
+      if (muschelRef.current.size === 0) melden('Such die goldenen Muscheln!');
+    } else if (darfEinsteigen(f, a)) einsteigen();
+    else {
+      const neu = autoRufen(f, [...hindernisseNah(f.z, 40), ...verkehrKaesten(verkehrRef.current, f.z)]);
+      if (neu) {
+        auto.current = neu;
+        melden('Dein Auto steht bereit');
+      } else melden('Hier ist kein Platz für dein Auto');
+    }
+  };
+  const umruesten = (w: Wahl) => {
+    wahlRef.current = w;
+    setWahl(w);
+    sichern();
+    szene.current?.wagenSetzen(WAGEN[w.wagen]!.art, LACKE[w.lack]!.farbe);
+  };
 
   const umschalten = () => {
     const z = zeit === 'tag' ? 'abend' : 'tag';
@@ -318,14 +433,25 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
         onPointerDown={(e) => {
           e.preventDefault();
           e.currentTarget.setPointerCapture(e.pointerId);
-          eingabe.current.handbremse = true;
+          if (fuss.current) springen.current = true;
+          else eingabe.current.handbremse = true;
         }}
         onPointerUp={() => { eingabe.current.handbremse = false; }}
         onPointerCancel={() => { eingabe.current.handbremse = false; }}
         onContextMenu={(e) => e.preventDefault()}
       >
-        Drift
+        {zuFuss ? 'Springen' : 'Drift'}
       </button>
+      {tuer && !laedt && (
+        <button
+          type="button"
+          onClick={tuerNutzen}
+          className="druckbar absolute right-5 bottom-50 min-h-11 rounded-full px-4 text-sm font-black text-white"
+          style={{ background: '#12695f', border: '1px solid rgb(255 255 255 / 0.5)' }}
+        >
+          {{ aus: 'Aussteigen', ein: 'Einsteigen', rufen: 'Auto rufen' }[tuer]}
+        </button>
+      )}
 
       <p
         ref={meldung}
@@ -335,8 +461,17 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
       />
 
       <div className="pointer-events-none absolute right-5 bottom-32 text-right text-white" style={{ textShadow: '0 1px 5px rgb(0 0 0 / 0.75)' }}>
-        <span ref={tacho} className="block text-4xl leading-none font-black tabular-nums">0</span>
-        <span className="text-xs font-bold">km/h</span>
+        {/* Beide bleiben stehen: Der Tacho wird direkt beschrieben, ein Aushängen verlöre die Zahl. */}
+        <span hidden={zuFuss}>
+          <span ref={tacho} className="block text-4xl leading-none font-black tabular-nums">0</span>
+          <span className="text-xs font-bold">km/h</span>
+        </span>
+        {zuFuss && (
+          <>
+            <span className="block text-3xl leading-none font-black tabular-nums">{muscheln.size}/{MUSCHELN.length}</span>
+            <span className="text-xs font-bold">Muscheln</span>
+          </>
+        )}
       </div>
 
       <div
@@ -375,6 +510,9 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
               Aufträge
             </button>
           )}
+          {!aktiv && (
+            <button type="button" onClick={() => tafelZeigen('garage')} className="spielknopf pointer-events-auto text-sm font-medium">Garage</button>
+          )}
         </div>
         <div className="flex flex-col items-end gap-2">
           <canvas ref={radar} width={208} height={208} aria-hidden="true" className="size-26 rounded-full border-2 border-white/70" />
@@ -385,6 +523,9 @@ export function KuestenstadtSeite({ einstellungen, onZurueck }: { einstellungen:
       </div>
 
       {tafel === 'wahl' && <AuftragsTafel stand={stand} onStart={starten} onZu={() => tafelZeigen(null)} />}
+      {tafel === 'garage' && (
+        <GarageTafel sterne={sterneGesamt(stand)} muscheln={muscheln.size} wahl={wahl} onWahl={umruesten} onZu={() => tafelZeigen(null)} />
+      )}
       {tafel === 'ergebnis' && ergebnis && (
         <ErgebnisTafel {...ergebnis} stand={stand} onStart={starten} onAlle={() => tafelZeigen('wahl')} onZu={() => tafelZeigen(null)} />
       )}
@@ -428,19 +569,22 @@ function auftragsText(l: Lauf): string {
 }
 
 /** Kleine Karte: Fahrtrichtung oben, Meer blau, Straße hell, andere Autos als Punkte, Weg in Bernstein. */
-function radarMalen(c: HTMLCanvasElement | null, a: Auto, verkehr: ReturnType<typeof verkehrAmStart>, weg: readonly Punkt[]) {
+function radarMalen(c: HTMLCanvasElement | null, a: Auto, verkehr: ReturnType<typeof verkehrAmStart>, weg: readonly Punkt[], f: Fuss | null, gefunden: ReadonlySet<number>) {
   const g = c?.getContext('2d');
   if (!c || !g) return;
   const M = 104;
-  const f = 1.5; // Bildpunkte je Meter
+  const mass = f ? 2.1 : 1.5; // Bildpunkte je Meter
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = '#2b3036';
   g.fillRect(0, 0, 208, 208);
   g.translate(M, M);
-  g.rotate(a.blick);
-  g.scale(f, f);
-  g.translate(-a.x, -a.z);
-  const z0 = a.z - 110;
+  // Zu Fuß steht die Figur in der Mitte und die Blickrichtung der Kamera oben.
+  const mx = f ? f.x : a.x;
+  const mz = f ? f.z : a.z;
+  g.rotate(f ? f.kam : a.blick);
+  g.scale(mass, mass);
+  g.translate(-mx, -mz);
+  const z0 = mz - 110;
   const streifen = (x0: number, x1: number, farbe: string) => {
     g.fillStyle = farbe;
     g.fillRect(x0, z0, x1 - x0, 220);
@@ -469,8 +613,27 @@ function radarMalen(c: HTMLCanvasElement | null, a: Auto, verkehr: ReturnType<ty
     g.fill();
     g.fillStyle = '#1f2327';
   }
-  for (const w of verkehr) g.fillRect(SPUREN[w.spur]!.x - 1.3, nahe(w.z, a.z) - 2.6, 2.6, 5.2);
+  for (const w of verkehr) g.fillRect(SPUREN[w.spur]!.x - 1.3, nahe(w.z, mz) - 2.6, 2.6, 5.2);
+  if (f) {
+    g.fillStyle = '#ffd23f';
+    MUSCHELN.forEach((m, i) => {
+      if (gefunden.has(i)) return;
+      g.beginPath();
+      g.arc(m.x, m.z + Math.round((mz - m.z) / L) * L, 1.9, 0, Math.PI * 2);
+      g.fill();
+    });
+    // Das eigene Auto als weißes Rechteck mit dunklem Rand.
+    g.save();
+    g.translate(a.x, a.z);
+    g.rotate(-a.blick);
+    g.fillStyle = '#101316';
+    g.fillRect(-2.2, -3.7, 4.4, 7.4);
+    g.fillStyle = '#ffffff';
+    g.fillRect(-1.4, -2.9, 2.8, 5.8);
+    g.restore();
+  }
   g.setTransform(1, 0, 0, 1, M, M);
+  if (f) g.rotate(f.kam - f.blick);
   g.fillStyle = '#ffffff';
   g.strokeStyle = '#101316';
   g.lineWidth = 3;

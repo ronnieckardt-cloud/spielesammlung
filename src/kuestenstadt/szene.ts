@@ -3,12 +3,14 @@ import { nachbearbeitungBauen } from '../games/laufen/effekte';
 import type { Auto, Eingabe } from './fahren';
 import { V_MAX } from './fahren';
 import { ZEITEN, himmelBacken } from './himmel';
-import { L, WASSERKANTE, bodenhoehe } from './ort';
+import { L, WASSERKANTE, bodenhoehe, hindernisseNah } from './ort';
 import { TYPEN, stadtBauen, wagenStoffe } from './stadt3d';
 import { texturenBauen } from './texturen';
 import { zieleBauen, type Markierung } from './ziel3d';
 import { SPUREN, nahe, type Mensch, type Wagen } from './verkehr';
-import { wagenBauen } from './wagen3d';
+import { heldBauen } from './held3d';
+import { MUSCHELN, type Fuss } from './fuss';
+import { wagenBauen, type WagenArt } from './wagen3d';
 
 /**
  * Palm Drive — Kamera, Licht, Wasser und alles Bewegte.
@@ -18,10 +20,11 @@ import { wagenBauen } from './wagen3d';
  * `three`-Brocken wie Dash City.
  */
 
-export type Bild = { auto: Auto; eingabe: Eingabe; verkehr: readonly Wagen[]; menschen: readonly Mensch[]; marken: readonly Markierung[]; kisten: number };
+export type Bild = { auto: Auto; eingabe: Eingabe; verkehr: readonly Wagen[]; menschen: readonly Mensch[]; marken: readonly Markierung[]; kisten: number; fuss: Fuss | null; gefunden: ReadonlySet<number> };
 export type Szene = {
   zeichnen: (b: Bild, dt: number) => void;
   zeitSetzen: (z: 'tag' | 'abend') => void;
+  wagenSetzen: (art: WagenArt, lack: number) => void;
   groesseAendern: (b: number, h: number) => void;
   aufraeumen: () => void;
 };
@@ -99,31 +102,44 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
   }
 
   // --- Das eigene Auto ---
-  const modell = wagenBauen('pickup', false);
   const eigen = wagenStoffe(new THREE.Color(0x12a89c), t);
   const wagen = new THREE.Group();
   const aufbau = new THREE.Group();
+  const huelle = new THREE.Group();
   wagen.add(aufbau);
-  for (const [teil, geo] of modell.teile) {
-    const netz = new THREE.Mesh(geo, eigen[teil]);
-    netz.castShadow = teil !== 'glas';
-    netz.receiveShadow = true;
-    aufbau.add(netz);
-  }
-  const beschriften = (karte: THREE.Texture, b: number, h: number, x: number, y: number, z: number, chrom: boolean) => {
-    const netz = new THREE.Mesh(
-      new THREE.PlaneGeometry(b, h),
-      new THREE.MeshStandardMaterial({ map: karte, transparent: true, roughness: chrom ? 0.3 : 0.5, metalness: 0 }),
-    );
-    netz.position.set(x, y, z);
-    aufbau.add(netz);
+  aufbau.add(huelle);
+  let modell = wagenBauen('pickup', false);
+  const heckStoff = new THREE.MeshStandardMaterial({ map: t.heck, transparent: true, roughness: 0.3 });
+  const schildStoff = new THREE.MeshStandardMaterial({ map: t.kennzeichen, transparent: true, roughness: 0.5 });
+  const huelleBauen = (art: WagenArt) => {
+    for (const k of [...huelle.children]) {
+      (k as THREE.Mesh).geometry.dispose();
+      huelle.remove(k);
+    }
+    modell = wagenBauen(art, false, true);
+    for (const [teil, geo] of modell.teile) {
+      const netz = new THREE.Mesh(geo, eigen[teil]);
+      netz.castShadow = teil !== 'glas';
+      netz.receiveShadow = true;
+      if (teil === 'haut' || teil === 'hemd') netz.name = 'fahrer';
+      huelle.add(netz);
+    }
+    const beschriften = (m: THREE.Material, b: number, h: number, y: number, z: number) => {
+      const netz = new THREE.Mesh(new THREE.PlaneGeometry(b, h), m);
+      netz.position.set(0, y, z);
+      huelle.add(netz);
+    };
+    if (art === 'pickup') {
+      beschriften(heckStoff, 1.2, 0.225, 0.76, 2.562);
+      beschriften(schildStoff, 0.36, 0.18, 0.46, 2.716);
+    } else beschriften(schildStoff, 0.4, 0.2, 0.6, -modell.heck + 0.03);
   };
-  beschriften(t.heck, 1.2, 0.225, 0, 0.76, 2.562, true);
-  beschriften(t.kennzeichen, 0.36, 0.18, 0, 0.46, 2.716, false);
+  huelleBauen('pickup');
   // --- Fracht: drei Kisten auf der Ladefläche ---
   const kistenStoff = new THREE.MeshStandardMaterial({ color: 0xd9a766, roughness: 0.85 });
   const bandStoff = new THREE.MeshStandardMaterial({ color: 0xd2362f, roughness: 0.7 });
-  const kisten = [[-0.36, 0.75], [0.36, 0.85], [0.02, 1.62]].map(([x, z], i) => {
+  const KISTENPLATZ = [[-0.36, 0.75], [0.36, 0.85], [0.02, 1.62]] as const;
+  const kisten = KISTENPLATZ.map((_, i) => {
     const k = new THREE.Group();
     const h = i === 2 ? 0.5 : 0.58;
     for (const [geo, stoff] of [
@@ -134,11 +150,18 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
       n.receiveShadow = true;
       k.add(n);
     }
-    k.position.set(x!, 0.66 + h / 2, z!);
     k.rotation.y = (i - 1) * 0.12;
     aufbau.add(k);
     return k;
   });
+  const kistenStellen = (art: WagenArt) => kisten.forEach((k, i) => {
+    const h = i === 2 ? 0.5 : 0.58;
+    const [x, z] = KISTENPLATZ[i]!;
+    // Der Pickup hat eine Ladefläche, die anderen nehmen die Kisten aufs Dach.
+    if (art === 'pickup') k.position.set(x, 0.66 + h / 2, z);
+    else k.position.set(i === 2 ? 0 : x * 0.95, modell.dach + h / 2 + (i === 2 ? 0.57 : 0), 0.35);
+  });
+  kistenStellen('pickup');
   const zieleZeigen = zieleBauen(szene);
   const raeder = [-1, 1].flatMap((seite) =>
     [modell.achse, -modell.achse].map((l) => {
@@ -162,6 +185,18 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
   fleck.position.y = 0.025;
   wagen.add(fleck);
   szene.add(wagen);
+
+  // --- Die eigene Figur und die goldenen Muscheln ---
+  const held = heldBauen();
+  held.gruppe.visible = false;
+  szene.add(held.gruppe);
+  const heldFleck = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.75).rotateX(-Math.PI / 2), stadt.fleckStoff);
+  szene.add(heldFleck);
+  const goldStoff = new THREE.MeshStandardMaterial({ color: 0xffc53a, roughness: 0.22, metalness: 0.85, envMapIntensity: 1.5, emissive: 0xff9a00, emissiveIntensity: 0.28, side: THREE.DoubleSide });
+  const muschelNetz = new THREE.InstancedMesh(muschelGeo(), goldStoff, MUSCHELN.length);
+  muschelNetz.frustumCulled = false;
+  muschelNetz.castShadow = true;
+  szene.add(muschelNetz);
 
   // --- Verkehr ---
   const PLAETZE = 14;
@@ -293,6 +328,8 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
   let roll = 0;
   let vAlt = 0;
   let seitenverhaeltnis = 1;
+  let kamAb = 2;
+  let kamHoehe = 0;
 
   const zeichnen = (b: Bild, dt: number) => {
     laufzeit += dt;
@@ -303,12 +340,13 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
     const vorZ = -Math.cos(a.blick);
 
     // Stadtstücke um das Auto herum aufreihen
-    const stueck = Math.floor(a.z / L);
+    const mz = b.fuss ? b.fuss.z : a.z;
+    const stueck = Math.floor(mz / L);
     stadt.kopien.forEach((k, i) => k.position.set(0, 0, (stueck + i - 2) * L));
-    meer.position.z = Math.round(a.z / 100) * 100;
+    meer.position.z = Math.round(mz / 100) * 100;
     gischt.forEach((g, i) => {
       const w = laufzeit * 0.42 + i * Math.PI;
-      g.position.set(WASSERKANTE + 1.2 + Math.sin(w) * 2.1, -0.42 + i * 0.012, Math.round(a.z / 15) * 15);
+      g.position.set(WASSERKANTE + 1.2 + Math.sin(w) * 2.1, -0.42 + i * 0.012, Math.round(mz / 15) * 15);
       (g.material as THREE.MeshStandardMaterial).opacity = 0.62 + 0.38 * Math.cos(w);
     });
 
@@ -329,6 +367,24 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
     }
     const bremst = b.eingabe.bremse > 0 || b.eingabe.handbremse;
     (eigen.rot as THREE.MeshStandardMaterial).emissiveIntensity = bremst ? 2.6 : zeit === 'abend' ? 0.55 : 0.12;
+
+    const fuss = b.fuss;
+    for (const k of huelle.children) if (k.name === 'fahrer') k.visible = !fuss;
+    held.gruppe.visible = heldFleck.visible = fuss !== null;
+    if (fuss) {
+      held.stellen(fuss, dt, laufzeit);
+      heldFleck.position.set(fuss.x, bodenhoehe(fuss.x, fuss.z) + 0.02, fuss.z);
+    }
+    const bei = fuss ? fuss.z : a.z;
+    MUSCHELN.forEach((m, i) => {
+      const da = !b.gefunden.has(i);
+      o.position.set(m.x, (m.y > 0 ? m.y : bodenhoehe(m.x, m.z)) + 0.42 + (ruhig ? 0 : Math.sin(laufzeit * 2 + i) * 0.05), m.z + Math.round((bei - m.z) / L) * L);
+      o.rotation.set(0, ruhig ? i : laufzeit * 1.6 + i, 0);
+      o.scale.setScalar(da ? 1 : 0);
+      o.updateMatrix();
+      muschelNetz.setMatrixAt(i, o.matrix);
+    });
+    muschelNetz.instanceMatrix.needsUpdate = true;
 
     kisten.forEach((k, i) => { k.visible = i < b.kisten; });
     zieleZeigen(b.marken, laufzeit, ruhig);
@@ -384,7 +440,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
       const i = zaehler[w.typ]!++;
       if (i >= PLAETZE) continue;
       const s = SPUREN[w.spur]!;
-      o.position.set(s.x, 0, nahe(w.z, a.z));
+      o.position.set(s.x, 0, nahe(w.z, mz));
       o.rotation.set(w.bremst ? -0.012 : 0, s.richtung < 0 ? 0 : Math.PI, 0);
       o.scale.setScalar(1);
       o.updateMatrix();
@@ -409,7 +465,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
     // --- Menschen ---
     b.menschen.forEach((m, i) => {
       if (i >= M) return;
-      const z = nahe(m.z, a.z);
+      const z = nahe(m.z, mz);
       const s = Math.sin(m.phase);
       const c = Math.cos(m.phase);
       const weit = 0.42 + m.flucht * 0.45;
@@ -468,6 +524,10 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
     }
     gefaerbt = true;
 
+    // Sichtpunkt: das Auto oder, zu Fuß, die Figur.
+    const fx = fuss ? fuss.x : a.x;
+    const fz = fuss ? fuss.z : a.z;
+
     // --- Kamera: hängt weich am Heck, schaut bei Tempo weiter voraus ---
     const tempo = Math.abs(a.v) / V_MAX;
     // Beim Driften folgt der Blick der **Fahrt**, nicht der Nase: So sieht man, wohin es geht.
@@ -484,12 +544,31 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
     const kz = a.z + Math.cos(kamBlick) * weit;
     kamera.position.set(Math.min(kx, a.x > 14 ? kx : 13.9), Math.max(0.6, y + (hoch ? 2.75 : 2.2)), kz);
     kamZiel.set(a.x - Math.sin(kamBlick) * 5, y + (hoch ? 1.0 : 1.15), a.z - Math.cos(kamBlick) * 5);
-    if (a.stoss > 0.05 && !ruhig) {
+    let fovSoll = (hoch ? 62 : 47) + (ruhig ? 0 : tempo * 11);
+    if (fuss) {
+      const s = Math.sin(fuss.kam);
+      const c = Math.cos(fuss.kam);
+      const nah = hindernisseNah(fuss.z, 6).filter((k) => k.hoehe > 2.5 && k.breite > 1);
+      // Vor einer Hauswand rückt die Kamera heran, statt im Zimmer zu stehen.
+      let ab = 0.6;
+      const soll = hoch ? 4.6 : 4;
+      while (ab < soll && !nah.some((k) => Math.abs(fuss.x + s * (ab + 0.5) - k.x) < k.breite / 2 + 0.3 && Math.abs(fuss.z + c * (ab + 0.5) - k.z) < k.tiefe / 2 + 0.3)) ab += 0.2;
+      kamAb += (ab - kamAb) * (ab < kamAb ? 1 : Math.min(1, dt * 4));
+      kamHoehe += (fuss.y - kamHoehe) * Math.min(1, dt * 7);
+      kamera.position.set(fuss.x + s * kamAb, kamHoehe + 1.75 + (soll - kamAb) * 0.12, fuss.z + c * kamAb);
+      kamZiel.set(fuss.x - s * 2, kamHoehe + (hoch ? 1.05 : 1.2), fuss.z - c * 2);
+      fovSoll = hoch ? 60 : 48;
+      kamBlick = a.blick;
+    } else {
+      kamHoehe = y;
+      kamAb = 2;
+    }
+    if (!fuss && a.stoss > 0.05 && !ruhig) {
       kamera.position.y += Math.sin(laufzeit * 61) * a.stoss * 0.07;
       kamera.position.x += Math.cos(laufzeit * 53) * a.stoss * 0.07;
     }
     kamera.lookAt(kamZiel);
-    const fov = (hoch ? 62 : 47) + (ruhig ? 0 : tempo * 11);
+    const fov = fovSoll;
     if (Math.abs(kamera.fov - fov) > 0.01) {
       kamera.fov += (fov - kamera.fov) * (ersterBlick ? 1 : Math.min(1, dt * 3));
       kamera.updateProjectionMatrix();
@@ -498,8 +577,8 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
 
     // Schattenausschnitt wandert mit, auf das Pixelraster gerundet — sonst flimmern die Kanten.
     const raster = 76 / 2048;
-    const sx = Math.round((a.x + vorX * 20) / raster) * raster;
-    const sz = Math.round((a.z + vorZ * 20) / raster) * raster;
+    const sx = Math.round((fuss ? fx - Math.sin(fuss.kam) * 12 : fx + vorX * 20) / raster) * raster;
+    const sz = Math.round((fuss ? fz - Math.cos(fuss.kam) * 12 : fz + vorZ * 20) / raster) * raster;
     sonne.target.position.set(sx, 0, sz);
     sonne.position.set(sx + richtung.x * 95, richtung.y * 95, sz + richtung.z * 95);
 
@@ -512,6 +591,11 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
   return {
     zeichnen,
     zeitSetzen,
+    wagenSetzen: (art, lack) => {
+      (eigen.lack as THREE.MeshPhysicalMaterial).color.set(lack);
+      huelleBauen(art);
+      kistenStellen(art);
+    },
     groesseAendern: (b, h) => {
       seitenverhaeltnis = b / h;
       kamera.aspect = b / h;
@@ -541,6 +625,38 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean, start: '
       renderer.dispose();
     },
   };
+}
+
+/** Jakobsmuschel: ein gewölbter Fächer mit Rippen. */
+function muschelGeo(): THREE.BufferGeometry {
+  const R = 26;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let seite = 0; seite < 2; seite++) {
+    const basis = pos.length / 3;
+    for (let i = 0; i <= R; i++) {
+      const w = (i / R - 0.5) * 2.5;
+      const rippe = Math.cos((i / R) * Math.PI * 2 * 6.5);
+      for (let k = 0; k <= 5; k++) {
+        const q = k / 5;
+        const r = 0.33 * q * (1 + rippe * 0.045 * q);
+        const wolb = Math.sin(q * Math.PI * 0.86) * 0.085 + rippe * 0.012 * q;
+        pos.push(Math.sin(w) * r, Math.cos(w) * r - 0.14, (seite ? -1 : 1) * wolb);
+      }
+    }
+    for (let i = 0; i < R; i++) {
+      for (let k = 0; k < 5; k++) {
+        const a = basis + i * 6 + k;
+        if (seite) idx.push(a, a + 1, a + 7, a, a + 7, a + 6);
+        else idx.push(a, a + 7, a + 1, a, a + 6, a + 7);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Nur für die Messung: die teuersten Netze (Dreiecke × Instanzen). */
