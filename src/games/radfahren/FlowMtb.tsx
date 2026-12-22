@@ -8,21 +8,22 @@ import type { GameProps } from '../../core/types';
 import {
   MISSION_NAMEN,
   POP_FENSTER,
-  STRECKE_LAENGE,
   TEMPO_MAX,
-  TRICK_PUNKTE_JE_DREHUNG,
   bodenHoehe,
   bodenWinkel,
   missionFortschritt,
   missionsLohn,
-  neuesSpiel,
   punkte,
-  streckenSaat,
+  restFlugzeit,
+  streckeStarten,
   takt,
   tempoKmh,
 } from './logik';
 import type { Eingabe, Lauf } from './logik';
-import { fingerBewegen } from './eingabe';
+import { levelstand } from '../../core/levelstand';
+import { wischRichtung } from './eingabe';
+import { TRICKS, trickFuer } from './tricks';
+import type { TrickArt } from './tricks';
 import type { Finger } from './eingabe';
 import type { Zeichner } from './zeichnen';
 import { heldenbildZeichnen, zeichnerBauen } from './zeichnen';
@@ -196,6 +197,9 @@ function HinweisZeile({ zeichen, children }: { zeichen: ReactNode; children: Rea
 
 const ANZAHL_MISSIONEN = 3;
 
+/** Welche Strecke als Nächstes drankommt — überlebt „Nochmal", siehe `core/levelstand.ts`. */
+const streckenStand = levelstand();
+
 /**
  * Hat der 3-D-Baustein in dieser Sitzung schon einmal versagt? Dann gar nicht erst wieder
  * versuchen: Jedes „Nochmal" würde sonst erneut laden, scheitern und für einen Augenblick eine
@@ -220,7 +224,17 @@ export function FlowMtb({
   bestScore,
   istErsteRunde,
   settings,
+  level: festeStrecke,
+  startLevel,
+  onLevel,
 }: GameProps) {
+  const [strecke, setStrecke] = useState(() => festeStrecke ?? streckenStand.anfang(startLevel));
+  const streckeWaehlen = (n: number) => {
+    const neu = Math.max(1, n);
+    streckenStand.setzen(neu);
+    onLevel?.(neu);
+    setStrecke(neu);
+  };
   const [gestartet, setGestartet] = useState(!istErsteRunde);
   const [zeigeHinweis, setZeigeHinweis] = useState(true);
   /**
@@ -257,9 +271,9 @@ export function FlowMtb({
     if (!laufRef.current) {
       // Nur für Bildschirmfotos am Rechner (auf einem echten Gerät nie gesetzt): feste Strecke
       // (`saat`), Start vor einer Lücke (`luecke`, `anlauf`) oder an einer Stelle (`x`).
-      const hilfe = (globalThis as { __mtbStart?: { luecke?: number; anlauf?: number; halt?: boolean; saat?: number; x?: number } }).__mtbStart;
-      // Jede Runde eine andere Strecke, aber innerhalb der Runde fest.
-      let neu = neuesSpiel(streckenSaat(hilfe?.saat ?? Date.now() % 100000));
+      const hilfe = (globalThis as { __mtbStart?: { luecke?: number; anlauf?: number; halt?: boolean; saat?: number; x?: number; stamm?: number; lauf?: Partial<Lauf> } }).__mtbStart;
+      // Nach einem Sturz dieselbe Strecke noch einmal: So lernt man sie. Im Ziel geht es zur nächsten.
+      let neu = streckeStarten(hilfe?.saat ?? strecke);
       const l = hilfe && hilfe.luecke !== undefined ? neu.gelaende.luecken[hilfe.luecke] : undefined;
       if (hilfe && hilfe.x !== undefined) {
         const x = hilfe.x;
@@ -268,10 +282,16 @@ export function FlowMtb({
         const x = l.x0 - (hilfe.anlauf ?? 0);
         neu = { ...neu, x, y: bodenHoehe(neu.gelaende, x), vx: TEMPO_MAX, winkel: bodenWinkel(neu.gelaende, x) };
       }
+      const s = hilfe && hilfe.stamm !== undefined ? neu.gelaende.staemme[hilfe.stamm] : undefined;
+      if (hilfe && s !== undefined) {
+        const x = s - (hilfe.anlauf ?? 8);
+        neu = { ...neu, x, y: bodenHoehe(neu.gelaende, x), vx: TEMPO_MAX, winkel: bodenWinkel(neu.gelaende, x) };
+      }
+      if (hilfe?.lauf) neu = { ...neu, ...hilfe.lauf };
       laufRef.current = neu;
     }
     return laufRef.current;
-  }, []);
+  }, [strecke]);
 
   /*
    * Die Eingaben. Auch in einer Ref — sie ändern sich mehrmals je Sekunde.
@@ -326,6 +346,8 @@ export function FlowMtb({
   const boostAktivRef = useRef(false);
   /** Der Hinweis „Wisch hoch" in der Bildmitte unten — er erscheint vor einer Absprungkante. */
   const wischHinweisRef = useRef<HTMLDivElement>(null);
+  const wischTextRef = useRef<HTMLSpanElement>(null);
+  const wischPfeilRef = useRef<HTMLSpanElement>(null);
   /** Wie dringend der Hinweis gerade ist: 0 aus, 1 Vorwarnung, 2 Fenster offen. */
   const popStufeRef = useRef<0 | 1 | 2>(0);
   /** Die Finger, die gerade auf der Bühne liegen (ohne die Knöpfe) — für den Wisch nach oben. */
@@ -343,6 +365,8 @@ export function FlowMtb({
    * gehalten wird — siehe `Eingabe.pop`.
    */
   const popMerkerRef = useRef(false);
+  const trickMerkerRef = useRef<TrickArt | null>(null);
+  const verpatztBisRef = useRef(0);
   /** `settings` für die Anzeige-Funktion, ohne sie bei jeder Änderung neu zu bauen. */
   const reduziertRef = useRef(settings.reducedMotion);
   reduziertRef.current = settings.reducedMotion;
@@ -384,7 +408,16 @@ export function FlowMtb({
     const voraus = neu.amBoden && !neu.popGenommen && neu.vx > 2
       ? neu.gelaende.absprung.find((a) => a > neu.x - 0.1 && a - neu.x <= neu.vx * 1.1)
       : undefined;
-    const stufe: 0 | 1 | 2 = voraus === undefined ? 0 : voraus - neu.x <= neu.vx * POP_FENSTER ? 2 : 1;
+    // In einem langen Sprung zeigt derselbe Platz die drei Tricks, bis man auf dieser Fahrt den ersten gelandet hat.
+    const trickHilfe = !neu.amBoden && !neu.vorbei && neu.trickZahl === 0 && !neu.trick && neu.sprungTricks.length === 0 && restFlugzeit(neu) > 0.45;
+    if (wischTextRef.current && wischPfeilRef.current) {
+      const text = trickHilfe ? 'Trick' : 'Wisch hoch';
+      if (wischTextRef.current.textContent !== text && (trickHilfe || voraus !== undefined)) {
+        wischTextRef.current.textContent = text;
+        wischPfeilRef.current.textContent = trickHilfe ? '← ↓ →' : '↑';
+      }
+    }
+    const stufe: 0 | 1 | 2 = trickHilfe ? 2 : voraus === undefined ? 0 : voraus - neu.x <= neu.vx * POP_FENSTER ? 2 : 1;
     if (stufe !== popStufeRef.current && wischHinweisRef.current) {
       popStufeRef.current = stufe;
       const h = wischHinweisRef.current;
@@ -428,25 +461,33 @@ export function FlowMtb({
       meldungRef.current.style.transform = sichtbar ? 'translateY(0)' : 'translateY(-8px)';
     }
 
-    /*
-     * Trick-Anzeige: nur beim Wechsel auf eine gestandene Landung mit
-     * mindestens einer vollen Drehung neu einblenden, dann `zeit`-
-     * gesteuert wieder ausblenden — direkt aus der Laufzeit, weil kein
-     * eigenes Feld in `Lauf` für „Sekunden, die diese Anzeige noch
-     * steht" gebraucht wird.
-     */
-    if (
-      neu.letzteLandung !== vorher.letzteLandung &&
-      neu.letzteLandung !== 'sturz' &&
-      neu.letzterTrick > 0
-    ) {
-      trickBisZeitRef.current = neu.zeit + 1.6;
-    }
-    if (trickRef.current) {
-      const sichtbar = neu.zeit < trickBisZeitRef.current;
-      trickRef.current.style.opacity = sichtbar ? '1' : '0';
-      if (sichtbar) {
-        trickRef.current.textContent = `${neu.letzterTrick * 360}° +${neu.letzterTrick * TRICK_PUNKTE_JE_DREHUNG}`;
+    // Tricks: während des Flugs der Name mit Fortschritt, danach der Gewinn — oder dass es nicht gereicht hat.
+    if (neu.trickLandungen > vorher.trickLandungen || (neu.amBoden && neu.saltos > vorher.saltos)) {
+      trickBisZeitRef.current = neu.zeit + 1.8;
+      verpatztBisRef.current = 0;
+    } else if (neu.verpatzt > vorher.verpatzt) verpatztBisRef.current = neu.zeit + 1.4;
+    const tr = trickRef.current;
+    if (tr) {
+      const laeuft = neu.trick;
+      const fertig = neu.zeit < trickBisZeitRef.current;
+      const daneben = neu.zeit < verpatztBisRef.current;
+      tr.style.opacity = laeuft || fertig || daneben || neu.sprungTricks.length > 0 ? '1' : '0';
+      if (laeuft) {
+        const namen = [...neu.sprungTricks, laeuft.art].map((a) => TRICKS[a].name).join(' + ');
+        const anteil = Math.min(100, (laeuft.zeit / TRICKS[laeuft.art].dauer) * 100);
+        tr.textContent = namen;
+        tr.style.backgroundImage = `linear-gradient(90deg, #db2777 ${anteil.toFixed(0)}%, rgb(80 20 55 / 0.75) ${anteil.toFixed(0)}%)`;
+      } else if (neu.sprungTricks.length > 0) {
+        tr.textContent = `${neu.sprungTricks.map((a) => TRICKS[a].name).join(' + ')} ✓`;
+        tr.style.backgroundImage = 'linear-gradient(#db2777, #db2777)';
+      } else if (fertig) {
+        const salto = neu.letzterTrick > 0 ? `Salto ${neu.letzterTrick * 360}°` : '';
+        const teile = neu.trickLandungen > 0 && neu.letzteTricks.length > 0 ? `${neu.letzteTricks.map((a) => TRICKS[a].name).join(' + ')} +${neu.letzterGewinn}` : '';
+        tr.textContent = [teile, salto].filter(Boolean).join('  ');
+        tr.style.backgroundImage = 'linear-gradient(#db2777, #db2777)';
+      } else if (daneben) {
+        tr.textContent = 'Zu spät gelandet';
+        tr.style.backgroundImage = 'linear-gradient(#475569, #475569)';
       }
     }
   }, []);
@@ -524,6 +565,15 @@ export function FlowMtb({
           if (an) hintenMerkerRef.current = true;
           return true;
         // Der Absprung allein, ohne zu lehnen — das Gegenstück zum Wisch nach oben.
+        case 'KeyJ':
+          if (an) trickMerkerRef.current = 'superman';
+          return true;
+        case 'KeyK':
+          if (an) trickMerkerRef.current = 'freihand';
+          return true;
+        case 'KeyL':
+          if (an) trickMerkerRef.current = 'whip';
+          return true;
         case 'ArrowUp':
         case 'KeyW':
         case 'Space':
@@ -578,6 +628,8 @@ export function FlowMtb({
       hintenMerkerRef.current = false;
       e.pop = popMerkerRef.current;
       popMerkerRef.current = false;
+      e.trick = trickMerkerRef.current;
+      trickMerkerRef.current = null;
 
       const vorher = holeLauf();
       const neu = takt(vorher, dt, eingabeRef.current);
@@ -616,6 +668,10 @@ export function FlowMtb({
         onScore(p);
         if (neu.gewonnen) {
           haptik('jubel');
+          if (festeStrecke === undefined) {
+            streckenStand.setzen(strecke + 1);
+            onLevel?.(strecke + 1);
+          }
         }
         /*
          * Kurz warten, bevor der Rundenende-Bildschirm kommt: Beim Sturz
@@ -651,9 +707,10 @@ export function FlowMtb({
 
   if (!gestartet) {
     return (
+      <div className="relative flex min-h-0 flex-1 flex-col">
       <Startbildschirm
         titel="Flow MTB"
-        untertitel="Du fährst automatisch los. Vor der Lücke nach oben wischen, in der Luft das Rad gerade halten."
+        untertitel="Vor der Kante nach oben wischen, in der Luft geradehalten. Bleibt Zeit, wisch einen Trick."
         bestScore={bestScore}
         verlauf="linear-gradient(165deg, #0f2b40 0%, #1d4d5c 45%, #0b1a24 100%)"
         deko={DEKO}
@@ -661,6 +718,14 @@ export function FlowMtb({
         knopfFarbe="#0f2b40"
         onStart={() => setGestartet(true)}
       />
+        {festeStrecke === undefined && (
+          <div className="absolute inset-x-0 top-3 flex items-center justify-center gap-3 text-white">
+            <button type="button" aria-label="Vorige Strecke" disabled={strecke <= 1} onClick={() => streckeWaehlen(strecke - 1)} className="spielknopf size-11 justify-center text-xl font-black">‹</button>
+            <span className="min-w-28 text-center text-lg font-black" role="status">Strecke {strecke}</span>
+            <button type="button" aria-label="Nächste Strecke" onClick={() => streckeWaehlen(strecke + 1)} className="spielknopf size-11 justify-center text-xl font-black">›</button>
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -681,7 +746,9 @@ export function FlowMtb({
   };
   const buehneBewegt = (ev: ZeigerEreignis<HTMLDivElement>) => {
     const f = fingerRef.current.get(ev.pointerId);
-    if (f && fingerBewegen(f, ev.clientX, ev.clientY)) popMerkerRef.current = true;
+    const r = f ? wischRichtung(f, ev.clientX, ev.clientY) : null;
+    if (r === 'hoch') popMerkerRef.current = true;
+    else if (r) trickMerkerRef.current = trickFuer(r);
   };
   const buehneLos = (ev: ZeigerEreignis<HTMLDivElement>) => {
     fingerRef.current.delete(ev.pointerId);
@@ -756,7 +823,7 @@ export function FlowMtb({
       {/* Oben rechts: Zeit, Flow, Trick. */}
       <div className="pointer-events-none absolute top-0 right-0 flex flex-col items-end gap-1.5 p-3">
         <div className={`${glas} px-3 py-1.5 text-sm font-bold text-white tabular-nums`}>
-          <span ref={zeitRef}>0.0</span>s
+          Strecke {strecke} · <span ref={zeitRef}>0.0</span>s
         </div>
         {/* Die einzige laufende Rückmeldung zur Landungsqualität, seit die
             Text-Einblendungen „PERFEKT!" usw. ausdrücklich raus sind. */}
@@ -766,15 +833,6 @@ export function FlowMtb({
           style={{ opacity: 0 }}
         >
           FLOW ×1
-        </div>
-        {/* Eigene Farbe (Pink), damit sie sich von der Flow-Anzeige direkt
-            darüber klar unterscheidet. */}
-        <div
-          ref={trickRef}
-          className="rounded-full border border-pink-300/40 bg-pink-400/30 px-2.5 py-1 text-xs font-black text-pink-100 backdrop-blur-md transition-opacity duration-200"
-          style={{ opacity: 0 }}
-        >
-          360° +200
         </div>
       </div>
 
@@ -799,6 +857,15 @@ export function FlowMtb({
         </div>
       </div>
 
+      {/* Der laufende Trick, mit Fortschritt als Füllung. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-40 grid place-items-center px-4">
+        <div
+          ref={trickRef}
+          className="rounded-full border border-pink-200/60 px-4 py-1.5 text-center text-sm font-black text-white shadow-xl transition-opacity duration-150"
+          style={{ opacity: 0 }}
+        />
+      </div>
+
       {/* Vor einer Absprungkante: was zu tun ist. Nur Anzeige, fängt keine Berührung ab. */}
       <div
         ref={wischHinweisRef}
@@ -807,8 +874,8 @@ export function FlowMtb({
         style={{ opacity: 0, transform: 'translateY(8px)' }}
       >
         <div className="flex items-center gap-2 rounded-full border border-amber-100/70 bg-amber-400/90 px-4 py-1.5 text-amber-950 shadow-xl">
-          <span className="text-xl leading-none font-black">↑</span>
-          <span className="text-sm font-black">Wisch hoch</span>
+          <span ref={wischPfeilRef} className="text-xl leading-none font-black">↑</span>
+          <span ref={wischTextRef} className="text-sm font-black">Wisch hoch</span>
         </div>
       </div>
 
@@ -869,8 +936,8 @@ export function FlowMtb({
             <HinweisZeile zeichen={<span className="text-lg font-black text-amber-300">↑</span>}>
               Vor der Kante (gelbes Band) <b>nach oben wischen</b> = Absprung. Sonst fällst du in die Lücke.
             </HinweisZeile>
-            <HinweisZeile zeichen={<span className="block size-4 rounded-full bg-amber-300 ring-2 ring-amber-700" />}>
-              Münzen sammeln, türkise Streifen = Schub.
+            <HinweisZeile zeichen={<span className="text-lg font-black text-pink-300">★</span>}>
+              In der Luft <b>← ↓ → wischen</b> = Trick. Er muss vor der Landung fertig sein. FLOW vervielfacht ihn.
             </HinweisZeile>
             <p className="text-center text-xs text-white/60">
               {settings.reducedMotion ? 'Pfeiltasten gehen auch' : 'Pfeiltasten oder WASD gehen auch'}
@@ -881,5 +948,3 @@ export function FlowMtb({
     </div>
   );
 }
-
-export { STRECKE_LAENGE };

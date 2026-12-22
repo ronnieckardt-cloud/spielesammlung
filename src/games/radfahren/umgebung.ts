@@ -12,7 +12,8 @@ import { mischen } from './farben';
  * mitbewegt, weil das sonst doof aussieht und irritiert." Himmel, Sonne,
  * Wolken und Sterne stehen deshalb in **Bildschirmkoordinaten**; in ihrer
  * Rechnung kommt kein `kameraX` vor, sie können sich also strukturell nicht
- * mitbewegen. Berge und Bäume gibt es weiterhin nicht.
+ * mitbewegen. Diese Regel gilt für die **2-D-Notfassung**. In 3-D stehen Wald und Berge an ihrem Ort im
+ * Raum (`landschaft3d.ts`) und ziehen dadurch richtig vorbei, statt als Kulisse zu rutschen.
  *
  * Alles, was zur Strecke gehört und deshalb mitläuft — Gras, Blumen, Steine
  * im Boden, Distanztafeln — steht dagegen in Weltkoordinaten und kommt aus

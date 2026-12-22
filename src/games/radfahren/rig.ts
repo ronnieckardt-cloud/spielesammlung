@@ -1,6 +1,8 @@
 import { bodenHoehe, bodenSteigung, lueckeEnde } from './logik';
 import type { Landung, Lauf } from './logik';
 import type { FahrerPose } from './fahrer';
+import { TRICKS } from './tricks';
+import { RADSTAND } from './radgeo';
 
 /**
  * Der Darstellungszustand von Rad und Fahrer — rein, ohne three.js und ohne Canvas.
@@ -65,8 +67,16 @@ export type RigZustand = {
   bekanntPads: Set<number>;
   bekanntPops: number;
   bekanntLuecken: number;
+  bekanntTreffer: number;
+  bekanntTricks: number;
   sturz: Sturzfahrer | null;
   letztesVx: number;
+  /** Lage des Rades im Bild: beide Reifen auf dem Boden statt nur die Mitte. */
+  hoehe: number;
+  winkel: number;
+  auflage: number;
+  /** Seitliche Schräglage in langen Sprüngen, −1 bis 1. */
+  stil: number;
 };
 
 export function neuerRig(): RigZustand {
@@ -90,8 +100,14 @@ export function neuerRig(): RigZustand {
     bekanntPads: new Set(),
     bekanntPops: 0,
     bekanntLuecken: 0,
+    bekanntTreffer: 0,
+    bekanntTricks: 0,
     sturz: null,
     letztesVx: 0,
+    hoehe: 0,
+    winkel: 0,
+    auflage: 0,
+    stil: 0,
   };
 }
 
@@ -104,8 +120,8 @@ export type RigAusgabe = {
 };
 
 /** Wie viele Meter quer ins Bild passen — bei Tempo etwas mehr, siehe `zeichnen.ts`. */
-export const SICHT_RUHIG = 11.5;
-export const SICHT_SCHNELL = 17.5;
+export const SICHT_RUHIG = 9.5;
+export const SICHT_SCHNELL = 15;
 
 /**
  * Rückt den Darstellungszustand um `dt` Sekunden weiter.
@@ -121,7 +137,7 @@ export function rigSchritt(z: RigZustand, lauf: Lauf, dt: number): RigAusgabe {
   // --- Kamera ---------------------------------------------------
   const tempoAnteil = Math.min(1, Math.max(0, lauf.vx / 16));
   const sicht = SICHT_RUHIG + (SICHT_SCHNELL - SICHT_RUHIG) * tempoAnteil;
-  const zielX = (z.sturz ? Math.max(lauf.x, z.sturz.x) : lauf.x) + sicht * 0.16;
+  const zielX = (z.sturz ? Math.max(lauf.x, z.sturz.x) : lauf.x) + sicht * 0.21;
   const zielY = (z.sturz ? Math.max(lauf.y, z.sturz.y - 1.2) : lauf.y) + 1.1;
   if (!z.kameraGesetzt) {
     z.kameraX = zielX;
@@ -138,9 +154,33 @@ export function rigSchritt(z: RigZustand, lauf: Lauf, dt: number): RigAusgabe {
     z.kameraY += (zielY - z.kameraY) * folgen;
   }
 
+  /*
+   * **Beide Reifen stehen auf dem Boden.** Die Physik rechnet mit einem Punkt; auf einer Kuppe schwebten dadurch
+   * beide Räder, in einer Mulde steckten sie im Boden. Am Boden kommen Höhe und Winkel des Bildes deshalb aus den
+   * zwei Aufstandspunkten. In der Luft gilt wieder genau die Physik, der Übergang dauert eine Zehntelsekunde.
+   */
+  {
+    const halb = (RADSTAND / 2) * MODELL_GROESSE;
+    const c = Math.cos(lauf.winkel) * halb;
+    const mitte = bodenHoehe(g, lauf.x);
+    const an = (x: number) => {
+      const h = bodenHoehe(g, x);
+      // An einer Kante hängt ein Rad über dem Graben: Dann zählt die Verlängerung der Fahrlinie.
+      return Math.abs(h - mitte) > 1.6 ? mitte + Math.tan(lauf.winkel) * (x - lauf.x) : h;
+    };
+    const yh = an(lauf.x - c);
+    const yv = an(lauf.x + c);
+    const ziel = lauf.amBoden && !lauf.vorbei ? 1 : 0;
+    z.auflage += (ziel - z.auflage) * Math.min(1, dt * 22);
+    z.hoehe = lauf.y + ((yh + yv) / 2 - mitte) * z.auflage;
+    z.winkel = lauf.winkel + (Math.atan2(yv - yh, 2 * c) - lauf.winkel) * z.auflage;
+    const luft = !lauf.amBoden && !lauf.vorbei && !lauf.trick && lauf.y - mitte > 1.1 ? 1 : 0;
+    z.stil += (luft - z.stil) * Math.min(1, dt * (luft ? 3.2 : 7));
+  }
+
   // --- Stoß: Federung und Wackeln ---------------------------------
-  const hintenX = lauf.x - 0.95 * Math.cos(lauf.winkel);
-  const vornX = lauf.x + 0.75 * Math.cos(lauf.winkel);
+  const hintenX = lauf.x - 1.1 * Math.cos(lauf.winkel);
+  const vornX = lauf.x + 1.1 * Math.cos(lauf.winkel);
   /*
    * Der Stoß ist die Geschwindigkeit, die im Moment des Aufsetzens verloren geht.
    * Es gibt zwei Fälle: Wer **fällt** (`vyVorher` negativ), landet mit genau dieser
@@ -199,6 +239,19 @@ export function rigSchritt(z: RigZustand, lauf: Lauf, dt: number): RigAusgabe {
     effekte.push({ art: 'ring', x: fx, y: bodenHoehe(g, fx + 0.5), farbe: '#ffe08a' });
   }
   z.bekanntLuecken = lauf.lueckenZahl;
+  if (lauf.stammTreffer > z.bekanntTreffer) {
+    // Gegen den Baumstamm gerumpelt.
+    z.schuettel = 1;
+    z.federVorn = 1;
+    effekte.push({ art: 'erde', x: lauf.x + 0.6, y: lauf.y + 0.3, zahl: 9, tempo: lauf.vx, staerke: 1.1, farbe: 'boden' });
+    effekte.push({ art: 'staub', x: lauf.x + 0.6, y: lauf.y + 0.2, zahl: 3 });
+  }
+  z.bekanntTreffer = lauf.stammTreffer;
+  if (lauf.trickLandungen > z.bekanntTricks) {
+    effekte.push({ art: 'funken', x: lauf.x, y: lauf.y + 0.4, zahl: 8 + lauf.letzteTricks.length * 6, farbe: '#ff9ad1', staerke: 1.2 });
+    effekte.push({ art: 'ring', x: lauf.x, y: bodenHoehe(g, lauf.x), farbe: '#ff9ad1' });
+  }
+  z.bekanntTricks = lauf.trickLandungen;
 
   // --- Ausklingen ---------------------------------------------------
   z.federVorn = Math.max(0, z.federVorn - dt * 3.4);
@@ -234,6 +287,7 @@ export function rigSchritt(z: RigZustand, lauf: Lauf, dt: number): RigAusgabe {
     kurbel: z.radDrehung * 0.22,
     wind: Math.max(0, Math.min(1, (lauf.vx - 5) / 13)),
     zeit: z.uhr,
+    trick: lauf.trick ? { art: lauf.trick.art, t: Math.min(1, lauf.trick.zeit / TRICKS[lauf.trick.art].dauer) } : null,
   };
   return { pose, effekte, sicht };
 }

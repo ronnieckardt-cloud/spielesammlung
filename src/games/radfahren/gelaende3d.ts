@@ -1,356 +1,240 @@
 import * as THREE from 'three';
-import { GRABEN_BODEN, bodenHoehe, lueckeEnde, lueckeKante } from './logik';
+import { GRABEN_BODEN, bodenHoehe, lueckeEnde } from './logik';
 import type { Gelaende } from './logik';
 import { mischen } from './farben';
 import { gelaendeProfil } from './profil';
 import type { ProfilPunkt } from './profil';
+import { streu } from './umgebung';
 import type { Palette } from './umgebung';
 
 /**
- * Das Gelände als Körper: ein Block, dessen Oberseite das Höhenprofil der Strecke ist.
+ * Das Gelände als Landschaft.
  *
- * **Warum ein Block mit sichtbarem Schnitt.** Die Physik kennt nur das Profil `bodenHoehe(x)`.
- * Darum wird es nach hinten (−z) und nach vorn (+z) **ausgezogen**: eine Platte, deren Vorderseite
- * offen liegt — man sieht die Erdschichten im Anschnitt, genau wie in der 2-D-Fassung, nur dass
- * jetzt eine Oberfläche mit Tiefe dahinter liegt. Auf dieser Oberfläche verläuft ein
- * Pfad aus festgefahrener Erde, daneben Gras. Eine Lücke ist ein echter Graben mit Wänden, Boden
- * und einer Rückwand, nicht mehr ein dunkles Rechteck.
+ * Die Physik kennt nur das Profil `bodenHoehe(x)` in der Fahrspur. Die erste 3-D-Fassung zog es einfach nach
+ * vorn und hinten aus: eine Platte mit Anschnitt, jeder Kicker eine quer durchlaufende Welle. Jetzt ist das
+ * Profil nur noch **auf der Spur** gültig; daneben flacht jede Schanze ab wie ein aufgeschütteter Erdhügel, vorn
+ * fällt eine Böschung zur Kamera hin ab, hinten schließt die Landschaft an (`landschaft3d.ts`). Eine Lücke
+ * ist eine Schlucht, die quer durchs Bild läuft, mit Felswänden und einem Bach.
  *
- * Die Schichten laufen **parallel zur Oberfläche** (Tiefe unter dem Profil), nicht waagerecht:
- * An einer Kuppe biegen sie mit, wie in der Zeichnung. Eine Wand (Kante und Gegenseite einer
- * Lücke) trägt dieselben Schichten, gemessen ab der Oberkante.
- *
- * Alles hier ist **einmal** gebaut; pro Bild geschieht nichts. Die Farben sind Scheitelfarben,
- * dazu liegt ein feines Korn als Textur darüber — eine flache Farbfläche ist Pappe, Erde hat Korn.
+ * Auf der Spur (|z| ≤ 1,25) stimmt die Höhe exakt mit der Physik überein. Das darf sich nie ändern: Sonst
+ * schwebt das Rad oder steckt im Boden.
  */
+export const SPUR = 1.25;
+export const Z_HINTEN = -20;
+export const Z_VORN = 15;
 
-/** Wie weit das Gelände nach vorn (zur Kamera) und nach hinten reicht, in Metern. */
-export const Z_VORN = 2.2;
-export const Z_HINTEN = -6.5;
-/** Halbe Breite des befahrenen Pfads. */
-export const PFAD_BREITE = 0.55;
+const REIHEN = [Z_VORN, 11, 8.2, 6.2, 4.8, 3.7, 2.9, 2.3, 1.8, SPUR, 0.8, 0.42, 0, -0.42, -0.8, -SPUR, -1.8, -2.4, -3.1, -4.1, -5.6, -8, -11, -15, Z_HINTEN];
+const STUECK = 40;
 
-const TIEFE_UNTEN = 16;
-
-export type Gelaende3D = {
-  gruppe: THREE.Group;
-  freigeben: () => void;
+const weich = (a: number, b: number, t: number) => {
+  const u = Math.max(0, Math.min(1, (t - a) / (b - a)));
+  return u * u * (3 - 2 * u);
 };
 
-/** Ein Korn aus hellen und dunklen Punkten, nahtlos kachelbar. Wird als `map` über die Scheitelfarben gelegt. */
-export function kornTextur(groesse = 192, staerke = 1): THREE.CanvasTexture {
-  const S = groesse;
-  const c = document.createElement('canvas');
-  c.width = S;
-  c.height = S;
-  const x = c.getContext('2d')!;
-  x.fillStyle = '#e8e8e8';
-  x.fillRect(0, 0, S, S);
-  let seed = 90210 + S;
-  const w = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  for (let i = 0; i < 1500; i++) {
-    const hell = w() < 0.5;
-    x.fillStyle = hell ? `rgba(255,255,255,${0.35 * staerke})` : `rgba(90,90,90,${0.28 * staerke})`;
-    const px = Math.floor(w() * S);
-    const py = Math.floor(w() * S);
-    const s = w() < 0.2 ? 3 : 2;
-    for (const dx of [0, -S]) for (const dy of [0, -S]) x.fillRect(px + dx, py + dy, s, s);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = THREE.RepeatWrapping;
-  t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
+/** Stetiges Rauschen in der Ebene, −1 bis 1. */
+export function wellig(x: number, z: number): number {
+  const i = Math.floor(x);
+  const j = Math.floor(z);
+  const u = weich(0, 1, x - i);
+  const v = weich(0, 1, z - j);
+  const h = (a: number, b: number) => streu(a * 1.37 + b * 57.31, 71);
+  return ((h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v) * 2 - 1;
 }
 
-type Stopp = { d: number; farbe: THREE.Color };
-
-/** Die Erdschichten von der Oberfläche nach unten. Gleiche `d` hintereinander ergeben eine harte Kante. */
-function schichten(p: Palette, kahl: boolean): Stopp[] {
-  const c = (s: string) => new THREE.Color(s);
-  const oberflaeche = kahl ? c(p.boden.saum) : c(p.gras[0]);
-  return [
-    { d: 0, farbe: oberflaeche },
-    { d: 0.16, farbe: oberflaeche },
-    { d: 0.16, farbe: c(p.boden.saum) },
-    { d: 0.75, farbe: c(p.boden.oben) },
-    { d: 0.75, farbe: c(p.boden.rost) },
-    { d: 1.45, farbe: c(mischen(p.boden.rost, p.boden.tief, 0.45)) },
-    { d: 1.45, farbe: c(p.boden.tief) },
-    { d: 5, farbe: c(mischen(p.boden.tief, '#000000', 0.1)) },
-    { d: TIEFE_UNTEN, farbe: c(mischen(p.boden.tief, '#000000', 0.5)) },
-  ];
+/** Die Höhe der Landschaft an jeder Stelle — für das Gelände und alles, was darauf steht. */
+export function landHoehe(g: Gelaende): (x: number, z: number) => number {
+  const ohne: Gelaende = { ...g, kicker: [], luecken: [] };
+  return (x, z) => {
+    const spur = bodenHoehe(g, x);
+    const d = Math.abs(z);
+    if (d <= SPUR) return spur;
+    if (spur <= GRABEN_BODEN + 1e-6) return GRABEN_BODEN + wellig(x * 0.5, z * 0.4) * 0.35;
+    const sockel = bodenHoehe(ohne, x);
+    const huegel = spur - sockel;
+    const f = 1 - weich(SPUR, SPUR + 1.1 + huegel * 0.95, d);
+    let y = sockel + huegel * f;
+    y += wellig(x * 0.55, z * 0.7) * 0.1 * weich(SPUR, 3, d) + wellig(x * 0.12 + 5, z * 0.16) * 0.7 * weich(4, 12, d);
+    if (z > 2.3) y -= Math.pow(z - 2.3, 1.22) * 0.42;
+    else if (z < -4) y += (-z - 4) * 0.07;
+    return y;
+  };
 }
 
-export function gelaendeBauen3d(g: Gelaende, p: Palette): Gelaende3D {
-  const von = -34;
-  const bis = g.laenge + 46;
-  const profil: ProfilPunkt[] = gelaendeProfil(g, von, bis);
+export type Gelaende3D = { gruppe: THREE.Group; aktualisieren: (uhr: number) => void; freigeben: () => void };
 
-  /** Liegt x auf einem Kicker, einer Rampe oder einem Landehang? Dort ist der Boden kahl, nicht Gras. */
-  const kahl = (x: number) =>
-    g.kicker.some((k) => Math.abs(x - k.x) < k.breite * 1.3) ||
-    g.luecken.some((l) => x > l.x0 - 0.5 && x < lueckeEnde(l) + l.hang);
-
-  // Pro Profilpunkt: kahl oder nicht, und wie dunkel (Graben).
-  const kahlWert = profil.map((q) => (kahl(q.x) ? 1 : 0));
-  const dunkel = profil.map((q) => (q.y <= GRABEN_BODEN + 1e-6 ? 0.2 : 1));
-
-  const cG0 = new THREE.Color(p.gras[0]);
-  const cG1 = new THREE.Color(p.gras[1]);
-  const cG2 = new THREE.Color(p.gras[2]);
-  // Der Pfad ist festgefahrene Erde mit einem Hauch Gras — er muss sich vom Rasen deutlich abheben, sonst liest sich der Boden als eine Fläche.
-  const cPfad = new THREE.Color(mischen(mischen(p.boden.saum, p.boden.oben, 0.5), p.gras[0], 0.1));
-  const cDunst = new THREE.Color(p.himmel[3]);
-  const cKahl = new THREE.Color(p.boden.saum);
-  const cKahlDunkel = new THREE.Color(mischen(p.boden.saum, p.boden.oben, 0.5));
-  const cGrabenBoden = new THREE.Color(mischen(p.boden.rost, p.boden.tief, 0.45));
-
-  /** Querreihen der Oberseite: z und Grundfarbe (Gras), dazu, wie stark kahle Erde durchschlägt. */
-  const reihen: { z: number; gras: THREE.Color; pfad: number; kahl: number; dunst: number }[] = [
-    { z: Z_HINTEN, gras: cG2, pfad: 0, kahl: 0, dunst: 0.34 },
-    { z: -3.4, gras: cG0, pfad: 0, kahl: 0.1, dunst: 0.14 },
-    { z: -1.7, gras: cG0, pfad: 0, kahl: 0.7, dunst: 0.04 },
-    { z: -PFAD_BREITE, gras: cPfad, pfad: 1, kahl: 1, dunst: 0 },
-    { z: PFAD_BREITE, gras: cPfad, pfad: 1, kahl: 1, dunst: 0 },
-    { z: 1.7, gras: cG1, pfad: 0, kahl: 0.7, dunst: 0 },
-    { z: Z_VORN, gras: cG1, pfad: 0, kahl: 0.2, dunst: 0 },
-  ];
-
-  const lage: number[] = [];
-  const normalen: number[] = [];
-  const farben: number[] = [];
-  const uv: number[] = [];
-  const index: number[] = [];
-
-  const normaleVon = (a: ProfilPunkt, b: ProfilPunkt): [number, number] => {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const l = Math.hypot(dx, dy) || 1;
-    return [-dy / l, dx / l];
-  };
-
-  const tmp = new THREE.Color();
-  const KORN = 2.6;
-
-  // ======================== Oberseite (mit Wänden) ========================
-  for (let i = 0; i < profil.length - 1; i++) {
-    const a = profil[i]!;
-    const b = profil[i + 1]!;
-    const wand = a.x === b.x;
-    const [nx, ny] = normaleVon(a, b);
-
-    // Geglättete Normalen an den Enden: Mit dem Nachbarsegment mitteln, wenn der Knick klein ist.
-    const glatt = (j: number, rueck: boolean): [number, number] => {
-      const nachbar = rueck ? profil[j - 1] : profil[j + 1];
-      const hier = profil[j]!;
-      if (!nachbar) return [nx, ny];
-      const [mx, my] = rueck ? normaleVon(nachbar, hier) : normaleVon(hier, nachbar);
-      if (nx * mx + ny * my < 0.8) return [nx, ny];
-      const sx = nx + mx;
-      const sy = ny + my;
-      const l = Math.hypot(sx, sy) || 1;
-      return [sx / l, sy / l];
-    };
-
-    if (!wand) {
-      const [naX, naY] = glatt(i, true);
-      const [nbX, nbY] = glatt(i + 1, false);
-      const basis = lage.length / 3;
-      for (const [q, k, nX, nY, dk] of [
-        [a, kahlWert[i]!, naX, naY, dunkel[i]!],
-        [b, kahlWert[i + 1]!, nbX, nbY, dunkel[i + 1]!],
-      ] as const) {
-        for (const r of reihen) {
-          lage.push(q.x, q.y, r.z);
-          normalen.push(nX, nY, 0);
-          // Farbe: Gras der Reihe, zum Pfad hin Erde; auf Kickern schlägt die kahle Erde durch.
-          tmp.copy(r.gras);
-          if (r.kahl > 0 && k > 0) tmp.lerp(r.pfad > 0 ? cKahl : cKahlDunkel, Math.min(1, r.kahl * k));
-          // Der Boden des Grabens ist Erde, kein Rasen.
-          if (dk < 1) tmp.copy(cGrabenBoden);
-          // Fleckige Helligkeit in großen Wellen: Eine Wiese ist nie überall gleich hell.
-          const fleck = 0.95 + 0.05 * Math.sin(q.x * 0.31 + r.z * 1.9) * Math.sin(q.x * 0.113 + 1.3);
-          tmp.multiplyScalar((dk < 1 ? 0.7 : dk) * fleck);
-          // Weit hinten verschwimmt der Boden zum Horizont: Luftperspektive.
-          if (r.dunst > 0 && dk >= 1) tmp.lerp(cDunst, r.dunst);
-          farben.push(tmp.r, tmp.g, tmp.b);
-          uv.push(q.x / KORN, r.z / KORN);
-        }
-      }
-      const R = reihen.length;
-      for (let r = 0; r < R - 1; r++) {
-        const a0 = basis + r;
-        const a1 = basis + r + 1;
-        const b0 = basis + R + r;
-        const b1 = basis + R + r + 1;
-        // Oberseite zeigt nach oben (+y): Wickelsinn so, dass die Normale nach oben geht.
-        index.push(a0, a1, b0, a1, b1, b0);
-      }
-    } else {
-      // Senkrechte Wand: aufgeteilt nach Erdschichten (gemessen ab der Oberkante), über die ganze Tiefe.
-      const oben = Math.max(a.y, b.y);
-      const unten = Math.min(a.y, b.y);
-      const hoehe = oben - unten;
-      const stopps = schichten(p, true);
-      const normalX = nx;
-      // Stufen der Wand: alle Schichtgrenzen im Bereich, dazu Anfang und Ende.
-      const ds: { d: number; farbe: THREE.Color }[] = [];
-      for (const s of stopps) {
-        if (s.d > hoehe + 1e-6) break;
-        ds.push({ d: s.d, farbe: s.farbe });
-      }
-      if (ds.length === 0 || ds[ds.length - 1]!.d < hoehe - 1e-6) {
-        // Farbe am Ende der Wand: Schichtfarbe an dieser Tiefe.
-        const nach = stopps.find((s) => s.d >= hoehe) ?? stopps[stopps.length - 1]!;
-        const vor = [...stopps].reverse().find((s) => s.d <= hoehe) ?? stopps[0]!;
-        const t = nach.d === vor.d ? 0 : (hoehe - vor.d) / (nach.d - vor.d);
-        ds.push({ d: hoehe, farbe: vor.farbe.clone().lerp(nach.farbe, t) });
-      }
-      // Dunkelheit: oben (Oberkante) 1, am Boden des Grabens 0,2 — linear über die Wand.
-      const dunkelBei = (d: number) => 1 - 0.8 * Math.min(1, d / Math.max(0.001, hoehe));
-      const basis = lage.length / 3;
-      const nRows = ds.length;
-      for (const r of [Z_HINTEN, Z_VORN]) {
-        for (const s of ds) {
-          lage.push(a.x, oben - s.d, r);
-          normalen.push(normalX, 0, 0);
-          tmp.copy(s.farbe).multiplyScalar(dunkelBei(s.d));
-          farben.push(tmp.r, tmp.g, tmp.b);
-          uv.push(r / KORN, (oben - s.d) / KORN);
-        }
-      }
-      for (let k = 0; k < nRows - 1; k++) {
-        const v0 = basis + k;
-        const v1 = basis + k + 1;
-        const w0 = basis + nRows + k;
-        const w1 = basis + nRows + k + 1;
-        // Die Wand schaut in ±x: Wickelsinn je nach Richtung.
-        if (normalX > 0) index.push(v0, w0, v1, v1, w0, w1);
-        else index.push(v0, v1, w0, v1, w1, w0);
-      }
-    }
-  }
-
-  // ======================== Vorderseite (Schnitt) ========================
-  // Reihen mit Tiefe unter dem Profil; kahle Stellen haben eine kahle Deckschicht statt Gras.
-  {
-    const gras = schichten(p, false);
-    const bloss = schichten(p, true);
-    const nR = gras.length;
-    for (let i = 0; i < profil.length - 1; i++) {
-      const a = profil[i]!;
-      const b = profil[i + 1]!;
-      if (a.x === b.x) continue;
-      const basis = lage.length / 3;
-      for (const [q, k, dk] of [
-        [a, kahlWert[i]!, dunkel[i]!],
-        [b, kahlWert[i + 1]!, dunkel[i + 1]!],
-      ] as const) {
-        for (let r = 0; r < nR; r++) {
-          const s = gras[r]!;
-          lage.push(q.x, q.y - s.d, Z_VORN);
-          normalen.push(0, 0, 1);
-          tmp.copy(s.farbe).lerp(bloss[r]!.farbe, k);
-          // Die Vorderseite im Graben ist dunkel — dort fällt kaum Licht hin.
-          tmp.multiplyScalar(0.55 + 0.45 * dk);
-          farben.push(tmp.r, tmp.g, tmp.b);
-          uv.push(q.x / KORN, (q.y - s.d) / KORN);
-        }
-      }
-      for (let r = 0; r < nR - 1; r++) {
-        const a0 = basis + r;
-        const a1 = basis + r + 1;
-        const b0 = basis + nR + r;
-        const b1 = basis + nR + r + 1;
-        index.push(a0, a1, b0, a1, b1, b0);
-      }
-    }
-  }
-
-  // ======================== Rückwand (schließt die Gräben) ========================
-  /*
-   * Hinter der Platte geht die Landschaft weiter. Ein Graben, dessen Rückseite offen bliebe, wäre
-   * ein Fenster auf den Himmel — man sähe quer durch die Welt. Die Rückwand reicht deshalb im
-   * Graben bis zur Höhe der **niedrigeren** Seite hinauf (wie in der 2-D-Fassung: darüber ist offener
-   * Himmel, darunter schaut man in den Schnitt der Erde).
-   */
-  {
-    const basis = lage.length / 3;
-    // Der Schnitt der Erde, wie man ihn in einem Graben sieht: oben noch hell, nach unten schnell dunkel.
-    const hell = new THREE.Color(mischen(p.boden.rost, p.boden.tief, 0.35));
-    const mitte = new THREE.Color(mischen(p.boden.tief, '#000000', 0.5));
-    const unten = new THREE.Color(mischen(p.boden.tief, '#000000', 0.85));
-    const randHoehe = (x: number): number | null => {
-      for (const l of g.luecken) {
-        if (x > l.x0 + l.rampe - 1e-6 && x < lueckeEnde(l) + 1e-6) {
-          return Math.min(bodenHoehe(g, lueckeKante(l) - 1e-4), bodenHoehe(g, lueckeEnde(l) + 1e-6));
-        }
-      }
-      return null;
-    };
-    // Drei Reihen je Profilpunkt: Oberkante (Rand), Höhe des Profils (Grabenboden) und tief darunter.
-    for (const q of profil) {
-      const rand = q.y <= GRABEN_BODEN + 1e-6 ? randHoehe(q.x) : null;
-      const oben = rand ?? q.y;
-      const reihen3: [number, THREE.Color][] = [
-        [oben, rand !== null ? hell : mitte],
-        [q.y, rand !== null ? mitte : mitte],
-        [q.y - TIEFE_UNTEN, unten],
-      ];
-      for (const [y, c] of reihen3) {
-        lage.push(q.x, y, Z_HINTEN);
-        normalen.push(0, 0, 1);
-        farben.push(c.r, c.g, c.b);
-        uv.push(q.x / KORN, y / KORN);
-      }
-    }
-    for (let i = 0; i < profil.length - 1; i++) {
-      const a = profil[i]!;
-      const b = profil[i + 1]!;
-      if (a.x === b.x) continue;
-      for (let r = 0; r < 2; r++) {
-        const a0 = basis + i * 3 + r;
-        const a1 = a0 + 1;
-        const b0 = basis + (i + 1) * 3 + r;
-        const b1 = b0 + 1;
-        index.push(a0, a1, b0, a1, b1, b0);
-      }
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(lage, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normalen, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(farben, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(index);
-  geo.computeBoundingSphere();
-
-  const korn = kornTextur();
-  const stoff = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    map: korn,
-    roughness: 0.96,
-    metalness: 0,
-  });
-  const netz = new THREE.Mesh(geo, stoff);
-  netz.receiveShadow = true;
-  netz.frustumCulled = false;
-
+export function gelaendeBauen3d(g: Gelaende, p: Palette, stoff: THREE.Material, wellen: THREE.Texture, umgebung: THREE.Texture | null): Gelaende3D {
   const gruppe = new THREE.Group();
-  gruppe.add(netz);
+  const geos: THREE.BufferGeometry[] = [];
+  const hoehe = landHoehe(g);
+  const ohne: Gelaende = { ...g, kicker: [], luecken: [] };
+  const profil = gelaendeProfil(g, -44, g.laenge + 60);
+
+  const c = (s: string) => new THREE.Color(s);
+  const gras = p.gras.map(c);
+  const erde = c(mischen(p.boden.saum, p.boden.oben, 0.35));
+  const erdeHell = c(mischen(p.boden.saum, '#ffffff', 0.1));
+  const erdeDunkel = c(p.boden.oben);
+  const stein = c(mischen(p.stein, p.boden.saum, 0.35));
+  const steinTief = c(mischen(p.stein, p.boden.tief, 0.7));
+  const tmp = new THREE.Color();
+
+  type Netz = { lage: number[]; farbe: number[]; uv: number[]; misch: number[]; index: number[] };
+  const neu = (): Netz => ({ lage: [], farbe: [], uv: [], misch: [], index: [] });
+  const fertig = (n: Netz) => {
+    if (n.index.length === 0) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(n.lage, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(n.farbe, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(n.uv, 2));
+    geo.setAttribute('mischung', new THREE.Float32BufferAttribute(n.misch, 2));
+    geo.setIndex(n.index);
+    geo.computeVertexNormals();
+    geos.push(geo);
+    const m = new THREE.Mesh(geo, stoff);
+    m.receiveShadow = true;
+    m.castShadow = true;
+    gruppe.add(m);
+  };
+
+  const punkt = (n: Netz, x: number, z: number) => {
+    const spur = bodenHoehe(g, x);
+    const tief = spur <= GRABEN_BODEN + 1e-6;
+    const y = hoehe(x, z);
+    const d = Math.abs(z);
+    const huegel = tief ? 0 : spur - bodenHoehe(ohne, x);
+    const franse = wellig(x * 1.3, z * 2.1) * 0.22 + wellig(x * 0.31, z) * 0.18;
+    // Weg: die Fahrspur, dazu alles, was aufgeschüttet ist, und ein paar kahle Stellen in der Böschung.
+    let w = 1 - weich(0.62, 1.15, d + franse);
+    w = Math.max(w, weich(0.12, 0.5, huegel) * (1 - weich(SPUR + huegel * 0.75, SPUR + 0.9 + huegel, d + franse)));
+    if (z > 3) w = Math.max(w, weich(0.25, 0.75, wellig(x * 0.23 + 9, z * 0.4)) * 0.85);
+    let f = z > 4 ? weich(0.45, 0.8, wellig(x * 0.17 + 40, z * 0.3 + 3)) : 0;
+    if (tief) {
+      w = 1;
+      f = 0.75;
+    }
+    // Gras: große helle und dunkle Flecken, in der Tiefe gedämpft.
+    const t = wellig(x * 0.09, z * 0.13 + 20) * 0.5 + 0.5;
+    tmp.copy(gras[0]!).lerp(gras[1]!, t).lerp(gras[2]!, weich(0.4, 1, wellig(x * 0.4, z * 0.5 + 60)) * 0.7);
+    // Reifenspur: in der Mitte festgefahren und heller, daneben lockere, dunkle Erde.
+    const mitte = 1 - weich(0.12, 0.5, d);
+    const e = erde.clone().lerp(erdeHell, mitte * 0.55).lerp(erdeDunkel, weich(0.5, 1.1, d) * 0.45);
+    tmp.lerp(e, weich(0.3, 0.7, w)).lerp(stein, f);
+    if (tief) tmp.multiplyScalar(0.5);
+    n.lage.push(x, y, z);
+    n.farbe.push(tmp.r, tmp.g, tmp.b);
+    n.uv.push(x / 2.4, z / 2.4 + y * 0.12);
+    n.misch.push(w, f);
+  };
+
+  const R = REIHEN.length;
+  let netz = neu();
+  let grenze = -44 + STUECK;
+  let spalte = (q: number) => {
+    const b = netz.lage.length / 3;
+    for (const z of REIHEN) punkt(netz, q, z);
+    return b;
+  };
+  /** Felswand quer durchs Bild; sie weicht nach unten in den Fels zurück, nie in die Flugbahn hinein. */
+  const wand = (x: number, richtung: 1 | -1) => {
+    const n = neu();
+    const TIEFEN = 9;
+    for (const z of REIHEN) {
+      const oben = hoehe(x + (richtung > 0 ? -1e-4 : 1e-4), z);
+      for (let k = 0; k <= TIEFEN; k++) {
+        const t = k / TIEFEN;
+        const y = oben + (GRABEN_BODEN - 0.4 - oben) * t;
+        const aus = k === 0 ? 0 : (0.12 + 0.5 * t) * (0.5 + 0.5 * wellig(z * 0.8 + x, y * 1.4)) + (k % 2) * 0.09;
+        n.lage.push(x - richtung * aus * (Math.abs(z) < SPUR ? 0.5 : 0.9), y, z);
+        tmp.copy(k === 0 ? erde : stein).lerp(erdeDunkel, k <= 1 ? 0.5 : 0.15 + 0.25 * (0.5 + 0.5 * wellig(y * 2.3, z * 0.2))).lerp(steinTief, t * 0.85);
+        n.farbe.push(tmp.r, tmp.g, tmp.b);
+        n.uv.push(z / 2.4, y / 2.4);
+        n.misch.push(k <= 1 ? 1 : 0.4, k === 0 ? 0 : 1);
+      }
+    }
+    const H = TIEFEN + 1;
+    for (let r = 0; r < R - 1; r++) {
+      for (let k = 0; k < TIEFEN; k++) {
+        const a = r * H + k;
+        const b = a + H;
+        if (richtung > 0) n.index.push(a, a + 1, b, b, a + 1, b + 1);
+        else n.index.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    fertig(n);
+  };
+  let vor = -1;
+  let letzter: ProfilPunkt | null = null;
+  for (const q of profil) {
+    if (letzter && q.x === letzter.x) {
+      // An einer Kante beginnt ein neues Netz: Das hält die Kante scharf.
+      fertig(netz);
+      netz = neu();
+      vor = -1;
+      wand(q.x, q.y < letzter.y ? 1 : -1);
+      letzter = q;
+      vor = spalte(q.x + 1e-5);
+      continue;
+    }
+    // Die Spalte direkt vor einer Kante gehört noch auf diese Seite.
+    const naechster = profil[profil.indexOf(q) + 1];
+    const x = naechster && naechster.x === q.x ? q.x - 1e-5 : q.x;
+    const b = spalte(x);
+    if (vor >= 0) for (let r = 0; r < R - 1; r++) netz.index.push(vor + r, b + r, vor + r + 1, vor + r + 1, b + r, b + r + 1);
+    vor = b;
+    if (q.x > grenze) {
+      fertig(netz);
+      netz = neu();
+      vor = spalte(x);
+      grenze = q.x + STUECK;
+    }
+    letzter = q;
+  }
+  fertig(netz);
+  spalte = () => 0;
+
+  // --- Schlucht: Rückwand und Bach ---
+  const wasser = new THREE.MeshStandardMaterial({ color: p.nacht ? '#0b1830' : '#123a35', roughness: 0.06, metalness: 0, normalMap: wellen, normalScale: new THREE.Vector2(0.35, 0.35), envMap: umgebung, envMapIntensity: 1.2 });
+  for (const l of g.luecken) {
+    const a = l.x0 + l.rampe;
+    const e = lueckeEnde(l);
+    const n = neu();
+    const SP = 8;
+    const ZE = 8;
+    for (let i = 0; i <= SP; i++) {
+      const x = a - 0.6 + ((e - a + 1.2) * i) / SP;
+      const oben = bodenHoehe(ohne, x) + 1.6;
+      for (let k = 0; k <= ZE; k++) {
+        const y = oben + (GRABEN_BODEN - 0.5 - oben) * (k / ZE);
+        n.lage.push(x, y, Z_HINTEN + 0.5 + (k / ZE) * 2.4 + wellig(x * 0.7, y) * 0.7);
+        tmp.copy(stein).lerp(steinTief, (k / ZE) * 0.8);
+        n.farbe.push(tmp.r, tmp.g, tmp.b);
+        n.uv.push(x / 2.4, y / 2.4);
+        n.misch.push(0.4, 1);
+      }
+    }
+    for (let i = 0; i < SP; i++) for (let k = 0; k < ZE; k++) {
+      const v = i * (ZE + 1) + k;
+      n.index.push(v, v + 1, v + ZE + 1, v + ZE + 1, v + 1, v + ZE + 2);
+    }
+    fertig(n);
+    const bach = new THREE.PlaneGeometry(e - a + 1, Z_VORN - Z_HINTEN).rotateX(-Math.PI / 2);
+    geos.push(bach);
+    {
+      const uvs = bach.getAttribute('uv');
+      for (let i = 0; i < uvs.count; i++) uvs.setXY(i, uvs.getX(i) * ((e - a) / 5), uvs.getY(i) * 7);
+    }
+    const m = new THREE.Mesh(bach, wasser);
+    m.position.set((a + e) / 2, GRABEN_BODEN + 0.12, (Z_VORN + Z_HINTEN) / 2);
+    m.receiveShadow = true;
+    gruppe.add(m);
+  }
 
   return {
     gruppe,
+    aktualisieren: (uhr) => wellen.offset.set(Math.sin(uhr * 0.4) * 0.02, uhr * 0.12),
     freigeben: () => {
-      geo.dispose();
-      stoff.dispose();
-      korn.dispose();
+      geos.forEach((x) => x.dispose());
+      wasser.dispose();
     },
   };
 }

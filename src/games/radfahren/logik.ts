@@ -47,6 +47,9 @@ type Kicker = { x: number; hoehe: number; breite: number };
 const PROBE_TEMPO = 14;
 
 /** Eine Münze: Mittelpunkt in Weltkoordinaten (`y` ist die Höhe über null). */
+import { TRICKS, TRICK_FAST_FERTIG, trickGewinn } from './tricks';
+import type { TrickArt } from './tricks';
+
 export type Muenze = { x: number; y: number };
 
 /** Ein Boost-Streifen am Boden: wer drüberfährt, bekommt einen Schub. */
@@ -102,6 +105,16 @@ export type Gelaende = {
   absprung: readonly number[];
   /** Die Lücken. Ohne Lücken ist das Gelände eine reine Glockenlandschaft wie zuvor. */
   luecken: readonly Luecke[];
+  /** Baumstämme quer über dem Weg: überspringen oder Tempo verlieren. */
+  staemme: readonly number[];
+};
+
+/** Was eine nummerierte Strecke von einer frei gewürfelten unterscheidet. */
+export type Bauplan = {
+  /** 0 = Anfänger, 1 = alles, was das Spiel hergibt. */
+  haerte: number;
+  luecken: number;
+  staemme: number;
 };
 
 /**
@@ -258,7 +271,7 @@ function lueckeBauen(
  * Die Zonenlänge selbst kommt wie alles andere aus der Saat — dieselbe
  * Strecke bleibt bei gleicher Saat exakt gleich.
  */
-export function gelaendeBauen(saat: number, laenge = STRECKE_LAENGE): Gelaende {
+export function gelaendeBauen(saat: number, laenge = STRECKE_LAENGE, plan?: Bauplan): Gelaende {
   let s = saat;
   const naechste = () => {
     const e = schritt(s);
@@ -272,8 +285,9 @@ export function gelaendeBauen(saat: number, laenge = STRECKE_LAENGE): Gelaende {
 
   const kicker: Kicker[] = [];
   const luecken: Luecke[] = [];
+  const staemme: number[] = [];
   /** Der Boden, auf dem eine Lücke später liegt — für die Probefahrten beim Bauen. */
-  const probeBasis: Gelaende = { wellen, kicker: [], laenge, muenzen: [], pads: [], absprung: [], luecken: [] };
+  const probeBasis: Gelaende = { wellen, kicker: [], laenge, muenzen: [], pads: [], absprung: [], luecken: [], staemme: [] };
   let abschnitt = 0;
   /** War der vorige Abschnitt eine Lücke? Ein breiter Kicker braucht dann mehr Platz hinter ihr. */
   let nachLuecke = false;
@@ -296,7 +310,9 @@ export function gelaendeBauen(saat: number, laenge = STRECKE_LAENGE): Gelaende {
   while (x < laenge - 30) {
     // Der Anteil der zurückgelegten Strecke steuert die Größe: vorne
     // zahm, hinten fordernd — gilt für alle vier Abschnittsarten gleich.
-    const anteil = (x - ANLAUF) / Math.max(1, laenge - ANLAUF);
+    const weg = (x - ANLAUF) / Math.max(1, laenge - ANLAUF);
+    // Auf einer nummerierten Strecke zählt die Härte mehr als der Ort: Strecke 1 bleibt bis zum Ziel zahm.
+    const anteil = plan ? Math.min(1, weg * 0.45 + plan.haerte * 0.6) : weg;
 
     if (!ersteRunde) {
       if (zoneRest <= 0) {
@@ -317,7 +333,7 @@ export function gelaendeBauen(saat: number, laenge = STRECKE_LAENGE): Gelaende {
      * sicher `skill` statt zufällig `flow`.
      */
     const wuerfel = naechste();
-    const effektiveZone: 'flow' | 'skill' = anteil > 0.8 ? 'skill' : zone;
+    const effektiveZone: 'flow' | 'skill' = weg > 0.8 ? 'skill' : zone;
     /*
      * **Lücken sind gesetzt, nicht nur gewürfelt.** Der zweite Abschnitt ist
      * immer eine, und im weiteren Verlauf sorgt eine Untergrenze dafür, dass
@@ -325,14 +341,18 @@ export function gelaendeBauen(saat: number, laenge = STRECKE_LAENGE): Gelaende {
      * den Absprung nicht steuern — genau das war der Fehler der Fassung davor
      * (mit reinem Dauergas kamen 24 von 40 Strecken ins Ziel).
      */
-    const brauchtLuecke =
-      abschnitt === 1 ||
-      (luecken.length < 2 && anteil > 0.5) ||
-      (luecken.length < 3 && anteil > 0.78);
+    const brauchtLuecke = plan
+      ? abschnitt === 1 || luecken.length < Math.floor(weg * 1.3 * plan.luecken + 0.4)
+      : abschnitt === 1 ||
+        (luecken.length < 2 && anteil > 0.5) ||
+        (luecken.length < 3 && anteil > 0.78);
+    const brauchtStamm = plan !== undefined && staemme.length < Math.floor(weg * plan.staemme + 0.75);
     const art: 'ruhig' | 'doppel' | 'kicker' | 'mega' | 'luecke' = ersteRunde
       ? 'kicker'
       : brauchtLuecke
         ? 'luecke'
+        : brauchtStamm
+          ? 'ruhig'
         : effektiveZone === 'flow'
           ? // Flow-Zone: viel Rollen und höchstens ein sanfter Doppel-Hubbel,
             // kaum Kicker-Ketten und nie ein Mega — Tempo halten, nicht fordern.
@@ -378,6 +398,12 @@ export function gelaendeBauen(saat: number, laenge = STRECKE_LAENGE): Gelaende {
         // Strecke als eine Lücke, die nicht zu schaffen ist.
         x += 12;
       }
+    } else if (art === 'ruhig' && brauchtStamm) {
+      // Genug Auslauf davor, dass man nicht aus einem Sprung heraus auf dem Stamm landet, und genug danach,
+      // um nach einem Treffer wieder Tempo zu holen.
+      x += 26;
+      if (x < laenge - 30) staemme.push(x);
+      x += 24;
     } else if (art === 'ruhig') {
       // Erholung: kein einziger Kicker. Genau hier baut man nach einer
       // harten Landung wieder Tempo auf — ohne dieses Gegenstück bräche
@@ -468,7 +494,7 @@ export function gelaendeBauen(saat: number, laenge = STRECKE_LAENGE): Gelaende {
     }
   }
 
-  const grund: Gelaende = { wellen, kicker, laenge, muenzen: [], pads: [], absprung: [], luecken };
+  const grund: Gelaende = { wellen, kicker, laenge, muenzen: [], pads: [], absprung: [], luecken, staemme };
   return { ...grund, ...inhaltBauen(grund) };
 }
 
@@ -603,6 +629,13 @@ function inhaltBauen(g: Gelaende): { muenzen: Muenze[]; pads: Pad[]; absprung: n
       }
     }
   }
+  // --- Baumstämme: nichts am Boden davor, dafür ein kleiner Bogen auf der Linie des Hüpfers ---
+  for (const s of g.staemme) {
+    sichtbareMuenzen = sichtbareMuenzen.filter((m) => Math.abs(m.x - s) > 6);
+    sichtbarePads = sichtbarePads.filter((p) => p.x + p.laenge < s - 14 || p.x > s + 3);
+    absprung.push(s - STAMM_MARKE);
+    for (const dx of [-2.2, 0, 2.2]) bogen.push({ x: s + dx, y: bodenHoehe(g, s + dx) + (dx === 0 ? 1.7 : 1.4) });
+  }
   absprung.sort((a, b) => a - b);
 
   return {
@@ -652,6 +685,16 @@ export const GRABEN_BODEN = -7;
  * Knick im Boden, sondern ein Anlauf, und das Rad legt sich weich hinein.
  */
 const RAMPEN_POTENZ = 1.8;
+/** So hoch muss das Rad über einem Baumstamm sein. */
+export const STAMM_HOCH = 0.42;
+export const STAMM_PUNKTE = 40;
+/** Senkrechtes Tempo des Hüpfers über einen Stamm (gut eine halbe Sekunde Luft). */
+export const HOPSER = 7.4;
+/** So viele Sekunden vor dem Stamm zählt der Wisch frühestens. */
+export const HOPSER_FENSTER = 0.42;
+/** Die Marke am Boden endet so weit vor dem Stamm: Wer dort noch wischt, kommt sicher drüber. */
+export const STAMM_MARKE = 1.7;
+
 /** Punkte für jede geschaffte Lücke. */
 export const LUECKEN_PUNKTE = 60;
 
@@ -1112,6 +1155,22 @@ export type Lauf = {
   lueckenZahl: number;
   /** Höchstes Tempo dieser Fahrt in km/h. */
   tempoSpitze: number;
+  /** Der Trick, der gerade läuft. */
+  trick: { art: TrickArt; zeit: number } | null;
+  /** Ein Wisch während eines laufenden Tricks kommt gleich danach dran. */
+  trickWunsch: TrickArt | null;
+  /** Fertige Tricks des laufenden Sprungs — zählen erst bei der Landung. */
+  sprungTricks: readonly TrickArt[];
+  trickZahl: number;
+  /** Zählt jede gewertete Trick-Landung; daran erkennt die Anzeige eine neue. */
+  trickLandungen: number;
+  letzteTricks: readonly TrickArt[];
+  letzterGewinn: number;
+  verpatzt: number;
+  /** Schon passierte Baumstämme, und wie viele davon übersprungen bzw. gerammt wurden. */
+  stammVorbei: ReadonlySet<number>;
+  stammZahl: number;
+  stammTreffer: number;
   missionen: readonly Mission[];
   missionZahl: number;
   missionPunkte: number;
@@ -1144,6 +1203,8 @@ export type Eingabe = {
    * Vergleich „war es vorher nicht gedrückt?" würde den Wisch verschlucken.
    */
   pop?: boolean;
+  /** In diesem Bild gewischter Trick; am Boden ohne Wirkung. */
+  trick?: TrickArt | null;
 };
 
 export const KEINE_EINGABE: Eingabe = { gas: false, bremse: false, lehnen: 0 };
@@ -1186,6 +1247,17 @@ function leererLauf(gelaende: Gelaende, saat: number): Lauf {
     saltos: 0,
     lueckenZahl: 0,
     tempoSpitze: 0,
+    trick: null,
+    trickWunsch: null,
+    sprungTricks: [],
+    trickZahl: 0,
+    trickLandungen: 0,
+    letzteTricks: [],
+    letzterGewinn: 0,
+    verpatzt: 0,
+    stammVorbei: new Set(),
+    stammZahl: 0,
+    stammTreffer: 0,
     missionen: [],
     missionZahl: 0,
     missionPunkte: 0,
@@ -1195,8 +1267,22 @@ function leererLauf(gelaende: Gelaende, saat: number): Lauf {
   };
 }
 
-export function neuesSpiel(saat: number, laenge = STRECKE_LAENGE): Lauf {
-  const lauf = leererLauf(gelaendeBauen(saat, laenge), saat);
+/** Länge und Bauplan der Strecke `n` (ab 1). Ab Strecke 16 bleibt die Härte gleich, die Strecken bleiben neu. */
+export function streckenPlan(n: number): Bauplan & { laenge: number } {
+  const haerte = Math.min(1, (n - 1) / 15);
+  const laenge = Math.round(320 + haerte * 380);
+  return { laenge, haerte, luecken: Math.round(2 + haerte * 3), staemme: n < 2 ? 0 : 1 + Math.round(haerte * 3) };
+}
+
+/** Eine nummerierte Strecke. Gleiche Nummer, gleiche Strecke — auf jedem Gerät. */
+export function streckeStarten(n: number): Lauf {
+  const { laenge, ...plan } = streckenPlan(n);
+  // Die Umgebung wechselt der Reihe nach, damit jede neue Strecke auch anders aussieht.
+  return { ...neuesSpiel(streckenSaat(n), laenge, plan), biom: (n - 1) % 4 };
+}
+
+export function neuesSpiel(saat: number, laenge = STRECKE_LAENGE, plan?: Bauplan): Lauf {
+  const lauf = leererLauf(gelaendeBauen(saat, laenge, plan), saat);
   // Drei verschiedene Aufgaben zum Start.
   const arten: Missionsart[] = [];
   const missionen: Mission[] = [];
@@ -1221,12 +1307,12 @@ export function biomVon(saat: number): number {
 // Missionen
 // ---------------------------------------------------------------
 
-export type Missionsart = 'muenzen' | 'perfekt' | 'salto' | 'tempo' | 'luft' | 'pop' | 'luecke';
+export type Missionsart = 'muenzen' | 'perfekt' | 'salto' | 'tempo' | 'luft' | 'pop' | 'luecke' | 'trick';
 
 /** `start` ist der Zählerstand beim Beginn der Mission, damit sie nur zählt, was danach passiert. */
 export type Mission = { art: Missionsart; ziel: number; start: number };
 
-const MISSIONS_ARTEN: readonly Missionsart[] = ['muenzen', 'perfekt', 'salto', 'tempo', 'luft', 'pop', 'luecke'];
+const MISSIONS_ARTEN: readonly Missionsart[] = ['muenzen', 'perfekt', 'salto', 'tempo', 'luft', 'pop', 'luecke', 'trick'];
 /**
  * Zielwerte der ersten Aufgabe jeder Art und ihr Zuwachs je weiteren drei
  * geschafften Aufgaben. Gemessen am einfachen Bot aus den Fairness-Tests (der
@@ -1242,6 +1328,7 @@ const MISSION_BASIS: Record<Missionsart, number> = {
   luft: 8,
   pop: 4,
   luecke: 2,
+  trick: 3,
 };
 const MISSION_SCHRITT: Record<Missionsart, number> = {
   muenzen: 12,
@@ -1251,6 +1338,7 @@ const MISSION_SCHRITT: Record<Missionsart, number> = {
   luft: 3,
   pop: 1,
   luecke: 1,
+  trick: 2,
 };
 export const MISSION_NAMEN: Record<Missionsart, (ziel: number) => string> = {
   muenzen: (z) => `Sammle ${z} Münzen`,
@@ -1258,6 +1346,7 @@ export const MISSION_NAMEN: Record<Missionsart, (ziel: number) => string> = {
   salto: (z) => `Springe ${z} Saltos`,
   tempo: (z) => `Fahre ${z} km/h`,
   luft: (z) => `Fliege ${z} s in der Luft`,
+  trick: (z) => `Lande ${z} Tricks`,
   pop: (z) => `Pop ${z}× an der Kante`,
   luecke: (z) => (z === 1 ? 'Springe über 1 Lücke' : `Springe über ${z} Lücken`),
 };
@@ -1282,6 +1371,8 @@ export function missionFortschritt(l: Lauf, m: Mission): number {
       return l.popZahl - m.start;
     case 'luecke':
       return l.lueckenZahl - m.start;
+    case 'trick':
+      return l.trickZahl - m.start;
     case 'tempo':
       return l.tempoSpitze;
   }
@@ -1316,7 +1407,9 @@ export function neueMission(l: Lauf, index: number, belegt: readonly Missionsart
               ? l.popZahl
               : art === 'luecke'
                 ? l.lueckenZahl
-                : 0;
+                : art === 'trick'
+                  ? l.trickZahl
+                  : 0;
   return { art, ziel, start };
 }
 
@@ -1352,10 +1445,85 @@ export function landungBewerten(unterschied: number): Landung {
  * Bodenkontakt vor der Bewegung prüft, prüft den Stand von gestern.
  */
 export function takt(lauf: Lauf, dt: number, e: Eingabe = KEINE_EINGABE): Lauf {
-  const neu = taktKern(lauf, dt, e);
   // Ein beendeter Lauf sammelt nichts mehr ein.
-  if (lauf.vorbei) return neu;
-  return inhaltAnwenden(neu, dt);
+  if (lauf.vorbei) return taktKern(lauf, dt, e);
+  const neu = taktKern(hopserPruefen(lauf, e), dt, e);
+  return inhaltAnwenden(staemmeAnwenden(lauf, tricksAnwenden(lauf, neu, dt, e)), dt);
+}
+
+/**
+ * Der Hüpfer über einen Baumstamm. Er geht **nur** vor einem Stamm: Könnte man überall hüpfen, wären die
+ * Lücken und die Landungswertung nichts mehr wert.
+ */
+function hopserPruefen(l: Lauf, e: Eingabe): Lauf {
+  const frisch = e.pop === true || ((e.hinten ?? e.lehnen < -0.5) && !l.hintenGedrueckt);
+  if (!frisch || !l.amBoden || l.vx < 3) return l;
+  const nah = l.gelaende.staemme.some((s, i) => !l.stammVorbei.has(i) && s > l.x && s - l.x <= l.vx * HOPSER_FENSTER);
+  if (!nah) return l;
+  return {
+    ...l, amBoden: false, vy: Math.sin(bodenWinkel(l.gelaende, l.x)) * l.vx + HOPSER, luftZeit: 0, luftDrehStart: l.winkel,
+    popGenommen: true, popZahl: l.popZahl + 1, popRest: 0.8, popX: l.x,
+  };
+}
+
+function staemmeAnwenden(vorher: Lauf, neu: Lauf): Lauf {
+  const i = neu.gelaende.staemme.findIndex((s, k) => !vorher.stammVorbei.has(k) && vorher.x < s && neu.x >= s);
+  if (i < 0 || neu.vorbei) return neu;
+  const stammVorbei = new Set(vorher.stammVorbei).add(i);
+  const hoch = neu.y - bodenHoehe(neu.gelaende, neu.gelaende.staemme[i]!) >= STAMM_HOCH;
+  // Ein Treffer ist ein Stolpern, kein Sturz: Tempo und Flow sind weg, die Fahrt geht weiter.
+  return hoch
+    ? { ...neu, stammVorbei, stammZahl: neu.stammZahl + 1 }
+    : { ...neu, stammVorbei, stammTreffer: neu.stammTreffer + 1, vx: neu.vx * 0.5, flow: 1 };
+}
+
+function tricksAnwenden(vorher: Lauf, neu: Lauf, dt: number, e: Eingabe): Lauf {
+  let { trick, trickWunsch, sprungTricks } = vorher;
+  if (!neu.amBoden && !neu.vorbei) {
+    const erlaubt = (a: TrickArt) => !sprungTricks.includes(a) && trick?.art !== a;
+    if (trick) {
+      trick = { ...trick, zeit: trick.zeit + dt };
+      if (trick.zeit >= TRICKS[trick.art].dauer) {
+        sprungTricks = [...sprungTricks, trick.art];
+        trick = null;
+      }
+    }
+    if (e.trick && erlaubt(e.trick)) trickWunsch = e.trick;
+    if (!trick && trickWunsch) {
+      trick = { art: trickWunsch, zeit: 0 };
+      trickWunsch = null;
+    }
+    return { ...neu, trick, trickWunsch, sprungTricks };
+  }
+  if (!trick && sprungTricks.length === 0) return neu;
+  const leer = { trick: null, trickWunsch: null, sprungTricks: [] };
+  if (neu.vorbei) return { ...neu, ...leer };
+  // Gelandet. Wer noch mitten im Trick ist, setzt hart auf — was davor fertig war, zählt trotzdem.
+  let offen = trick !== null;
+  if (trick && trick.zeit >= TRICKS[trick.art].dauer * TRICK_FAST_FERTIG) {
+    sprungTricks = [...sprungTricks, trick.art];
+    offen = false;
+  }
+  let l: Lauf = { ...neu, ...leer };
+  if (offen) {
+    const schonHart = neu.letzteLandung === 'hart';
+    l = { ...l, letzteLandung: 'hart', perfekte: vorher.perfekte, flow: 1, vx: schonHart ? neu.vx : neu.vx * 0.76, verpatzt: l.verpatzt + 1 };
+  }
+  if (sprungTricks.length === 0) return l;
+  const gewinn = trickGewinn(sprungTricks, l.flow);
+  return {
+    ...l, trickPunkte: l.trickPunkte + gewinn, trickZahl: l.trickZahl + sprungTricks.length, trickLandungen: l.trickLandungen + 1,
+    letzteTricks: sprungTricks, letzterGewinn: gewinn,
+  };
+}
+
+/** Sekunden bis zum Aufsetzen, aus der Wurfparabel über dem echten Boden. 0 am Boden. */
+export function restFlugzeit(l: Lauf): number {
+  if (l.amBoden) return 0;
+  for (let t = 0.04; t < 2.4; t += 0.04) {
+    if (l.y + l.vy * t - (SCHWERKRAFT / 2) * t * t <= bodenHoehe(l.gelaende, l.x + l.vx * t)) return t;
+  }
+  return 2.4;
 }
 
 /**
@@ -1999,6 +2167,7 @@ export function punkte(lauf: Lauf): number {
     lauf.popZahl * POP_PUNKTE +
     lauf.lueckenZahl * LUECKEN_PUNKTE +
     lauf.padsGenommen.size * PAD_PUNKTE +
+    lauf.stammZahl * STAMM_PUNKTE +
     lauf.missionPunkte
   );
 }

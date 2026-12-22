@@ -1,4 +1,4 @@
-import { POP_FENSTER, POP_VOLL, TEMPO_MAX, bodenHoehe, bodenSteigung, lueckeBei, lueckeKante } from './logik';
+import { POP_FENSTER, POP_VOLL, STAMM_MARKE, TEMPO_MAX, bodenHoehe, bodenSteigung, lueckeBei, lueckeKante } from './logik';
 import type { Lauf } from './logik';
 import { mischen } from './farben';
 import { streu, withAlpha } from './umgebung';
@@ -140,7 +140,19 @@ export function absprungMarken(b: Buehne, lauf: Lauf, sicht: number) {
   const bis = b.kameraX + sicht * 0.6;
   for (const a of g.absprung) {
     if (a < von || a - 6 > bis) continue;
-    const istLuecke = g.luecken.some((l) => Math.abs(lueckeKante(l) - a) < 0.01);
+    const stamm = g.staemme.find((s) => Math.abs(s - STAMM_MARKE - a) < 0.01);
+    const istLuecke = stamm !== undefined || g.luecken.some((l) => Math.abs(lueckeKante(l) - a) < 0.01);
+    if (stamm !== undefined) {
+      // Der Baumstamm im Querschnitt: Rinde, Holz, ein paar Jahresringe.
+      const sx = b.bx(stamm);
+      const sy = b.by(bodenHoehe(g, stamm) + 0.22);
+      for (const [r, farbe] of [[0.26, '#4a3622'], [0.21, '#c79a63'], [0.14, '#a97c48'], [0.12, '#c79a63'], [0.06, '#a97c48']] as const) {
+        ctx.fillStyle = farbe;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r * m, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     const vorbei = a < lauf.x - 1;
     const atmen = 0.65 + 0.35 * Math.sin(uhr * Math.PI * 1.6);
     const alpha = vorbei ? 0.12 : 0.55 + 0.35 * atmen;

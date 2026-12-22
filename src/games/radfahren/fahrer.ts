@@ -35,6 +35,9 @@ import { LICHT_X, LICHT_Y, mischen } from './farben';
  * Spiel). Das Band folgt der Röhre, auch um die Ecke.
  */
 
+import { trickBogen } from './tricks';
+import type { TrickArt } from './tricks';
+
 export type P = { x: number; y: number };
 
 export type FahrerGeo = {
@@ -45,6 +48,11 @@ export type FahrerGeo = {
   sattel: P;
   /** Mitte der Lenkergriffe. */
   lenker: P;
+  /**
+   * Haltung und Fußstellung des 3-D-Modells, das auf einem Rad mit echten Maßen sitzt (`radgeo.ts`). Die
+   * 2-D-Notfassung hat ihr eigenes, gedrungeneres Rad und behält ihre Haltung.
+   */
+  echt?: boolean;
 };
 
 export type FahrerPose = {
@@ -62,6 +70,8 @@ export type FahrerPose = {
   wind: number;
   /** Laufende Zeit in Sekunden, nur fürs Flattern. */
   zeit: number;
+  /** Laufender Trick mit Fortschritt 0 bis 1. */
+  trick?: { art: TrickArt; t: number } | null;
 };
 
 export type Skelett = {
@@ -81,8 +91,11 @@ export type Skelett = {
   ellbogenFern: P;
   /** Beide Hände liegen am Griff — eine Stelle, zwei Hände. */
   hand: P;
-  /** Nur beim Sturz: die ferne Hand frei, wo sie gerade hinschlägt. */
+  /** Nur beim Sturz und freihändig: die ferne Hand frei, wo sie gerade hinschlägt. */
   handFern?: P;
+  /** Neigung der Schuhsohlen in Radiant, positiv = Zehen hoch (nur 3-D). */
+  sohleNah?: number;
+  sohleFern?: number;
 };
 
 // ---------------------------------------------------------------------
@@ -184,7 +197,8 @@ export function skelettBerechnen(g: FahrerGeo, pose: FahrerPose): Skelett {
   // Pedale: Wer steht, hält sie waagerecht (das nahe Bein vorn) — nur wer
   // sitzt und tritt, lässt die Kurbel kreisen.
   const kurbel = lernWinkel(pose.kurbel, 0, stehen * 0.92);
-  const kl = 0.17 * m;
+  const echt = g.echt === true;
+  const kl = (echt ? 0.19 : 0.17) * m;
   const kv: P = { x: Math.cos(kurbel) * kl, y: Math.sin(kurbel) * kl };
   const pedalNah = plus(g.tretlager, kv);
   const pedalFern = minus(g.tretlager, kv);
@@ -206,11 +220,20 @@ export function skelettBerechnen(g: FahrerGeo, pose: FahrerPose): Skelett {
    * Knie bleiben dabei deutlich gebeugt — gestreckte Beine wirkten wie Stelzen.
    */
   const torsoLaenge = LAENGEN.torso * m;
-  const stehSchulter: P = {
-    x: g.lenker.x - (0.4 - 0.13 * gewicht - 0.04 * hocke) * m,
-    y: g.lenker.y - (0.47 - 0.1 * hocke + 0.05 * streck) * m,
-  };
-  const stehHuefteY = g.tretlager.y - (0.9 - 0.22 * hocke + 0.07 * streck) * m;
+  /*
+   * Angriffshaltung auf dem echten Rad: Brust tief über dem Lenker, Hüfte hoch **hinter** dem Tretlager, Knie
+   * und Ellbogen als Federweg gebeugt. In der Hocke sinkt die Hüfte, beim Absprung streckt sich alles.
+   */
+  const stehSchulter: P = echt
+    ? {
+        x: g.lenker.x - (0.375 - 0.12 * gewicht - 0.02 * hocke) * m,
+        y: g.lenker.y - (0.36 - 0.1 * hocke + 0.08 * streck) * m,
+      }
+    : {
+        x: g.lenker.x - (0.4 - 0.13 * gewicht - 0.04 * hocke) * m,
+        y: g.lenker.y - (0.47 - 0.1 * hocke + 0.05 * streck) * m,
+      };
+  const stehHuefteY = g.tretlager.y - (echt ? 0.77 - 0.17 * hocke + 0.05 * streck : 0.9 - 0.22 * hocke + 0.07 * streck) * m;
   // Senkrechter Abstand Schulter → Hüfte; mehr als die Rumpflänge geht nicht.
   const dyRumpf = Math.min(stehHuefteY - stehSchulter.y, torsoLaenge * 0.985);
   const dxRumpf = Math.sqrt(torsoLaenge * torsoLaenge - dyRumpf * dyRumpf);
@@ -221,7 +244,7 @@ export function skelettBerechnen(g: FahrerGeo, pose: FahrerPose): Skelett {
   const sitz: P = { x: g.sattel.x - 0.03 * m, y: g.sattel.y - 0.12 * m + hocke * 0.04 * m };
   const sitzLehn = (((50 + 14 * gewicht - 7 * hocke) * Math.PI) / 180) as number;
 
-  const huefte = lernP(sitz, stehHuefte, stehen);
+  let huefte = lernP(sitz, stehHuefte, stehen);
   let lehn = lern(sitzLehn, stehLehn, stehen);
   let rumpf: P = { x: Math.sin(lehn), y: -Math.cos(lehn) };
   let schulter = plus(huefte, mal(rumpf, torsoLaenge));
@@ -235,8 +258,40 @@ export function skelettBerechnen(g: FahrerGeo, pose: FahrerPose): Skelett {
    * Rumpflänge) dorthin, wo ihr Abstand zur Hand die Armlänge nicht überschreitet.
    * Gefunden hat das ein Test über alle Haltungen, nicht das Hinsehen.
    */
-  const maxArm = (LAENGEN.oberarm + LAENGEN.unterarm) * m * 0.985;
-  if (laenge(minus(schulter, g.lenker)) > maxArm) {
+  // In 3-D liegt der Griff 17 cm weiter außen als die Schulter; dieser Teil der Reichweite fehlt in der Seitenansicht.
+  const maxArm = echt ? 0.625 * m : (LAENGEN.oberarm + LAENGEN.unterarm) * m * 0.985;
+
+  /*
+   * Tricks verschieben die **Anker** (Hüfte, Rumpfneigung, Hände, Füße), nicht die fertigen Gelenke: Knie und
+   * Ellbogen rechnet die IK danach neu. Würde man fertige Posen ineinander blenden, schrumpften Arme und
+   * Beine auf halbem Weg.
+   */
+  const trick = pose.trick ?? null;
+  const aus = trick ? trickBogen(trick.t) : 0;
+  const hatHaende = trick?.art !== 'freihand';
+  if (trick && aus > 0) {
+    if (trick.art === 'superman') {
+      lehn = lern(lehn, 1.72, aus);
+      huefte = lernP(huefte, { x: g.lenker.x - 1.08 * m, y: g.lenker.y - 0.42 * m }, aus);
+    } else if (trick.art === 'freihand') {
+      lehn = lern(lehn, 0.12, aus);
+    } else {
+      lehn = lern(lehn, 0.75, aus);
+      huefte = lernP(huefte, { x: huefte.x + 0.05 * m, y: huefte.y - 0.16 * m }, aus);
+    }
+    rumpf = { x: Math.sin(lehn), y: -Math.cos(lehn) };
+    schulter = plus(huefte, mal(rumpf, torsoLaenge));
+    if (hatHaende) {
+      // Die Hände bleiben am Lenker: Reicht der Arm nicht, rückt der ganze Körper heran.
+      const zuHand = minus(g.lenker, schulter);
+      const d = laenge(zuHand);
+      if (d > maxArm) {
+        const nach = mal(zuHand, (d - maxArm) / d);
+        huefte = plus(huefte, nach);
+        schulter = plus(schulter, nach);
+      }
+    }
+  } else if (laenge(minus(schulter, g.lenker)) > maxArm) {
     const zurHand = minus(g.lenker, huefte);
     const hd = laenge(zurHand) || 0.0001;
     const cosT = begrenzen((hd * hd + torsoLaenge * torsoLaenge - maxArm * maxArm) / (2 * hd * torsoLaenge), -1, 1);
@@ -257,47 +312,92 @@ export function skelettBerechnen(g: FahrerGeo, pose: FahrerPose): Skelett {
    */
 
   const kopfWinkel = lehn * 0.62;
-  const kopf = plus(schulter, {
-    x: Math.sin(kopfWinkel) * 0.27 * m + 0.01 * m,
-    y: -Math.cos(kopfWinkel) * 0.27 * m,
-  });
+  // Auf dem echten Rad sitzt der Kopf kurz und nach vorn geschoben auf den Schultern, das Kinn über dem Vorbau.
+  const kopf = plus(
+    schulter,
+    echt
+      ? { x: (Math.sin(kopfWinkel) * 0.17 + 0.05) * m, y: -Math.cos(kopfWinkel) * 0.185 * m }
+      : { x: Math.sin(kopfWinkel) * 0.27 * m + 0.01 * m, y: -Math.cos(kopfWinkel) * 0.27 * m },
+  );
 
   // Füße: Knöchel über und etwas hinter dem Pedal.
-  const fuss: P = { x: -0.04 * m, y: -0.1 * m };
-  const knoechelNah = plus(pedalNah, fuss);
-  const knoechelFern = plus(pedalFern, fuss);
+  /*
+   * Auf dem echten Rad steht der Ballen über der Pedalachse, der Knöchel also gut eine Handbreit dahinter. Stehend
+   * hängen die Fersen — das ist es, was einen Fahrer auf dem Pedal hält.
+   */
+  const sohle = echt ? 0.2 * stehen - 0.06 : 0;
+  const fuss: P = echt
+    ? { x: (-0.115 * Math.cos(sohle) - 0.125 * Math.sin(sohle)) * m, y: (-0.125 * Math.cos(sohle) + 0.115 * Math.sin(sohle)) * m }
+    : { x: -0.04 * m, y: -0.1 * m };
+  let knoechelNah = plus(pedalNah, fuss);
+  let knoechelFern = plus(pedalFern, fuss);
+  if (trick && aus > 0 && trick.art !== 'freihand') {
+    const [nah, fern]: [P, P] =
+      trick.art === 'superman'
+        ? [{ x: -1.0 * m, y: 0.05 * m }, { x: -0.95 * m, y: -0.1 * m }]
+        : [{ x: 0.2 * m, y: 0.5 * m }, { x: 0.02 * m, y: 0.56 * m }];
+    knoechelNah = lernP(knoechelNah, plus(huefte, nah), aus);
+    knoechelFern = lernP(knoechelFern, plus(huefte, fern), aus);
+    const reicht = (k: P): P => {
+      const v = minus(k, huefte);
+      const d = laenge(v);
+      const max = (LAENGEN.femur + LAENGEN.tibia) * m * 0.99;
+      return d > max ? plus(huefte, mal(v, max / d)) : k;
+    };
+    knoechelNah = reicht(knoechelNah);
+    knoechelFern = reicht(knoechelFern);
+  }
 
   // Knie zeigen nach vorn — die Lösung mit dem größeren x.
   const knie = (knoechel: P) => {
     const [a, b] = ik(huefte, knoechel, LAENGEN.femur * m, LAENGEN.tibia * m);
+    // Gestreckt nach hinten (Superman) hängt das Knie nach unten statt nach vorn.
+    if (trick?.art === 'superman' && aus > 0.5) return a.y >= b.y ? a : b;
     return a.x >= b.x ? a : b;
   };
 
   // Ellbogen zeigen nach vorn-oben, die Seite „links" der Blickrichtung
   // Schulter → Hand (bei y nach unten ist das die Normale `(dy, −dx)`).
-  const hand = g.lenker;
-  const ellbogen = (): P => {
+  const freieHand = (dx: number, dy: number): P => {
+    const v = minus(lernP(g.lenker, plus(schulter, { x: dx * m, y: dy * m }), aus), schulter);
+    const d = laenge(v);
+    return d > maxArm ? plus(schulter, mal(v, maxArm / d)) : plus(schulter, v);
+  };
+  const hand = hatHaende ? g.lenker : freieHand(0.22, -0.54);
+  const handFern = hatHaende ? undefined : freieHand(-0.16, -0.57);
+  const ellbogen = (hand: P): P => {
     const [a, b] = ik(schulter, hand, LAENGEN.oberarm * m, LAENGEN.unterarm * m);
     const dh = minus(hand, schulter);
     const seite = (p: P) => (p.x - schulter.x) * dh.y - (p.y - schulter.y) * dh.x;
     return seite(a) >= seite(b) ? a : b;
   };
-  const eb = ellbogen();
+  const eb = ellbogen(hand);
+  const knieNah = knie(knoechelNah);
+  const knieFern = knie(knoechelFern);
+  // Frei in der Luft folgt der Fuß dem Schienbein (gestreckt), auf dem Pedal der Sohle.
+  const sohleVon = (k: P, kn: P) => {
+    if (!trick || trick.art === 'freihand') return sohle;
+    const frei = Math.atan2(k.x - kn.x, k.y - kn.y) - (trick.art === 'superman' ? 0.75 : 0.25);
+    return lernWinkel(sohle, frei, aus);
+  };
 
   return {
     huefte,
     schulter,
     kopf,
     lehn,
-    knieNah: knie(knoechelNah),
-    knieFern: knie(knoechelFern),
+    knieNah,
+    knieFern,
+    sohleNah: sohleVon(knoechelNah, knieNah),
+    sohleFern: sohleVon(knoechelFern, knieFern),
     knoechelNah,
     knoechelFern,
     pedalNah,
     pedalFern,
     ellbogenNah: eb,
-    ellbogenFern: lernP(eb, plus(eb, { x: -0.02 * m, y: -0.025 * m }), 1),
+    ellbogenFern: handFern ? ellbogen(handFern) : lernP(eb, plus(eb, { x: -0.02 * m, y: -0.025 * m }), 1),
     hand,
+    ...(handFern ? { handFern } : {}),
   };
 }
 
@@ -1115,6 +1215,8 @@ export function sturzSkelett(m: number, zeit: number, schlaff: number): Skelett 
     ellbogenFern: armFern.ellbogen,
     hand: armNah.hand,
     handFern: armFern.hand,
+    sohleNah: Math.atan2(beinNah.knoechel.x - beinNah.knie.x, beinNah.knoechel.y - beinNah.knie.y) - 0.4,
+    sohleFern: Math.atan2(beinFern.knoechel.x - beinFern.knie.x, beinFern.knoechel.y - beinFern.knie.y) - 0.4,
   };
 }
 

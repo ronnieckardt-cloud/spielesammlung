@@ -4821,6 +4821,41 @@ je Sekunde — die Uhr läuft dann langsamer als die Wanduhr, und der Sturz blei
 
 Tests: 1087. Service-Worker-Version v85 → v86.
 
+### Version 6 — Strecken, Tricks und echte Formen
+
+Ronni: „Bring das ein paar Level weiter", „auch grafisch auf das Beste, was du machen kannst" und zu Rad und
+Fahrer: „Das ist ja gar nichts. Die Haltung ist ganz schlecht." Drei Umbauten auf einmal.
+
+**Spiel.** Die Strecken sind **nummeriert** (`streckenPlan`: länger, härter, mehr Lücken und Stämme bis Strecke 16).
+Im Ziel kommt die nächste, nach einem Sturz dieselbe. **Tricks** per Wisch in der Luft (`tricks.ts`: ↓ Freihändig,
+← Superman, → Tailwhip): Länger dauernde bringen mehr, aber wer vor dem Ende landet, landet hart. **Baumstämme**
+überspringt derselbe Wisch nach oben; ein Treffer bremst nur. Ein Bot mit Reaktionszeit schafft alle 30 geprüften
+Strecken, reines Rollen keine; wer Tricks klug wählt, holt rund 40 Prozent mehr als ohne oder als gierig
+(`strecken.test.ts`).
+
+**Rad und Fahrer** bestehen nicht mehr aus Zylindern und Kugeln:
+
+- **`koerper3d.ts`** spannt eine Haut über Querschnitte (`Haut`, `rohr`, `tabelle`). Brust, Taille, Oberschenkel und
+  Wade laufen ineinander, ein Unterrohr ist kastig, ein Lenker gebogen.
+- **`radgeo.ts` hat die Maße eines echten Enduro-Rades** (Reach, Stack, Lenkwinkel 64,5° …). *Merksatz:* Ein Rad erkennt
+  man an seinen Winkeln, lange bevor man ein Detail sieht. Der Rahmen ist starr und kippt als Ganzes, die Gabel
+  taucht entlang ihrer Achse ein, Schwinge, Wippe und Dämpfer bewegen sich wirklich, die Kette besteht aus Gliedern.
+- **Haltung** (`echt: true` in `skelettBerechnen`): Hüfte hinten, Brust tief, Fersen unten. Die Ellbogen stehen **außen** —
+  das rechnet erst `fahrer3d.ts` im Raum (`gelenk`). Die 2-D-Notfassung behält ihr eigenes Rad und ihre Haltung.
+- **Beide Reifen stehen auf dem Boden** (`hoehe`, `winkel`, `auflage` in `rig.ts`). Die Physik rechnet mit einem Punkt.
+- Tailwhip dreht Rahmen und Hinterrad um die Lenkachse, der Fahrer hält den Lenker.
+
+**Landschaft.** `gelaende3d.ts`: Das Profil gilt **exakt** nur auf der Spur (|z| ≤ 1,25), daneben flachen Schanzen ab; eine
+Lücke ist eine Schlucht mit Bach. `landHoehe` ist die eine Höhenfunktion für alles, was dort steht.
+`landschaft3d.ts`: Wald, Gras, Felsen, Berge als Instanzen in Stücken. `oberflaeche3d.ts`: Gras, Erde und Fels in einem
+Werkstoff. Himmel und Licht kommen aus `kuestenstadt/himmel.ts` (HDR, je Umgebung).
+
+- **„Keine Berge und Bäume" galt den flachen 2-D-Kulissen.** In 3-D ist der Wunsch nach „dem Besten" als Erlaubnis
+  gelesen und Ronni so gesagt worden. Gefällt es nicht: `landschaftBauen` in `szene3d.ts` weglassen.
+- **Laub braucht `beidseitig`:** Sonst kehrt three.js die Normale auf der Rückseite um, und halbe Kronen sind schwarz.
+- Rund 440.000 Dreiecke und 150 Zeichenaufrufe je Bild auf Stufe 0. **Bildrate auf einem echten iPad nicht geprüft.**
+- Prüfhaken zusätzlich: `__mtbStart = { saat (= Strecke), stamm, lauf }`, `__mtbPrueftand.trick`, `__mtbInfo = {}`.
+
 ## Befehle
 
 ```bash
