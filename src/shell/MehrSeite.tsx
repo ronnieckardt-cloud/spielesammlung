@@ -50,10 +50,7 @@ function Zeile({
  * Wie `Zeile`, aber ein echter Link statt eines Knopfs, der nur die Ansicht
  * innerhalb dieser App wechselt.
  *
- * Arena Brawler ist absichtlich kein `GameApi`-Spiel — kein Eintrag in
- * `registry.ts`, kein Wrapper, `src/games/` bleibt unangetastet. (Seit er auch als
- * Kachel am Ende von `SpieleSeite.tsx` steht, führen zwei Wege hierher: die Kachel
- * zur Godot-Fassung, die beiden Zeilen unten zu beiden.) Es gibt ihn
+ * Arena Brawler ist inzwischen ein Spiel der Sammlung (`games/arena/`). Hier stehen nur noch seine Vorläufer: Es gibt sie
  * als zwei eigenständige Prototypen, beide mit eigener `index.html` und
  * eigenem Bau, keiner Teil dieser React-App: der Phaser-Prototyp unter
  * `/arena-brawler/` (siehe `arena-brawler-mini/README.md`, gespiegelt nach
@@ -152,14 +149,14 @@ export function MehrSeite({
         <Zeile symbol="⚙️" titel="Einstellungen" hinweis="Ton und Bewegung" onKlick={onEinstellungen} />
         <ZeileLink
           symbol="🕹️"
-          titel="Arena Brawler (Godot)"
-          hinweis="Prototyp · volle Godot-Fassung · öffnet eine eigene Seite"
+          titel="Alter Arena Brawler (Godot)"
+          hinweis="Erster Entwurf · öffnet eine eigene Seite"
           href="/arena-brawler-godot/"
         />
         <ZeileLink
           symbol="🕹️"
-          titel="Arena Brawler (Mini / Phaser)"
-          hinweis="Prototyp · leichtere Fassung · öffnet eine eigene Seite"
+          titel="Alter Arena Brawler (Mini)"
+          hinweis="Noch älterer Entwurf · öffnet eine eigene Seite"
           href="/arena-brawler/"
         />
       </ul>

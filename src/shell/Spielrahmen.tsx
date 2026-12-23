@@ -96,7 +96,8 @@ function useHochzaehlen(ziel: number, ruhig: boolean): number {
     let bild = 0;
 
     const schritt = (jetzt: number) => {
-      const anteil = Math.min(1, (jetzt - start) / HOCHZAEHLEN_MS);
+      // Der Zeitstempel des Bildes kann vor `start` liegen, dann stünde dort kurz eine Zahl unter null.
+      const anteil = Math.max(0, Math.min(1, (jetzt - start) / HOCHZAEHLEN_MS));
       // Am Anfang schnell, zum Ende hin langsam — das liest sich als
       // „läuft aus", nicht als gleichmäßiger Zähler.
       const weich = 1 - (1 - anteil) ** 3;

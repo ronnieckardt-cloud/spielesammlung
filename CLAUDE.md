@@ -187,6 +187,7 @@ gelbe Kreisfigur, keine originalen Steinfarben.
 | `wortsuche` | Word Seek |
 | `zahlenraetsel` | Panda Sudoku |
 | `rhythmus` | Beat Parade |
+| `arena` | Arena Brawler |
 
 Die `id` bleibt immer die alte, deutsche — daran hängt die Bestenliste in
 `localStorage`. Nur `title` ändert sich, sonst nichts.
@@ -3124,15 +3125,8 @@ Sterne beschreiben einen **Besitz** und wachsen. Drei blasse Sterne sagen
 genauso deutlich „hier ist noch nichts" — und zusätzlich, wie viel es zu
 holen gibt.
 
-**Arena Brawler steht als letzte Kachel auf der Spiele-Seite** (`Linkkachel`,
-`ArenaSymbol`), obwohl er kein Spiel der Sammlung ist: Er ist eine eigene
-Seite (`/arena-brawler-godot/`, der Godot-Export) und fehlte in der Übersicht,
-sodass man ihn nur über „Mehr" fand. Die Kachel ist ein **Link, kein Knopf**
-(`<a href>` — ein Seitenwechsel, kein Spielstart), trägt dasselbe App-Symbol-Format
-und ein „öffnet eine eigene Seite" im `aria-label`. Sie steht **hinter** allen
-Spielen und bleibt dort, weil die Reihenfolge fest ist; sie zählt nicht in
-„ausprobiert" und „Sterne", denn es gibt keine Bestenliste dafür. Die leichtere
-Phaser-Fassung (Arena Brawler Mini) bleibt unter „Mehr".
+**Arena Brawler ist seit v114 ein Spiel der Sammlung** (`games/arena/`, siehe unten). Seine Vorläufer (Godot, Phaser) sind eigene
+Seiten und nur noch unter „Mehr" verlinkt; die Godot-Fassung lädt 35 MB und kennt keine Bestenliste.
 
 **Der Farbbruch ist zu.** Die Hüllenseiten (`Seite.tsx`) lagen auf fast
 schwarzem Grund, während die Startseite kräftig bunt war — der auffälligste
@@ -5082,6 +5076,23 @@ Töne rollen auf drei oder vier Spuren heran, man tippt sie im Takt. Interne `id
 - **Feuerwerk** (acht Schläge doppelt) zündet der Spieler selbst; der Zeitpunkt ist die Entscheidung.
 - Bei Stimmung null ist das Konzert vorbei. Jede Spur hat Farbe **und** Form.
 - Duellfähig. Prüfhaken: `__beatLevel = 8`, `__beatRunde()`.
+
+## Arena Brawler — Besonderheiten
+
+Wer läuft, weicht aus; wer steht, schießt (gezielt wird von selbst). Ein Daumen, Hochformat, 3-D. Interne `id` ist `arena`. Rein und
+getestet: `raum.ts` (Grundrisse, Besetzung), `kraefte.ts`, `logik.ts`, `bot.ts`. Nachgeladen: `szene.ts`, `figuren3d.ts`, `platz3d.ts`.
+
+- **Keine Gewalt:** Gegner sind Aufziehspielzeug, geschossen wird mit Farbe, wer verliert, zerfällt in Zahnräder.
+- **Kein Angriff ohne Ansage** (`ANSAGE`): Was kommt, steht vorher als Zeichen am Boden. Der Kreis zeigt genau, wo es trifft.
+- Nach jedem Raum eine von drei Kräften, jeder fünfte Raum ein Boss, danach ein neuer Ort. Neue Gegner einzeln (`NEU_AB`).
+- **Gemessen** (`bot.ts`, Raum im Median): Reaktion 0,25 s 12 bis 35, ohne Kräfte 9 bis 10, nur stehen 4, nur laufen 1. Damit späte Räume
+  nicht zu leicht werden, wächst `zaehigkeit` ab Raum 10 mit der dritten Potenz.
+- `sicht` prüft **beide Ränder** einer Kugel. Mit nur einer Linie sahen sich Held und Ente um eine Ecke und standen ewig still.
+- Ein Treffer hellt einen Boss nur leicht auf: Er wird mehrmals je Sekunde getroffen, das wäre sonst Blinken.
+- **Prozent-`padding` an einem SVG** bezieht sich auf das Elternelement: Die Kraftzeichen waren im Auswahlfenster leer. Rand über die `viewBox`.
+- Benutzt Licht und Nachbearbeitung aus Dash City mit. Bildrate auf einem echten iPad nicht geprüft.
+- Prüfhaken: `__arenaStart = { held, raum, saat, kraefte, super, halt, unverwundbar }`, `__arenaStand()`, `__arenaDaumen(x, z)`,
+  `__arenaMelden`, `__arenaQualitaet`, `__arenaInfo = {}`.
 
 ## Die gemalten Welten (`core/Kulisse.tsx`)
 
