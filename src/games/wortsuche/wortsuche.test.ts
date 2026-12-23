@@ -64,6 +64,16 @@ describe('Jedes Gitter', () => {
     }
   });
 
+  it('zeigt von jeder angekündigten Richtungsart mindestens ein Wort', () => {
+    for (const r of alle) {
+      const b = r.plan.breite;
+      const s = new Set(r.plaetze.map((q) => q.felder[1]! - q.felder[0]!));
+      expect(s.size, `Level ${r.level}`).toBeGreaterThanOrEqual(Math.min(3, r.plan.richtungen));
+      if (r.level >= 3) expect([...s].some((x) => ![1, b].includes(Math.abs(x))), `schräg ${r.level}`).toBe(true);
+      if (r.level >= 10) expect(s.has(-1) || s.has(-b), `rückwärts ${r.level}`).toBe(true);
+    }
+  });
+
   it('nutzt in späten Leveln viele verschiedene Richtungen', () => {
     const viele = alle.slice(16).map((r) => new Set(r.plaetze.map((q) => (q.felder[1]! - q.felder[0]!))).size);
     expect(viele.reduce((a, b) => a + b) / viele.length).toBeGreaterThan(3.5);
