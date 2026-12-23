@@ -2,12 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { FARBEN_ANZAHL, laengeFuerLevel, merkfolgenAufgabe, merkfolgeTippen } from './merkfolgen';
 
 describe('laengeFuerLevel', () => {
-  it('wächst alle 10 Level um eins und deckelt bei 9', () => {
+  it('wächst alle 5 Level um eins und deckelt bei 8', () => {
     expect(laengeFuerLevel(1)).toBe(3);
-    expect(laengeFuerLevel(10)).toBe(3);
-    expect(laengeFuerLevel(11)).toBe(4);
-    expect(laengeFuerLevel(61)).toBe(9);
-    expect(laengeFuerLevel(9000)).toBe(9);
+    expect(laengeFuerLevel(5)).toBe(3);
+    expect(laengeFuerLevel(6)).toBe(4);
+    expect(laengeFuerLevel(26)).toBe(8);
+    expect(laengeFuerLevel(9000)).toBe(8);
   });
 });
 

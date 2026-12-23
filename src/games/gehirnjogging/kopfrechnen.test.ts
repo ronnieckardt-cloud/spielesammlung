@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { kopfrechnenAufgabe, stufeFuerLevel } from './kopfrechnen';
+import { kopfrechnenAufgabe } from './kopfrechnen';
+import { stufeFuerLevel } from './stufe';
 
 describe('stufeFuerLevel', () => {
-  it('steigt alle 15 Level um eins und deckelt bei 5', () => {
+  it('steigt alle 5 Level um eins und deckelt bei 5', () => {
     expect(stufeFuerLevel(1)).toBe(0);
-    expect(stufeFuerLevel(15)).toBe(0);
-    expect(stufeFuerLevel(16)).toBe(1);
-    expect(stufeFuerLevel(90)).toBe(5);
+    expect(stufeFuerLevel(5)).toBe(0);
+    expect(stufeFuerLevel(6)).toBe(1);
+    expect(stufeFuerLevel(26)).toBe(5);
     expect(stufeFuerLevel(9000)).toBe(5);
   });
 });
@@ -33,14 +34,14 @@ describe('kopfrechnenAufgabe', () => {
     }
   });
 
-  it('benutzt auf Stufe 0 (Level 1-15) nur Plus und Minus', () => {
+  it('benutzt auf Stufe 0 (Level 1-5) nur Plus und Minus', () => {
     for (let saat = 0; saat < 20; saat++) {
       const a = kopfrechnenAufgabe(saat, 5);
       expect(a.text).not.toMatch(/[×÷]/);
     }
   });
 
-  it('benutzt ab Stufe 5 (Level 76+) zweischrittige Aufgaben mit Punkt-vor-Strich', () => {
+  it('benutzt ab Stufe 5 (Level 26+) zweischrittige Aufgaben mit Punkt-vor-Strich', () => {
     let hatMalMultiplikation = false;
     for (let saat = 0; saat < 20; saat++) {
       const a = kopfrechnenAufgabe(saat, 80);

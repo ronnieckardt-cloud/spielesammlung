@@ -1,4 +1,5 @@
 import { saatAus, schritt } from '../../core/rng';
+import { loesen } from './loeser';
 
 /**
  * Farbsortierer: Farbschichten in Röhrchen sortieren.
@@ -16,11 +17,12 @@ export type Brett = readonly Roehrchen[];
 export const KAPAZITAET = 4;
 export const LEERE_ROEHRCHEN_START = 2;
 export const MIN_FARBEN = 3;
-// Bei 6 Farben brauchte der Suchlauf in Tests bis zu 10 Versuche à mehrere
-// Sekunden, bevor ein lösbares Brett gefunden war — auf dem Handy spürbar
-// hängend. Bei 5 Farben bleibt jeder Versuch durchweg unter 150ms (an vielen
-// Levelnummern gemessen), deshalb der Deckel hier.
-export const MAX_FARBEN = 5;
+/** So viele kennt die Palette. Bis Version 1 war bei fünf Schluss, weil der alte Suchlauf nicht mehr schaffte. */
+export const MAX_FARBEN = 8;
+/** Mit nur einem leeren Röhrchen ist schon bei sechs Farben fast kein Brett mehr lösbar (gemessen: 1 von 20). */
+const KNOBEL_FARBEN = 5;
+/** Ein Tipp kostet so viel wie drei Züge. */
+export const TIPP_KOSTEN = 3;
 
 type Verlaufseintrag = {
   roehrchen: Brett;
@@ -37,28 +39,36 @@ export type Zustand = {
   zuege: number;
   extraRoehrchenUebrig: number;
   geloest: boolean;
+  /** Züge der besten gefundenen Lösung. */
+  par: number;
+  tipps: number;
+  /**
+   * Je Röhrchen: so viele Schichten **von unten** sind noch verdeckt. Was einmal zu sehen
+   * war, bleibt bekannt — auch nach „Rückgängig", sonst müsste man es sich aufschreiben.
+   */
+  verdeckt: readonly number[];
 };
 
-/** Wie viele Farben ein Level hat — alle zwei Level eine mehr, gedeckelt. */
+/** Knobel-Level: wenige Farben, aber nur **ein** leeres Röhrchen. Jedes fünfte ab Level 10. */
+export function istKnobelLevel(level: number): boolean {
+  return level >= 10 && level % 5 === 0;
+}
+
+/** Level mit verdeckten Schichten: jedes dritte ab Level 6. */
+export function istNebelLevel(level: number): boolean {
+  return level >= 6 && level % 3 === 0 && !istKnobelLevel(level);
+}
+
+/** Bis Level 6 alle zwei Level eine Farbe mehr, danach alle drei. */
 export function farbenFuerLevel(level: number): number {
-  const stufe = MIN_FARBEN + Math.floor((Math.max(1, level) - 1) / 2);
+  if (istKnobelLevel(level)) return KNOBEL_FARBEN;
+  const l = Math.max(1, level);
+  const stufe = l <= 6 ? MIN_FARBEN + Math.floor((l - 1) / 2) : 6 + Math.floor((l - 7) / 3);
   return Math.min(stufe, MAX_FARBEN);
 }
 
-/**
- * Wie viele leere Röhrchen zum Sortieren bereitstehen.
- *
- * Das ist die eigentliche Schwierigkeits-Stellschraube jenseits von Level 5:
- * Die Farbzahl ist bei 5 gedeckelt (der Lösbarkeits-Suchlauf wird darüber
- * auf dem Handy spürbar langsam, siehe MAX_FARBEN), und dadurch änderte sich
- * ab Level 5 gar nichts mehr — Rückmeldung: „ab Level sechs, sieben wird's
- * nicht mehr richtig schwerer".
- *
- * Ein leeres Röhrchen weniger ist ein großer Sprung: Mit nur einem
- * Zwischenlager muss man viel weiter vorausdenken.
- */
 export function leereRoehrchenFuerLevel(level: number): number {
-  return Math.max(1, level) >= 8 ? 1 : LEERE_ROEHRCHEN_START;
+  return istKnobelLevel(level) ? 1 : LEERE_ROEHRCHEN_START;
 }
 
 /**
@@ -114,47 +124,8 @@ export function istGeloest(brett: Brett, kapazitaet = KAPAZITAET): boolean {
   );
 }
 
-function schluessel(brett: Brett): string {
-  return brett.map((r) => r.join('.')).join('|');
-}
-
-const SUCHBUDGET = 120_000; // untersuchte Zustände, danach gilt der Versuch als nicht rechtzeitig entschieden
-
-/**
- * Breitensuche über alle erreichbaren Bretter: existiert ein Weg zum
- * gelösten Zustand? Bricht nach SUCHBUDGET Zuständen ab (dann "nein" —
- * der Levelgenerator versucht in dem Fall einfach ein anderes Brett).
- */
-export function loesbar(start: Brett, kapazitaet = KAPAZITAET, budget = SUCHBUDGET): boolean {
-  if (istGeloest(start, kapazitaet)) return true;
-
-  const gesehen = new Set([schluessel(start)]);
-  let grenze: Brett[] = [start];
-  let untersucht = 0;
-
-  while (grenze.length > 0) {
-    const naechsteGrenze: Brett[] = [];
-    for (const brett of grenze) {
-      for (let von = 0; von < brett.length; von++) {
-        if (brett[von].length === 0) continue;
-        for (let nach = 0; nach < brett.length; nach++) {
-          if (von === nach || !kannGiessen(brett[von], brett[nach], kapazitaet)) continue;
-
-          const neu = giessen(brett, von, nach, kapazitaet);
-          if (istGeloest(neu, kapazitaet)) return true;
-
-          const s = schluessel(neu);
-          if (gesehen.has(s)) continue;
-          gesehen.add(s);
-          naechsteGrenze.push(neu);
-
-          if (++untersucht > budget) return false;
-        }
-      }
-    }
-    grenze = naechsteGrenze;
-  }
-  return false;
+export function loesbar(start: Brett, kapazitaet = KAPAZITAET): boolean {
+  return loesen(start, kapazitaet).zuege !== null;
 }
 
 /** Mischt kapazitaet Schichten pro Farbe per Fisher-Yates mit mitgeführter Saat. */
@@ -199,12 +170,17 @@ export function neuesLevel(level: number, kapazitaet = KAPAZITAET): Zustand {
   const leere = leereRoehrchenFuerLevel(level);
   let saat = saatAus('farbsortierer', level);
   let brett: Brett = [];
+  let par = 0;
 
   for (let versuch = 0; versuch < MAX_MISCH_VERSUCHE; versuch++) {
     const gemischt = gemischtesBrett(saat, farbenAnzahl, kapazitaet, leere);
     brett = gemischt.brett;
     saat = gemischt.saat + 1;
-    if (loesbar(brett, kapazitaet)) break;
+    const loesung = loesen(brett, kapazitaet).zuege;
+    if (loesung && loesung.length > 0) {
+      par = loesung.length;
+      break;
+    }
   }
 
   return {
@@ -216,7 +192,16 @@ export function neuesLevel(level: number, kapazitaet = KAPAZITAET): Zustand {
     zuege: 0,
     extraRoehrchenUebrig: extraRoehrchenFuerLevel(level),
     geloest: false,
+    par,
+    tipps: 0,
+    // Im ersten Nebel-Level liegt die obere Hälfte offen, danach nur noch die oberste Schicht.
+    verdeckt: brett.map((r) => (istNebelLevel(level) ? Math.max(0, r.length - (level < 9 ? 2 : 1)) : 0)),
   };
+}
+
+/** Deckt auf, was jetzt oben liegt. */
+function aufdecken(brett: Brett, verdeckt: readonly number[]): readonly number[] {
+  return brett.map((r, i) => Math.min(verdeckt[i] ?? 0, Math.max(0, r.length - 1)));
 }
 
 function schnappschuss(z: Zustand): Verlaufseintrag {
@@ -252,6 +237,7 @@ export function roehrchenAntippen(z: Zustand, index: number): Zustand {
       verlauf: [...z.verlauf, schnappschuss(z)],
       zuege: z.zuege + 1,
       geloest: istGeloest(neuesBrett),
+      verdeckt: aufdecken(neuesBrett, z.verdeckt),
     };
   }
 
@@ -270,6 +256,7 @@ export function zurueck(z: Zustand): Zustand {
     ausgewaehlt: null,
     verlauf: z.verlauf.slice(0, -1),
     geloest: false,
+    verdeckt: aufdecken(letzter.roehrchen, z.verdeckt),
   };
 }
 
@@ -279,9 +266,22 @@ export function extraRoehrchenHinzufuegen(z: Zustand): Zustand {
   return {
     ...z,
     roehrchen: [...z.roehrchen, []],
+    verdeckt: [...z.verdeckt, 0],
+    ausgewaehlt: null,
     verlauf: [...z.verlauf, schnappschuss(z)],
     extraRoehrchenUebrig: z.extraRoehrchenUebrig - 1,
   };
+}
+
+/** Zählt einen Tipp und wählt das Röhrchen aus, aus dem gegossen werden soll. */
+export function tippNehmen(z: Zustand, von: number): Zustand {
+  if (z.geloest) return z;
+  return { ...z, tipps: z.tipps + 1, ausgewaehlt: von };
+}
+
+/** Was dieser Stand wert wäre, wenn er jetzt gelöst ist. */
+export function punkteFuerStand(z: Zustand): number {
+  return punkteFuerLoesung(z.zuege + z.tipps * TIPP_KOSTEN, z.farbenAnzahl);
 }
 
 const BASIS_PUNKTE = 1000;

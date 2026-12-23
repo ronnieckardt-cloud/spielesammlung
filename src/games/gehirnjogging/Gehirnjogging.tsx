@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { Punktegewinn, usePunktegewinn } from '../../core/Punktegewinn';
 import { levelstand } from '../../core/levelstand';
 import { sfx } from '../../core/sfx';
@@ -6,11 +7,11 @@ import { Startbildschirm } from '../../core/Startbildschirm';
 import type { DekoTeil } from '../../core/Startbildschirm';
 import type { GameProps } from '../../core/types';
 import { GehirnjoggingIcon } from './Icon';
-import { KopfrechnenAnzeige } from './KopfrechnenAnzeige';
-import { aufgabeAbschliessen, naechsteAufgabe, neuesLevel } from './logik';
-import type { Zustand } from './logik';
+import { AndersAnzeige, FelderAnzeige, ReiheAnzeige } from './BildAufgaben';
+import { ZEIT, aufgabeAbschliessen, naechsteAufgabe, neuesLevel } from './logik';
+import type { Aufgabe, Zustand } from './logik';
 import { MerkfolgenAnzeige } from './MerkfolgenAnzeige';
-import { MusterAnzeige } from './MusterAnzeige';
+import { ZahlAntworten } from './ZahlAntworten';
 
 /**
  * Welche Levelnummer als Nächstes drankommt.
@@ -22,11 +23,39 @@ import { MusterAnzeige } from './MusterAnzeige';
  */
 const levelStand = levelstand();
 
-const VARIANTEN_NAMEN: Record<Zustand['variante'], string> = {
-  kopfrechnen: 'Kopfrechnen',
-  merkfolgen: 'Merk-Folgen',
-  muster: 'Muster erkennen',
-};
+/** So lange bleibt eine richtig gelöste Aufgabe stehen, bevor die nächste kommt. */
+const WEITER_MS = 750;
+
+/** Was zu tun ist — als Frage über der Aufgabe. */
+function frage(a: Aufgabe): string | null {
+  switch (a.art) {
+    case 'kopfrechnen':
+      return 'Wie viel ist das?';
+    case 'zeichen':
+      return 'Welches Zeichen fehlt?';
+    case 'muster':
+      return 'Welche Zahl kommt als Nächstes?';
+    case 'anders':
+      return a.daten.gedreht ? 'Alle sind gedreht. Welche ist gespiegelt?' : 'Welche Figur ist anders?';
+    case 'reihe':
+      return a.daten.abwaerts ? 'Antippen von groß nach klein' : 'Antippen von klein nach groß';
+    default:
+      return null; // Merk-Aufgaben sagen selbst an, was gerade dran ist.
+  }
+}
+
+/** Der Satz nach einer falschen Antwort. Bei den Bildaufgaben zeigt es das Bild selbst. */
+function aufloesung(a: Aufgabe): string {
+  if (a.art === 'kopfrechnen') return `${minus(a.daten.text)} = ${a.daten.antworten[a.daten.richtig]}`;
+  if (a.art === 'zeichen') return `${a.daten.links} ${a.daten.antworten[a.daten.richtig]} ${a.daten.rechts}`;
+  if (a.art === 'muster') return a.daten.erklaerung;
+  if (a.art === 'anders') return 'Die grün umrandete war es.';
+  if (a.art === 'reihe') return 'Die kleinen Zahlen zeigen die richtige Reihenfolge.';
+  return 'Beim nächsten Mal klappt es!';
+}
+
+/** Ein Bindestrich ist als Rechenzeichen zu kurz und leicht zu übersehen. */
+const minus = (text: string) => text.replace(' - ', ' − ');
 
 /** Rechenzeichen als Deko — feste Liste, kein Zufall. */
 const DEKO: readonly DekoTeil[] = [
@@ -76,7 +105,7 @@ export function Gehirnjogging({
   // Nach „Nochmal" (= nächstes Level) direkt weiterspielen — der
   // Startbildschirm gehört nur ans Betreten des Spiels.
   const [gestartet, setGestartet] = useState(!istErsteRunde);
-  const [z, setZ] = useState<Zustand>(() => neuesLevel(festesLevel ?? levelStand.anfang(startLevel)));
+  const [z, setZ] = useState<Zustand>(() => neuesLevel(festesLevel ?? (globalThis as { __brainLevel?: number }).__brainLevel ?? levelStand.anfang(startLevel)));
   // Nur für Kopfrechnen/Muster: welche der vier Zahlen wurde angeklickt.
   // Merk-Folgen führt seine Eingabe selbst, siehe MerkfolgenAnzeige.
   const [ausgewaehlt, setAusgewaehlt] = useState<number | null>(null);
@@ -90,7 +119,7 @@ export function Gehirnjogging({
 
   useEffect(() => {
     if (z.vorbei) {
-      sfx(z.richtigeAnzahl === z.aufgaben.length ? 'stufe' : 'ende');
+      sfx(z.verlauf.every(Boolean) ? 'stufe' : 'ende');
       if (festesLevel === undefined) meldeLevel(z.level + 1);
       onGameOver(z.punkte);
     }
@@ -104,32 +133,50 @@ export function Gehirnjogging({
     setAusgewaehlt(null);
   }, [z.index, z.level]);
 
+  /*
+   * Der Zeitbalken: reine CSS-Bewegung, gerechnet wird nur beim Antworten. `null` heißt, dass
+   * er noch nicht läuft — bei den Merk-Aufgaben erst, wenn die Vorführung zu Ende ist.
+   */
+  const startRef = useRef<number | null>(null);
+  const [uhrLaeuft, setUhrLaeuft] = useState(false);
+  const uhrStarten = useCallback(() => {
+    startRef.current = performance.now();
+    setUhrLaeuft(true);
+  }, []);
+  const art = z.aufgaben[z.index]?.art;
+  useEffect(() => {
+    startRef.current = null;
+    setUhrLaeuft(false);
+    if (gestartet && art !== 'merkfolgen' && art !== 'felder') uhrStarten();
+  }, [gestartet, z.level, z.index, art, uhrStarten]);
+
   const beiErgebnis = useCallback(
     (richtig: boolean) => {
-      // Doppelte Meldungen zur selben Aufgabe verwerfen, bevor ein Ton
-      // läuft: `aufgabeAbschliessen` ist danach ein No-op, der Ton wäre
-      // aber trotzdem zu hören gewesen.
-      if (z.ergebnis !== null || z.vorbei) return;
-      // Der Ton klettert mit der Serie eine Stufe höher — dasselbe Signal
-      // wie die wachsende Punktzahl, nur hörbar (zweites Argument von
-      // `sfx`, wie bei Pair Up). `z.serie` ist die Serie **vor** dieser
-      // Antwort, die erste richtige bleibt also der Grundton.
+      // Doppelte Meldungen verwerfen, bevor ein Ton läuft.
+      if (z.ergebnis !== null || z.vorbei || !art) return;
+      const sekunden = startRef.current === null ? 0 : (performance.now() - startRef.current) / 1000;
+      // Der Ton klettert mit der Serie. `z.serie` ist die Serie vor dieser Antwort.
       if (richtig) sfx('gut', Math.min(12, z.serie * 2));
       else sfx('schlecht');
-      setZ((alt) => aufgabeAbschliessen(alt, richtig));
+      setZ(aufgabeAbschliessen(z, richtig, 1 - sekunden / ZEIT[art]));
     },
-    [z.ergebnis, z.serie, z.vorbei],
+    [z, art],
   );
 
-  const beiZahlAntwort = useCallback(
-    (index: 0 | 1 | 2 | 3, richtigIndex: 0 | 1 | 2 | 3) => {
-      setAusgewaehlt(index);
-      beiErgebnis(index === richtigIndex);
-    },
-    [beiErgebnis],
-  );
+  const beiZahlAntwort = (index: 0 | 1 | 2 | 3, richtigIndex: 0 | 1 | 2 | 3) => {
+    setAusgewaehlt(index);
+    beiErgebnis(index === richtigIndex);
+  };
 
   const beiWeiter = useCallback(() => setZ((alt) => naechsteAufgabe(alt)), []);
+
+  // Richtig gelöst geht es von allein weiter, das hält den Schwung. Nach einem Fehler nicht:
+  // Dort steht die Auflösung, und wer sie lesen will, soll die Zeit dafür haben.
+  useEffect(() => {
+    if (z.ergebnis !== true || z.vorbei) return;
+    const uhr = window.setTimeout(beiWeiter, WEITER_MS);
+    return () => window.clearTimeout(uhr);
+  }, [z.ergebnis, z.vorbei, z.index, beiWeiter]);
 
   const beiLevelWechsel = useCallback((neu: number) => {
     // Im Duell steht das Level fest — sonst könnte man sich das
@@ -144,7 +191,7 @@ export function Gehirnjogging({
     return (
       <Startbildschirm
         titel="Brain Blitz"
-        untertitel="Rechnen, merken, Muster erkennen."
+        untertitel="Sieben Sorten Kopfnüsse, bunt gemischt. Schnell sein gibt Extrapunkte."
         bestScore={bestScore}
         verlauf="linear-gradient(160deg, #f59e0b 0%, #db2777 48%, #6d28d9 100%)"
         deko={DEKO}
@@ -159,6 +206,8 @@ export function Gehirnjogging({
   if (!aufgabe) return null;
 
   const beantwortet = z.ergebnis !== null;
+  // Neue Aufgabe, neue Anzeige: Auch ein Levelwechsel bei gleichem Index muss sie frisch aufbauen.
+  const schluessel = `${z.level}-${z.index}`;
 
   return (
     <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3">
@@ -184,23 +233,47 @@ export function Gehirnjogging({
             ›
           </button>
         </div>
-        <span className="text-gedaempft">
-          Aufgabe {z.index + 1} / {z.aufgaben.length}
-        </span>
+        <span className="h-5 font-bold text-fokus tabular-nums">{z.serie >= 2 && `Serie ×${z.serie}`}</span>
       </div>
 
+      {/* Ein Punkt je Aufgabe, mit Haken oder Kreuz — nicht nur grün oder rot. */}
       <div
-        className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-flaeche-hoch"
-        role="progressbar"
-        aria-label="Fortschritt in dieser Runde"
-        aria-valuemin={0}
-        aria-valuemax={z.aufgaben.length}
-        aria-valuenow={z.index}
+        className="flex w-full max-w-md gap-1.5"
+        role="img"
+        aria-label={`Aufgabe ${z.index + 1} von ${z.aufgaben.length}, ${z.verlauf.filter(Boolean).length} richtig`}
       >
-        <div
-          className="h-full rounded-full bg-fokus transition-[width] duration-200"
-          style={{ width: `${(z.index / z.aufgaben.length) * 100}%` }}
-        />
+        {z.aufgaben.map((_, i) => {
+          const ergebnis = z.verlauf[i];
+          return (
+            <span
+              key={i}
+              className="grid h-5 flex-1 place-items-center rounded-md border text-xs font-black text-white"
+              style={{
+                backgroundColor: ergebnis === undefined ? 'var(--color-flaeche)' : ergebnis ? '#15803d' : '#b91c1c',
+                borderColor: i === z.index ? 'var(--color-fokus)' : 'transparent',
+              }}
+            >
+              {ergebnis === undefined ? '' : ergebnis ? '✓' : '✗'}
+            </span>
+          );
+        })}
+      </div>
+
+      {/* Der Zeitbalken ist nur ein Bonus: Ist er leer, passiert nichts. */}
+      <div className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-flaeche" aria-hidden="true">
+        {art && (
+          <div
+            key={`${z.level}-${z.index}-${uhrLaeuft}`}
+            className={`h-full origin-left rounded-full ${uhrLaeuft ? 'zeitbalken' : ''}`}
+            style={
+              {
+                '--dauer': `${ZEIT[art]}s`,
+                backgroundColor: 'var(--spielfarbe, var(--color-fokus))',
+                animationPlayState: z.ergebnis === null ? 'running' : 'paused',
+              } as CSSProperties
+            }
+          />
+        )}
       </div>
 
       {/* Die Bühne wie in den anderen Spielen: Sie bringt den farbigen
@@ -225,61 +298,80 @@ export function Gehirnjogging({
           <Punktegewinn gewinn={gewinn} />
 
           <div className="flex min-h-0 w-full flex-col items-center gap-2 overflow-y-auto">
-            <span className="text-xs font-medium tracking-wide text-gedaempft uppercase">
-              {VARIANTEN_NAMEN[z.variante]}
-            </span>
+            {frage(aufgabe) && <h2 className="pb-1 text-center text-lg leading-tight font-bold">{frage(aufgabe)}</h2>}
 
             {aufgabe.art === 'kopfrechnen' && (
-              <KopfrechnenAnzeige
-                aufgabe={aufgabe.daten}
-                ausgewaehlt={ausgewaehlt}
-                onWaehlen={(i) => beiZahlAntwort(i, aufgabe.daten.richtig)}
-              />
+              <p className="pb-4 [@media(max-height:620px)]:pb-1 text-5xl font-black tabular-nums">{minus(aufgabe.daten.text)}</p>
+            )}
+            {aufgabe.art === 'zeichen' && (
+              <p
+                className="flex flex-wrap items-center justify-center gap-3 max-[359px]:gap-1.5 max-[359px]:text-2xl pb-4 [@media(max-height:620px)]:pb-1 [@media(max-height:620px)]:pb-1 text-4xl font-black tabular-nums"
+                aria-label={`${aufgabe.daten.links}, Zeichen fehlt, ${aufgabe.daten.rechts}`}
+              >
+                {aufgabe.daten.links}
+                <span className="grid size-12 place-items-center rounded-xl border-2 border-dashed border-fokus text-fokus">
+                  {beantwortet ? aufgabe.daten.antworten[aufgabe.daten.richtig] : '?'}
+                </span>
+                {aufgabe.daten.rechts}
+              </p>
             )}
             {aufgabe.art === 'muster' && (
-              <MusterAnzeige
-                aufgabe={aufgabe.daten}
+              <p
+                className="flex flex-wrap items-center justify-center gap-2 pb-4 [@media(max-height:620px)]:pb-1 [@media(max-height:620px)]:pb-1 text-2xl font-black tabular-nums"
+                aria-label={`${aufgabe.daten.folge.join(', ')}, was kommt als Nächstes?`}
+              >
+                {[...aufgabe.daten.folge, '?'].map((n, i) => (
+                  <span
+                    key={i}
+                    className={`grid h-13 min-w-13 place-items-center rounded-xl border-2 px-2 ${n === '?' ? 'border-dashed border-fokus text-fokus' : 'border-rand bg-flaeche'}`}
+                  >
+                    {n === '?' && beantwortet ? aufgabe.daten.antworten[aufgabe.daten.richtig] : n}
+                  </span>
+                ))}
+              </p>
+            )}
+            {(aufgabe.art === 'kopfrechnen' || aufgabe.art === 'zeichen' || aufgabe.art === 'muster') && (
+              <ZahlAntworten
+                antworten={aufgabe.daten.antworten}
+                richtig={aufgabe.daten.richtig}
                 ausgewaehlt={ausgewaehlt}
                 onWaehlen={(i) => beiZahlAntwort(i, aufgabe.daten.richtig)}
               />
             )}
+            {aufgabe.art === 'anders' && (
+              <AndersAnzeige key={schluessel} aufgabe={aufgabe.daten} onFertig={beiErgebnis} />
+            )}
+            {aufgabe.art === 'reihe' && (
+              <ReiheAnzeige key={schluessel} aufgabe={aufgabe.daten} onFertig={beiErgebnis} />
+            )}
+            {aufgabe.art === 'felder' && (
+              <FelderAnzeige key={schluessel} aufgabe={aufgabe.daten} onBereit={uhrStarten} onFertig={beiErgebnis} />
+            )}
             {aufgabe.art === 'merkfolgen' && (
-              <MerkfolgenAnzeige
-                key={`${z.level}-${z.index}`}
-                aufgabe={aufgabe.daten}
-                reducedMotion={settings.reducedMotion}
-                onFertig={beiErgebnis}
-              />
+              <MerkfolgenAnzeige key={schluessel} aufgabe={aufgabe.daten} onBereit={uhrStarten} onFertig={beiErgebnis} />
             )}
           </div>
         </div>
       </div>
 
-      {beantwortet && !z.vorbei && (
-        <button
-          type="button"
-          onClick={beiWeiter}
-          autoFocus
-          className="spielknopf spielknopf-gross text-grund"
-          style={{ backgroundColor: 'var(--color-fokus)' }}
-        >
-          Weiter
-        </button>
-      )}
-
-      <p className="flex items-center gap-3 text-sm text-gedaempft">
-        <span>Richtig gelöst: {z.richtigeAnzahl}</span>
-        {/* Die Serie steuert die Punkte je Antwort (`punkteFuerAntwort` in
-            logik.ts), war aber nirgends zu sehen — der Spieler konnte nicht
-            wissen, warum dieselbe richtige Antwort mal 10 und mal 18 Punkte
-            gibt. Bewusst kein Komboherz: Eine Runde hat fünf Aufgaben, die
-            Serie kommt also höchstens auf 5, und dafür ist ein 86 Pixel
-            großer Aufsatz über dem Aufgabenbereich zu viel Gerät für zu
-            wenig Aussage. Als Wort und Zahl, nicht als Farbe allein. */}
-        {z.serie >= 2 && (
-          <span className="font-bold text-fokus tabular-nums">Serie ×{z.serie}</span>
+      {/* Feste Höhe, damit die Aufgabe beim Antworten nicht springt. */}
+      <div className="flex h-24 w-full [@media(max-height:620px)]:h-20 max-w-md flex-col items-center justify-center gap-2" aria-live="polite">
+        {z.ergebnis === true && <p className="text-lg font-black" style={{ color: '#4ade80' }}>✓ Richtig!</p>}
+        {z.ergebnis === false && !z.vorbei && (
+          <>
+            <p className="text-center font-semibold">{aufloesung(aufgabe)}</p>
+            <button
+              type="button"
+              onClick={beiWeiter}
+              autoFocus
+              className="spielknopf spielknopf-gross text-grund"
+              style={{ backgroundColor: 'var(--color-fokus)' }}
+            >
+              Weiter
+            </button>
+          </>
         )}
-      </p>
+      </div>
 
       {settings.reducedMotion && <span className="sr-only">Animationen sind reduziert.</span>}
     </div>

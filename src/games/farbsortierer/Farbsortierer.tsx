@@ -8,13 +8,19 @@ import type { GameProps } from '../../core/types';
 import {
   KAPAZITAET,
   extraRoehrchenHinzufuegen,
+  istKnobelLevel,
+  istNebelLevel,
+  kannGiessen,
   neuesLevel,
-  punkteFuerLoesung,
+  punkteFuerStand,
+  tippNehmen,
   roehrchenAntippen,
   roehrchenFertig,
   zurueck,
 } from './logik';
 import type { Zustand } from './logik';
+import { loesen } from './loeser';
+import type { Zug } from './loeser';
 import {
   ROEHRCHEN_BREITE,
   ROEHRCHEN_HOEHE,
@@ -83,10 +89,11 @@ function beschreibung(
   index: number,
   inhalt: readonly number[],
   palette: readonly FarbEintrag[],
+  verdeckt: number,
 ): string {
   const basis = `Röhrchen ${index + 1}`;
   if (inhalt.length === 0) return `${basis}, leer`;
-  return `${basis}, von unten nach oben: ${inhalt.map((f) => palette[f]?.name ?? '').join(', ')}`;
+  return `${basis}, von unten nach oben: ${inhalt.map((f, i) => (i < verdeckt ? 'verdeckt' : (palette[f]?.name ?? ''))).join(', ')}`;
 }
 
 /**
@@ -193,8 +200,12 @@ export function Farbsortierer({
   // Nach „Nochmal" (= nächstes Level) direkt weiterspielen statt wieder
   // über den Startbildschirm zu gehen — der gehört nur ans Betreten.
   const [gestartet, setGestartet] = useState(!istErsteRunde);
-  const [z, setZ] = useState<Zustand>(() => neuesLevel(festesLevel ?? levelStand.anfang(startLevel)));
+  const [z, setZ] = useState<Zustand>(() => neuesLevel(festesLevel ?? (globalThis as { __pourLevel?: number }).__pourLevel ?? levelStand.anfang(startLevel)));
   const [guss, setGuss] = useState<Guss | null>(null);
+  /** Der vorgeschlagene Zug, bis der nächste gemacht ist. */
+  const [tipp, setTipp] = useState<Zug | null>(null);
+  /** Aus dieser Stellung führt kein Weg mehr zum Ziel. */
+  const [sackgasse, setSackgasse] = useState(false);
   /** Läuft, wenn ein Antippen ins Leere ging — das Röhrchen wackelt kurz. */
   const [fehlanzeige, setFehlanzeige] = useState<{ index: number; t: number } | null>(null);
 
@@ -237,9 +248,14 @@ export function Farbsortierer({
     [z.level, z.farbenAnzahl],
   );
 
+  const noch = punkteFuerStand(z);
+
   const beiAntippen = useCallback(
     (index: number) => {
-      if (guss || z.geloest) return;
+      if (z.geloest) return;
+      // Wer weitertippt, wartet nicht auf die Gießbewegung: Der Zug ist längst
+      // gerechnet, sie wird einfach zu Ende gesprungen.
+      setGuss(null);
 
       const quelleVorher = z.ausgewaehlt;
       const nachher = roehrchenAntippen(z, index);
@@ -267,6 +283,8 @@ export function Farbsortierer({
       const nachherNach = nachher.roehrchen[index]!;
 
       setZ(nachher);
+      setTipp(null);
+      setSackgasse(false);
       sfx('gut');
 
       setGuss({
@@ -281,7 +299,7 @@ export function Farbsortierer({
         dauerMs: GIESS_DAUER_MS,
       });
     },
-    [z, guss, settings.reducedMotion],
+    [z, settings.reducedMotion],
   );
 
   useGameLoop(
@@ -311,8 +329,24 @@ export function Farbsortierer({
     // aussieht. Erklärt wird er im Spiel selbst: der Zugzähler in der
     // Leiste und der Satz im Hilfetext gehören zu dieser Zeile dazu.
     if (!gestartet) return;
-    onScore(punkteFuerLoesung(z.zuege, z.farbenAnzahl));
-  }, [gestartet, z.zuege, z.farbenAnzahl, onScore]);
+    onScore(noch);
+  }, [gestartet, noch, onScore]);
+
+  /*
+   * Nach jedem Zug prüfen, ob es überhaupt noch geht. Ohne diese Meldung schiebt man
+   * minutenlang in einer verlorenen Stellung hin und her. Erst nach dem Gießen und
+   * etwas später: Auf einem alten iPad kostet die Suche spürbar Zeit.
+   */
+  useEffect(() => {
+    if (!gestartet || guss || z.geloest || z.zuege === 0) return;
+    const uhr = window.setTimeout(() => {
+      if (!loesen(z.roehrchen, KAPAZITAET, 120).bewiesenUnloesbar) return;
+      setSackgasse(true);
+      sfx('schlecht');
+      haptik('fehler');
+    }, 350);
+    return () => window.clearTimeout(uhr);
+  }, [gestartet, guss === null, z.roehrchen, z.geloest, z.zuege]);
 
   useEffect(() => {
     if (z.geloest && !guss) {
@@ -320,7 +354,7 @@ export function Farbsortierer({
       // "Nochmal" im Vorbei-Bildschirm der Hülle startet damit automatisch
       // das nächste Level, nicht wieder dasselbe.
       if (festesLevel === undefined) meldeLevel(z.level + 1);
-      onGameOver(punkteFuerLoesung(z.zuege, z.farbenAnzahl));
+      onGameOver(noch);
     }
     // Absichtlich nur an geloest/guss gebunden — onGameOver darf nur einmal kommen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -359,28 +393,52 @@ export function Farbsortierer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fertige.join(','), !!guss]);
 
-  const beiZurueck = useCallback(() => {
-    if (!guss) setZ((alt) => zurueck(alt));
-  }, [guss]);
+  /** Alles, was zur alten Stellung gehörte, ist mit ihr hinfällig. */
+  const stellungWechseln = (neu: Zustand) => {
+    setGuss(null);
+    setTipp(null);
+    setSackgasse(false);
+    setZ(neu);
+  };
 
-  const beiExtraRoehrchen = useCallback(() => {
-    if (!guss) setZ((alt) => extraRoehrchenHinzufuegen(alt));
-  }, [guss]);
+  const beiZurueck = () => stellungWechseln(zurueck(z));
+  const beiExtraRoehrchen = () => stellungWechseln(extraRoehrchenHinzufuegen(z));
+
+  const beiTipp = () => {
+    // Derselbe Tipp noch einmal kostet nichts, er wird nur wieder ausgewählt.
+    if (tipp) {
+      setZ({ ...z, ausgewaehlt: tipp.von });
+      return;
+    }
+    const { zuege } = loesen(z.roehrchen);
+    const erster = zuege?.[0];
+    setGuss(null);
+    if (!erster) {
+      setSackgasse(true);
+      return;
+    }
+    sfx('klick');
+    setTipp(erster);
+    setZ(tippNehmen(z, erster.von));
+  };
 
   // Freie Levelwahl — "gleiche Levelnummer, gleiches Rätsel" soll man auch
   // gezielt ansteuern können, nicht nur der Reihe nach durchspielen.
-  const beiLevelWechsel = useCallback(
-    (neu: number) => {
+  const beiLevelWechsel = (neu: number) => {
     // Im Duell steht das Level fest — sonst könnte man sich das
     // leichteste aussuchen und der Vergleich wäre wertlos.
-    if (festesLevel !== undefined) return;
-      if (guss) return;
-      const geklemmt = Math.max(1, neu);
-      meldeLevel(geklemmt);
-      setZ(neuesLevel(geklemmt));
-    },
-    [guss],
-  );
+    if (festesLevel !== undefined || z.geloest) return;
+    const geklemmt = Math.max(1, neu);
+    meldeLevel(geklemmt);
+    stellungWechseln(neuesLevel(geklemmt));
+  };
+
+  const art = istKnobelLevel(z.level)
+    ? 'Knobel-Level: nur ein leeres Röhrchen'
+    : istNebelLevel(z.level)
+      ? 'Verdeckte Schichten: Was unten liegt, siehst du erst beim Umfüllen'
+      : null;
+  const ausgewaehlt = z.ausgewaehlt === null ? null : z.roehrchen[z.ausgewaehlt]!;
 
   const breite = rasterBreite(z.roehrchen.length, buehnenVerhaeltnis);
   // Über der obersten Reihe bleibt Platz für das fliegende Röhrchen: Beim
@@ -429,14 +487,14 @@ export function Farbsortierer({
     <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3">
       <FarbMusterDefs />
 
-      <div className="flex w-full max-w-md flex-wrap items-center justify-between gap-2 text-sm">
+      <div className="flex w-full max-w-md items-center justify-between gap-1 text-sm">
         <div className="flex items-center gap-1 font-semibold text-gedaempft">
           <button
             type="button"
             onClick={() => beiLevelWechsel(z.level - 1)}
             // Im Duell steht das Level fest — dann muss auch dieser Pfeil
             // gesperrt aussehen und nicht nur wirkungslos klicken.
-            disabled={z.level <= 1 || !!guss || festesLevel !== undefined}
+            disabled={z.level <= 1 || festesLevel !== undefined}
             aria-label="Voriges Level"
             className="spielknopf text-base leading-none transition-transform active:scale-95"
           >
@@ -446,44 +504,26 @@ export function Farbsortierer({
           <button
             type="button"
             onClick={() => beiLevelWechsel(z.level + 1)}
-            disabled={!!guss || festesLevel !== undefined}
+            disabled={festesLevel !== undefined}
             aria-label="Nächstes Level"
             className="spielknopf text-base leading-none transition-transform active:scale-95"
           >
             ›
           </button>
-          {/* Der Zugzähler erklärt die Kopfzeile: Dort zählen die Punkte
-              mit jedem Zug herunter, und ohne diese Zahl daneben sieht das
-              aus wie Punkteverlust ohne Grund. */}
-          <span className="ml-1 w-16 text-center tabular-nums">
-            {z.zuege} {z.zuege === 1 ? 'Zug' : 'Züge'}
-          </span>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={beiZurueck}
-            disabled={z.verlauf.length === 0 || !!guss}
-            className="spielknopf"
-          >
-            <span aria-hidden="true">↩</span> Zurück
-          </button>
-          <button
-            type="button"
-            onClick={beiExtraRoehrchen}
-            disabled={z.extraRoehrchenUebrig === 0 || !!guss}
-            className="spielknopf"
-          >
-            + Röhrchen
-          </button>
-        </div>
+        {/* Der Zugzähler erklärt die Kopfzeile: Dort zählen die Punkte mit jedem Zug
+            herunter, und ohne diese Zahl daneben sähe das nach Verlust ohne Grund aus. */}
+        <span className="tabular-nums text-gedaempft max-[359px]:text-xs">
+          <b className="text-text">{z.zuege}</b> {z.zuege === 1 ? 'Zug' : 'Züge'} · Bestmarke{' '}
+          <b className="text-text">{z.par}</b>
+        </span>
       </div>
 
       <div className="spielbuehne" ref={buehneRef}>
       <svg
         viewBox={`0 ${-flugLuftOben} ${breite} ${hoehe}`}
         role="group"
-        aria-label={`Farbsortierer, Level ${z.level}. ${z.zuege} ${z.zuege === 1 ? 'Zug' : 'Züge'}, noch ${punkteFuerLoesung(z.zuege, z.farbenAnzahl)} Punkte zu holen. ${z.roehrchen.map((r, i) => beschreibung(i, r, palette)).join('. ')}.`}
+        aria-label={`Farbsortierer, Level ${z.level}. ${z.zuege} ${z.zuege === 1 ? 'Zug' : 'Züge'}, Bestmarke ${z.par}, noch ${noch} Punkte zu holen. ${z.roehrchen.map((r, i) => beschreibung(i, r, palette, z.verdeckt[i] ?? 0)).join('. ')}.`}
         className="spielbrett"
         // `overflow: visible`, weil Deckel und Konfetti über den Rand des
         // Kastens hinausragen dürfen.
@@ -500,19 +540,29 @@ export function Farbsortierer({
               transform={`translate(${pos.x + ruettelVersatz(i)} ${pos.y})`}
               role="button"
               tabIndex={istVon ? -1 : 0}
-              aria-label={beschreibung(i, inhalt, palette)}
-              aria-disabled={!!guss}
+              aria-label={beschreibung(i, inhalt, palette, z.verdeckt[i] ?? 0)}
               onClick={() => beiAntippen(i)}
+              // Kein Fokusrahmen nach dem Tippen; mit der Tastatur bleibt er.
+              onMouseDown={(e) => e.preventDefault()}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   beiAntippen(i);
                 }
               }}
-              style={{ cursor: guss ? 'default' : 'pointer' }}
+              style={{ cursor: 'pointer' }}
             >
+              {/* Fläche zum Treffen: Der Zwischenraum gehört zum Röhrchen daneben. */}
+              <rect x={-11} y={-14} width={ROEHRCHEN_BREITE + 22} height={ROEHRCHEN_HOEHE + 24} fill="transparent" />
+              <g
+                style={{
+                  transform: z.ausgewaehlt === i ? 'translateY(-16px)' : 'none',
+                  transition: settings.reducedMotion ? 'none' : 'transform 140ms var(--kurve-raus)',
+                }}
+              >
               <Roehrchen
                 farben={istVon ? [] : istNach ? guss!.vorherNach : inhalt}
+                verdeckt={istVon ? 0 : (z.verdeckt[i] ?? 0)}
                 kapazitaet={KAPAZITAET}
                 palette={palette}
                 ausgewaehlt={z.ausgewaehlt === i}
@@ -524,7 +574,23 @@ export function Farbsortierer({
                     : undefined
                 }
               />
-              {feiern.includes(i) && <Konfetti ruhig={settings.reducedMotion} />}
+              </g>
+              {/* Wohin kann das ausgewählte? Beim Tipp ist genau ein Pfeil gold und
+                  größer. Im Glas ist dort immer Platz, sonst wäre es kein Ziel. */}
+              {!istVon && !istNach && ausgewaehlt && z.ausgewaehlt !== i && kannGiessen(ausgewaehlt, inhalt) && (
+                <path
+                  d="M-9,-7 L9,-7 L0,5 Z"
+                  transform={`translate(${ROEHRCHEN_BREITE / 2} 24) scale(${tipp?.nach === i ? 1.9 : 1})`}
+                  fill={tipp?.nach === i ? '#facc15' : 'white'}
+                  opacity={tipp && tipp.nach !== i ? 0.25 : 0.9}
+                  strokeLinejoin="round"
+                />
+              )}
+              {feiern.includes(i) && (
+                <g pointerEvents="none">
+                  <Konfetti ruhig={settings.reducedMotion} />
+                </g>
+              )}
             </g>
           );
         })}
@@ -534,10 +600,12 @@ export function Farbsortierer({
             exakt an der gezeichneten Öffnung. */}
         {guss && flug && (
           <g
+            pointerEvents="none"
             transform={`translate(${flug.position.x} ${flug.position.y}) rotate(${flug.winkelGrad} ${ROEHRCHEN_BREITE / 2} ${ROEHRCHEN_HOEHE * 0.32})`}
           >
             <Roehrchen
               farben={guss.nachherVon}
+              verdeckt={z.verdeckt[guss.von] ?? 0}
               kapazitaet={KAPAZITAET}
               palette={palette}
               teilschicht={{ farbe: guss.farbe, hoehe: (1 - giessAnteil) * guss.anzahl * SCHICHTHOEHE }}
@@ -550,7 +618,7 @@ export function Farbsortierer({
         )}
 
         {strahlSichtbar && kante && (
-          <g aria-hidden="true">
+          <g aria-hidden="true" pointerEvents="none">
             <path
               d={`M ${kante.x - 2.5},${kante.y}
                   Q ${(kante.x + zielMitteX) / 2 + wackeln},${(kante.y + zielOberflaeche) / 2} ${zielMitteX - 1.5},${zielOberflaeche}
@@ -566,15 +634,43 @@ export function Farbsortierer({
       </svg>
       </div>
 
-      <p className="nur-bei-platz max-w-md text-center text-xs text-gedaempft">
-        Antippen wählt ein Röhrchen, nochmal Antippen gießt hinein. Je weniger
-        Züge du brauchst, desto mehr Punkte gibt es — oben steht, wie viele
-        gerade noch zu holen sind.
-        <br />
-        Gelöst? „Nochmal" im nächsten Bildschirm startet automatisch das
-        nächste Level — mit den Pfeilen oben lässt sich auch direkt ein
-        bestimmtes Level ansteuern.
+      {/* Feste Höhe, damit das Brett nicht springt, wenn eine Meldung kommt. */}
+      <p
+        role="status"
+        className="flex h-9 max-w-md items-center text-center text-sm leading-tight font-semibold"
+        style={{ color: sackgasse ? '#fcd34d' : 'var(--color-gedaempft)' }}
+      >
+        {sackgasse
+          ? `Hier geht es nicht mehr weiter. Nimm Rückgängig${z.extraRoehrchenUebrig > 0 ? ' oder ein Röhrchen dazu' : ''}.`
+          : tipp
+            ? 'Tippe auf das Röhrchen mit dem gelben Pfeil.'
+            : z.zuege === 0
+              ? (art ?? 'Röhrchen antippen, dann das Ziel antippen.')
+              : ''}
       </p>
+
+      <div className="grid w-full max-w-md grid-cols-3 gap-2 text-sm">
+        <button
+          type="button"
+          onClick={beiZurueck}
+          disabled={z.verlauf.length === 0 || z.geloest}
+          className="spielknopf"
+          style={sackgasse ? { borderColor: '#fcd34d', color: '#fcd34d' } : undefined}
+        >
+          Rückgängig
+        </button>
+        <button type="button" onClick={beiTipp} disabled={z.geloest} className="spielknopf">
+          Tipp <span className="text-xs opacity-70">−36</span>
+        </button>
+        <button
+          type="button"
+          onClick={beiExtraRoehrchen}
+          disabled={z.extraRoehrchenUebrig === 0 || z.geloest}
+          className="spielknopf"
+        >
+          + Röhrchen
+        </button>
+      </div>
 
       {settings.reducedMotion && <span className="sr-only">Animationen sind reduziert.</span>}
     </div>

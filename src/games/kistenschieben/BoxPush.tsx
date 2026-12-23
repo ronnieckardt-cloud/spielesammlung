@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, PointerEvent } from 'react';
 import { useInput } from '../../core/useInput';
 import { levelstand } from '../../core/levelstand';
 import { Steuerkreuz } from '../../core/Steuerkreuz';
@@ -10,52 +10,39 @@ import { sfx } from '../../core/sfx';
 import type { GameProps } from '../../core/types';
 import {
   LEVEL_ANZAHL,
+  TIPP_KOSTEN,
+  VERSATZ,
+  alsFeld,
   alsPunkt,
+  bestmarke,
   gehen,
   neuesLevel,
   neustart,
-  punkteFuerZuege,
+  punkteFuerStand,
   stufe,
+  wegZu,
   zurueck,
 } from './logik';
 import type { Richtung, Zustand } from './logik';
-import { FERTIG, FERTIG_RAND, HOLZ, HOLZ_BAND, HOLZ_RAND, ZIELRING } from './farben';
+import { lebendigeFelder, naechsterSchub } from './loeser';
+import type { Schub } from './loeser';
+import { FELD, Kiste, Raum, Schieber, TippPfeil, ortFuer } from './Zeichnung';
 import { KistenIcon } from './Icon';
 
 /**
  * Box Push — Kisten auf ihre Zielfelder schieben.
  *
- * Das erste Spiel der Sammlung, in dem man einen Zug wirklich **verbauen**
- * kann: Eine Kiste lässt sich nur schieben, nie ziehen. Steht sie in der
- * Ecke, bleibt sie dort. Deshalb sind Zurück und Neustart hier keine
- * Bequemlichkeit, sondern Teil der Regeln.
+ * Hier kann man sich einen Zug wirklich **verbauen**: Eine Kiste lässt sich nur schieben, nie
+ * ziehen. Deshalb gehört „Rückgängig" zu den Regeln, und das Spiel sagt sofort, wenn es nicht
+ * mehr weitergeht — ohne diese Meldung schiebt ein Kind zehn Minuten in einer verlorenen Lage.
  *
- * Gerechnet wird in `logik.ts`, die Level stehen als Textraster in
- * `level.ts` — beides ohne Browser geprüft, samt Suchlauf, der jedes Level
- * wirklich löst.
+ * Gerechnet wird in `logik.ts` und `loeser.ts`, gezeichnet in `Zeichnung.tsx`.
  */
 
-/** Kantenlänge eines Feldes im Zeichensystem. */
-const FELD = 10;
+/** Tempo beim Laufen zu einem angetippten Feld. */
+const SCHRITT_MS = 85;
 
-/**
- * Wie lange eine Kiste (und der Schieber) von Feld zu Feld **fährt**.
- *
- * Vorher sprangen beide ohne jede Bewegung um — der Schub, das Kernstück
- * des Spiels, war optisch überhaupt nicht zu sehen; die zweite Tonspur war
- * die einzige Rückmeldung. 130 ms sind lang genug, dass man die Richtung
- * sieht, und kurz genug, dass sich schnelles Spielen nicht zäh anfühlt.
- */
-const SCHUB_MS = 130;
-
-/**
- * Welche Levelnummer als Nächstes drankommt.
- *
- * Der Baustein hält den Stand für die Sitzung (damit „Nochmal" weiterzählt)
- * **und** überträgt ihn beim ersten Betreten aus dem Speicher der Hülle.
- * Vorher war das eine nackte Modul-Variable — die überlebte kein Schließen
- * der App, und man fing jedes Mal bei Level 1 an.
- */
+/** Hält die Levelnummer über „Nochmal" hinweg und übernimmt sie beim Betreten aus dem Speicher. */
 const levelStand = levelstand();
 
 const DEKO: readonly DekoTeil[] = [
@@ -73,125 +60,7 @@ function DekoKiste() {
   );
 }
 
-/**
- * Fährt ein Spielteil an seinen Platz, statt es dorthin springen zu lassen.
- *
- * Bewusst als CSS-`transform` und nicht als `transform`-Attribut: Nur die
- * CSS-Eigenschaft lässt sich mit `transition` überblenden. Denselben Griff
- * benutzt Even Cut für seine Formhälften.
- *
- * Bei „weniger Bewegung" fällt der Übergang weg, das Teil steht dann sofort
- * am Ziel — es verschwindet nichts, es dauert nur nicht.
- */
-function fahrt(x: number, y: number, ruhig: boolean): CSSProperties {
-  return {
-    transform: `translate(${x}px, ${y}px)`,
-    transition: ruhig ? undefined : `transform ${SCHUB_MS}ms ease-out`,
-  };
-}
-
-/**
- * Eine Kiste. Helles Holz mit Diagonalbändern — dieselbe Machart wie der
- * Glanzstein in Block Burst: Schatten unten, Lichtkante oben, damit sie
- * nicht flach wirkt.
- *
- * Die Farben stehen in `farben.ts`, nicht hier: Dieselbe Kiste wird an drei
- * Stellen gezeichnet (Spiel, Startbildschirm-Deko, App-Symbol), und genau
- * daran ist es schon einmal auseinandergelaufen.
- *
- * Eine Kiste auf ihrem Zielfeld wird nicht nur golden, sie bekommt statt der
- * Bänder einen **Haken**. Farbe darf nie das einzige Merkmal sein.
- */
-function Kiste({
-  x,
-  y,
-  groesse,
-  aufZiel,
-  ruhig = true,
-}: {
-  x: number;
-  y: number;
-  groesse: number;
-  aufZiel: boolean;
-  ruhig?: boolean;
-}) {
-  const rand = groesse * 0.09;
-  return (
-    <g style={fahrt(x, y, ruhig)}>
-      <rect
-        x={rand}
-        y={rand}
-        width={groesse - rand * 2}
-        height={groesse - rand * 2}
-        rx={groesse * 0.12}
-        fill={aufZiel ? FERTIG : HOLZ}
-        stroke={aufZiel ? FERTIG_RAND : HOLZ_RAND}
-        strokeWidth={groesse * 0.07}
-      />
-      {aufZiel ? (
-        /* Der Haken: „diese hier sitzt". */
-        <path
-          d={`M ${groesse * 0.29} ${groesse * 0.5}
-              L ${groesse * 0.44} ${groesse * 0.66}
-              L ${groesse * 0.72} ${groesse * 0.34}`}
-          fill="none"
-          stroke={FERTIG_RAND}
-          strokeWidth={groesse * 0.1}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ) : (
-        /* Die beiden Bänder über Eck — daran erkennt man eine Kiste sofort. */
-        <path
-          d={`M ${rand} ${rand} L ${groesse - rand} ${groesse - rand}
-              M ${groesse - rand} ${rand} L ${rand} ${groesse - rand}`}
-          fill="none"
-          stroke={HOLZ_BAND}
-          strokeWidth={groesse * 0.06}
-          opacity={0.9}
-        />
-      )}
-      {/* Lichtkante oben. */}
-      <path
-        d={`M ${rand * 1.6} ${rand * 1.8} H ${groesse - rand * 1.6}`}
-        stroke="#ffffff"
-        strokeWidth={groesse * 0.05}
-        strokeLinecap="round"
-        opacity={0.5}
-      />
-    </g>
-  );
-}
-
-/** Der Schieber. Bewusst schlicht — die Kisten sind der Star. */
-function Schieber({
-  x,
-  y,
-  groesse,
-  ruhig,
-}: {
-  x: number;
-  y: number;
-  groesse: number;
-  ruhig: boolean;
-}) {
-  const m = groesse / 2;
-  return (
-    <g style={fahrt(x, y, ruhig)}>
-      <ellipse cx={m} cy={groesse * 0.86} rx={groesse * 0.3} ry={groesse * 0.09} opacity={0.28} />
-      <circle cx={m} cy={groesse * 0.34} r={groesse * 0.2} fill="#38bdf8" />
-      <circle cx={m - groesse * 0.06} cy={groesse * 0.3} r={groesse * 0.05} fill="#ffffff" opacity={0.8} />
-      <rect
-        x={m - groesse * 0.19}
-        y={groesse * 0.5}
-        width={groesse * 0.38}
-        height={groesse * 0.32}
-        rx={groesse * 0.12}
-        fill="#2563eb"
-      />
-    </g>
-  );
-}
+const daheim = (z: Zustand) => z.kisten.filter((k) => z.brett.ziel[k]).length;
 
 export function BoxPush({
   onScore,
@@ -204,109 +73,92 @@ export function BoxPush({
   onLevel,
 }: GameProps) {
   /*
-   * Setzt den Sitzungsstand **und** meldet ihn der Hülle, die ihn ablegt.
-   * Vorher stand hier nur die Zuweisung an eine Modul-Variable — die war
-   * beim Schließen der App weg, und Florian fing jedes Mal bei Level 1 an.
-   *
-   * Im Duell (`festesLevel` gesetzt) ruft die Hülle nichts auf: Ein
-   * vorgegebenes Level ist kein Fortschritt und darf den echten Stand
-   * nicht überschreiben.
+   * Im Duell (`festesLevel` gesetzt) wird nichts gemeldet: Ein vorgegebenes Level ist kein
+   * Fortschritt und darf den echten Stand nicht überschreiben.
    */
   const meldeLevel = (n: number) => {
     levelStand.setzen(n);
     onLevel?.(n);
   };
   const [gestartet, setGestartet] = useState(!istErsteRunde);
-  const [z, setZ] = useState<Zustand>(() => neuesLevel(festesLevel ?? levelStand.anfang(startLevel)));
-  // Die Regel im Bild nur beim Betreten des Spiels, nicht nach jedem
-  // „Nochmal": Wer gerade eben gelesen hat, braucht sie nicht wieder.
-  const [zeigeHinweis, setZeigeHinweis] = useState(istErsteRunde);
-  const gemeldet = useRef(false);
-  const { breite, hoehe, wand, ziel } = z.brett;
-  const ruhig = settings.reducedMotion;
-
-  const beiRichtung = useCallback((richtung: Richtung) => {
-    // Die Regel im Bild hat ihren Zweck erfüllt, sobald der erste Zug sitzt.
-    setZeigeHinweis(false);
-
-    /*
-     * **Ton und Stups stehen außerhalb der Updater-Funktion.**
-     *
-     * React darf einen Updater mehrfach aufrufen, und unter `<StrictMode>`
-     * (siehe `main.tsx`) tut es das in der Entwicklung grundsätzlich —
-     * ein `haptik()` darin brummt dann zweimal. Der Updater rechnet jetzt
-     * nur noch und merkt sich das Ergebnis; gemeldet wird es danach,
-     * genau einmal je Zug. Ein doppelter Aufruf überschreibt dabei
-     * denselben Wert, das Ergebnis bleibt also richtig.
-     */
-    let ausgang: 'gesperrt' | 'schritt' | 'schub' | 'eingerastet' | null = null;
-
-    setZ((alt) => {
-      const neu = gehen(alt, richtung);
-      if (neu === alt) {
-        ausgang = 'gesperrt';
-        return alt;
-      }
-      const daheim = (s: Zustand) => s.kisten.filter((k) => s.brett.ziel[k]).length;
-      ausgang =
-        neu.kisten === alt.kisten
-          ? 'schritt'
-          : daheim(neu) > daheim(alt)
-            ? 'eingerastet'
-            : 'schub';
-      return neu;
-    });
-
-    // Vorher passierte bei einem Zug gegen die Wand schlicht gar nichts —
-    // für ein Kind sieht das aus, als hätte die App die Eingabe verpasst.
-    if (ausgang === 'gesperrt') haptik('fehler');
-    // Ein Schub klingt anders als ein Schritt — daran hört man, dass man
-    // gerade etwas bewegt hat, ohne hinzusehen. Rastet eine Kiste dabei auf
-    // ihrem Zielfeld ein, klettert der Ton eine Quinte höher: Das ist der
-    // Augenblick, auf den man hinspielt, und er soll sich abheben.
-    else if (ausgang === 'schritt') sfx('klick');
-    else if (ausgang === 'schub') sfx('gut', 0);
-    else if (ausgang === 'eingerastet') sfx('gut', 7);
+  const [z, zeigen] = useState<Zustand>(() =>
+    neuesLevel(festesLevel ?? (globalThis as { __kistenLevel?: number }).__kistenLevel ?? levelStand.anfang(startLevel)),
+  );
+  /*
+   * Der gültige Stand liegt in einer Ref, React zeigt ihn nur an. Töne und Stupse gehören
+   * nicht in eine Updater-Funktion (React ruft sie mehrfach auf), und beim Laufen über mehrere
+   * Felder muss jeder Schritt den vorigen schon kennen.
+   */
+  const zRef = useRef(z);
+  const setzen = useCallback((neu: Zustand) => {
+    zRef.current = neu;
+    zeigen(neu);
   }, []);
+
+  const [haltung, setHaltung] = useState<{ blick: Richtung; schiebt: boolean }>({ blick: 'unten', schiebt: false });
+  const [tipp, setTipp] = useState<Schub | null>(null);
+  const gemeldet = useRef(false);
+  const laufRef = useRef(0);
+  const { breite, hoehe, ziel } = z.brett;
+  const ruhig = settings.reducedMotion;
+  const nummer = stufe(z.level);
+  const noch = punkteFuerStand(z);
+
+  const anhalten = () => window.clearTimeout(laufRef.current);
+  useEffect(() => anhalten, []);
+
+  const ziehen = useCallback(
+    (richtung: Richtung): boolean => {
+      const alt = zRef.current;
+      const neu = gehen(alt, richtung);
+      const schiebt = neu.kisten !== alt.kisten;
+      setHaltung({ blick: richtung, schiebt });
+      if (neu === alt) {
+        // Ohne Antwort sähe ein Zug gegen die Wand aus, als hätte die App ihn verpasst.
+        haptik('fehler');
+        return false;
+      }
+      setzen(neu);
+      if (!schiebt) sfx('klick');
+      else {
+        setTipp(null);
+        // Rastet eine Kiste ein, klettert der Ton eine Quinte: darauf spielt man hin.
+        sfx('gut', daheim(neu) > daheim(alt) ? 7 : 0);
+      }
+      return true;
+    },
+    [setzen],
+  );
+
+  const beiRichtung = useCallback(
+    (richtung: Richtung) => {
+      anhalten();
+      ziehen(richtung);
+    },
+    [ziehen],
+  );
 
   useInput(
     (aktion) => {
       if (aktion === 'up') beiRichtung('oben');
-      // Ein schneller oder weiter Wisch nach unten kommt hier als `down`
-      // an, weil die Optionen unten `wurf: 'down'` setzen. Vorher wurde
-      // stattdessen `drop` mit umgedeutet — und damit auch die
-      // **Leertaste**, die in `useInput` auf `drop` liegt. In einem
-      // Schiebe-Rätsel kostet jeder Zug Punkte; ein versehentlicher Druck
-      // kostete vier.
       else if (aktion === 'down') beiRichtung('unten');
       else if (aktion === 'left') beiRichtung('links');
       else if (aktion === 'right') beiRichtung('rechts');
     },
     {
       aktiv: gestartet && !z.geloest,
-      // **Kein Wiederholen bei gehaltener Taste.** In einem Schiebe-Rätsel
-      // kostet jeder Zug Punkte, und ein einziger Zug zu viel schiebt eine
-      // Kiste in die Ecke, aus der sie nie wieder herauskommt. Alle 45 ms
-      // einen weiteren Zug auszulösen (die Vorgabe) ist hier also kein
-      // Komfort, sondern eine Falle. Merge Up macht es aus demselben Grund so.
+      // Kein Wiederholen: Ein einziger Zug zu viel schiebt eine Kiste in die Ecke.
       wiederholen: [],
-      // Vier gleichwertige Richtungen, kein „fallen lassen" — siehe oben.
+      // Vier gleichwertige Richtungen, kein „fallen lassen" — sonst wäre die Leertaste ein Zug.
       wurf: 'down',
     },
   );
 
-  /**
-   * Ein Zug je Antippen — auch am Steuerkreuz.
-   *
-   * Das Steuerkreuz bringt seine eigene Wiederholung mit (170 ms, dann alle
-   * 45 ms) und kennt keinen Schalter dafür; es ist ein gemeinsamer Baustein,
-   * an dem hängen alle Spiele. Also wird hier gesperrt statt dort abgeschaltet:
-   * Nach einem angenommenen Zug ist Schluss, bis der Finger wieder hochgeht.
-   * Ein `pointerup` am Fenster ist dafür der verlässliche Auslöser — dasselbe
-   * Ereignis, mit dem das Steuerkreuz auch selbst aufhört zu wiederholen.
+  /*
+   * Ein Zug je Antippen auch am Steuerkreuz. Der gemeinsame Baustein wiederholt beim Halten
+   * und kennt dafür keinen Schalter, also wird hier gesperrt, bis der Finger hochgeht.
    */
   const bereitRef = useRef(true);
-
   useEffect(() => {
     const freigeben = () => {
       bereitRef.current = true;
@@ -318,25 +170,8 @@ export function BoxPush({
       window.removeEventListener('pointercancel', freigeben);
     };
   }, []);
-
   const beiKreuz = useCallback(
     (richtung: Richtung) => {
-      /*
-       * **Nur `bereitRef`, keine Zeitsperre mehr.**
-       *
-       * Hier stand zusätzlich „mindestens 110 ms seit dem letzten Zug",
-       * begründet als Auffangnetz für ein ausbleibendes `pointerup`. Das
-       * konnte es nie sein: Bleibt das `pointerup` aus, steht `bereitRef`
-       * ohnehin dauerhaft auf `false` und **kein** Zug kommt mehr durch —
-       * die Zeit rettet daran nichts. Übrig blieb allein die Nebenwirkung,
-       * dass ab etwa neun Tipps je Sekunde jeder zweite lautlos verfiel:
-       * kein Ton, kein Stups, keine Bewegung. Genau das Verschlucken, das
-       * dieses Spiel an anderer Stelle ausdrücklich abstellt.
-       *
-       * Ein Zug je Fingerdruck sichert `bereitRef` allein zu, und es wird
-       * am **Fenster** freigegeben — ein Loslassen geht dort nicht
-       * verloren, auch nicht neben dem Knopf.
-       */
       if (!bereitRef.current) return;
       bereitRef.current = false;
       beiRichtung(richtung);
@@ -344,33 +179,97 @@ export function BoxPush({
     [beiRichtung],
   );
 
-  // Die Regel blendet sich auch von allein aus — wer erst liest und dann
-  // spielt, soll sie nicht wegtippen müssen.
+  /** Feld antippen: hinlaufen. Kiste direkt daneben antippen: schieben. */
+  const beiFeld = (feld: number) => {
+    anhalten();
+    const stand = zRef.current;
+    if (stand.geloest) return;
+    const abstand = feld - alsFeld(stand.spieler, breite);
+    if (stand.kisten.includes(feld)) {
+      const richtung = (Object.keys(VERSATZ) as Richtung[]).find(
+        (r) => VERSATZ[r].x + VERSATZ[r].y * breite === abstand,
+      );
+      if (richtung) ziehen(richtung);
+      else haptik('fehler');
+      return;
+    }
+    const weg = wegZu(stand, feld);
+    if (!weg) {
+      haptik('fehler');
+      return;
+    }
+    const weiter = () => {
+      const richtung = weg.shift();
+      if (richtung && ziehen(richtung)) laufRef.current = window.setTimeout(weiter, SCHRITT_MS);
+    };
+    weiter();
+  };
+
+  const druckRef = useRef<{ x: number; y: number } | null>(null);
+  const beiLoslassen = (e: PointerEvent<SVGSVGElement>) => {
+    const druck = druckRef.current;
+    druckRef.current = null;
+    // Ein Wisch ist kein Antippen — der hat seinen Zug schon gemacht.
+    if (!druck || Math.hypot(e.clientX - druck.x, e.clientY - druck.y) > 14) return;
+    const kasten = e.currentTarget.getBoundingClientRect();
+    const x = Math.floor(((e.clientX - kasten.left) / kasten.width) * breite);
+    const y = Math.floor(((e.clientY - kasten.top) / kasten.height) * hoehe);
+    if (x >= 0 && y >= 0 && x < breite && y < hoehe) beiFeld(alsFeld({ x, y }, breite));
+  };
+
+  const stellungWechseln = (neu: Zustand) => {
+    anhalten();
+    setTipp(null);
+    setHaltung((h) => ({ ...h, schiebt: false }));
+    setzen(neu);
+  };
+
+  const beiLevel = (n: number) => {
+    if (festesLevel !== undefined || zRef.current.geloest) return;
+    meldeLevel(n);
+    stellungWechseln(neuesLevel(n));
+  };
+
+  /** Führt aus dieser Lage kein Weg mehr ans Ziel? Die Suche braucht wenige Millisekunden. */
+  const verloren = useMemo(
+    () => gestartet && naechsterSchub(z.brett, alsFeld(z.spieler, breite), z.kisten).unloesbar,
+    // Der Spieler ändert daran nichts: Er wechselt seinen Bereich nur durch einen Schub.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gestartet, z.brett, z.kisten],
+  );
+  const lebt = useMemo(() => lebendigeFelder(z.brett), [z.brett]);
   useEffect(() => {
-    if (!gestartet || !zeigeHinweis) return;
-    const uhr = window.setTimeout(() => setZeigeHinweis(false), 6000);
-    return () => window.clearTimeout(uhr);
-  }, [gestartet, zeigeHinweis]);
+    if (!verloren) return;
+    sfx('schlecht');
+    haptik('fehler');
+  }, [verloren]);
+
+  const beiTipp = () => {
+    if (tipp) return; // steht schon da, kostet nicht noch einmal
+    anhalten();
+    const stand = zRef.current;
+    const { schub } = naechsterSchub(stand.brett, alsFeld(stand.spieler, breite), stand.kisten);
+    if (!schub) return;
+    sfx('klick');
+    setTipp(schub);
+    setzen({ ...stand, tipps: stand.tipps + 1 });
+  };
 
   useEffect(() => {
-    // **Laufend**, nicht erst beim Lösen. Vorher stand die ganze Runde über
-    // „Punkte 0" in der Kopfzeile und sprang im Augenblick des Lösens auf den
-    // Endwert — damit war nirgends zu sehen, dass jeder unnötige Zug etwas
-    // kostet. Der Wert ist das, was gerade noch zu holen ist.
-    if (!gestartet) return;
-    onScore(punkteFuerZuege(z.level, z.zuege));
-  }, [gestartet, z.level, z.zuege, onScore]);
+    // Laufend, nicht erst beim Lösen: So sieht man, dass jeder unnötige Zug etwas kostet.
+    if (gestartet) onScore(noch);
+  }, [gestartet, noch, onScore]);
 
   useEffect(() => {
     if (!z.geloest || gemeldet.current) return;
     gemeldet.current = true;
     sfx('stufe');
     if (festesLevel === undefined) meldeLevel(z.level + 1);
-    // Kurz stehen lassen: Der Augenblick, in dem die letzte Kiste einrastet,
-    // ist das, worauf man hingearbeitet hat.
-    const uhr = window.setTimeout(() => onGameOver(punkteFuerZuege(z.level, z.zuege), true), 800);
+    // Kurz stehen lassen: Wie die letzte Kiste einrastet, soll man sehen.
+    const uhr = window.setTimeout(() => onGameOver(noch, true), 800);
     return () => window.clearTimeout(uhr);
-  }, [z.geloest, z.level, z.zuege, onGameOver]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [z.geloest]);
 
   if (!gestartet) {
     return (
@@ -387,186 +286,148 @@ export function BoxPush({
     );
   }
 
-  const geschafft = z.kisten.filter((k) => ziel[k]).length;
+  const geschafft = daheim(z);
+  const ort = ortFuer(nummer);
+  const start = alsFeld(z.spieler, breite);
 
   return (
-    <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pt-2">
-      <div className="flex w-full max-w-md items-baseline justify-between text-sm">
-        <span className="font-semibold text-gedaempft">
-          Level {stufe(z.level)} von {LEVEL_ANZAHL}
-        </span>
-        <span className="text-gedaempft tabular-nums">
-          {geschafft}/{z.kisten.length} Kisten · {z.zuege} Züge
-        </span>
-      </div>
-
-      {/* Das Brett bekommt einen eigenen Rahmen um das SVG. Der ist nötig,
-          weil in ein SVG kein HTML hineinpasst und die Einblendung unten
-          trotzdem **am Brett** hängen soll und nicht an der ganzen Bühne —
-          dieselbe Bauweise wie das Punkte-Popup in Ghost Chase. */}
-      <div className="spielbuehne">
-        <div className="spielbrett relative" style={{ '--vz': breite / hoehe } as CSSProperties}>
-          <svg
-            viewBox={`0 0 ${breite * FELD} ${hoehe * FELD}`}
-            className="spielbrett-rahmen block size-full select-none"
-            role="img"
-            aria-label={`Box Push, Level ${stufe(z.level)}. ${geschafft} von ${z.kisten.length} Kisten auf dem Ziel, ${z.zuege} Züge, noch ${punkteFuerZuege(z.level, z.zuege)} Punkte zu holen.`}
+    <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pt-2 pb-2">
+      <div className="flex w-full max-w-md items-center justify-between gap-1 text-sm">
+        <div className="flex items-center gap-1 font-semibold text-gedaempft">
+          <button
+            type="button"
+            onClick={() => beiLevel(nummer - 1)}
+            disabled={nummer <= 1 || festesLevel !== undefined}
+            aria-label="Voriges Level"
+            className="spielknopf text-base leading-none"
           >
-            {/* Boden und Wände */}
-            {Array.from({ length: breite * hoehe }, (_, f) => {
-              const { x, y } = alsPunkt(f, breite);
-              if (wand[f]) {
-                return (
-                  <g key={f}>
-                    <rect x={x * FELD} y={y * FELD} width={FELD} height={FELD} fill="#3f3f46" />
-                    <rect
-                      x={x * FELD + 0.6}
-                      y={y * FELD + 0.6}
-                      width={FELD - 1.2}
-                      height={FELD - 1.2}
-                      rx={1}
-                      fill="#52525b"
-                    />
-                  </g>
-                );
-              }
-              return (
-                <rect
-                  key={f}
-                  x={x * FELD}
-                  y={y * FELD}
-                  width={FELD}
-                  height={FELD}
-                  fill={y % 2 === x % 2 ? '#1c1917' : '#231f1c'}
-                />
-              );
-            })}
-
-            {/* Zielfelder — als Ring, damit eine daraufstehende Kiste sie nicht
-                verdeckt und man immer sieht, wie viele noch frei sind. */}
-            {ziel.map((istZiel, f) => {
-              if (!istZiel) return null;
-              const { x, y } = alsPunkt(f, breite);
-              return (
-                <circle
-                  key={`z${f}`}
-                  cx={x * FELD + FELD / 2}
-                  cy={y * FELD + FELD / 2}
-                  r={FELD * 0.22}
-                  fill="none"
-                  stroke={ZIELRING}
-                  strokeWidth={FELD * 0.09}
-                  opacity={0.8}
-                />
-              );
-            })}
-
-            {/* **Der Schlüssel ist der Platz in der Liste, nicht das Feld.**
-                Mit der Feldnummer als Schlüssel war eine geschobene Kiste für
-                React ein anderes Element: Das alte wurde ausgehängt, ein neues
-                eingehängt — und ein Übergang auf `transform` kann daran nicht
-                greifen, die Kiste sprang. `logik.ts` hält die Liste deshalb
-                eigens in fester Reihenfolge. */}
-            {z.kisten.map((f, i) => {
-              const { x, y } = alsPunkt(f, breite);
-              return (
-                <Kiste
-                  key={i}
-                  x={x * FELD}
-                  y={y * FELD}
-                  groesse={FELD}
-                  aufZiel={!!ziel[f]}
-                  ruhig={ruhig}
-                />
-              );
-            })}
-
-            <Schieber
-              x={z.spieler.x * FELD}
-              y={z.spieler.y * FELD}
-              groesse={FELD}
-              ruhig={ruhig}
-            />
-          </svg>
-
-          {/* Die Kernregel im Bild statt unter dem Brett.
-              Unter dem Brett stand sie in `.nur-bei-platz` — und genau die
-              Klasse blendet sie auf jedem Bildschirm unter 720 Pixeln Höhe
-              aus, also auf dem iPhone. Zusammen damit, dass der
-              Startbildschirm früher nur entweder Regel oder Bestwert zeigte,
-              stand die Regel nach der ersten Runde nirgends mehr. Jetzt liegt
-              sie im Bild und verschwindet mit dem ersten Zug. Dash City macht
-              es genauso. */}
-          {zeigeHinweis && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 grid place-items-center px-2">
-              <div className="max-w-xs rounded-2xl bg-black/65 px-4 py-3 text-center backdrop-blur-sm">
-                <p className="text-sm font-black text-white">Kisten kann man nur schieben</p>
-                <p className="mt-1 text-xs text-white/85">
-                  Nie ziehen — eine Kiste in der Ecke bleibt dort. Verfahren? Auf „Zurück" tippen,
-                  so oft du willst.
-                </p>
-              </div>
-            </div>
-          )}
+            ‹
+          </button>
+          <span className="w-16 text-center tabular-nums">
+            {nummer} / {LEVEL_ANZAHL}
+          </span>
+          <button
+            type="button"
+            onClick={() => beiLevel(nummer + 1)}
+            disabled={nummer >= LEVEL_ANZAHL || festesLevel !== undefined}
+            aria-label="Nächstes Level"
+            className="spielknopf text-base leading-none"
+          >
+            ›
+          </button>
         </div>
+        <span className="text-right tabular-nums text-gedaempft max-[359px]:text-xs">
+          <b className="text-text">{z.zuege}</b> {z.zuege === 1 ? 'Zug' : 'Züge'} · Bestmarke{' '}
+          <b className="text-text">{bestmarke(z.level)}</b>
+        </span>
       </div>
 
-      <div className="flex items-center gap-3">
-        {/* Zurück ist hier kein Komfort, sondern Teil der Regeln: Ohne ihn
-            müsste ein Kind bei jeder verschobenen Kiste von vorn anfangen. */}
-        <button
-          type="button"
-          onClick={() => {
-            setZ((alt) => {
-              const neu = zurueck(alt);
-              if (neu !== alt) sfx('klick');
-              return neu;
-            });
+      <div className="spielbuehne">
+        <svg
+          viewBox={`0 0 ${breite * FELD} ${hoehe * FELD}`}
+          className="spielbrett block touch-none select-none"
+          style={{ '--vz': breite / hoehe } as CSSProperties}
+          role="img"
+          aria-label={`Box Push, Level ${nummer}, ${ort.name}. ${geschafft} von ${z.kisten.length} Kisten auf dem Ziel, ${z.zuege} Züge, Bestmarke ${bestmarke(z.level)}, noch ${noch} Punkte zu holen.`}
+          onPointerDown={(e) => {
+            druckRef.current = { x: e.clientX, y: e.clientY };
           }}
-          disabled={z.verlauf.length === 0 || z.geloest}
-          className="spielknopf text-sm font-medium"
+          onPointerUp={beiLoslassen}
+          onPointerCancel={() => {
+            druckRef.current = null;
+          }}
         >
-          <span aria-hidden="true">↶</span> Zurück
-        </button>
+          <Raum brett={z.brett} start={start} ort={ort} />
 
-        {/* Das Steuerkreuz spricht die vier englischen Richtungen der
-            Bausteine; die Spiellogik hier die deutschen. Übersetzt wird an
-            genau dieser einen Stelle. */}
+          {/* Der Schlüssel ist der Platz in der Liste, nicht das Feld: Nur dann ist eine
+              geschobene Kiste für React dieselbe und kann fahren statt zu springen. */}
+          {z.kisten.map((f, i) => {
+            const { x, y } = alsPunkt(f, breite);
+            return (
+              <Kiste
+                key={i}
+                x={x * FELD}
+                y={y * FELD}
+                groesse={FELD}
+                aufZiel={!!ziel[f]}
+                fest={!lebt.has(f)}
+                ruhig={ruhig}
+              />
+            );
+          })}
+
+          <Schieber x={z.spieler.x * FELD} y={z.spieler.y * FELD} ruhig={ruhig} {...haltung} />
+
+          {tipp && (
+            <TippPfeil
+              x={(tipp.kiste % breite) * FELD}
+              y={Math.floor(tipp.kiste / breite) * FELD}
+              dx={Math.abs(tipp.nach - tipp.kiste) === 1 ? tipp.nach - tipp.kiste : 0}
+              dy={Math.abs(tipp.nach - tipp.kiste) === 1 ? 0 : Math.sign(tipp.nach - tipp.kiste)}
+            />
+          )}
+        </svg>
+      </div>
+
+      {/* Feste Höhe, damit das Brett nicht springt. */}
+      <p
+        role="status"
+        className="flex h-9 max-w-md items-center text-center text-sm leading-tight font-semibold"
+        style={{ color: verloren ? '#fcd34d' : 'var(--color-gedaempft)' }}
+      >
+        {verloren
+          ? 'So geht es nicht mehr auf. Nimm Rückgängig, bis die Meldung weg ist.'
+          : tipp
+            ? 'Schieb diese Kiste in Pfeilrichtung.'
+            : z.zuege === 0
+              ? 'Nur schieben, nie ziehen. Wische, oder tippe ein Feld an und lauf hin.'
+              : `${geschafft} von ${z.kisten.length} Kisten am Ziel`}
+      </p>
+
+      <div className="flex w-full max-w-md items-center justify-between gap-2">
+        <div className="flex flex-1 flex-col gap-2 text-sm">
+          <button
+            type="button"
+            onClick={() => {
+              sfx('klick');
+              stellungWechseln(zurueck(zRef.current));
+            }}
+            disabled={z.verlauf.length === 0 || z.geloest}
+            className="spielknopf w-full"
+            style={verloren ? { borderColor: '#fcd34d', color: '#fcd34d' } : undefined}
+          >
+            Rückgängig
+          </button>
+          <button
+            type="button"
+            onClick={() => stellungWechseln(neustart(zRef.current))}
+            disabled={z.verlauf.length === 0 || z.geloest}
+            className="spielknopf w-full"
+          >
+            Von vorn
+          </button>
+        </div>
+
         <Steuerkreuz
           onRichtung={(r) =>
-            beiKreuz(
-              r === 'up' ? 'oben' : r === 'down' ? 'unten' : r === 'left' ? 'links' : 'rechts',
-            )
+            beiKreuz(r === 'up' ? 'oben' : r === 'down' ? 'unten' : r === 'left' ? 'links' : 'rechts')
           }
           aktiv={!z.geloest}
           kompakt
         />
 
-        <button
-          type="button"
-          onClick={() => setZ((alt) => neustart(alt))}
-          disabled={z.geloest}
-          className="spielknopf text-sm font-medium"
-        >
-          <span aria-hidden="true">⟳</span> Neu
-        </button>
+        <div className="flex flex-1 flex-col text-sm">
+          <button
+            type="button"
+            onClick={beiTipp}
+            disabled={z.geloest || verloren}
+            className="spielknopf w-full"
+            aria-label={`Tipp, kostet so viel wie ${TIPP_KOSTEN} Züge`}
+          >
+            Tipp
+          </button>
+        </div>
       </div>
-
-      {/* **Die Kernregel steht hier wieder mit drin.**
-
-          Sie war herausgenommen worden, weil sie jetzt beim Betreten groß
-          im Bild steht. Die Einblendung kommt aber nur bei `istErsteRunde`
-          — nach „Nochmal" wird der Startbildschirm übersprungen und die
-          Einblendung unterdrückt. „Nur schieben, nie ziehen" stand dann an
-          keiner einzigen Stelle mehr, und genau das ist die eine Regel,
-          ohne die man das Spiel nicht versteht.
-
-          Auf einem kurzen Bildschirm weicht der Satz (`.nur-bei-platz`) —
-          dort greift dafür die Einblendung beim Betreten. */}
-      <p className="nur-bei-platz max-w-md text-center text-xs text-gedaempft">
-        Kisten kann man nur schieben, nie ziehen. Wischen oder die Pfeile benutzen; jeder Zug
-        kostet ein paar Punkte — auch „Zurück".
-      </p>
     </div>
   );
 }

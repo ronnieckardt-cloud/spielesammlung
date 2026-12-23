@@ -1,57 +1,41 @@
 import { describe, it, expect } from 'vitest';
 import {
+  ARTEN,
   AUFGABEN_PRO_LEVEL,
   aufgabeAbschliessen,
   naechsteAufgabe,
   neuesLevel,
   punkteFuerAntwort,
-  varianteFuerLevel,
 } from './logik';
 
-describe('varianteFuerLevel', () => {
-  it('rotiert reihum: Kopfrechnen, Merk-Folgen, Muster', () => {
-    expect(varianteFuerLevel(1)).toBe('kopfrechnen');
-    expect(varianteFuerLevel(2)).toBe('merkfolgen');
-    expect(varianteFuerLevel(3)).toBe('muster');
-    expect(varianteFuerLevel(4)).toBe('kopfrechnen');
-    expect(varianteFuerLevel(90)).toBe('muster');
-    expect(varianteFuerLevel(91)).toBe('kopfrechnen');
-  });
-});
-
 describe('neuesLevel', () => {
-  it('erzeugt genau AUFGABEN_PRO_LEVEL Aufgaben derselben Variante wie das Level', () => {
-    for (const level of [1, 2, 3, 17, 90, 200]) {
-      const z = neuesLevel(level);
-      expect(z.aufgaben).toHaveLength(AUFGABEN_PRO_LEVEL);
-      for (const a of z.aufgaben) expect(a.art).toBe(varianteFuerLevel(level));
-      expect(z.index).toBe(0);
-      expect(z.ergebnis).toBeNull();
-      expect(z.vorbei).toBe(false);
-      expect(z.punkte).toBe(0);
-      expect(z.richtigeAnzahl).toBe(0);
-      expect(z.serie).toBe(0);
+  it('mischt alle Sorten und bringt nie zweimal dieselbe hintereinander', () => {
+    for (let level = 1; level <= 60; level++) {
+      const arten = neuesLevel(level).aufgaben.map((a) => a.art);
+      expect(arten).toHaveLength(AUFGABEN_PRO_LEVEL);
+      expect(new Set(arten).size).toBe(ARTEN.length);
+      arten.forEach((a, i) => expect(a).not.toBe(arten[i - 1]));
     }
   });
 
   it('ist deterministisch: gleiche Levelnummer ergibt dieselben Aufgaben', () => {
-    const a = neuesLevel(42);
-    const b = neuesLevel(42);
-    expect(a.aufgaben).toEqual(b.aufgaben);
+    expect(neuesLevel(42)).toEqual(neuesLevel(42));
+    expect(neuesLevel(42).aufgaben).not.toEqual(neuesLevel(43).aufgaben);
   });
 });
 
 describe('punkteFuerAntwort', () => {
   it('gibt bei falscher Antwort null Punkte', () => {
-    expect(punkteFuerAntwort(false, 0)).toBe(0);
-    expect(punkteFuerAntwort(false, 5)).toBe(0);
+    expect(punkteFuerAntwort(false, 0, 1)).toBe(0);
   });
 
-  it('gibt bei richtiger Antwort Basis-Punkte plus Serien-Bonus, gedeckelt', () => {
-    expect(punkteFuerAntwort(true, 1)).toBe(10);
-    expect(punkteFuerAntwort(true, 2)).toBe(12);
-    expect(punkteFuerAntwort(true, 11)).toBe(30);
-    expect(punkteFuerAntwort(true, 50)).toBe(30);
+  it('belohnt Serie und Tempo, beides gedeckelt', () => {
+    expect(punkteFuerAntwort(true, 1, 0)).toBe(6);
+    expect(punkteFuerAntwort(true, 3, 0)).toBe(8);
+    expect(punkteFuerAntwort(true, 50, 0)).toBe(12);
+    expect(punkteFuerAntwort(true, 1, 1)).toBe(10);
+    expect(punkteFuerAntwort(true, 1, 7)).toBe(10);
+    expect(punkteFuerAntwort(true, 1, -3)).toBe(6);
   });
 });
 
@@ -59,9 +43,9 @@ describe('aufgabeAbschliessen', () => {
   it('setzt das Ergebnis und zählt Punkte, richtige Antworten und Serie hoch', () => {
     const z1 = aufgabeAbschliessen(neuesLevel(1), true);
     expect(z1.ergebnis).toBe(true);
-    expect(z1.richtigeAnzahl).toBe(1);
+    expect(z1.verlauf).toEqual([true]);
     expect(z1.serie).toBe(1);
-    expect(z1.punkte).toBe(10);
+    expect(z1.punkte).toBe(6);
 
     const z2 = aufgabeAbschliessen(z1, false);
     // Zweiter Aufruf auf derselben Aufgabe ist ein No-op — erst naechsteAufgabe schaltet weiter.
@@ -74,7 +58,7 @@ describe('aufgabeAbschliessen', () => {
     z = naechsteAufgabe(z);
     z = aufgabeAbschliessen(z, false);
     expect(z.serie).toBe(0);
-    expect(z.richtigeAnzahl).toBe(1);
+    expect(z.verlauf).toEqual([true, false]);
   });
 });
 
@@ -100,6 +84,6 @@ describe('naechsteAufgabe', () => {
       z = naechsteAufgabe(z);
     }
     expect(z.vorbei).toBe(true);
-    expect(z.richtigeAnzahl).toBe(AUFGABEN_PRO_LEVEL);
+    expect(z.verlauf).toHaveLength(AUFGABEN_PRO_LEVEL);
   });
 });

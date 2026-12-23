@@ -1,154 +1,549 @@
 /**
- * Box Push — die Level als reines Textraster.
+ * Box Push — die Level, als Textraster.
  *
- * **Von Hand gebaut, nicht erzeugt.** Bei Color Pour und Flow Link wird
- * gewürfelt, hier ausdrücklich nicht: Gute Schiebe-Rätsel leben von einer
- * Idee („die Kiste muss erst nach links, obwohl sie nach rechts soll"), und
- * die kann kein Zufall. Ein Erzeuger liefert entweder Triviales oder
- * Unlösbares.
+ * `#` Wand, `.` Ziel, `$` Kiste, `*` Kiste auf Ziel, `@` Spieler, `+` Spieler auf Ziel.
  *
- * Dass jedes Level wirklich lösbar ist, prüft dafür ein **Suchlauf im
- * Test** — dieselbe Absicherung wie der Lösbarkeits-Suchlauf bei Color Pour,
- * nur zur Bauzeit statt zur Laufzeit.
+ * Die ersten sechs sind von Hand gebaut und bringen die Regeln bei. Alle weiteren kommen aus
+ * einer **Rückwärtssuche**: Man beginnt mit den Kisten auf ihren Zielen und zieht sie so lange
+ * weg, bis es nicht weiter weg geht. Was dabei herauskommt, ist die schwerste Aufstellung, die
+ * ein Raum überhaupt hergibt. Aus rund 74.000 solchen Räumen sind diese hier nach Zahl der
+ * Schübe und der Kistenwechsel ausgesucht (wer die Kiste wechseln muss, muss planen).
  *
- * Zeichen (die übliche Schreibweise für diese Art Rätsel):
- *
- * | `#` | Wand |
- * | ` ` | Boden |
- * | `$` | Kiste |
- * | `.` | Zielfeld |
- * | `*` | Kiste steht schon auf einem Ziel |
- * | `@` | Spieler |
- * | `+` | Spieler steht auf einem Ziel |
- *
- * Bewusst klein gehalten: Auf einem 375 Pixel breiten Handy muss jedes Feld
- * noch mit dem Daumen zu treffen sein, und mehr als vier Kisten überfordern
- * ein Kind eher, als dass sie es fordern.
+ * `loesung` ist die kürzeste überhaupt (o, u, l, r; groß = Schub). Sie ist zugleich der
+ * Beweis, dass es geht, und die Bestmarke. Wer ein Level ändert, muss sie neu rechnen — der
+ * Test spielt jede nach.
  */
-export const LEVEL: readonly (readonly string[])[] = [
-  // 1 — Ein einziger Schub nach unten. Zeigt die Regel, mehr nicht.
-  [
-    '#######',
-    '#     #',
-    '#  @  #',
-    '#  $  #',
-    '#  .  #',
-    '#     #',
-    '#######',
-  ],
-  // 2 — Erst außen herum, dann schieben. Wer stur draufzuläuft, schiebt falsch.
-  [
-    '########',
-    '#      #',
-    '#  $  .#',
-    '#  @   #',
-    '#      #',
-    '########',
-  ],
-  // 3 — Zwei Kisten, zwei Ziele, keine Falle. Reihenfolge egal.
-  [
-    '########',
-    '#      #',
-    '# $   .#',
-    '#      #',
-    '# $   .#',
-    '#  @   #',
-    '########',
-  ],
-  // 4 — Die Kiste muss über Eck. Erst nach unten, dann nach rechts.
-  [
-    '########',
-    '#      #',
-    '#  $   #',
-    '#      #',
-    '#     .#',
-    '#  @   #',
-    '########',
-  ],
-  // 5 — Eine Wand zwingt zum Umweg.
-  [
-    '########',
-    '#      #',
-    '#  $   #',
-    '# ###  #',
-    '#     .#',
-    '#  @   #',
-    '########',
-  ],
-  // 6 — Drei Kisten. Ab hier muss man sich die Reihenfolge überlegen.
-  [
-    '#########',
-    '#       #',
-    '# $ $ $ #',
-    '#       #',
-    '#       #',
-    '# . . . #',
-    '#   @   #',
-    '#########',
-  ],
-  // 7 — Eine Kiste steht schon richtig. Wer sie anfasst, macht es kaputt.
-  [
-    '########',
-    '#      #',
-    '#  *   #',
-    '#      #',
-    '# $   .#',
-    '#  @   #',
-    '########',
-  ],
-  // 8 — Ein Wandblock zwingt die Kiste auf einen Umweg nach links.
-  [
-    '########',
-    '#      #',
-    '#  $   #',
-    '#  ##  #',
-    '#      #',
-    '#   .  #',
-    '#  @   #',
-    '########',
-  ],
-  // 9 — Zwei Kisten, beide müssen außen herum. Geradeaus ist verbaut.
-  [
-    '#########',
-    '#       #',
-    '#  $ $  #',
-    '#       #',
-    '#  ###  #',
-    '#  . .  #',
-    '#   @   #',
-    '#########',
-  ],
-  // 10 — Das Ziel liegt hinter der Kiste: erst vorbei, dann zurückschieben.
-  [
-    '#########',
-    '#       #',
-    '#  ###  #',
-    '#  $ .  #',
-    '#  ###  #',
-    '#   @   #',
-    '#########',
-  ],
-  // 11 — Vier Kisten von außen in die Mitte. Wer falsch anfängt, baut sich zu.
-  [
-    '##########',
-    '#        #',
-    '#  $  $  #',
-    '#   ..   #',
-    '#   ..   #',
-    '#  $  $  #',
-    '#   @    #',
-    '##########',
-  ],
-  // 12 — Der Knoten: Die untere Kiste muss ganz außen herum — und **vor**
-  // den beiden anderen, sonst ist ihr Weg zugestellt.
-  [
-    '#########',
-    '#       #',
-    '#  ###  #',
-    '# $...$ #',
-    '#  ###  #',
-    '#   $   #',
-    '#   @   #',
-    '#########',
-  ],
+export type Raetsel = { zeilen: readonly string[]; loesung: string };
+
+export const RAETSEL: readonly Raetsel[] = [
+  // 1
+  {
+    zeilen: [
+      '#######',
+      '#     #',
+      '#  @  #',
+      '#  $  #',
+      '#  .  #',
+      '#     #',
+      '#######',
+    ],
+    loesung: 'U',
+  },
+  // 2
+  {
+    zeilen: [
+      '########',
+      '#      #',
+      '#  $  .#',
+      '#  @   #',
+      '#      #',
+      '########',
+    ],
+    loesung: 'loRRR',
+  },
+  // 3
+  {
+    zeilen: [
+      '########',
+      '#      #',
+      '# $   .#',
+      '#      #',
+      '# $   .#',
+      '#  @   #',
+      '########',
+    ],
+    loesung: 'lloRRRRolllloRRRR',
+  },
+  // 4
+  {
+    zeilen: [
+      '########',
+      '#      #',
+      '#  $   #',
+      '#      #',
+      '#     .#',
+      '#  @   #',
+      '########',
+    ],
+    loesung: 'ooloRRRorUU',
+  },
+  // 5
+  {
+    zeilen: [
+      '########',
+      '#      #',
+      '#  $   #',
+      '# ###  #',
+      '#     .#',
+      '#  @   #',
+      '########',
+    ],
+    loesung: 'olloorRRRorUU',
+  },
+  // 6
+  {
+    zeilen: [
+      '#########',
+      '#       #',
+      '# $ $ $ #',
+      '#       #',
+      '#       #',
+      '# . . . #',
+      '#   @   #',
+      '#########',
+    ],
+    loesung: 'oooloolUUUooorrUUUooorrUUU',
+  },
+  // 7
+  {
+    zeilen: [
+      '########',
+      '#@ #####',
+      '# $#####',
+      '# $  ..#',
+      '##### *#',
+      '########',
+    ],
+    loesung: 'uuRRRRlllloorUluRRR',
+  },
+  // 8
+  {
+    zeilen: [
+      '#####',
+      '#@  #',
+      '#$$ #',
+      '# $##',
+      '#..##',
+      '#. ##',
+      '#####',
+    ],
+    loesung: 'UUUooorruLUoolUU',
+  },
+  // 9
+  {
+    zeilen: [
+      '#######',
+      '#+.   #',
+      '# $ $ #',
+      '####  #',
+      '#######',
+    ],
+    loesung: 'uRorrruulOroLLLuRorruulOroLL',
+  },
+  // 10
+  {
+    zeilen: [
+      '######',
+      '###..#',
+      '###$ #',
+      '#@ $$#',
+      '#.   #',
+      '######',
+    ],
+    loesung: 'urrrOLOuulloRurroOlUruLL',
+  },
+  // 11
+  {
+    zeilen: [
+      '########',
+      '# *#####',
+      '#... $@#',
+      '### $$ #',
+      '#####  #',
+      '########',
+    ],
+    loesung: 'LLLLrrrruulOroLLLuRorruulOroLL',
+  },
+  // 12
+  {
+    zeilen: [
+      '########',
+      '#   ####',
+      '#    ..#',
+      '####$$ #',
+      '####@ ##',
+      '########',
+    ],
+    loesung: 'rOroLLLolluRRRRuulOroLLolluRRR',
+  },
+  // 13
+  {
+    zeilen: [
+      '######',
+      '###@.#',
+      '### .#',
+      '#  $ #',
+      '#  $ #',
+      '###  #',
+      '######',
+    ],
+    loesung: 'uruuLOlluRRoroolUruLuurOOOuullloRRurO',
+  },
+  // 14
+  {
+    zeilen: [
+      '#####',
+      '#.  #',
+      '#.  #',
+      '##$ #',
+      '##  #',
+      '##$$#',
+      '##@.#',
+      '#####',
+    ],
+    loesung: 'rOOlOOroLuuuruulOroOloorUUUUlOOroL',
+  },
+  // 15
+  {
+    zeilen: [
+      '#######',
+      '###   #',
+      '### $ #',
+      '###   #',
+      '###$# #',
+      '#+*.  #',
+      '#######',
+    ],
+    loesung: 'RROOrruuLLLroorroollUUUorruulLoorroLolUUU',
+  },
+  // 16
+  {
+    zeilen: [
+      '######',
+      '#@ ###',
+      '#. ###',
+      '#  ###',
+      '#  $ #',
+      '# $. #',
+      '#  ###',
+      '######',
+    ],
+    loesung: 'uuuuurOOurroLLOloorUUlURurroLululOOOrUluR',
+  },
+  // 17
+  {
+    zeilen: [
+      '########',
+      '#@  . ##',
+      '#   $$ #',
+      '#### . #',
+      '####  ##',
+      '########',
+    ],
+    loesung: 'rrrrULrruLulOOLolluRRRurroLoLLuRorUlllloRR',
+  },
+  // 18
+  {
+    zeilen: [
+      '########',
+      '##  ####',
+      '#    $@#',
+      '#.  $$.#',
+      '##### .#',
+      '########',
+    ],
+    loesung: 'LLrruulOroLuLLLoorUluRRRoLrrUlllloorUluRRR',
+  },
+  // 19
+  {
+    zeilen: [
+      '######',
+      '###@ #',
+      '# $$$#',
+      '#    #',
+      '###$.#',
+      '### .#',
+      '###..#',
+      '######',
+    ],
+    loesung: 'rUUlUUooroolUUlloRRurUUlOroLoorUUUoollluRRorU',
+  },
+  // 20
+  {
+    zeilen: [
+      '######',
+      '##   #',
+      '##   #',
+      '##$  #',
+      '#@$$##',
+      '#.  ##',
+      '#..###',
+      '######',
+    ],
+    loesung: 'urrOOuulloROrroollUUUUrOlooorruLolUUUruLooorruLolUUlUorruL',
+  },
+  // 21
+  {
+    zeilen: [
+      '#######',
+      '#  ####',
+      '#.$ $@#',
+      '#   $.#',
+      '# .####',
+      '#  ####',
+      '#######',
+    ],
+    loesung: 'uLLoLUrrroLullluurOloRoolUUrRRoLulloorUluRuulOOrorruLolU',
+  },
+  // 22
+  {
+    zeilen: [
+      '########',
+      '###@ ###',
+      '###$$..#',
+      '#  $   #',
+      '#  .  ##',
+      '########',
+    ],
+    loesung: 'rUULulloRRRorruLuLLoRurOlllluRRoroolUruLulloRRorRuuLOloR',
+  },
+  // 23
+  {
+    zeilen: [
+      '#######',
+      '#  .. #',
+      '# #.  #',
+      '#  $  #',
+      '###$$##',
+      '###@ ##',
+      '#######',
+    ],
+    loesung: 'rOOLruulOOrroolUUoollluuRROulloorRurruLLuurOOloolluuRloorruUruulOOOurroL',
+  },
+  // 24
+  {
+    zeilen: [
+      '########',
+      '#  #####',
+      '# $@####',
+      '#  $  ##',
+      '#   $  #',
+      '####...#',
+      '########',
+    ],
+    loesung: 'UrruulOLolluRRRurroLoLLuRorUluRolllloRloorUUluRRloorUrUolluRRorU',
+  },
+  // 25
+  {
+    zeilen: [
+      '#######',
+      '#@ ####',
+      '#$$####',
+      '# $   #',
+      '#.  # #',
+      '#  .. #',
+      '#######',
+    ],
+    loesung: 'UURloorUURuullORoolUruurrrooLLUluRolOloorUUruullORoolUrrU',
+  },
+  // 26
+  {
+    zeilen: [
+      '########',
+      '#+. ####',
+      '#.  ####',
+      '## $####',
+      '##  ####',
+      '## $$  #',
+      '##     #',
+      '########',
+    ],
+    loesung: 'uruurOuluurORlloorUoloorUUluuurroLulOOOOuuuurrrroLLLulOOOrooLruLurUluurroLulOOOO',
+  },
+  // 27
+  {
+    zeilen: [
+      '########',
+      '####  .#',
+      '#@ #...#',
+      '# $$$ ##',
+      '# $    #',
+      '####   #',
+      '########',
+    ],
+    loesung: 'uuRRRurOOOloRuuulllloorUluRRROLrroolUruLuurOOloRuulllloorURlluRRROuurOO',
+  },
+  // 28
+  {
+    zeilen: [
+      '########',
+      '#   ####',
+      '#   $@##',
+      '## $$ ##',
+      '####   #',
+      '#### . #',
+      '##### .#',
+      '##### .#',
+      '########',
+    ],
+    loesung: 'LUoLolluRuRRorUUUlOurruulOroolluRooolLuRorUUrUUoolluRooollolluRorUluRRorUUrU',
+  },
+  // 29
+  {
+    zeilen: [
+      '#######',
+      '# .####',
+      '#.. ###',
+      '#. $###',
+      '##  $@#',
+      '## $$ #',
+      '###   #',
+      '#######',
+    ],
+    loesung: 'LLrruullOlORlOloorUrULuurOuurrooLLulOOOrUUrruulOroLLruulOlOOroLuuurroLulOO',
+  },
+  // 30
+  {
+    zeilen: [
+      '#######',
+      '###@ ##',
+      '### $ #',
+      '# $$  #',
+      '#    $#',
+      '#  ## #',
+      '# ....#',
+      '#######',
+    ],
+    loesung: 'rUruUllOurroolUluluurrrOOLLoroolUUruruulllolooRUUluRRloooRorrUUUolLolUUluRooororUruLLolUU',
+  },
+  // 31
+  {
+    zeilen: [
+      '########',
+      '#+.  ###',
+      '# .#$  #',
+      '#.$    #',
+      '# $ $  #',
+      '#####  #',
+      '########',
+    ],
+    loesung: 'uuRRRlloorrUrULrruulOroolluLuRooolluluuROOurrorruLLLLulOOurrrrruulOroLLLLuRRorruulOroLLLulO',
+  },
+  // 32
+  {
+    zeilen: [
+      '########',
+      '#   ####',
+      '#     ##',
+      '# $$ $@#',
+      '#  #$..#',
+      '#### ..#',
+      '########',
+    ],
+    loesung: 'uullOOurroLoLUoLolluRluurORRorUlllloorURurrruullORooLLuRorUUluRooollolluuRRRorUUoollolUluRRRorU',
+  },
+  // 33
+  {
+    zeilen: [
+      '#######',
+      '#+    #',
+      '# $$$ #',
+      '### $##',
+      '###   #',
+      '###  .#',
+      '### ..#',
+      '#######',
+    ],
+    loesung: 'rrUUUooolluRorUorruLUUruulOOOOroLLLuRorUUUlOurruullORoooolluRorUUUUluRolOOroolluRorUUUU',
+  },
+  // 34
+  {
+    zeilen: [
+      '#######',
+      '#   ###',
+      '# #   #',
+      '#... $#',
+      '# $  .#',
+      '#$$#  #',
+      '#@ ####',
+      '#######',
+    ],
+    loesung: 'OORluurOOlORRorrULuLroolollUUrRurOlllURuulOOOrrruLolluurOrooollUUUrrorroLuulllooorrUruulluulOO',
+  },
+  // 35
+  {
+    zeilen: [
+      '########',
+      '#   ####',
+      '#$$ #@ #',
+      '#.   $ #',
+      '#..#$  #',
+      '#  . ###',
+      '########',
+    ],
+    loesung: 'ruLLLoollUURRRlluurrOrroolULLoolluRUrruulllOOrrrrruLolllluurrrOullloorUluRoooolUUrrRurroLLLLoorUluRRurroLLLolU',
+  },
+  // 36
+  {
+    zeilen: [
+      '########',
+      '#     .#',
+      '# $   .#',
+      '# .#$$ #',
+      '##.$@###',
+      '##  ####',
+      '########',
+    ],
+    loesung: 'OOlolluRorRurroLLuuuLulOOloorURRoLuruullOloRRorUorruLollulloRRRRuLLolluururrOulloloorrrruruLoolluRRolllluururrOroLollUUoorruLolU',
+  },
+  // 37
+  {
+    zeilen: [
+      '########',
+      '####   #',
+      '####. .#',
+      '### .  #',
+      '###  # #',
+      '### $  #',
+      '#@$ $ ##',
+      '# $ . ##',
+      '########',
+    ],
+    loesung: 'RluRROORoorruuLuLOuLulloRRorOOlUruruuLOlluRorOOloRRlulUruLulloRRorruuLOlluRorOOurroO',
+  },
+  // 38
+  {
+    zeilen: [
+      '#######',
+      '###  ##',
+      '###  ##',
+      '#@$   #',
+      '#.#$. #',
+      '#. $$##',
+      '#.   ##',
+      '#######',
+    ],
+    loesung: 'uuurrrOOOuuLulloooRRUUruLooolluuRRorroLLoorUUluullooRluurroOrruLollluurrurOllluRoloorrUorruLuLLulOrrroolUruLLrooroolUUUruuLLoRurO',
+  },
+  // 39
+  {
+    zeilen: [
+      '########',
+      '#@ .####',
+      '# # ####',
+      '#  $   #',
+      '## $$..#',
+      '#  $ #.#',
+      '#  #   #',
+      '########',
+    ],
+    loesung: 'uurRRUrroLLLoolluuRuROrruLrruullOurrooolllluuRORorruuullOloloRlloorrUUluurrurrooolLrruuulloORorUllulloRRlOlloorrUUluurroRoLuulloRRlOO',
+  },
+  // 40
+  {
+    zeilen: [
+      '########',
+      '#@ ..###',
+      '#   $ ##',
+      '#..# $##',
+      '# $    #',
+      '###  $ #',
+      '#####  #',
+      '#####  #',
+      '########',
+    ],
+    loesung: 'rrrUUUrUoloolluluRRuROrruLruulOOroLLLuRorUolOOrUluurroLulOOroLLolUluuROOuuRurOOroLLruullolooRUrruuurruulOOroLulOOroLLLolU',
+  },
 ];
+
+export const LEVEL = RAETSEL.map((r) => r.zeilen);

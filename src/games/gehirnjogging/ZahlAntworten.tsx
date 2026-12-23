@@ -12,7 +12,7 @@ export function ZahlAntworten({
   ausgewaehlt,
   onWaehlen,
 }: {
-  antworten: readonly [number, number, number, number];
+  antworten: readonly (number | string)[];
   richtig: 0 | 1 | 2 | 3;
   ausgewaehlt: number | null;
   onWaehlen: (index: 0 | 1 | 2 | 3) => void;
@@ -71,7 +71,7 @@ export function ZahlAntworten({
             // (Höhepunkt bei 119 ms) und danach sichtbar geruckt. Die
             // Stauchung beim Antippen bleibt trotzdem, sie braucht keinen
             // eigenen Übergang.
-            className={`rounded-xl border border-rand bg-flaeche p-4 text-center text-xl font-bold tabular-nums transition-[background-color,border-color,opacity] duration-100 enabled:active:scale-95 disabled:cursor-default ${bewegung}`}
+            className={`rounded-xl border border-rand bg-flaeche px-4 py-5 text-center text-2xl font-bold [@media(max-height:620px)]:py-3 tabular-nums transition-[background-color,border-color,opacity] duration-100 enabled:active:scale-95 disabled:cursor-default ${bewegung}`}
             style={{ borderColor: rahmenfarbe, backgroundColor: hintergrund, opacity: deckkraft }}
           >
             {wert}

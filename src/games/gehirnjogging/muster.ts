@@ -1,5 +1,6 @@
 import { rng } from '../../core/rng';
 import type { Zufall } from '../../core/rng';
+import { stufeFuerLevel } from './stufe';
 
 /**
  * Muster erkennen: eine sichtbare Zahlenfolge, vier Zahlen zur Wahl für das
@@ -10,31 +11,13 @@ export type MusterAufgabe = {
   folge: readonly number[];
   antworten: readonly [number, number, number, number];
   richtig: 0 | 1 | 2 | 3;
+  /** Das Bildungsgesetz in Worten, für die Auflösung. */
+  erklaerung: string;
 };
 
 const SICHTBARE_LAENGE = 4;
 
 export type Regel = 'arithmetisch' | 'wechselnd' | 'geometrisch';
-
-/**
- * Sechs Stufen, alle 15 Level eine höher — dieselbe Formel wie beim
- * Kopfrechnen.
- *
- * **Nach unten auf 0 geklemmt.** Ohne das liefert `stufeFuerLevel(0)` den
- * Wert −1, und seit die Stellschrauben in einer Tabelle stehen statt in
- * einer if-Kette, ist `STUFEN[-1]` schlicht `undefined` — der nächste
- * Zugriff wirft dann `Cannot read properties of undefined`. Die alte
- * if-Kette war für Level 0 und negative Level total und lieferte einfach
- * Stufe 0; die Tabelle hat diese Robustheit stillschweigend verloren.
- *
- * Über die Oberfläche ist Level 0 nicht erreichbar (die Levelwahl klemmt
- * mit `Math.max(1, …)`). Im **Duell** kommt die Levelnummer aber vom
- * Server, und eine Null von dort hätte das Spiel zum Absturz gebracht
- * statt zu einer leichten Runde.
- */
-export function stufeFuerLevel(level: number): number {
-  return Math.max(0, Math.min(5, Math.floor((level - 1) / 15)));
-}
 
 /** Die Stellschrauben einer Stufe. */
 export type Stufenwerte = {
@@ -173,6 +156,14 @@ function distraktorenErzeugen(z: Zufall, naechster: number, letzterSichtbarer: n
   return Array.from(werte);
 }
 
+function erklaeren(regel: Regel, folge: readonly number[], naechster: number): string {
+  if (regel === 'geometrisch') return `Immer × ${folge[1]! / folge[0]!}, also ${naechster}`;
+  const mit = (n: number) => (n < 0 ? `− ${-n}` : `+ ${n}`);
+  const erster = folge[1]! - folge[0]!;
+  if (regel === 'arithmetisch') return `Immer ${mit(erster)}, also ${naechster}`;
+  return `Abwechselnd ${mit(erster)} und ${mit(folge[2]! - folge[1]!)}, also ${naechster}`;
+}
+
 export function musterAufgabe(saat: number, level: number): MusterAufgabe {
   const z = rng(saat);
   const werte = werteFuerLevel(level);
@@ -193,5 +184,6 @@ export function musterAufgabe(saat: number, level: number): MusterAufgabe {
     folge,
     antworten: alle as [number, number, number, number],
     richtig: richtigIndex,
+    erklaerung: erklaeren(regel, folge, naechster),
   };
 }

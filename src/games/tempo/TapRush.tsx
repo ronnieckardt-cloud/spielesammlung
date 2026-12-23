@@ -128,6 +128,26 @@ function Startbildschirm({
  */
 let zuletztGewaehlteDauer: number = DAUERN[1]!;
 
+/**
+ * Ein Ring, der unter dem Finger aufgeht. Direkt ins DOM und nicht über React: Bei zehn Tipps je
+ * Sekunde liefen sonst ständig mehrere Elemente durch den Abgleich, während die Uhr läuft.
+ */
+function welle(e: ReactPointerEvent<HTMLButtonElement>) {
+  const feld = e.currentTarget;
+  const kasten = feld.getBoundingClientRect();
+  const ring = document.createElement('span');
+  ring.setAttribute('aria-hidden', 'true');
+  ring.style.cssText = `position:absolute;left:${e.clientX - kasten.left - 45}px;top:${e.clientY - kasten.top - 45}px;width:90px;height:90px;border-radius:50%;border:5px solid #fff;pointer-events:none`;
+  feld.append(ring);
+  ring.animate(
+    [
+      { transform: 'scale(0.4)', opacity: 0.75 },
+      { transform: 'scale(1.5)', opacity: 0 },
+    ],
+    { duration: 380, easing: 'ease-out' },
+  ).onfinish = () => ring.remove();
+}
+
 export function TapRush({ onScore, onGameOver, settings, bestScore, istErsteRunde }: GameProps) {
   const [dauer, setDauer] = useState<number | null>(
     istErsteRunde ? null : zuletztGewaehlteDauer,
@@ -155,8 +175,9 @@ export function TapRush({ onScore, onGameOver, settings, bestScore, istErsteRund
       // andere spürbar träge, und man könnte durch Halten schummeln.
       e.preventDefault();
       antippen();
+      if (!settings.reducedMotion) welle(e);
     },
-    [antippen],
+    [antippen, settings.reducedMotion],
   );
 
   /**

@@ -3,6 +3,7 @@ import {
   extraRoehrchenFuerLevel,
   farbenFuerLevel,
   istGeloest,
+  istKnobelLevel,
   leereRoehrchenFuerLevel,
   loesbar,
   neuesLevel,
@@ -13,11 +14,9 @@ import {
  * Farbzahl ab Level 5 gedeckelt und danach änderte sich nichts mehr.
  */
 describe('Schwierigkeitsverlauf', () => {
-  it('gibt ab Level 8 nur noch ein leeres Röhrchen', () => {
-    expect(leereRoehrchenFuerLevel(1)).toBe(2);
-    expect(leereRoehrchenFuerLevel(7)).toBe(2);
-    expect(leereRoehrchenFuerLevel(8)).toBe(1);
-    expect(leereRoehrchenFuerLevel(30)).toBe(1);
+  it('gibt nur in Knobel-Leveln ein einziges leeres Röhrchen', () => {
+    for (const l of [1, 5, 9, 11, 14]) expect(leereRoehrchenFuerLevel(l)).toBe(2);
+    for (const l of [10, 15, 20]) expect(leereRoehrchenFuerLevel(l)).toBe(1);
   });
 
   it('nimmt ab Level 15 die Notbremse weg', () => {
@@ -26,17 +25,20 @@ describe('Schwierigkeitsverlauf', () => {
     expect(extraRoehrchenFuerLevel(15)).toBe(0);
   });
 
-  it('wird zwischen Level 1 und 30 nie leichter', () => {
-    let vorigeFarben = 0;
-    let vorigeLeere = Infinity;
+  it('bekommt außerhalb der Knobel-Level nie weniger Farben', () => {
+    let vorige = 0;
     for (let level = 1; level <= 30; level++) {
+      if (istKnobelLevel(level)) continue;
       const farben = farbenFuerLevel(level);
-      const leere = leereRoehrchenFuerLevel(level);
-      expect(farben).toBeGreaterThanOrEqual(vorigeFarben);
-      expect(leere).toBeLessThanOrEqual(vorigeLeere);
-      vorigeFarben = farben;
-      vorigeLeere = leere;
+      expect(farben).toBeGreaterThanOrEqual(vorige);
+      vorige = farben;
     }
+    expect(vorige).toBe(8);
+  });
+
+  it('verlangt später deutlich mehr Züge', () => {
+    expect(neuesLevel(1).par).toBeLessThan(12);
+    expect(neuesLevel(16).par).toBeGreaterThan(18);
   });
 
   it('ändert sich zwischen Level 5 und 20 spürbar', () => {
