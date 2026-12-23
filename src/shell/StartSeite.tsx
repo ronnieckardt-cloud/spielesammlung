@@ -193,7 +193,7 @@ function Abenteuerkarte({ onOeffnen }: { onOeffnen: () => void }) {
         Florianville
       </span>
       <span className="relative mt-0.5 block text-sm text-white/90">
-        Lauf durch den Ahornweg und finde alle Sterne.
+        Eine ganze Stadt: laufen, fahren und das Rätsel um den Leuchtturm lösen.
       </span>
     </button>
   );

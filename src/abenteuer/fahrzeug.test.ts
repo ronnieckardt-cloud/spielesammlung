@@ -166,7 +166,7 @@ describe('Die Kuriertour', () => {
       ereignis = s.ereignis;
     }
     expect(ereignis).toBe('zeit');
-    expect(k).toEqual({ phase: 'bereit', naechster: 0, rest: KURIER_FRIST, beste: 12 });
+    expect(k).toMatchObject({ phase: 'bereit', naechster: 0, rest: KURIER_FRIST, beste: 12 });
   });
 
   it('zählt Ringe nur der Reihe nach, nur im Auto, und startet die Uhr am ersten', () => {
@@ -180,7 +180,7 @@ describe('Die Kuriertour', () => {
   });
 
   it('behält den Rekord und lässt sich wiederholen', () => {
-    const fertig: Kurier = { phase: 'fertig', naechster: 5, rest: 20, beste: 20 };
+    const fertig: Kurier = { ...LEERER_KURIER, phase: 'fertig', naechster: 5, rest: 20, beste: 20, geschafft: 1 };
     const n = paulaAnsprechen(fertig).nachher;
     expect(n.phase).toBe('bereit');
     expect(n.beste).toBe(20);

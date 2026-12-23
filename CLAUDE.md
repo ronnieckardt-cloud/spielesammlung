@@ -3323,109 +3323,49 @@ im Zweifel gewinnt die Lesbarkeit.
 
 ## Florianville — das Cartoon-Abenteuer (`src/abenteuer/`)
 
-Ronnis großer Auftrag: ein eigenes Cartoon-Adventure mit Stadt, Missionen,
-NPCs, Fahrzeugen, Arcade-Modus und Bossen. **Das ist Monatsarbeit**, und es
-wird nach seinem eigenen §59 gebaut: erst ein Vertical Slice, der sich schon
-wie ein fertiges Spiel anfühlt, dann die Welt erweitern.
+Eine kleine Stadt zum Herumlaufen und Fahren, 3-D, ein Daumen. Eigener Bereich (`#/abenteuer`), **kein** `GameApi`-Spiel: Ein offenes
+Abenteuer hat keine Runde, die mit `onGameOver` endet. Bewusst ohne Gewalt, niemand wird je angefahren.
 
-**Kein zweiter Spiel-Motor.** Phaser wäre eine zweite Engine für dasselbe
-Problem gewesen. three.js liegt bereits als eigener Brocken bereit (Dash
-City), kann 3-D *und* 2.5-D und ist offline abgesichert. Die beiden
-`szene.ts` teilen sich denselben `three`-Brocken; wer Snake Rush spielt,
-lädt weiterhin nichts davon.
+**Was es gibt:** neun Viertel, 48 Sterne, Kurts Werkzeug, danach eine Geschichte in zwölf Schritten bis zum Leuchtturm, drei Kuriertouren,
+Bolzplatz, Hund Struppi (erst Wächter, dann Begleiter), Verkehr und Fußgänger, Tag und Nacht, Stadtplan mit Autolacken für Sterne.
 
-**Eigener Bereich, kein einundzwanzigstes Spiel.** Florianville hängt
-**nicht** an `GameApi` — ein offenes Abenteuer hat keine „Runde", die mit
-`onGameOver` endet. Es hat eine eigene Adresse (`#/abenteuer`), einen eigenen
-Vollbildmodus ohne Leiste und eine eigene Einstiegskarte über der
-Weiterspielen-Karte. Die Sammlung bleibt unangetastet.
+| Datei | Zweck |
+|---|---|
+| `welt.ts`, `stadt.ts` | Typen, Bodenhöhe, der ganze Grundriss als Daten |
+| `logik.ts`, `fahrzeug.ts`, `verkehr.ts`, `ball.ts`, `gegner.ts`, `tageszeit.ts` | Bewegung — rein, getestet |
+| `mission.ts`, `geschichte.ts`, `kurier.ts`, `wohin.ts` | was zu tun ist — rein, getestet |
+| `oberflaechen.ts`, `bauer.ts`, `haus3d.ts`, `stadt3d.ts`, `leute3d.ts`, `auto3d.ts`, `szene.ts` | three.js, nachgeladen |
+| `karte.ts`, `Stadtkarte.tsx`, `klang.ts`, `AbenteuerSeite.tsx` | Karte, Töne, Schleife und Anzeige |
 
-Dieselbe Dreiteilung wie bei Dash City:
+**Oberflächen.** Ronni: „schicker, Struktur und Textur feiner, nicht extrem hochglanz." Ein einziger matter Werkstoff mit 20 im Code
+gezeichneten Mustern (`ARTEN`: Putz, Ziegel, Pflaster, Holz, Fell …) in **einer** Stapeltextur. Die Nummer des Musters steckt im Eckpunkt.
+Darum kann `Bauer` ein ganzes Stadtstück zu einem Körper verschmelzen, und neue Muster kosten keinen Zeichenaufruf.
 
-| Datei | Kennt | Kennt nicht |
-|---|---|---|
-| `welt.ts` | Geometrie der Zone | three.js, React |
-| `logik.ts` | Bewegung, Kollision, Aufsammeln | three.js, React, Uhr |
-| `szene.ts` | three.js | Spielregeln |
-| `AbenteuerSeite.tsx` | Schleife, Eingaben, Anzeige | beides |
+- **Kein `NaN` in einem Muster:** Eine Null durch null in der Rundung machte Bordsteine und Gehwege tiefschwarz.
+- Häuser und Bäume vor der Figur werden dort durchsichtig gerastert (`uHeld`), die Kamera muss also nicht ausweichen.
+- Ferne Häuser und Bäume sparen Kleinteile (`fern`, `fein`). Rund 270.000 bis 400.000 Dreiecke auf Stufe 0.
 
-30 Tests auf Welt und Bewegung. Sie haben schon vor dem ersten Bild drei
-echte Fehler gefunden: **zweimal stand ein NPC in einer Hauswand** (von Hand
-gesetzte Koordinaten neben von Hand gesetzten Gebäuden), und ein
-Sammelstück, das eigentlich einen Sprung kosten sollte, war vom Boden aus
-erreichbar.
+**Regeln, die bleiben müssen:**
 
-### Was dabei gelernt wurde
+- **Feste Kamerarichtung, Norden ist oben**, der Stick zeigt in Weltrichtungen. Schwenkt die Kamera mit, kann man nicht gezielt abbiegen.
+  Ausnahmen sind das Gespräch (sie rückt seitlich, sonst steht der Held vor dem Gesicht) und der Schluss am Leuchtturm.
+- **Hochformat braucht enge Straßen:** Waagerecht bleiben nur rund 20 Grad Sicht.
+- Beim Herausschieben aus einem Hindernis einen Hauch Luft lassen, sonst kommt die Auflösung nie zur Ruhe.
+- Das Auto gleitet an Hindernissen ab, statt zu kleben. Der Stick ist eine Richtung, kein Lenkrad, Gas gibt es von selbst.
+- **`verkehr.ts` garantiert, dass niemand berührt wird.** Die Fahrkreise kreuzen sich nicht, wer im Weg steht, wird abgewartet.
+- **Unsichtbare Hüllen bekommen `pointer-events: none`**, sonst schlucken sie Tipps auf Knöpfe daneben.
+- Uhren stehen im Gespräch und auf der Karte. Scheitern kostet nichts.
+- `wohin()` speist Zielzeile, Pfeil und Karte gemeinsam. Neue Aufgaben dort eintragen, nicht in der Anzeige.
+- `stadt.test.ts` läuft mit einer Flutfüllung alles ab: Jeder Stern, jede Figur, jedes Fundstück muss erreichbar sein, Gehwege frei. Er hat
+  Hecken und Mülltonnen auf dem Gehweg gefunden. `MESSEN=1` gibt die Zeiten der Kuriertouren aus.
+- Gespeichert wird alles zusammen (`sichern`), beim Laden bereinigt. Die Kennungen der Sterne nie ändern.
+- Nachbearbeitung aus `laufen/effekte.ts` mit eigenen Werten (`leuchten`, `vignette`), neutrale Tonwertkurve.
+- **Nicht geprüft:** Bildrate auf einem echten iPad.
 
-**Ein Hochformat-Handy hat kaum waagerechtes Sichtfeld — und das bestimmt
-den Grundriss.** Der erste Entwurf stellte acht Häuser auf x = ±18; am
-Rechner ein Viertel, auf dem iPhone war **kein einziges Haus im Bild**. Bei
-58° senkrecht und Seitenverhältnis 0,68 bleiben waagerecht 20,6° übrig, die
-nächste Hausecke lag bei 23°. Zwei Grad. Behoben mit 66° Sichtfeld *und*
-Häusern bei x = ±11,5. *Merksatz:* Für ein Handy muss eine Stadt **eng**
-gebaut sein — was ohnehin besser zu einem Cartoon passt als Vorortabstände.
+*Prüfhaken:* `__stadtStart = { x, z, blick, imAuto, schritt, sterne, zeit, feier, kurier, karte }`, `__stadtHin(x, z)`, `__stadtStand()`,
+`__stadtQualitaet = 0…3`, `__stadtInfo = {}`.
 
-**Feste Kamerarichtung, weltbezogene Steuerung.** Der erste Entwurf ließ die
-Kamera hinter der Figur mitschwenken. Zusammen mit weltbezogenem Stick ergibt
-das eine Rückkopplung: Die Figur dreht sich zur Laufrichtung, die Kamera
-dreht hinterher, dadurch verschiebt sich, was „oben" heißt — man könnte gar
-nicht mehr gezielt abbiegen. Jetzt bleibt Norden Norden.
-
-**Beim Herausschieben aus einem Hindernis braucht es einen Hauch Luft.** Ohne
-ihn landet die Figur *exakt* auf dem Radius, das zählt als Berührung, und die
-Auflösungsschleife kommt nie zur Ruhe. Ein Zehntelmillimeter beendet das.
-
-**Cartoon-Optik: drei Griffe.** `MeshToonMaterial` (Schattierung in Stufen
-statt stufenlos), Konturlinien über die umgestülpte Hülle (`side: BackSide`,
-leicht vergrößert — eine echte Zeichenkontur ohne zweiten Renderdurchgang,
-nur an Figuren), und viel Grundhelligkeit. Ein dunkles Bild sieht nach
-Realismus aus, auch wenn die Formen rund sind.
-
-**Der Dunst muss zur Weltgröße passen.** Bei 55–110 Metern über einem nur 44
-Meter großen Viertel hatte er nichts zu tun, und statt eines Horizonts sah
-man die **Kante der Bodenfläche** als harten Strich. Jetzt 34–72.
-
-### Fahren und Kuriertour
-
-Ronnis Wunsch: „Kannst du mir ein GTA-ähnliches Spiel bauen", dazu „Werte auch die Grafik auf". Kein
-neues Spiel, sondern der Ausbau von Florianville. Bewusst **ohne Gewalt**: keine Waffen, niemand wird
-umgefahren, ein Unfall ist ein Ruck.
-
-- **`fahrzeug.ts` (rein, getestet).** Der Stick ist eine **Himmelsrichtung**, kein Lenkrad: Das Auto dreht sich
-  dorthin und gibt von selbst Gas. Lenken links und Gas rechts wären zwei Finger gleichzeitig — daran ist
-  Flow MTB gescheitert.
-- **Abgleiten statt kleben.** Die erste Fassung bremste an Hindernissen pauschal. Gefunden hat den Fehler ein
-  Test, der Vollgas mit gemütlicher Fahrt vergleicht: Vollgas war **langsamer**, weil der Wagen sechs
-  Sekunden an Kurt Zange hing, der auf der Fahrbahn stand. Übrig bleibt jetzt das Tempo, das nach dem
-  Herausschieben wirklich zurückgelegt wurde, und die Nase dreht zur freien Seite. NPCs gehören auf den Gehweg.
-- **`kurier.ts` (rein, getestet):** Paula Pedal vergibt fünf Ringe in fester Reihenfolge, 45 Sekunden. Die Uhr
-  startet erst am **ersten Ring** und steht im Gespräch; Zeit um heißt zurück auf Anfang, sonst nichts. Ein
-  Fahrer im Test schafft die Tour mit Vollgas und mit 60 Prozent.
-- **Eine unsichtbare Hülle schluckt Tipps.** Der Reden-Knopf lag in einem Kasten über die volle Breite, der
-  auch Tipps annahm — „Einsteigen" daneben war tot. Mit Maus und Tastatur fiel es nie auf, erst mit echten
-  Touch-Ereignissen. Hüllen bekommen `pointer-events: none`, nur der Knopf `auto`.
-
-### Die Optik
-
-- **`kulisse.ts`**: Fenster rundum (die Kamera schaut immer nach Norden und sah die südlichen Häuser nur von der
-  kahlen Rückseite), Fahrbahnmarkierung, Zäune, Bäume, Nachbarhäuser, Hügel, Wolken. Fast alles **Instanzen**.
-  Die Schranken an den Straßenenden erklären die Grenze der Zone.
-- **`auto3d.ts`**: Wagen, Ringe, Wegpfeil, Staub und Bremsspuren (Ringspeicher).
-- **Himmelskuppel statt `scene.background`**: Der Hintergrund klebt am Bildschirm, der Horizont wanderte mit der
-  Kameraneigung.
-- **Nachbearbeitung aus `laufen/effekte.ts`** mit eigenen Leuchtwerten (`leuchten`, neues optionales Argument, Dash
-  City und Flow MTB unverändert). Mit der Standardschwelle leuchtete jede weiße Fläche in der Sonne, das Bild war
-  Nebel. **Neutrale Tonwertkurve** statt ACES, die Cartoonfarben auswäscht. Schatten nur auf Stufe 3.
-- Prüfhaken (nur für Bildschirmfotos): `__stadtStart = { x, z, blick, imAuto, kurier }`, `__stadtQualitaet = 0…3`.
-
-### Stand und was fehlt
-
-**Fertig:** Zone „Ahornweg", Gehen/Rennen/Springen, Auto, vier NPCs mit Dialogen, zwei Missionen (Werkzeug,
-Kuriertour), zwölf Sterne, XP-Anschluss, Speichern.
-
-**Geschrieben und getestet, aber noch nicht eingebaut:** Wachhund Struppi (`gegner.ts`).
-
-**Fehlt noch:** weitere Zonen, Verkehr und Fußgänger, Tag und Nacht, weitere Fahrzeuge, Boss, Story.
+**Offen:** weitere Fahrzeuge, Häuser von innen, Fortsetzung der Geschichte.
 
 ## Palm Drive — die Küstenstadt (`src/kuestenstadt/`)
 
