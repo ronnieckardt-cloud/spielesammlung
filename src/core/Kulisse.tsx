@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
  * Gehört als **erstes Kind** in eine `.spielseite` mit der Klasse `.mit-kulisse` (index.css): Die sorgt für helle
  * Schrift, durchscheinende Flächen und einen kräftigen Brettrahmen. Alles steht still, damit nichts vom Brett ablenkt.
  */
-export type KulissenArt = 'weltall' | 'garten' | 'meer' | 'zirkus' | 'theater' | 'berge' | 'nordlicht' | 'hoehle' | 'stadt' | 'spuk' | 'labor' | 'kueche' | 'studio' | 'bibliothek' | 'bambus';
+export type KulissenArt = 'weltall' | 'garten' | 'meer' | 'zirkus' | 'theater' | 'berge' | 'nordlicht' | 'hoehle' | 'stadt' | 'spuk' | 'labor' | 'kueche' | 'studio' | 'bibliothek' | 'bambus' | 'konzert';
 
 /** Feste Streuung in 0…1 aus einer Zahl. Reine Dekoration, muss nur bei jedem Bild gleich sein. */
 const streu = (i: number) => {
@@ -80,6 +80,41 @@ const BILDER: Record<KulissenArt, Bild> = {
         <path d="M60,306 Q120,262 214,276 T372,296 Q352,344 214,346 T60,306 Z" fill="#3aa6b9" />
         <path d="M96,304 q40,-10 80,-2 M214,322 q44,-9 90,-2" stroke="#d5f7fb" strokeWidth="3" strokeLinecap="round" fill="none" opacity=".7" />
         {viele(26, (i, a, b, c) => <path key={i} d={`M${a * 400},${238 + b * 110} q7,-9 14,0 q-7,7 -14,0 Z`} fill={c > 0.5 ? '#ffd3de' : '#ff9fb8'} transform={`rotate(${c * 90} ${a * 400} ${238 + b * 110})`} />)}
+      </>
+    ),
+  },
+  konzert: {
+    grund: 'radial-gradient(80% 40% at 50% 8%, #ff5fa288, transparent 70%), linear-gradient(180deg, #2a0f52 0%, #4b1a7a 40%, #1d0d3f 100%)',
+    oben: (
+      <>
+        <g fill="#fff" opacity=".13">
+          <path d="M40,0 L-60,560 H70 Z M120,0 L90,600 H230 Z M280,0 L170,600 H310 Z M360,0 L330,560 H460 Z" />
+        </g>
+        <path d="M-5,6 H405 V22 H-5 Z" fill="#150a2c" />
+        <path d="M0,6 L20,22 L40,6 L60,22 L80,6 L100,22 L120,6 L140,22 L160,6 L180,22 L200,6 L220,22 L240,6 L260,22 L280,6 L300,22 L320,6 L340,22 L360,6 L380,22 L400,6" stroke="#5d4791" strokeWidth="2" fill="none" />
+        {[40, 120, 280, 360].map((x, i) => (
+          <g key={x}><path d={`M${x - 11},20 h22 l4,18 h-30 Z`} fill="#0c0620" /><ellipse cx={x} cy="38" rx="15" ry="5" fill={['#ffd766', '#ff7ab8', '#7de3ff', '#9dff8a'][i]} /></g>
+        ))}
+      </>
+    ),
+    unten: (
+      <>
+        {[[18, 210], [382, 210]].map(([x, y]) => (
+          <g key={x} transform={`translate(${x} ${y})`}>
+            <rect x="-34" y="0" width="68" height="104" rx="6" fill="#120826" stroke="#5d4791" strokeWidth="2" />
+            <circle cx="0" cy="68" r="25" fill="#2b1a52" stroke="#7a5fc0" strokeWidth="3" /><circle cx="0" cy="68" r="9" fill="#7a5fc0" />
+            <circle cx="0" cy="22" r="13" fill="#2b1a52" stroke="#7a5fc0" strokeWidth="2" />
+          </g>
+        ))}
+        {viele(26, (i, a, b, c) => {
+          const [x, y] = [i * 16.5 + a * 10 - 8, 318 + b * 22];
+          return (
+            <g key={i} fill={c > 0.5 ? '#0d0620' : '#170b33'}>
+              <circle cx={x} cy={y} r="13" /><path d={`M${x - 19},360 q2,-34 19,-34 q17,0 19,34 Z`} />
+              {c > 0.55 && <path d={`M${x - 14},${y + 20} l-4,-46 M${x + 14},${y + 20} l5,-44`} stroke="#0d0620" strokeWidth="7" strokeLinecap="round" />}
+            </g>
+          );
+        })}
       </>
     ),
   },

@@ -939,9 +939,6 @@ export function FlowMtb({
             <HinweisZeile zeichen={<span className="text-lg font-black text-pink-300">★</span>}>
               In der Luft <b>← ↓ → wischen</b> = Trick. Er muss vor der Landung fertig sein. FLOW vervielfacht ihn.
             </HinweisZeile>
-            <p className="text-center text-xs text-white/60">
-              {settings.reducedMotion ? 'Pfeiltasten gehen auch' : 'Pfeiltasten oder WASD gehen auch'}
-            </p>
           </div>
         </div>
       )}

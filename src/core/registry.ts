@@ -25,6 +25,7 @@ import { turmbau } from '../games/turmbau';
 import { schatzsuche } from '../games/schatzsuche';
 import { wortsuche } from '../games/wortsuche';
 import { zahlenraetsel } from '../games/zahlenraetsel';
+import { rhythmus } from '../games/rhythmus';
 
 /**
  * Die einzige Liste aller Spiele. Ein neues Spiel wird hier eingetragen —
@@ -57,6 +58,7 @@ export const spiele: readonly GameApi[] = [
   schatzsuche,
   wortsuche,
   zahlenraetsel,
+  rhythmus,
 ];
 
 export function spielFinden(id: string): GameApi | undefined {
