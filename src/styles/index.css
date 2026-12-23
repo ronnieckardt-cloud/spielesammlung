@@ -2020,3 +2020,26 @@ html.eigenstaendig body {
 .gem-faellt { animation: gem-faellt 240ms ease-in both; }
 .gem-pop { animation: gem-pop 380ms ease-out; }
 .gem-funke { animation: gem-funke 520ms ease-out both; }
+
+/* Word Seek: Das Band zieht sich über das Wort, am Ende ploppen die übrigen Buchstaben auf. */
+@keyframes seek-band {
+  from { stroke-dashoffset: 1; }
+}
+@keyframes seek-ploppt {
+  0% { transform: scale(0); }
+  60% { transform: scale(1.2); }
+  100% { transform: none; }
+}
+@keyframes seek-hell {
+  to { fill: #fff; }
+}
+.seek-band {
+  stroke-dasharray: 1 2;
+  animation: seek-band 260ms ease-out;
+}
+.seek-ploppt {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: seek-ploppt 320ms ease-out both;
+}
+.seek-hell { animation: seek-hell 200ms ease-out both; }

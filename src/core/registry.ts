@@ -23,6 +23,7 @@ import { radfahren } from '../games/radfahren';
 import { minigolf } from '../games/minigolf';
 import { turmbau } from '../games/turmbau';
 import { schatzsuche } from '../games/schatzsuche';
+import { wortsuche } from '../games/wortsuche';
 
 /**
  * Die einzige Liste aller Spiele. Ein neues Spiel wird hier eingetragen —
@@ -53,6 +54,7 @@ export const spiele: readonly GameApi[] = [
   minigolf,
   turmbau,
   schatzsuche,
+  wortsuche,
 ];
 
 export function spielFinden(id: string): GameApi | undefined {

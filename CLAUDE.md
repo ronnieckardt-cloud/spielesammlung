@@ -184,6 +184,7 @@ gelbe Kreisfigur, keine originalen Steinfarben.
 | `minigolf` | Mini Golf |
 | `turmbau` | Tower Stack |
 | `schatzsuche` | Gem Dig |
+| `wortsuche` | Word Seek |
 
 Die `id` bleibt immer die alte, deutsche — daran hängt die Bestenliste in
 `localStorage`. Nur `title` ändert sich, sonst nichts.
@@ -410,8 +411,7 @@ Lücke, die keines der bisherigen Spiele abdeckt:
     Pair Up.
 19. ✅ Box Push — Kisten auf Zielfelder schieben. Siehe eigenen Abschnitt.
 20. ✅ Gem Dig (Schatzsuche) — Kristalle aus Zahlen erschließen. Siehe eigenen Abschnitt.
-21. Wortsuche — versteckte Wörter im Buchstabengitter. Kleiner Aufwand,
-    ergänzt Word Play um etwas Ruhiges.
+21. ✅ Word Seek (Wortsuche) — versteckte Wörter im Buchstabengitter. Siehe eigenen Abschnitt.
 
 Bewusst zurückgestellt, obwohl gut bewertet: **Pixel Paint** (Nonogramme) —
 sehr schönes Rätsel, aber es braucht einen Löser, der für jedes erzeugte
@@ -5031,6 +5031,24 @@ Interne `id` ist `schatzsuche`. `loeser.ts` und `logik.ts` sind rein, `Zeichnung
 - Wegziehen bricht einen Tipp ab.
 - **Noch offen: Der Server kennt das Spiel nicht** (`spiel_katalog`), wie Mini Golf. Danach `duellFaehig: true`, `level` wertet es aus.
 - Prüfhaken: `__gemLevel = 12`, `__gemStand()`.
+
+## Word Seek — Besonderheiten
+
+Wörter im Gitter mit einem Strich markieren oder Anfang und Ende antippen. Interne `id` ist `wortsuche`. `themen.ts` ist der
+Wortschatz (16 Themen, jedes Wort mit einer Frage), `logik.ts` baut die Gitter, rein und getestet.
+
+- **Es gibt keine Füllbuchstaben.** Was am Ende übrig bleibt, ergibt von oben nach unten gelesen ein Lösungswort zum Thema. Darum hat
+  jedes Thema genau eine Lösung je Länge von 4 bis 9 Buchstaben.
+- **Jedes Wort steht genau einmal im Gitter** (Test mit eigener, einfacher Zählung). Sonst markierte man das falsche, und die
+  Lösung ginge nicht auf.
+- Drei Arten: ganze Wörter, Wörter mit Lücken (ab Level 5), nur noch Fragen (ab Level 6). Richtungen wachsen von zwei auf acht.
+- Verlieren kann man nicht; Zeit gibt nur Bonus. Der erste Tipp zeigt den Anfang, der zweite das ganze Wort.
+- **Die Wortschilder halten ihre Breite unsichtbar vor.** Vorher brach die Zeile beim Finden um, und das Gitter rutschte
+  unter dem Finger weg.
+- Neue Wörter: höchstens 8 Buchstaben, kein ß, Frage höchstens 42 Zeichen und ohne das Wort selbst. Sie verschieben die Gitter
+  aller Level.
+- **Noch offen: Der Server kennt das Spiel nicht** (`spiel_katalog`), wie Mini Golf. Danach `duellFaehig: true`, `level` wertet es aus.
+- Prüfhaken: `__seekLevel = 12`, `__seekStand()`.
 
 ## Befehle
 
