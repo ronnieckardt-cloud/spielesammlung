@@ -19,6 +19,12 @@ export const DAUERN: readonly number[] = [5, 10, 20, 60];
  */
 export const TEMPO_FENSTER = 1.2;
 
+/**
+ * Ab wann das Spitzentempo zählt. Vorher ist das Fenster so kurz, dass zwei schnelle Tipps zum Start als Tempo zwanzig
+ * gälten, und der Rekord der Runde stünde fest, bevor sie begonnen hat.
+ */
+export const SPITZE_AB = 1;
+
 export type Stufe = 'rot' | 'gruen' | 'blau' | 'regenbogen';
 
 export type Zustand = {
@@ -36,10 +42,12 @@ export type Zustand = {
   /** Läuft die Uhr schon? Sie startet erst mit dem ersten Tipp. */
   laeuft: boolean;
   vorbei: boolean;
+  /** Höchstes Tempo der Runde, siehe `SPITZE_AB`. */
+  spitze: number;
 };
 
 export function neuesSpiel(dauer: number): Zustand {
-  return { dauer, zeit: 0, tipps: 0, letzte: [], laeuft: false, vorbei: false };
+  return { dauer, zeit: 0, tipps: 0, letzte: [], laeuft: false, vorbei: false, spitze: 0 };
 }
 
 /**
@@ -65,7 +73,7 @@ export function takt(z: Zustand, dt: number): Zustand {
 
   const zeit = z.zeit + dt;
   const vorbei = zeit >= z.dauer;
-  return {
+  const neu = {
     ...z,
     // Nie über die Rundenlänge hinaus — sonst zeigt die Restanzeige am Ende
     // eine negative Zahl.
@@ -73,6 +81,7 @@ export function takt(z: Zustand, dt: number): Zustand {
     letzte: z.letzte.filter((t) => t > zeit - TEMPO_FENSTER),
     vorbei,
   };
+  return neu.zeit < SPITZE_AB ? neu : { ...neu, spitze: Math.max(z.spitze, tempo(neu)) };
 }
 
 /** Verbleibende Sekunden. */
@@ -155,6 +164,14 @@ export function vorsprung(z: Zustand, bestScore: number): number {
 /** Ist die Bestleistung übertroffen (nicht nur erreicht)? Ohne bisherigen Rekord zählt nichts als „neu". */
 export function neuerRekord(tipps: number, dauer: number, bestScore: number): boolean {
   return bestScore > 0 && punkte(tipps, dauer) > bestScore;
+}
+
+/** Tempo, bei dem der Hau-den-Lukas ganz oben anschlägt. Knapp über der Regenbogengrenze, die Glocke ist also zu schaffen. */
+export const GLOCKE = 8;
+
+/** Wie hoch die Scheibe im Turm steht, 0 bis 1. */
+export function turmhoehe(tippsProSekunde: number): number {
+  return Math.max(0, Math.min(1, tippsProSekunde / GLOCKE));
 }
 
 /** Kurzer Kommentar zum Ergebnis. */

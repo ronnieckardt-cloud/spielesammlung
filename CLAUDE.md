@@ -5052,7 +5052,7 @@ Wortschatz (16 Themen, jedes Wort mit einer Frage), `logik.ts` baut die Gitter, 
 
 ## Die gemalten Welten (`core/Kulisse.tsx`)
 
-Sechzehn ältere Spiele liegen vor einer gemalten Landschaft statt auf dunklem Grund. Ein Spiel braucht dafür zwei Dinge: die Klasse
+Neunzehn ältere Spiele liegen vor einer gemalten Landschaft statt auf dunklem Grund. Ein Spiel braucht dafür zwei Dinge: die Klasse
 `mit-kulisse` an seiner `spielseite` und `<Kulisse art="…" />` als erstes Kind.
 
 - `.mit-kulisse` in `index.css` stellt Farbtokens, Brettrahmen und Tasten um. Das Brett ist **deckend** (`--brett`, je Spiel): Auf dem
@@ -5063,6 +5063,12 @@ Sechzehn ältere Spiele liegen vor einer gemalten Landschaft statt auf dunklem G
 - **Snake Rush und Ring Rise warten auf die erste Eingabe** (`los`). Bei Ring Rise war die Runde vorher vorbei, ehe man hinsah.
 - **Bubble Pop:** Der Treffer wird beim Loslassen gerechnet, wirkt aber erst nach dem Flug (höchstens 380 ms). Solange ist alles
   gesperrt (`flugRef`), sonst rechnete ein zweiter Schuss mit dem alten Feld.
+- **Quiz Time und Word Play haben einen Moderator** (`Moderator.tsx` je Spiel, Roboter und Eule, `Stimmung` aus `Leiterspiel`). Er bekommt
+  nur Platz, der unter den Antworten übrig ist, unter 92 Pixeln verschwindet er. Der Anruf steht unter den Antworten und geht nach
+  der Auflösung weg, sonst schob er auf 320 × 500 die richtige Antwort aus dem Bild.
+- **Tap Rush ist ein Hau-den-Lukas** (`Lukas.tsx`): Die Scheibe zeigt das Tempo, bei `GLOCKE` (8 je Sekunde) läutet es. Das
+  Ergebnis steht 1,5 s auf dem Feld, sonst träfe ein noch tippender Finger die Knöpfe des Rundenendes. Das Spitzentempo zählt erst nach
+  einer Sekunde (`SPITZE_AB`), vorher gälten zwei schnelle Tipps als Tempo zwanzig.
 - **Star Dash** zeigt blasse Ringe, wo ein Wisch in jede Richtung enden würde. Auf dem Tablet sind Zahlen (Merge Up) und Teile
   (Block Burst) größer.
 

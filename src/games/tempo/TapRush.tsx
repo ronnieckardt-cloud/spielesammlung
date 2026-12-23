@@ -5,11 +5,14 @@ import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
 } from 'react';
+import { Kulisse } from '../../core/Kulisse';
+import { haptik } from '../../core/haptik';
 import { useGameLoop } from '../../core/useGameLoop';
 import { sfx } from '../../core/sfx';
 import type { GameProps } from '../../core/types';
 import {
   DAUERN,
+  GLOCKE,
   bewertung,
   neuerRekord,
   neuesSpiel,
@@ -20,10 +23,12 @@ import {
   takt,
   tempo,
   tippen,
+  turmhoehe,
   vorsprung,
 } from './logik';
 import type { Stufe, Zustand } from './logik';
 import { TempoIcon } from './Icon';
+import { Buzzer, Lukas } from './Lukas';
 
 /**
  * Tap Rush — so oft wie möglich tippen.
@@ -76,9 +81,9 @@ function Startbildschirm({
 }) {
   return (
     <div
-      className="relative flex flex-1 flex-col items-center justify-center gap-6 overflow-y-auto p-6 text-center"
-      style={{ background: 'linear-gradient(160deg, #be123c 0%, #7c2d12 45%, #1e1b4b 100%)' }}
+      className="mit-kulisse flex flex-1 flex-col items-center justify-center gap-5 overflow-y-auto p-6 text-center"
     >
+      <Kulisse art="zirkus" />
       <TempoIcon className="size-28 rounded-[2rem] shadow-2xl" />
 
       <div>
@@ -101,7 +106,8 @@ function Startbildschirm({
               key={d}
               type="button"
               onClick={() => onStart(d)}
-              className="rounded-2xl bg-white/95 px-4 py-4 text-xl font-black text-rose-700 shadow-xl transition-transform active:scale-95"
+              className="rounded-2xl px-4 py-4 text-xl font-black text-white transition-transform active:scale-95"
+              style={{ background: 'linear-gradient(180deg, #ff6b7d, #d11a3a)', boxShadow: '0 5px 0 #7d0b20, inset 0 2px 0 rgba(255,255,255,0.45)' }}
             >
               {d < 60 ? `${d} Sek.` : '1 Minute'}
             </button>
@@ -109,8 +115,8 @@ function Startbildschirm({
         </div>
         {/* Der Satz muss sein: Ohne ihn wirkt es, als lohne sich immer die
             längste Runde. */}
-        <p className="mt-3 text-xs text-white/70">
-          Alle vier sind gleich viel wert — gezählt wird dein Tempo, nicht die Zeit.
+        <p className="hinweis mt-4 text-sm">
+          Alle vier zählen gleich: Es geht ums Tempo.
         </p>
       </div>
     </div>
@@ -129,31 +135,41 @@ function Startbildschirm({
 let zuletztGewaehlteDauer: number = DAUERN[1]!;
 
 /**
- * Ein Ring, der unter dem Finger aufgeht. Direkt ins DOM und nicht über React: Bei zehn Tipps je
- * Sekunde liefen sonst ständig mehrere Elemente durch den Abgleich, während die Uhr läuft.
+ * Was ein Tipp auslöst: die Kappe sinkt ein, unter dem Finger geht ein Ring auf und ein „+1" fliegt hoch. Direkt ins DOM
+ * und nicht über React: Bei zehn Tipps je Sekunde liefen sonst ständig mehrere Elemente durch den Abgleich.
  */
-function welle(e: ReactPointerEvent<HTMLButtonElement>) {
-  const feld = e.currentTarget;
+function treffer(feld: HTMLElement, x: number, y: number) {
+  const kappe = feld.querySelector('[data-kappe]');
+  kappe?.getAnimations().forEach((a) => a.cancel());
+  kappe?.animate([{ transform: 'translateY(26px)' }, { transform: 'translateY(0)' }], { duration: 130, easing: 'ease-out' });
   const kasten = feld.getBoundingClientRect();
-  const ring = document.createElement('span');
-  ring.setAttribute('aria-hidden', 'true');
-  ring.style.cssText = `position:absolute;left:${e.clientX - kasten.left - 45}px;top:${e.clientY - kasten.top - 45}px;width:90px;height:90px;border-radius:50%;border:5px solid #fff;pointer-events:none`;
-  feld.append(ring);
-  ring.animate(
-    [
-      { transform: 'scale(0.4)', opacity: 0.75 },
-      { transform: 'scale(1.5)', opacity: 0 },
-    ],
-    { duration: 380, easing: 'ease-out' },
-  ).onfinish = () => ring.remove();
+  const teil = (stil: string, text: string, von: Keyframe, bis: Keyframe, dauer: number) => {
+    const el = document.createElement('span');
+    el.setAttribute('aria-hidden', 'true');
+    el.textContent = text;
+    el.style.cssText = `position:absolute;left:${x - kasten.left - 45}px;top:${y - kasten.top - 45}px;width:90px;height:90px;pointer-events:none;${stil}`;
+    feld.append(el);
+    el.animate([von, bis], { duration: dauer, easing: 'ease-out' }).onfinish = () => el.remove();
+  };
+  teil('border-radius:50%;border:5px solid #fff', '', { transform: 'scale(0.4)', opacity: 0.75 }, { transform: 'scale(1.5)', opacity: 0 }, 380);
+  // Abwechselnd nach links und rechts, sonst liegen die Zahlen bei schnellem Tippen genau übereinander.
+  seite = -seite;
+  teil('text-align:center;font-weight:900;font-size:28px;color:#fff', '+1', { transform: 'translate(0,-10px)', opacity: 1 }, { transform: `translate(${seite * 34}px,-95px)`, opacity: 0 }, 520);
 }
+let seite = 1;
+
+/** So lange steht das Ergebnis auf dem Feld. Ein Finger, der noch tippt, träfe sonst die Knöpfe des Rundenendes. */
+const FINALE_MS = 1500;
 
 export function TapRush({ onScore, onGameOver, settings, bestScore, istErsteRunde }: GameProps) {
   const [dauer, setDauer] = useState<number | null>(
     istErsteRunde ? null : zuletztGewaehlteDauer,
   );
   const [z, setZ] = useState<Zustand>(() => neuesSpiel(zuletztGewaehlteDauer));
-  const gemeldet = useRef(false);
+  const endeRef = useRef(onGameOver);
+  endeRef.current = onGameOver;
+  /** Wie oft die Glocke schon geläutet hat — als Zähler, damit jedes Läuten die Bewegung neu startet. */
+  const [glocke, setGlocke] = useState(0);
 
   useGameLoop((dt) => setZ((alt) => takt(alt, dt)), {
     fps: 60,
@@ -175,7 +191,7 @@ export function TapRush({ onScore, onGameOver, settings, bestScore, istErsteRund
       // andere spürbar träge, und man könnte durch Halten schummeln.
       e.preventDefault();
       antippen();
-      if (!settings.reducedMotion) welle(e);
+      if (!settings.reducedMotion) treffer(e.currentTarget, e.clientX, e.clientY);
     },
     [antippen, settings.reducedMotion],
   );
@@ -224,11 +240,31 @@ export function TapRush({ onScore, onGameOver, settings, bestScore, istErsteRund
   }, [z.tipps, z.dauer, onScore]);
 
   useEffect(() => {
-    if (!z.vorbei || gemeldet.current) return;
-    gemeldet.current = true;
+    if (!z.vorbei) return;
     sfx('ende');
-    onGameOver(punkte(z.tipps, z.dauer));
-  }, [z.vorbei, z.tipps, z.dauer, onGameOver]);
+    const uhr = window.setTimeout(() => endeRef.current(punkte(z.tipps, z.dauer)), FINALE_MS);
+    return () => window.clearTimeout(uhr);
+  }, [z.vorbei, z.tipps, z.dauer]);
+
+  // Die letzten drei Sekunden zählt ein Ton herunter: Beim schnellen Tippen schaut niemand auf die Uhr.
+  const sekunden = Math.ceil(rest(z));
+  const endspurt = z.laeuft && !z.vorbei && sekunden <= 3;
+  useEffect(() => {
+    if (endspurt) sfx('gut', 3 - sekunden);
+  }, [endspurt, sekunden]);
+
+  // Die Glocke läutet beim Anschlagen und erst wieder, wenn die Scheibe dazwischen deutlich gefallen ist.
+  const scharf = useRef(true);
+  useEffect(() => {
+    if (z.spitze < GLOCKE) return;
+    const t = tempo(z);
+    if (scharf.current && t >= GLOCKE) {
+      scharf.current = false;
+      setGlocke((n) => n + 1);
+      sfx('stufe', 7);
+      haptik('jubel');
+    } else if (t < GLOCKE - 1.5) scharf.current = true;
+  }, [z]);
 
   if (dauer === null) {
     return (
@@ -245,32 +281,30 @@ export function TapRush({ onScore, onGameOver, settings, bestScore, istErsteRund
   }
 
   const jetzt = tempo(z);
-  const stufe = stufeFuerTempo(jetzt);
+  // Nach dem Schluss zählt der Schnitt der ganzen Runde, nicht das Tempo der letzten Sekunde.
+  const stufe = stufeFuerTempo(z.vorbei ? z.tipps / z.dauer : jetzt);
   const marke = rekordTipps(bestScore, z.dauer);
   const vorn = vorsprung(z, bestScore);
   const rekord = z.vorbei && neuerRekord(z.tipps, z.dauer, bestScore);
   const restZeit = rest(z);
   const anteil = z.dauer > 0 ? restZeit / z.dauer : 0;
 
-  return (
-    <div className="spielseite flex min-h-0 flex-1 flex-col gap-2 px-3 pt-2">
-      <div className="flex w-full items-baseline justify-between text-sm">
-        <span className="font-semibold text-gedaempft tabular-nums">
-          {z.laeuft ? `${restZeit.toFixed(1)} s` : `${z.dauer} s — tipp los!`}
-        </span>
-        <span className="text-gedaempft tabular-nums">{jetzt.toFixed(1)} pro Sekunde</span>
-      </div>
+  const text = rekord ? 'Neuer Rekord!' : z.vorbei ? bewertung(stufe) : z.laeuft ? STUFENTEXT[stufe] : 'Los geht’s!';
 
-      {/* Die Restzeit als Balken. Läuft von voll nach leer, ohne Blinken —
-          eine Zahl allein übersieht man beim schnellen Tippen. */}
-      <div className="h-2 w-full overflow-hidden rounded-full bg-flaeche">
-        <div
-          className="h-full rounded-full bg-fokus"
-          style={{
-            width: `${(anteil * 100).toFixed(1)}%`,
-            transition: settings.reducedMotion ? undefined : 'width 0.1s linear',
-          }}
-        />
+  return (
+    <div className="spielseite mit-kulisse flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pt-2">
+      <Kulisse art="zirkus" />
+
+      {/* Die Restzeit als Zahl und als Balken, ohne Blinken. */}
+      <div className="flex w-full max-w-xl items-center gap-3 rounded-2xl bg-black/75 px-3 py-2 font-black tabular-nums">
+        <span className="w-16 text-lg leading-none">{(z.laeuft ? restZeit : z.dauer).toFixed(1)} s</span>
+        <div className="h-4 flex-1 overflow-hidden rounded-full border-2 border-white/70 bg-black/50">
+          <div
+            className="h-full w-full origin-left rounded-full"
+            style={{ transform: `scaleX(${anteil})`, background: endspurt ? '#ff5a5a' : 'linear-gradient(180deg, #ffe27a, #f59e0b)' }}
+          />
+        </div>
+        <span className="text-sm leading-none">{punkte(z.tipps, z.dauer)} Punkte</span>
       </div>
 
       <button
@@ -278,73 +312,61 @@ export function TapRush({ onScore, onGameOver, settings, bestScore, istErsteRund
         onPointerDown={beiZeiger}
         onKeyDown={beiTaste}
         onClick={beiKlick}
-        // Damit die Leertaste sofort zieht: Ohne das läge der Fokus nach der
-        // Zeitwahl im Nichts, und man müsste sich erst durch die Kopfzeile
-        // der Hülle tabben. Für Finger und Maus ändert sich nichts — der
-        // Fokusrahmen kommt nur über `:focus-visible`.
+        // Damit die Leertaste sofort zieht: Ohne das läge der Fokus nach der Zeitwahl im Nichts. Für Finger und Maus
+        // ändert sich nichts, der Fokusrahmen kommt nur über `:focus-visible`.
         autoFocus
         disabled={z.vorbei}
         aria-label={`Zum Tippen, mit der Tastatur die Leertaste. ${z.tipps} Tipps, ${jetzt.toFixed(1)} pro Sekunde.${
           marke > 0 && z.laeuft ? ` ${Math.abs(vorn)} Tipps ${vorn >= 0 ? 'vor' : 'hinter'} dem Rekord-Tempo.` : ''
         }`}
-        className={`spielbrett-rahmen relative flex min-h-0 flex-1 touch-none flex-col items-center justify-center gap-2 select-none ${
+        className={`spielbrett-rahmen relative flex min-h-0 w-full max-w-xl flex-1 touch-none items-stretch gap-1 overflow-hidden p-3 select-none ${
           stufe === 'regenbogen' ? 'tempo-regenbogen' : ''
         }`}
         style={
           {
             background: stufe === 'regenbogen' ? undefined : HINTERGRUND[stufe],
-            // Weicher Übergang zwischen den Stufen, damit die Farbe nicht
-            // umspringt. Kein Hell-Dunkel-Wechsel, nur ein Farbwechsel.
+            // Weicher Übergang zwischen den Stufen: nur ein Farbwechsel, kein Hell und Dunkel.
             transition: settings.reducedMotion ? undefined : 'background 0.4s ease-out',
           } as CSSProperties
         }
       >
-        <span
-          className={`text-7xl leading-none font-black tabular-nums ${
-            stufe === 'regenbogen' ? 'tempo-zahl-regenbogen' : ''
-          }`}
-          style={
-            stufe === 'regenbogen'
-              ? undefined
-              : {
-                  color: ZAHLFARBE[stufe],
-                  textShadow: '0 4px 0 rgba(0,0,0,0.25), 0 12px 30px rgba(0,0,0,0.45)',
-                  transition: settings.reducedMotion ? undefined : 'color 0.4s ease-out',
-                }
-          }
-        >
-          {z.tipps}
+        <span className="flex h-full w-[30%] max-w-40 shrink-0 items-center justify-center">
+          <Lukas hoehe={turmhoehe(z.vorbei ? 0 : jetzt)} spitze={turmhoehe(z.spitze)} rekord={marke > 0 ? turmhoehe(marke / z.dauer) : 0} glocke={glocke} ruhig={settings.reducedMotion} />
         </span>
-        <span className="text-lg font-black text-white/90">
-          {rekord ? 'Neuer Rekord!' : z.vorbei ? bewertung(stufe) : z.laeuft ? STUFENTEXT[stufe] : 'Tippen!'}
-        </span>
-        {/* Das Rekord-Tempo: Wer vorn liegt, sieht ▲, wer zurückliegt, ▼ — Pfeil und Zahl, nicht nur ein
-            Farbton (der Grund wechselt ohnehin die Farbe). Der Kasten ist dunkel unterlegt, weil
-            der Grund von Rot bis Hellblau und Regenbogen reicht und Text darauf sonst verschwände.
-            Vor dem ersten Tipp steht dort, was zu schlagen ist. */}
-        {marke > 0 && !z.vorbei && (
+        <span className="flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-2">
           <span
-            className="rounded-full bg-black/40 px-3 py-1 text-sm font-bold text-white tabular-nums"
-            aria-live="off"
+            className={`tempo-zahl leading-none font-black tabular-nums ${stufe === 'regenbogen' ? 'tempo-zahl-regenbogen' : ''}`}
+            style={
+              stufe === 'regenbogen'
+                ? { textShadow: 'none' }
+                : { color: ZAHLFARBE[stufe], textShadow: '0 4px 0 rgba(0,0,0,0.3), 0 12px 30px rgba(0,0,0,0.45)', transition: settings.reducedMotion ? undefined : 'color 0.4s ease-out' }
+            }
           >
-            {z.laeuft
-              ? `${vorn >= 0 ? '▲ +' : '▼ −'}${Math.abs(vorn)} zum Rekord-Tempo`
-              : `Rekord: ${marke} Tipps in ${z.dauer} s`}
+            {z.tipps}
           </span>
-        )}
-        {/* Der Punktestand steht klein dabei — er ist nicht dasselbe wie die
-            Tippzahl, und wer das nicht sieht, wundert sich am Rundenende. */}
-        {z.laeuft && (
-          <span className="text-xs font-semibold text-white/70 tabular-nums">
-            {punkte(z.tipps, z.dauer)} Punkte
+          <span className="text-center text-xl leading-tight font-black text-white">{text}</span>
+          {/* Vor dem ersten Tipp, was zu schlagen ist, danach der Abstand zum Rekord. Pfeil und Zahl, nicht nur Farbe. */}
+          <span className="min-h-7 rounded-full bg-black/55 px-3 py-1 text-sm font-bold text-white tabular-nums empty:invisible" aria-live="off">
+            {z.vorbei
+              ? `Spitze: ${z.spitze.toFixed(1)} pro Sekunde`
+              : z.laeuft
+                ? marke > 0
+                  ? `${vorn >= 0 ? '▲ +' : '▼ −'}${Math.abs(vorn)} zum Rekord`
+                  : `${jetzt.toFixed(1)} pro Sekunde`
+                : marke > 0
+                  ? `Rekord: ${marke} in ${z.dauer} s`
+                  : `${z.dauer} Sekunden Zeit`}
           </span>
+          <span className="flex min-h-0 w-full max-h-56 flex-1 items-center justify-center">
+            <Buzzer stufe={stufe} />
+          </span>
+        </span>
+        {endspurt && (
+          <span key={sekunden} aria-hidden="true" className="tempo-endspurt">{sekunden}</span>
         )}
       </button>
 
-      <p className="nur-bei-platz text-center text-xs text-gedaempft">
-        Tipp so oft du kannst. Die Uhr startet erst beim ersten Tipp. Rot heißt langsam, dann
-        grün, dann hellblau — und wer richtig schnell ist, bekommt den Regenbogen.
-      </p>
+      <p className="hinweis nur-bei-platz">{z.laeuft ? 'Triff die Glocke!' : 'Tipp irgendwo aufs Feld. Die Uhr startet mit dem ersten Tipp.'}</p>
     </div>
   );
 }

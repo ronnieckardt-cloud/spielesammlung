@@ -1,3 +1,4 @@
+import { Moderator } from './Moderator';
 import { Leiterspiel } from '../../core/Leiterspiel';
 import type { LeiterStil } from '../../core/Leiterspiel';
 import { levelstand } from '../../core/levelstand';
@@ -21,10 +22,9 @@ const levelStand = levelstand();
 
 /** Tiefes Violett mit Pink: dieselbe Bühne wie Quiz Time, nur in der Farbe des Spiels. */
 const STIL: LeiterStil = {
-  buehne: 'radial-gradient(130% 75% at 50% 0%, #6a1fa8 0%, #2c0c5c 48%, #12041f 100%)',
   akzent: '#ff6fae',
   akzentDunkel: '#be185d',
-  flaeche: 'rgba(40, 10, 78, 0.88)',
+  flaeche: 'rgba(52, 14, 98, 0.96)',
 };
 
 /** Buchstabenplättchen als Deko — feste Liste, kein Zufall. */
@@ -61,6 +61,8 @@ export function Wortspiel(props: GameProps) {
       verlauf="linear-gradient(160deg, #be123c 0%, #9333ea 50%, #1d4ed8 100%)"
       knopfFarbe="#be123c"
       stil={STIL}
+      kulisse="bibliothek"
+      Moderator={Moderator}
       fragenFuerLevel={fragenFuerLevel}
       levelStand={levelStand}
     />

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FC, ReactNode } from 'react';
 import { haptik } from './haptik';
+import { Kulisse } from './Kulisse';
+import type { KulissenArt } from './Kulisse';
 import { JOKER_ARTEN, PREISE, SICHERE_STUFEN, STUFEN, aufhoeren, aufloesen, darfAufhoeren, einloggen, jokerFrei, jokerNutzen, markieren, neueRunde, punkte, schwereAnStufe, sicherJetzt, weiter } from './leiter';
 import type { AnrufUrteil, JokerArt, LeiterFrage, Zustand } from './leiter';
 import type { Levelstand } from './levelstand';
@@ -30,8 +32,6 @@ const AUFLOESEN_MS = 1500;
 const AUFLOESEN_RUHIG_MS = 500;
 
 export type LeiterStil = {
-  /** Hintergrund der Spielseite, als fertiger CSS-Wert. */
-  buehne: string;
   /** Die Hervorhebungsfarbe: markierte Antwort, Rahmen, Knöpfe. */
   akzent: string;
   /** Eine dunkle Fassung davon für Flächen. */
@@ -48,6 +48,18 @@ const BUCHSTABEN = ['A', 'B', 'C', 'D'] as const;
 const RICHTIG = '#16a34a';
 const FALSCH = '#dc2626';
 
+/** Wie dem Moderator gerade zumute ist. `jubel` gibt es nur an Sicherheitsstufen und beim Hauptgewinn. */
+export type Stimmung = 'fragt' | 'wartet' | 'froh' | 'jubel' | 'traurig';
+
+/** Was der Moderator sagt. Wechselt mit der Stufe, damit er sich nicht bei jeder Frage wiederholt. */
+const SPRUECHE: Record<Stimmung, readonly string[]> = {
+  fragt: ['Lies in Ruhe!', 'Was meinst du?', 'Die kannst du!', 'Denk gut nach!'],
+  wartet: ['Mal sehen …', 'Uiuiui, spannend …', 'Und das ist …'],
+  froh: ['Richtig!', 'Klasse!', 'Stark!', 'Genau so!'],
+  jubel: ['Jaaa! Das ist sicher!'],
+  traurig: ['Oh, schade!'],
+};
+
 export type LeiterspielProps = GameProps & {
   /** Die id des Spiels — daraus wird die Saat der Runde. */
   spiel: string;
@@ -59,6 +71,10 @@ export type LeiterspielProps = GameProps & {
   verlauf: string;
   knopfFarbe: string;
   stil: LeiterStil;
+  /** Die Welt hinter dem Spiel. */
+  kulisse: KulissenArt;
+  /** Die Figur unter den Antworten. Sie bekommt nur Platz, der sonst leer wäre. */
+  Moderator: FC<{ stimmung: Stimmung }>;
   /** Die fünfzehn Fragen eines Levels. Gleiches Level muss überall dieselben ergeben (Duell). */
   fragenFuerLevel: (level: number) => readonly LeiterFrage[];
   /** Hält die Levelnummer für die Sitzung, siehe `core/levelstand.ts`. */
@@ -123,12 +139,12 @@ function Knopf({
       disabled={deaktiviert}
       aria-label={hinweis ?? beschriftung}
       // `touch-none`: Ein verrutschender Daumen soll nichts markieren oder scrollen.
-      className="flex min-h-14 min-w-0 flex-1 touch-none flex-col items-center justify-center gap-0.5 rounded-2xl border px-1 py-1 text-[11px] leading-none font-bold transition-[opacity,transform] duration-100 select-none enabled:active:scale-95 disabled:cursor-default"
+      className="leiter-joker flex min-h-14 min-w-0 flex-1 touch-none flex-col items-center justify-center gap-0.5 rounded-2xl border px-1 py-1 text-[11px] leading-none font-bold transition-[opacity,transform] duration-100 select-none enabled:active:scale-95 disabled:cursor-default"
       style={{
         borderColor: deaktiviert ? 'rgba(255,255,255,0.12)' : akzent,
-        color: deaktiviert ? 'rgba(255,255,255,0.4)' : akzent,
-        backgroundColor: 'rgba(255,255,255,0.05)',
-        opacity: deaktiviert ? 0.55 : 1,
+        color: deaktiviert ? 'rgba(255,255,255,0.6)' : akzent,
+        backgroundColor: 'rgba(8, 8, 34, 0.86)',
+        opacity: deaktiviert ? 0.75 : 1,
       }}
     >
       <span className="relative">
@@ -235,6 +251,8 @@ export function Leiterspiel({
   verlauf,
   knopfFarbe,
   stil,
+  kulisse,
+  Moderator,
   fragenFuerLevel,
   levelStand,
 }: LeiterspielProps) {
@@ -306,6 +324,11 @@ export function Leiterspiel({
     if (!mitte) return;
     mitte.scrollTo({ top: mitte.scrollHeight, behavior: ruhig ? 'auto' : 'smooth' });
   }, [z.aufgeloest, ruhig]);
+
+  // Auch der Anruf steht unter den Antworten: Darüber schob er sie genau dann nach unten, wenn man tippen wollte.
+  useEffect(() => {
+    if (z.anruf) mitteRef.current?.scrollTo({ top: mitteRef.current.scrollHeight, behavior: ruhig ? 'auto' : 'smooth' });
+  }, [z.anruf, ruhig]);
 
   useEffect(() => {
     if (!z.vorbei) return;
@@ -390,7 +413,7 @@ export function Leiterspiel({
     if (z.aufgeloest) {
       if (istRichtig) return { kopf: { backgroundColor: RICHTIG, borderColor: '#bbf7d0', color: '#fff' }, zusatz: 'antwort-richtig' };
       if (istMarkiert) return { kopf: { backgroundColor: FALSCH, borderColor: '#fecaca', color: '#fff' }, zusatz: 'antwort-falsch' };
-      return { kopf: { opacity: 0.45 }, zusatz: '' };
+      return { kopf: { opacity: 0.65 }, zusatz: '' };
     }
     if (istMarkiert) {
       return {
@@ -415,17 +438,29 @@ export function Leiterspiel({
   })();
 
   const weiterText = z.aufgeloest ? (z.ausgang === 'richtig' && !letzte ? 'Weiter' : 'Zur Auswertung') : wartet ? 'Deine Antwort zählt …' : z.markiert !== null ? 'Das ist meine Antwort' : 'Wähle eine Antwort';
+  const stimmung: Stimmung = wartet
+    ? 'wartet'
+    : !z.aufgeloest
+      ? 'fragt'
+      : z.ausgang === 'falsch'
+        ? 'traurig'
+        : z.ausgang === 'richtig' && SICHERE_STUFEN.includes(z.erreicht)
+          ? 'jubel'
+          : 'froh';
+  const spruch = z.gewonnen ? 'Alle fünfzehn! Wahnsinn!' : SPRUECHE[stimmung][z.stufe % SPRUECHE[stimmung].length]!;
+
   const knopfAn = z.aufgeloest || (z.markiert !== null && !wartet);
 
   return (
     <div
-      className="spielseite relative flex min-h-0 flex-1 overflow-hidden text-white md:gap-3 md:p-3"
-      style={{ ...farben, background: stil.buehne }}
+      className="spielseite relative leiterspiel isolate flex min-h-0 flex-1 overflow-hidden text-white md:gap-3 md:p-3"
+      style={farben}
     >
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-1.5 p-3 md:gap-3 md:p-0 md:pt-[7vh]">
+      <Kulisse art={kulisse} />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-1.5 p-3 md:gap-3 md:p-0">
         {/* Kopfzeile: Level links, Gewinn und Leiter rechts. */}
-        <div className="flex w-full max-w-md md:max-w-xl items-center justify-between gap-2 text-sm">
-          <div className="flex items-center gap-1 font-semibold text-white/70">
+        <div className="flex w-full max-w-md md:max-w-xl items-center justify-between gap-2 rounded-2xl bg-black/75 p-1 text-sm">
+          <div className="flex items-center gap-1 font-semibold text-white">
             <button
               type="button"
               onClick={() => beiLevelWechsel(z.level - 1)}
@@ -459,31 +494,25 @@ export function Leiterspiel({
           </button>
         </div>
 
-        <div className="w-full max-w-md md:max-w-xl">
+        <div className="w-full max-w-md rounded-full bg-black/75 px-2 py-1.5 md:max-w-xl">
           <Stufenleiste z={z} akzent={stil.akzent} />
         </div>
 
         {/* Nur dieser Teil scrollt, wenn eine Frage lang ist — die Knöpfe darunter bleiben erreichbar. */}
-        <div ref={mitteRef} className="flex min-h-0 w-full max-w-md flex-1 flex-col gap-2 overflow-y-auto md:max-w-xl md:flex-none md:overflow-visible">
+        <div ref={mitteRef} className="flex min-h-0 w-full max-w-md flex-1 flex-col gap-2 overflow-y-auto md:max-w-xl">
           <div
-            className="rounded-2xl border px-4 py-3"
-            style={{ borderColor: stil.akzent, backgroundColor: 'rgba(5, 10, 40, 0.6)', boxShadow: `0 0 18px -6px ${stil.akzent}` }}
+            className="leiter-frage shrink-0 rounded-2xl border-2 px-4 py-3"
+            style={{ borderColor: stil.akzent, backgroundColor: stil.flaeche, boxShadow: '0 4px 0 rgba(0,0,0,0.35)' }}
           >
-            <span className="text-[11px] font-bold tracking-wider uppercase" style={{ color: stil.akzent }}>
-              {frage.kategorie}
-            </span>
+            <div className="flex items-center justify-between gap-2 text-xs font-bold" style={{ color: stil.akzent }}>
+              <span>{frage.kategorie}</span>
+              <span className="tabular-nums">für {zahl(PREISE[z.stufe]!)} Punkte</span>
+            </div>
             <p className="mt-0.5 text-[17px] leading-snug font-semibold md:text-2xl">{frage.frage}</p>
           </div>
 
-          {z.anruf && (
-            <div className="rounded-2xl border border-white/20 bg-white/10 px-3 py-2 text-sm" role="status">
-              <span className="font-bold" style={{ color: stil.akzent }}>Dein Freund am Telefon: </span>
-              {freundText(z.anruf, frage.antworten[z.anruf.tipp]!)}
-            </div>
-          )}
-
           {/* `relative`, damit das „+N" als Aufsatz über den Antworten liegt und keine Höhe kostet. */}
-          <div className="relative grid grid-cols-2 gap-2" role="group" aria-label="Antworten">
+          <div className="relative grid shrink-0 grid-cols-2 gap-2 pb-1" role="group" aria-label="Antworten">
             <Punktegewinn gewinn={gewinnZeichen} />
             {frage.antworten.map((antwort, i) => {
               const { kopf, zusatz } = antwortStil(i);
@@ -497,8 +526,8 @@ export function Leiterspiel({
                   disabled={z.eingeloggt || z.aufgeloest || weg}
                   aria-pressed={z.markiert === i}
                   aria-label={weg ? `${BUCHSTABEN[i]}: ausgeblendet` : `${BUCHSTABEN[i]}: ${antwort}`}
-                  className={`relative flex min-h-14 touch-manipulation items-center gap-2 overflow-hidden rounded-2xl border px-2.5 py-2 text-left text-[15px] md:min-h-16 md:text-lg leading-tight font-semibold transition-[background-color,border-color,opacity,color] duration-150 enabled:active:scale-[0.97] disabled:cursor-default ${zusatz}`}
-                  style={{ borderColor: `${stil.akzent}88`, backgroundColor: stil.flaeche, ...kopf }}
+                  className={`leiter-antwort relative flex min-h-14 touch-manipulation items-center gap-2 overflow-hidden rounded-2xl border-2 px-2.5 py-2 text-left text-[15px] md:min-h-16 md:text-lg leading-tight font-semibold transition-[background-color,border-color,opacity,color] duration-150 enabled:active:scale-[0.97] disabled:cursor-default ${zusatz}`}
+                  style={{ borderColor: `${stil.akzent}88`, backgroundColor: stil.flaeche, backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0) 55%)', boxShadow: '0 4px 0 rgba(0,0,0,0.4)', ...kopf }}
                 >
                   {/* Der Balken des Publikums liegt hinter dem Text. */}
                   {prozent !== undefined && !weg && (
@@ -516,7 +545,7 @@ export function Leiterspiel({
                     {BUCHSTABEN[i]}
                   </span>
                   <span className="relative min-w-0 flex-1 break-words">{weg ? '—' : antwort}</span>
-                  {prozent !== undefined && !weg && (
+                  {prozent !== undefined && !weg && !z.aufgeloest && (
                     <span className="relative shrink-0 text-xs font-black tabular-nums" aria-label={`${prozent} Prozent`}>
                       {prozent} %
                     </span>
@@ -528,6 +557,19 @@ export function Leiterspiel({
             })}
           </div>
 
+          {z.anruf && !z.aufgeloest && (
+            <div className="shrink-0 rounded-2xl border border-white/40 bg-black/75 px-3 py-2 text-sm" role="status">
+              <span className="font-bold" style={{ color: stil.akzent }}>Dein Freund am Telefon: </span>
+              {freundText(z.anruf, frage.antworten[z.anruf.tipp]!)}
+            </div>
+          )}
+
+          <div className="moderator-platz">
+            <div className="moderator" aria-hidden="true">
+              <Moderator stimmung={stimmung} />
+              <p key={spruch} className="moderator-blase">{spruch}</p>
+            </div>
+          </div>
         </div>
 
         {/* Vor der Auflösung: Joker und Aufhören. Danach nimmt die Rückmeldung ihren Platz ein — die Joker wären
@@ -565,13 +607,13 @@ export function Leiterspiel({
             <div
               className="rounded-2xl px-3 py-1.5 text-sm font-bold"
               style={{
-                backgroundColor: z.ausgang === 'falsch' ? `${FALSCH}33` : z.ausgang === 'richtig' ? `${RICHTIG}33` : 'rgba(255,255,255,0.12)',
+                backgroundColor: z.ausgang === 'falsch' ? '#7f1d1d' : z.ausgang === 'richtig' ? '#14532d' : 'rgba(8,8,34,0.86)',
                 border: `1px solid ${z.ausgang === 'falsch' ? FALSCH : z.ausgang === 'richtig' ? RICHTIG : 'rgba(255,255,255,0.3)'}`,
               }}
             >
               {ergebnisText}
             </div>
-            <div className="rounded-2xl border border-white/15 bg-white/10 px-3 py-1.5 text-[13px] leading-snug md:text-base">
+            <div className="rounded-2xl border border-white/25 bg-black/75 px-3 py-1.5 text-[13px] leading-snug md:text-base">
               <span aria-hidden="true">💡</span> {frage.erklaerung}
             </div>
           </div>
@@ -584,8 +626,9 @@ export function Leiterspiel({
           autoFocus={z.aufgeloest}
           className="min-h-12 w-full max-w-md md:max-w-xl rounded-2xl px-4 text-base font-extrabold transition-[opacity,transform] duration-100 enabled:active:scale-[0.98] disabled:cursor-default"
           style={{
-            backgroundColor: knopfAn ? stil.akzent : 'rgba(255,255,255,0.08)',
-            color: knopfAn ? '#0b1020' : 'rgba(255,255,255,0.45)',
+            backgroundColor: knopfAn ? stil.akzent : 'rgba(8,8,34,0.8)',
+            boxShadow: '0 4px 0 rgba(0,0,0,0.4)',
+            color: knopfAn ? '#0b1020' : 'rgba(255,255,255,0.65)',
           }}
         >
           {weiterText}
@@ -598,7 +641,7 @@ export function Leiterspiel({
       </div>
 
       {/* Auf breiten Bildschirmen steht die Leiter immer daneben. */}
-      <aside className="hidden w-56 shrink-0 flex-col justify-center gap-2 md:flex" aria-label="Gewinnleiter">
+      <aside className="my-auto hidden w-56 shrink-0 flex-col gap-2 rounded-3xl bg-black/80 p-2 md:flex" aria-label="Gewinnleiter">
         <Leiterliste z={z} akzent={stil.akzent} />
       </aside>
 

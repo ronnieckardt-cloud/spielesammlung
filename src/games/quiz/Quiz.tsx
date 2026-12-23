@@ -1,3 +1,4 @@
+import { Moderator } from './Moderator';
 import { Leiterspiel } from '../../core/Leiterspiel';
 import type { LeiterStil } from '../../core/Leiterspiel';
 import { levelstand } from '../../core/levelstand';
@@ -21,10 +22,9 @@ const levelStand = levelstand();
 
 /** Marineblau mit Gold: die Farben einer Fernsehshow, nicht die eines Schulhefts. */
 const STIL: LeiterStil = {
-  buehne: 'radial-gradient(130% 75% at 50% 0%, #1b2fa8 0%, #0b1456 48%, #040720 100%)',
   akzent: '#fbbf24',
   akzentDunkel: '#b45309',
-  flaeche: 'rgba(9, 18, 84, 0.88)',
+  flaeche: 'rgba(9, 18, 84, 0.96)',
 };
 
 function Plakette({ text, groesse }: { text: string; groesse: number }) {
@@ -68,6 +68,8 @@ export function Quiz(props: GameProps) {
       verlauf="linear-gradient(160deg, #0b1456 0%, #1e3a8a 52%, #4c1d95 100%)"
       knopfFarbe="#1e3a8a"
       stil={STIL}
+      kulisse="studio"
+      Moderator={Moderator}
       fragenFuerLevel={fragenFuerLevel}
       levelStand={levelStand}
     />
