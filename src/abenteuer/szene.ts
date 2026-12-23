@@ -9,7 +9,10 @@ import { KURIER_RINGE } from './kurier';
 import { Bauer } from './bauer';
 import { werkstoffeBauen } from './oberflaechen';
 import { stadtBauen } from './stadt3d';
-import { LEUTE, figurBauen, figurBewegen, figurenFreigeben, passant, struppiBauen } from './leute3d';
+import { extrasBauen, type ExtraBild } from './extras3d';
+import { HUETE } from './spass';
+import type { Wetter } from './wetter';
+import { LEUTE, figurBauen, figurFein, figurBewegen, figurenFreigeben, passant, struppiBauen } from './leute3d';
 import { LACKE, autoBauen, autosFreigeben, kegelStoff, ringeBauen, spurenBauen } from './auto3d';
 import { stimmung, uhrzeit } from './tageszeit';
 import { nachbearbeitungBauen } from '../games/laufen/effekte';
@@ -24,17 +27,28 @@ import { nachbearbeitungBauen } from '../games/laufen/effekte';
  * nur auf Lack, Glas und Wasser, und auch dort wenig.
  */
 
+export type Modus = 'fuss' | 'auto' | 'boot' | 'rad' | 'karussell';
 export type Bild = {
   spieler: Spieler;
   auto: Auto;
   imAuto: boolean;
+  /** Wie man gerade unterwegs ist. */
+  modus: Modus;
+  extra: ExtraBild;
+  wetter: Wetter;
+  /** Uhr für Riesenrad und Karussell, dieselbe wie in der Logik. */
+  rummel: number;
+  hut: string | null;
+  winkt: boolean;
+  /** Zählt jeden Sprung auf dem Trampolin. */
+  huepfer: number;
   lack: string;
   /** Ringe der laufenden Kuriertour und der nächste davon, oder `null`. */
   ringe: readonly { x: number; z: number }[];
   ring: number | null;
   verkehr: Verkehr;
   ball: Ball;
-  hund: { x: number; z: number; blick: number; tempo: number; sitzt: boolean; froh: boolean; da: boolean };
+  hund: { x: number; z: number; blick: number; tempo: number; sitzt: boolean; froh: boolean; da: boolean; y?: number };
   gesammelt: ReadonlySet<string>;
   dinge: readonly { id: string; ding: Ding | 'werkzeug'; x: number; y: number; z: number }[];
   marker: Readonly<Record<string, string | null>>;
@@ -65,14 +79,14 @@ export function szeneBauen(leinwand: HTMLCanvasElement, zone: Zone, ruhig: boole
   // --- Himmel: Verlauf, gemalte Wolken, Sonne, Mond und Sterne auf einer Kuppel ---
   const himmel = {
     oben: { value: new THREE.Color() }, unten: { value: new THREE.Color() }, sonne: { value: new THREE.Color() },
-    nacht: w.uni.uNacht, uZeit: w.uni.uZeit, uReihe: w.uni.uReihe, licht: { value: new THREE.Vector3(0, 0.4, -1) },
+    wolken: { value: 0 }, bogen: { value: 0 }, nacht: w.uni.uNacht, uZeit: w.uni.uZeit, uReihe: w.uni.uReihe, licht: { value: new THREE.Vector3(0, 0.4, -1) },
   };
   const kuppel = new THREE.Mesh(
     new THREE.SphereGeometry(200, 32, 20),
     new THREE.ShaderMaterial({
       uniforms: himmel, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 vR; void main(){ vR = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `precision highp sampler2DArray; uniform sampler2DArray uReihe; uniform vec3 oben, unten, sonne, licht; uniform float nacht, uZeit; varying vec3 vR;
+      fragmentShader: `precision highp sampler2DArray; uniform sampler2DArray uReihe; uniform vec3 oben, unten, sonne, licht; uniform float nacht, uZeit, wolken, bogen; varying vec3 vR;
 void main(){ vec3 r = normalize(vR); float h = max(0., r.y);
  vec3 c = mix(unten, oben, pow(smoothstep(0., .62, h), .7));
  float n = max(0., dot(r, normalize(licht)));
@@ -81,9 +95,13 @@ void main(){ vec3 r = normalize(vR); float h = max(0., r.y);
    c += vec3(.95, .96, 1.) * step(.86, s) * smoothstep(.075, .0, length(o)) * (nacht - .3) * 1.1 * smoothstep(.03, .2, r.y); }
  vec2 p = r.xz / (r.y + .22) * .2; p.x += uZeit * .0011;
  float w1 = texture(uReihe, vec3(p, 11.)).r * 2. - 1.; float w2 = texture(uReihe, vec3(p * 2.7 + .3, 11.)).r * 2. - 1.;
- float wolke = smoothstep(.02, .2, w1 + w2 * .4) * smoothstep(.02, .16, r.y);
+ float wolke = smoothstep(.02 - wolken * .75, .2 - wolken * .45, w1 + w2 * .4) * smoothstep(.02, .16, r.y);
  vec3 weiss = mix(mix(vec3(1.), sonne, .35), mix(oben, unten, .8), nacht * .9);
- c = mix(c, weiss * mix(1., .8, smoothstep(.1, .36, w1)), wolke * .72);
+ weiss *= mix(vec3(1.), vec3(.62, .67, .74), wolken);
+ c = mix(c, weiss * mix(1., .8, smoothstep(.1, .36, w1)), wolke * mix(.72, .94, wolken));
+ if (bogen > .01) { vec3 m = normalize(vec3(.12, -.34, -1.)); float g = (acos(dot(r, m)) - .62) / .075;
+   vec3 f = clamp(abs(fract(g * .78 + vec3(.0, .667, .333)) * 6. - 3.) - 1., 0., 1.);
+   c = mix(c, mix(vec3(1.), f, .75), bogen * .5 * smoothstep(0., .16, g) * smoothstep(1., .84, g) * smoothstep(.0, .1, r.y)); }
  gl_FragColor = vec4(c, 1.);
  #include <colorspace_fragment>
 }`.replace(' #include', '\n#include'),
@@ -121,6 +139,8 @@ void main(){ vec3 r = normalize(vR); float h = max(0., r.y);
   const nach = nachbearbeitungBauen(renderer, szene, kamera, (stufe) => { sonne.castShadow = stufe >= 2; }, ruhig, '__stadtQualitaet', { staerke: 0.28, schwelle: 1.25, vignette: 0.2 });
 
   const stadt = stadtBauen(szene, zone, w);
+
+  const extras = extrasBauen(szene, w, ruhig);
 
   // --- Lichtpfützen unter den Laternen ---
   const scheibe = (farben: [number, string][]) => {
@@ -173,6 +193,9 @@ void main(){ vec3 r = normalize(vR); float h = max(0., r.y);
     birne: () => B().kugel(0.24, '#fff0c0', 'leuchte', [0, 0.12, 0]).rolle(0.12, 0.17, 0.12, '#fff0c0', 'leuchte', [0, -0.1, 0], [Math.PI, 0, 0]).rolle(0.12, 0.1, 0.2, '#a9afb4', 'schiefer', [0, -0.24, 0]).kugel(0.05, '#33363f', 'glatt', [0, -0.35, 0]).eins(),
     spiegel: () => B().rein(new THREE.TorusGeometry(0.27, 0.055, 10, 28), '#c9973a', 'lack').rolle(0.26, 0.26, 0.03, '#cfe4ec', 'glas', [0, 0, 0], [Math.PI / 2, 0, 0], 28).rolle(0.035, 0.05, 0.3, '#c9973a', 'lack', [0, -0.44, 0]).eins(),
     kabel: () => { const b = B(); for (let i = 0; i < 4; i++) b.rein(new THREE.TorusGeometry(0.24, 0.035, 8, 26), i % 2 ? '#d2504a' : '#c0453d', 'stoff', [0, i * 0.055 - 0.08, 0], [Math.PI / 2 + (i % 2) * 0.08, 0, 0]); return b.kasten(0.24, 0.1, 0.1, 0.12, 0.1, 0.16, '#33363f').eins(); },
+    lampion: () => B().kugel(0.27, '#f0603f', 'leuchte', [0, 0, 0], [1, 0.86, 1], [0, 0, 0], '#ffb04a').rolle(0.1, 0.1, 0.06, '#3a3028', 'glatt', [0, 0.23, 0]).rolle(0.1, 0.1, 0.06, '#3a3028', 'glatt', [0, -0.23, 0]).rein(new THREE.TorusGeometry(0.08, 0.012, 6, 16), '#3a3028', 'glatt', [0, 0.32, 0]).rolle(0.02, 0.035, 0.16, '#f0b92e', 'stoff', [0, -0.33, 0]).eins(),
+    noten: () => { const b = B().rolle(0.12, 0.12, 0.5, '#f7eccb', 'stoff', [0, 0, 0], [0, 0, 1.2], 18).rolle(0.03, 0.03, 0.66, '#8a5a36', 'holz', [0, 0, 0], [0, 0, 1.2]).kugel(0.06, '#3a2f2a', 'glatt', [0.1, 0.3, 0], [1.2, 0.85, 0.6]).rolle(0.012, 0.012, 0.3, '#3a2f2a', 'glatt', [0.16, 0.45, 0]).kasten(0.23, 0.57, 0, 0.16, 0.05, 0.03, '#3a2f2a'); return b.rein(new THREE.TorusGeometry(0.125, 0.018, 6, 20), '#d2453a', 'stoff', [0, 0, 0], [0, Math.PI / 2 - 0.37, 0]).eins(); },
+    kurbel: () => B().rolle(0.035, 0.035, 0.42, '#f0c040', 'leuchte', [0, 0, 0]).rolle(0.035, 0.035, 0.24, '#f0c040', 'leuchte', [0.1, 0.2, 0], [0, 0, Math.PI / 2]).kugel(0.07, '#d2453a', 'lack', [0.23, 0.2, 0], [1.4, 1, 1]).rolle(0.035, 0.035, 0.2, '#f0c040', 'leuchte', [-0.09, -0.2, 0], [0, 0, Math.PI / 2]).eins(),
     spur: () => {
       const b = B();
       for (const [x, z, d] of [[-0.24, 0.3, 0.2], [0.2, -0.1, -0.1], [-0.18, -0.55, 0.15]] as const) b.kugel(0.13, '#ffd98a', 'leuchte', [x, -0.24, z], [0.72, 0.08, 1.2], [0, d, 0]).kugel(0.09, '#ffd98a', 'leuchte', [x, -0.24, z + 0.24], [0.8, 0.08, 0.9], [0, d, 0]);
@@ -190,7 +213,7 @@ void main(){ vec3 r = normalize(vR); float h = max(0., r.y);
     vertexShader: 'varying float h; void main(){ h = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: 'varying float h; void main(){ gl_FragColor = vec4(1., .8, .36, pow(1. - h, 1.8) * .42); }',
   });
-  const saeulen = Array.from({ length: 4 }, () => {
+  const saeulen = Array.from({ length: 5 }, () => {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 5, 24, 1, true).translate(0, 2.5, 0), saeulenStoff);
     m.visible = false;
     szene.add(m);
@@ -245,11 +268,14 @@ void main(){ vec3 r = normalize(vR); float h = max(0., r.y);
 
   // --- Leute, Struppi, Autos ---
   const npcs = zone.npcs.map((n, i) => {
-    const f = figurBauen(LEUTE[n.id] ?? LEUTE['leo']!, w);
+    const a = LEUTE[n.id] ?? LEUTE['leo']!;
+    const f = figurBauen(a, w);
+    // Beide Fassungen gleich anlegen, sonst ruckelt es beim ersten Näherkommen.
+    figurFein(f, a, false);
     f.gruppe.position.set(n.x, 0, n.z);
     f.gruppe.rotation.y = -n.blick + Math.PI / 2;
     szene.add(f.gruppe);
-    return { n, f, i, schild: schildBauen(), hoehe: 2.35 * (LEUTE[n.id]?.gross ?? 1) + 0.15 };
+    return { n, a, f, i, schild: schildBauen(), hoehe: 2.35 * (LEUTE[n.id]?.gross ?? 1) + 0.15 };
   });
   const held = figurBauen(LEUTE['held']!, w);
   szene.add(held.gruppe);
@@ -261,7 +287,9 @@ void main(){ vec3 r = normalize(vR); float h = max(0., r.y);
   szene.add(wagen.gruppe);
   let lack = LACKE[0]!;
   const fremde: ReturnType<typeof autoBauen>[] = [];
-  const passanten: { f: ReturnType<typeof figurBauen> }[] = [];
+  const passanten: { f: ReturnType<typeof figurBauen>; a: ReturnType<typeof passant>; schirm: THREE.Mesh }[] = [];
+  let hut: string | null = null;
+  let huepfer = 0;
   const spuren = spurenBauen();
   const ringe = ringeBauen(KURIER_RINGE);
   szene.add(spuren.gruppe, ringe.gruppe);
@@ -350,70 +378,97 @@ void main(){ vec3 r = normalize(vR); float h = max(0., r.y);
     himmel.licht.value.set(-0.28 + Math.sin(b.zeit * 6.283) * 0.42, 0.24 + Math.abs(Math.cos(b.zeit * 6.283)) * 0.3, -1);
     auf(nebel.color, st.dunst);
     auf(sonne.color, st.sonne);
-    sonne.intensity = st.staerke;
+    const truebe = b.wetter.wolken;
+    himmel.wolken.value = truebe;
+    himmel.bogen.value = b.wetter.bogen * (1 - st.nacht);
+    // Unter Wolken wird das Licht weicher und kühler, nicht einfach dunkel.
+    sonne.intensity = st.staerke * (1 - truebe * 0.72);
     auf(grund.color, st.schattenfarbe);
     grund.groundColor.set('#a89a78').lerp(c1.set('#5a6290'), st.nacht);
-    grund.intensity = st.grund;
+    grund.intensity = st.grund * (1 + truebe * 0.22);
+    for (const [z, k] of [[himmel.oben.value, 0.7], [himmel.unten.value, 0.6], [nebel.color, 0.6], [grund.color, 0.35]] as const) z.lerp(c1.setRGB(0.56, 0.62, 0.69, THREE.SRGBColorSpace).multiplyScalar(1 - st.nacht * 0.72), truebe * k);
+    nebel.near = 60 - truebe * 26;
+    nebel.far = 178 - truebe * 44;
+    w.uni.uNass.value = b.wetter.nass;
+    w.uni.uRegen.value = b.wetter.regen;
     w.uni.uNacht.value = st.nacht;
     w.uni.uZeit.value = ruhig ? 0 : uhr;
-    auf(w.uni.uHimmel.value, st.unten);
+    w.uni.uHimmel.value.copy(himmel.unten.value);
     pfuetzenStoff.opacity = st.nacht * 0.62;
     pfuetzen.visible = st.nacht > 0.05;
     kegel.opacity = st.nacht * 0.6;
 
-    stadt.bewegen(uhr, dt, uhrzeit(b.zeit), st.nacht, auf(c2, st.dunst), b.turm, ruhig);
+    stadt.bewegen(uhr, dt, uhrzeit(b.zeit), st.nacht, c2.copy(nebel.color), b.turm, ruhig, b.rummel);
 
     // --- Der Held ---
     held.gruppe.visible = !b.imAuto;
     if (!b.imAuto) {
+      const faehrtMit = b.modus !== 'fuss';
       held.gruppe.position.set(s.x, s.y, s.z);
       held.gruppe.rotation.y = -s.blick + Math.PI / 2;
-      figurBewegen(held, { tempo: s.tempo, uhr, ruhig, ...(s.amBoden ? {} : { luft: s.steigen }), jubel: b.feier > 0 && s.tempo < 0.2 }, dt);
+      if (b.modus === 'boot') held.gruppe.position.set(s.x - Math.cos(s.blick) * 0.55, -0.62 + (ruhig ? 0 : Math.sin(uhr * 1.5) * 0.05), s.z - Math.sin(s.blick) * 0.55);
+      if (b.hut !== hut) figurFein(held, { ...LEUTE['held']!, hut: HUETE.find((h) => h.id === (hut = b.hut))?.hut ?? 'kappe' }, true);
+      figurBewegen(held, { tempo: faehrtMit ? 0 : s.tempo, uhr, ruhig, sitzt: faehrtMit, winkt: b.winkt ? 1 : 0, ...(s.amBoden || faehrtMit ? {} : { luft: s.steigen }), jubel: b.feier > 0 && !faehrtMit && s.tempo < 0.2 }, dt);
       const hoch = Math.min(1, s.y / 3);
-      fleck(s.x, s.amBoden ? s.y : 0, s.z, 1.15 - hoch * 0.4);
+      if (!faehrtMit) fleck(s.x, s.amBoden ? s.y : 0, s.z, 1.15 - hoch * 0.4);
     }
 
     // --- Leute ---
+    const fest = b.extra.fest && b.feier > 0;
     for (const p of npcs) {
-      const d = Math.hypot(p.n.x - hier.x, p.n.z - hier.z);
+      // Beim Fest tanzt die ganze Stadt vor dem Rathaus.
+      const a = (p.i / (npcs.length - 1)) * Math.PI;
+      const [nx, nz] = fest ? [-Math.cos(a) * 5.6 + (p.i % 2 ? 0.5 : 0), -51.2 + Math.sin(a) * -0.4 + (p.i % 2) * 1.5] : [p.n.x, p.n.z];
+      const d = Math.hypot(nx - hier.x, nz - hier.z);
       p.f.gruppe.visible = d < 46;
       if (!p.f.gruppe.visible) {
         p.schild.visible = false;
         continue;
       }
+      p.f.gruppe.position.set(nx, 0, nz);
+      figurFein(p.f, p.a, d < 15);
       // Wer angesprochen wird, dreht sich zu einem um.
-      const zu = d < 3.4 ? Math.atan2(hier.z - p.n.z, hier.x - p.n.x) : p.n.blick;
+      const zu = fest ? Math.PI / 2 + (ruhig ? 0 : Math.sin(uhr * 2.4 + p.i) * 0.7) : d < 3.4 ? Math.atan2(hier.z - nz, hier.x - nx) : p.n.blick;
       let dreh = -zu + Math.PI / 2 - p.f.gruppe.rotation.y;
       while (dreh > Math.PI) dreh -= Math.PI * 2;
       while (dreh < -Math.PI) dreh += Math.PI * 2;
       p.f.gruppe.rotation.y += dreh * Math.min(1, dt * 6);
-      figurBewegen(p.f, { tempo: 0, uhr, ruhig, nr: p.i, winkt: b.redetMit === p.n.id ? 0 : d < 9 ? b.hupe : 0, jubel: b.feier > 0 }, dt);
-      fleck(p.n.x, 0, p.n.z, 1.2);
-      schildZeigen(p.schild, b.marker[p.n.id] ?? null, p.n.x, p.hoehe, p.n.z);
+      const redet = b.redetMit === p.n.id;
+      figurBewegen(p.f, { tempo: 0, uhr, ruhig, nr: p.i, redet, winkt: redet ? 0 : d < 9 ? b.hupe : 0, jubel: b.feier > 0 && !redet }, dt);
+      fleck(nx, 0, nz, 1.2);
+      schildZeigen(p.schild, fest ? null : (b.marker[p.n.id] ?? null), nx, p.hoehe, nz);
     }
     b.verkehr.leute.forEach((l, i) => {
       let p = passanten[i];
       if (!p) {
-        p = { f: figurBauen(passant(l.nr), w) };
+        const a = passant(l.nr);
+        p = { a, f: figurBauen(a, w), schirm: extras.schirmBauen(l.nr) };
+        figurFein(p.f, a, false);
+        p.schirm.position.set(-0.24, 0.98, 0.4);
+        p.schirm.rotation.set(-0.12, 0, 0.1);
+        p.f.gruppe.add(p.schirm);
         szene.add(p.f.gruppe);
         passanten.push(p);
       }
       const nah = Math.hypot(l.x - hier.x, l.z - hier.z) < 40 && l.z < hier.z + 8;
       p.f.gruppe.visible = nah;
       if (!nah) return;
+      figurFein(p.f, p.a, Math.hypot(l.x - hier.x, l.z - hier.z) < 12);
+      const schirm = b.wetter.regen > 0.3;
+      p.schirm.visible = schirm;
       p.f.gruppe.position.set(l.x, 0.07, l.z);
       p.f.gruppe.rotation.y = -l.blick + Math.PI / 2;
-      figurBewegen(p.f, { tempo: l.tempo, uhr, ruhig, nr: i, winkt: Math.max(b.hupe, l.staunt), jubel: b.feier > 0 && l.tempo < 0.3 }, dt);
+      figurBewegen(p.f, { tempo: l.tempo, uhr, ruhig, nr: i, schirm, winkt: schirm ? 0 : Math.max(b.hupe, l.staunt), jubel: b.feier > 0 && !schirm && l.tempo < 0.3 }, dt);
       fleck(l.x, 0, l.z, 1.1);
     });
 
     // --- Struppi ---
     struppi.gruppe.visible = b.hund.da;
     if (b.hund.da) {
-      struppi.gruppe.position.set(b.hund.x, 0, b.hund.z);
+      struppi.gruppe.position.set(b.hund.x, b.hund.y ?? 0, b.hund.z);
       struppi.gruppe.rotation.y = -b.hund.blick + Math.PI / 2;
       struppi.bewegen(b.hund.tempo, uhr, dt, b.hund.sitzt, b.hund.froh, ruhig);
-      fleck(b.hund.x, 0, b.hund.z, 0.8, 1.3, b.hund.blick);
+      if (b.hund.y === undefined) fleck(b.hund.x, 0, b.hund.z, 0.8, 1.3, b.hund.blick);
     }
     schildZeigen(struppiSchild, b.hund.da ? (b.marker['struppi'] ?? null) : null, b.hund.x, 1.55, b.hund.z);
 
@@ -487,13 +542,20 @@ void main(){ vec3 r = normalize(vR); float h = max(0., r.y);
       dingvorrat.delete(id);
     }
 
-    // --- Feuerwerk über dem Hafen ---
+    // --- Spaß und Wetter ---
+    if (b.huepfer !== huepfer) {
+      huepfer = b.huepfer;
+      extras.federt();
+    }
+    extras.zeigen(b.extra, uhr, dt, vektor.set(kamera.position.x, 0, kamera.position.z - 9), hier);
+
+    // --- Feuerwerk über dem Hafen, beim Fest über dem Rathaus ---
     if (b.feier > 0 && !ruhig) {
       salve -= dt;
       if (salve <= 0) {
         // Gut eine Rakete je Sekunde, weich verglühend — kein Blitzgewitter.
         salve = 0.85;
-        funkeln(47 + z01() * 14, 15 + z01() * 7, -44 + z01() * 8, 60, 6.5, 1.7, 2.4, FARBEN[Math.floor(z01() * 5)]!);
+        funkeln((fest ? -9 : 47) + z01() * (fest ? 18 : 14), 15 + z01() * 7, (fest ? -70 : -44) + z01() * 8, 60, 6.5, 1.7, 2.4, FARBEN[Math.floor(z01() * 5)]!);
       }
     }
     funken.forEach((q, i) => {
@@ -522,16 +584,17 @@ void main(){ vec3 r = normalize(vR); float h = max(0., r.y);
      * Im Auto rückt sie höher und weiter weg und schaut voraus: Voraussicht ist dort Reaktionszeit.
      */
     const glatt = erstesBild ? 1 : b.redetMit ? 0 : Math.min(1, dt * 6);
-    weit += ((b.imAuto ? 1 : 0) - weit) * (erstesBild ? 1 : Math.min(1, dt * 3));
+    const blickhoehe = b.modus === 'rad' ? Math.min(1, s.y / 9) : 0;
+    weit += (({ fuss: 0, auto: 1, boot: 0.9, rad: 0.7, karussell: 0.55 })[b.modus] - weit) * (erstesBild ? 1 : Math.min(1, dt * 3));
     erstesBild = false;
-    const voraus = b.imAuto ? b.auto.tempo * 0.3 : 0;
+    const voraus = b.imAuto ? b.auto.tempo * 0.3 : b.modus === 'boot' ? s.tempo * 0.35 : 0;
     const zx = s.x + Math.cos(s.blick) * voraus;
     const zz = s.z + Math.sin(s.blick) * voraus;
     kamera.position.x += (zx - kamera.position.x) * glatt;
     kamera.position.z += (zz + 6.3 + weit * 3.9 - kamera.position.z) * glatt;
-    kamera.position.y += (s.y + 3.5 + weit * 3.7 - kamera.position.y) * glatt;
+    kamera.position.y += (s.y + 3.5 + weit * (b.modus === 'rad' ? -1.4 : b.modus === 'karussell' ? 0.5 : 3.7) - kamera.position.y) * glatt;
     kameraZiel.x += (zx - kameraZiel.x) * glatt;
-    kameraZiel.y += (s.y + 1.7 - weit * 0.5 - kameraZiel.y) * glatt;
+    kameraZiel.y += (s.y + 1.7 - weit * 0.5 - blickhoehe * 1.6 - kameraZiel.y) * glatt;
     kameraZiel.z += (zz - kameraZiel.z) * glatt;
     /*
      * Im Gespräch rückt sie zur Seite und tiefer: Sonst stünde man mit dem Rücken vor dem Gesicht, das gerade spricht.
@@ -544,6 +607,11 @@ void main(){ vec3 r = normalize(vR); float h = max(0., r.y);
     if (b.feier > 32 && !partner && Math.hypot(s.x - TURM.x, s.z - TURM.z) < 16) {
       kamera.position.lerp(vektor.set(59.6, 2, -8), Math.min(1, dt * 9));
       kameraZiel.lerp(vektor.set(kamera.aspect > 1 ? 56.6 : 57.9, 7.6, TURM.z), Math.min(1, dt * 9));
+    }
+    if (fest && b.feier > 24 && !partner) {
+      const t = Math.min(1, dt * 3);
+      kamera.position.lerp(vektor.set(s.x * 0.3 + (ruhig ? 0 : Math.sin(uhr * 0.25) * 2), 3.1, -37.6), t);
+      kameraZiel.lerp(vektor.set(0, 3.4, -53), t);
     }
     kamera.lookAt(kameraZiel);
     kamera.updateMatrixWorld();
@@ -585,6 +653,7 @@ void main(){ vec3 r = normalize(vR); float h = max(0., r.y);
       (m as { map?: THREE.Texture | null } | undefined)?.map?.dispose();
       m?.dispose();
     });
+    extras.aufraeumen();
     figurenFreigeben();
     autosFreigeben();
     w.aufraeumen();

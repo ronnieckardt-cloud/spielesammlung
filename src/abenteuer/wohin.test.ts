@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GESCHICHTE_ANFANG, SCHRITTE, aufheben, liegtDa, schritt, sprechen, zuEnde, type Geschichte } from './geschichte';
+import { GESCHICHTE_ANFANG, SCHRITTE, aufheben, liegtDa, obenAngekommen, schritt, sprechen, zuEnde, type Geschichte } from './geschichte';
 import { LEERE_MISSION } from './mission';
 import { WOHNVIERTEL } from './welt';
 import { geschichteMarker, wohin } from './wohin';
@@ -15,7 +15,7 @@ describe('Wegweiser', () => {
 
   it('zeigt bis zum Schluss immer auf einen Ort, an dem es weitergeht', () => {
     let g: Geschichte = GESCHICHTE_ANFANG;
-    for (let i = 0; i < 60 && !zuEnde(g); i++) {
+    for (let i = 0; i < 90 && !zuEnde(g); i++) {
       const w = wohin(fertig, g, 0);
       expect(w.text.length).toBeGreaterThan(5);
       expect(w.orte.length).toBeGreaterThan(0);
@@ -24,6 +24,8 @@ describe('Wegweiser', () => {
         const erstes = liegtDa(g)[0]!;
         expect(w.orte).toContainEqual(expect.objectContaining({ x: erstes.x, z: erstes.z }));
         g = aufheben(g, erstes.id).nachher;
+      } else if (s.art === 'fahren') {
+        g = obenAngekommen(g)!.nachher;
       } else {
         const wer = s.art === 'struppi' ? 'struppi' : s.wer;
         // Genau eine Figur trägt das Zeichen, und genau die bringt einen weiter.
@@ -37,7 +39,7 @@ describe('Wegweiser', () => {
 
   it('zählt nach der Geschichte die Sterne herunter', () => {
     const ende = { schritt: SCHRITTE.length, gefunden: [] };
-    expect(wohin(fertig, ende, 40).text).toContain('8 Sterne');
+    expect(wohin(fertig, ende, WOHNVIERTEL.sammelstuecke.length - 8).text).toContain('8 Sterne');
     expect(wohin(fertig, ende, WOHNVIERTEL.sammelstuecke.length).text).toContain('geschafft');
   });
 });

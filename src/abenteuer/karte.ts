@@ -1,13 +1,15 @@
+import { BOJEN, BRUECKE_X, INSEL } from './boot';
 import { STRASSEN, WOHNVIERTEL } from './welt';
 
 /** Der Stadtplan, einmal gezeichnet. Norden ist oben, wie im Spiel. */
-export const KARTE_RAND = 66;
+export const KARTE = { x: -66, z: -66, breite: 182, hoehe: 132 };
 export function stadtplan(proMeter: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = c.height = Math.round(KARTE_RAND * 2 * proMeter);
+  c.width = Math.round(KARTE.breite * proMeter);
+  c.height = Math.round(KARTE.hoehe * proMeter);
   const g = c.getContext('2d')!;
   g.scale(proMeter, proMeter);
-  g.translate(KARTE_RAND, KARTE_RAND);
+  g.translate(-KARTE.x, -KARTE.z);
   const r = (k: { x: number; z: number; breite: number; tiefe: number }, f: string, mehr = 0, rund = 0) => {
     g.fillStyle = f;
     g.beginPath();
@@ -15,9 +17,22 @@ export function stadtplan(proMeter: number): HTMLCanvasElement {
     g.fill();
   };
   g.fillStyle = '#8dbb68';
-  g.fillRect(-KARTE_RAND, -KARTE_RAND, KARTE_RAND * 2, KARTE_RAND * 2);
+  g.fillRect(KARTE.x, KARTE.z, KARTE.breite, KARTE.hoehe);
   g.fillStyle = '#7fbfd0';
-  g.fillRect(54.6, -KARTE_RAND, 20, KARTE_RAND * 2);
+  g.fillRect(54.6, KARTE.z, 80, KARTE.hoehe);
+  // Wellen, Bahnbrücke, Bojen.
+  g.strokeStyle = 'rgb(255 255 255 / 0.28)';
+  g.lineWidth = 0.5;
+  for (let i = 0; i < 22; i++) {
+    const [x, z] = [76 + ((i * 17) % 34), -60 + i * 5.6];
+    g.beginPath();
+    g.moveTo(x, z);
+    g.quadraticCurveTo(x + 1.2, z - 1.2, x + 2.4, z);
+    g.quadraticCurveTo(x + 3.6, z - 1.2, x + 4.8, z);
+    g.stroke();
+  }
+  g.fillStyle = '#b5a894';
+  g.fillRect(BRUECKE_X - 1.2, KARTE.z, 2.4, KARTE.hoehe);
   for (const f of WOHNVIERTEL.flaechen) r(f, { platten: '#d6cfbf', pflaster: '#d9cdb8', sand: '#e3cf9f', steg: '#c79a68', rasen: '#7db157' }[f.art], 0, 0.6);
   for (const s of STRASSEN) r(s, '#eee7d8', 1.6);
   for (const s of STRASSEN) r(s, '#a3a3a6');
@@ -48,6 +63,9 @@ export function stadtplan(proMeter: number): HTMLCanvasElement {
     g.arc(x, z, R, 0, 7);
     g.fill();
   };
+  rund(INSEL.x, INSEL.z, INSEL.r + 1, '#efdba6');
+  rund(INSEL.x, INSEL.z, 6, '#8dbb68');
+  for (const b of BOJEN) rund(b.x, b.z, 0.9, '#d8523c');
   rund(27.5, 14.5, 4.4, '#e9e2d2');
   rund(27.5, 14.5, 3.4, '#d8523c');
   rund(27.5, 14.5, 1.1, '#e9e2d2');

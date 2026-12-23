@@ -1,3 +1,4 @@
+import { HYDRANTEN, TRAMPOLIN } from './spass';
 import type { Baum, Baumart, Flaeche, Haus, Kasten, Laterne, NpcPlatz, Sammelstueck, Seite, Sperre, Sperrenart, Zone } from './welt';
 
 /**
@@ -99,6 +100,12 @@ const SPERREN: readonly Sperre[] = [
   sp('rutsche', -31.5, 13, 1.7, 1.7, 1.3, { begehbar: true }), sp('rutsche', -31.5, 15.4, 1.1, 3, 0.35),
   bank(-22.4, 21.5, true), bank(-28, 19.4), sp('findling', -22, 31.5, 2, 1.6, 0.9),
 
+  // --- Zum Springen ---
+  sp('trampolin', TRAMPOLIN.x, TRAMPOLIN.z, TRAMPOLIN.breite, TRAMPOLIN.breite, TRAMPOLIN.hoehe),
+  ...HYDRANTEN.map((h) => sp('hydrant', h.x, h.z, 0.5, 0.5, 0.85)),
+  // Tische vor dem Eisladen und am Markt.
+  sp('tisch', 8.4, 26.4, 1, 1, 0.8, { farbe: '#e5588a' }), sp('tisch', 8.4, 33.4, 1, 1, 0.8, { farbe: '#3f8fd0' }), sp('tisch', 19.6, -27.4, 1, 1, 0.8, { farbe: '#e0a030' }),
+
   // --- Rummelplatz ---
   sp('rad', 27.5, 14.5, 9, 2.6, 4), sp('karussell', 24.5, 27.5, 6, 6, 3.4),
   sp('bude', 33, 22, 3, 2.4, 2.8, { farbe: '#e5588a' }), sp('bude', 33, 30.6, 3, 2.4, 2.8, { farbe: '#3f8fd0' }),
@@ -175,6 +182,11 @@ const SAMMELSTUECKE: readonly Sammelstueck[] = [
   st(41, -60.8, 6.6), st(42, -60.6, -19.5), st(43, -60.6, 30.5),
   // Bolzplatz
   st(44, -14, 57.8), st(45, 14, 57.8), st(46, -36, 59.4), st(47, 38, 59.4), st(48, 0, 60.6),
+  // Hoch hinaus: nur mit Trampolin, Fontäne oder Riesenrad
+  st(49, 29.6, 22.6, 6.6), st(50, 49.4, -21, 5.6), st(51, 27.5, 14.5, 14.2),
+  // Draußen auf dem Meer und auf der Möweninsel
+  st(52, 72.5, 14), st(53, 100, 22), st(54, 108, -30), st(55, 84, -46), st(56, 74, -34),
+  st(57, 82, -9.6), st(58, 98.4, -10), st(59, 90, 0.6), st(60, 91.5, -11, 3),
 ];
 
 /** Kurts Werkzeug: genau dort, wohin die Gespräche zeigen — hinter den Hecken und am Rand vom Viertel. */
@@ -193,6 +205,8 @@ const NPCS: readonly NpcPlatz[] = [
   { id: 'knut', x: 53, z: -25.2, blick: Math.PI / 2 },
   { id: 'mimi', x: 55.6, z: -29.4, blick: Math.PI / 2 },
   { id: 'emil', x: 0, z: 50.6, blick: Math.PI / 2 },
+  { id: 'ada', x: 4.4, z: -51.4, blick: Math.PI / 2 },
+  { id: 'pfiff', x: -25.6, z: 20.4, blick: Math.PI / 2 },
 ];
 
 const fl = (art: Flaeche['art'], x: number, z: number, breite: number, tiefe: number): Flaeche => ({ art, x, z, breite, tiefe });

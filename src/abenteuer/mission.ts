@@ -87,6 +87,8 @@ export const NAMEN: Record<string, string> = {
   knut: 'Käpt’n Knut',
   mimi: 'Mimi Funke',
   emil: 'Emil Elfmeter',
+  ada: 'Ada Amsel',
+  pfiff: 'Professor Pfiffig',
 };
 
 const KURT = NAMEN.mechaniker!;

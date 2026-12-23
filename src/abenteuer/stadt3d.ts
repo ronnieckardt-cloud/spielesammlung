@@ -3,6 +3,10 @@ import { rng } from '../core/rng';
 import { Bauer, ton } from './bauer';
 import { hausBauen, markise } from './haus3d';
 import type { Art, Werkstoffe } from './oberflaechen';
+import { KARUSSELL, RAD, gondel, pferd } from './rummel';
+import { BRUECKE_X, PFEILER, SEGLER } from './boot';
+import { inselBauen } from './insel3d';
+import { zierdeBauen } from './zierde3d';
 import { FAHRBAHN, GEHWEG, RING, STRASSEN, type Baumart, type Haus, type Zone } from './welt';
 
 /**
@@ -271,6 +275,28 @@ function dingeBauen(b: Bauer, l: Bauer, zone: Zone) {
       case 'rathaus': rathaus(b, x, zz, br, t); break;
       case 'bahnhof': bahnhof(b, x, zz, br, t, h); break;
       case 'turm': leuchtturm(b, x, zz); break;
+      case 'trampolin': {
+        b.rein(new THREE.TorusGeometry(br / 2 - 0.1, 0.12, 10, 36), '#3f7fb8', 'lack', [x, h - 0.06, zz], [Math.PI / 2, 0, 0]).rolle(br / 2 - 0.16, br / 2 - 0.16, 0.05, '#2f2f3a', 'stoff', [x, h - 0.05, zz], [0, 0, 0], 32);
+        b.rein(new THREE.RingGeometry(0.42, 0.56, 28), '#f0c040', 'stoff', [x, h - 0.018, zz], [-Math.PI / 2, 0, 0]);
+        for (let i = 0; i < 24; i++) b.kapsel(0.018, 0.12, '#c9ced2', 'lack', [x + Math.sin(i * 0.2618) * (br / 2 - 0.2), h - 0.03, zz + Math.cos(i * 0.2618) * (br / 2 - 0.2)], [Math.PI / 2, 0, -i * 0.2618]);
+        for (let i = 0; i < 6; i++) b.rolle(0.05, 0.06, h, '#8d97a0', 'lack', [x + Math.sin(i * 1.047) * (br / 2 - 0.12), h / 2, zz + Math.cos(i * 1.047) * (br / 2 - 0.12)], [0, 0, 0], 8);
+        break;
+      }
+      case 'hydrant':
+        b.rolle(0.15, 0.18, 0.5, '#d2453a', 'lack', [x, 0.3, zz], [0, 0, 0], 16).rolle(0.24, 0.24, 0.07, '#b83a30', 'lack', [x, 0.06, zz], [0, 0, 0], 16).rolle(0.2, 0.2, 0.05, '#b83a30', 'lack', [x, 0.56, zz], [0, 0, 0], 16).kugel(0.17, '#d2453a', 'lack', [x, 0.6, zz], [1, 0.95, 1]).rolle(0.05, 0.05, 0.1, '#e6b93c', 'lack', [x, 0.79, zz], [0, 0, 0], 6);
+        for (const e of [-1, 1]) b.rolle(0.08, 0.08, 0.14, '#e6b93c', 'lack', [x + e * 0.19, 0.42, zz], [0, 0, Math.PI / 2], 10);
+        b.rolle(0.1, 0.1, 0.12, '#e6b93c', 'lack', [x, 0.38, zz + 0.18], [Math.PI / 2, 0, 0], 12).kugel(0.022, '#26242c', 'glatt', [x - 0.055, 0.62, zz + 0.155]).kugel(0.022, '#26242c', 'glatt', [x + 0.055, 0.62, zz + 0.155]);
+        break;
+      case 'tisch': {
+        b.rolle(0.5, 0.5, 0.05, WEISS, 'holz', [x, 0.76, zz], [0, 0, 0], 24).rolle(0.04, 0.04, 2.5, '#d9d2c2', 'lack', [x, 1.25, zz], [0, 0, 0], 8).rolle(0.26, 0.3, 0.05, METALL, 'glatt', [x, 0.03, zz], [0, 0, 0], 16);
+        for (let i = 0; i < 8; i++) {
+          const [a, e] = [i * 0.7854, (i + 1) * 0.7854];
+          const p = (w: number, rr: number, y: number): [number, number, number] => [x + Math.sin(w) * rr, y, zz + Math.cos(w) * rr];
+          b.viereck(p(a, 1.35, 2.2), p(e, 1.35, 2.2), [x, 2.75, zz], [x, 2.75, zz], i % 2 ? WEISS : f, 'stoff').viereck(p(a, 1.36, 2.04), p(e, 1.36, 2.04), p(e, 1.35, 2.2), p(a, 1.35, 2.2), i % 2 ? WEISS : f, 'stoff');
+        }
+        b.rolle(0.06, 0.045, 0.12, WEISS, 'glatt', [x - 0.2, 0.85, zz + 0.15], [0, 0, 0], 12).kugel(0.06, '#f3a8c0', 'glatt', [x - 0.2, 0.93, zz + 0.15]).kugel(0.05, '#fff2cc', 'glatt', [x - 0.17, 0.99, zz + 0.15]).kugel(0.022, '#d2453a', 'lack', [x - 0.17, 1.045, zz + 0.15]).rolle(0.045, 0.04, 0.1, '#7a4a30', 'glatt', [x + 0.18, 0.83, zz - 0.05], [0, 0, 0], 12);
+        break;
+      }
       default: break;
     }
   }
@@ -466,6 +492,12 @@ function baumformen(fein: boolean): Record<Baumart, THREE.BufferGeometry[]> {
 
 const LAUB: Record<Baumart, string[]> = { rund: ['#7fae4f', '#6f9f4a', '#92b456'], breit: ['#769a48', '#86a850', '#6b9150'], hoch: ['#7da35a', '#8bab58', '#6d9a55'], tanne: ['#55805a', '#4d7752', '#5f8a60'] };
 
+/** Die Bahn fährt ebenerdig und klettert zur Brücke übers Wasser hinauf. */
+export function gleisHoehe(x: number, z: number): number {
+  const t = Math.abs(z) > 66 ? Math.max(0, Math.min(1, (x - 16) / 40)) : x > 60 ? 1 : 0;
+  return t * t * (3 - 2 * t) * 3.36;
+}
+
 export function stadtBauen(szene: THREE.Scene, zone: Zone, w: Werkstoffe) {
   const zufall = rng(4711);
   const q = () => zufall.zahl();
@@ -477,6 +509,8 @@ export function stadtBauen(szene: THREE.Scene, zone: Zone, w: Werkstoffe) {
   bodenBauen(boden, zone);
   zone.haeuser.forEach((h, i) => hausBauen(fest, h, i));
   dingeBauen(fest, gruen, zone);
+  zierdeBauen(fest, gruen, zone);
+  inselBauen(fest, gruen);
 
   // --- Laternen ---
   for (const l of zone.laternen) {
@@ -503,14 +537,30 @@ export function stadtBauen(szene: THREE.Scene, zone: Zone, w: Werkstoffe) {
   // Bahndamm mit Schwellen, im Osten als Brücke übers Wasser.
   const GLEIS = 69;
   const damm = (x: number, z: number, br: number, t: number, bruecke: boolean) => {
-    fest.kasten(x, bruecke ? 0.75 : 0.2, z, br, bruecke ? 0.5 : 0.5, t, bruecke ? '#b5a894' : '#9a9184', bruecke ? 'stein' : 'sand');
+    fest.kasten(x, bruecke ? 3.6 : 0.2, z, br, bruecke ? 0.55 : 0.5, t, bruecke ? '#b5a894' : '#9a9184', bruecke ? 'stein' : 'sand');
     const laengs = br > t;
     const lang = Math.max(br, t);
-    for (const s of [-0.55, 0.55]) fest.kasten(x + (laengs ? 0 : s), bruecke ? 1.1 : 0.55, z + (laengs ? s : 0), laengs ? br : 0.09, 0.12, laengs ? 0.09 : t, '#8d8f92', 'lack');
-    for (let d = -lang / 2; d < lang / 2; d += 1.1) fest.kasten(x + (laengs ? d : 0), bruecke ? 1.02 : 0.47, z + (laengs ? 0 : d), laengs ? 0.3 : 1.9, 0.08, laengs ? 1.9 : 0.3, '#7a5a44', 'holz');
-    if (bruecke) for (let d = -lang / 2 + 3; d < lang / 2; d += 9) fest.kasten(x + (laengs ? d : 0), -0.4, z + (laengs ? 0 : d), laengs ? 1.6 : 2.6, 2.4, laengs ? 2.6 : 1.6, '#a99c88', 'stein');
+    for (const s of [-0.55, 0.55]) fest.kasten(x + (laengs ? 0 : s), bruecke ? 4 : 0.55, z + (laengs ? s : 0), laengs ? br : 0.09, 0.12, laengs ? 0.09 : t, '#8d8f92', 'lack');
+    for (let d = -lang / 2; d < lang / 2; d += 1.1) fest.kasten(x + (laengs ? d : 0), bruecke ? 3.92 : 0.47, z + (laengs ? 0 : d), laengs ? 0.3 : 1.9, 0.08, laengs ? 1.9 : 0.3, '#7a5a44', 'holz');
   };
-  damm(-7, -GLEIS, GLEIS * 2 - 14, 2.6, false);
+  damm(-27, -GLEIS, 84, 2.6, false);
+  // Im Norden steigt der Damm an, damit Boote unter der Brücke durchpassen.
+  for (let x = 15; x < 61; x += 2) {
+    const y = gleisHoehe(x + 1, -GLEIS);
+    fest.kasten(x + 1, y / 2 + 0.1, -GLEIS, 2.02, y + 0.5, 3 + y * 0.5, y > 2 ? '#a99c88' : '#9a9184', y > 2 ? 'stein' : 'sand').kasten(x + 1, y + 0.44, -GLEIS, 0.3, 0.08, 1.9, '#7a5a44', 'holz');
+    for (const s of [-0.55, 0.55]) fest.kasten(x + 1, y + 0.53, -GLEIS + s, 2.04, 0.12, 0.09, '#8d8f92', 'lack');
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = ((i + 0.5) / 9) * (Math.PI / 2);
+    fest.kasten(60 + Math.sin(a) * 9, 3.6, -60 - Math.cos(a) * 9, 1.9, 0.55, 2.6, '#b5a894', 'stein', -a);
+  }
+  // Brückenpfeiler mit runden Bögen dazwischen und einem Geländer.
+  for (const z of PFEILER) {
+    fest.kasten(BRUECKE_X, 1.4, z, 2.5, 4.4, 1.5, '#a99c88', 'stein').kasten(BRUECKE_X, -0.1, z, 3, 0.7, 2, '#968a78', 'stein').kasten(BRUECKE_X, 3.2, z, 2.8, 0.3, 1.9, '#c4b8a4', 'stein');
+    for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * Math.PI; fest.kasten(BRUECKE_X, 2.55 + Math.sin(a) * 0.72, z + 4.5 - Math.cos(a) * 3.7, 2.4, 0.34, 1.62, '#b5a894', 'stein', 0, Math.PI / 2 - a > 0 ? (Math.PI / 2 - a) * -0.35 : (Math.PI / 2 - a) * -0.35); }
+  }
+  for (let z = -60; z < 62; z += 1.5) for (const s of [-1.2, 1.2]) fest.rolle(0.03, 0.03, 0.8, METALL, 'glatt', [BRUECKE_X + s, 4.25, z], [0, 0, 0], 5);
+  for (const s of [-1.2, 1.2]) fest.kasten(BRUECKE_X + s, 4.65, 0, 0.07, 0.07, 122, METALL);
   damm(-GLEIS, 0, 2.6, GLEIS * 2 - 10, false);
   damm(GLEIS, 0, 2.6, GLEIS * 2 - 10, true);
 
@@ -689,10 +739,10 @@ gl_FragColor = vec4(c, 1.);
   const beweglich = bewegtesBauen(szene, w);
   return {
     /** `licht`: Himmelsfarbe unten, damit die Hügel im Dunst stehen. */
-    bewegen: (zeit: number, dt: number, stunde: number, nacht: number, dunst: THREE.Color, turm: boolean, ruhig: boolean) => {
+    bewegen: (zeit: number, dt: number, stunde: number, nacht: number, dunst: THREE.Color, turm: boolean, ruhig: boolean, rummel: number) => {
       (huegel1.material as THREE.MeshBasicMaterial).color.set('#86a6a4').lerp(dunst, 0.55).multiplyScalar(1 - nacht * 0.62);
       (huegel2.material as THREE.MeshBasicMaterial).color.set('#7f9f6c').lerp(dunst, 0.3).multiplyScalar(1 - nacht * 0.78);
-      beweglich(zeit, dt, stunde, nacht, turm, ruhig);
+      beweglich(zeit, dt, stunde, nacht, turm, ruhig, rummel);
     },
   };
 }
@@ -708,8 +758,7 @@ function bewegtesBauen(szene: THREE.Scene, w: Werkstoffe) {
   };
   const BUNT = ['#d8523c', '#e0a82e', '#4f9360', '#3f7fb8', '#8a64a8', '#e0708f'];
 
-  // Riesenrad: Es dreht sich in einer Minute einmal.
-  const RAD = { x: 27.5, z: 14.5, y: 8, r: 6.4 };
+  // Riesenrad: Die Lage der Gondeln steht in `rummel.ts`, denn man kann mitfahren.
   const gestell = B();
   for (const s of [-1, 1]) for (const e of [-1, 1]) gestell.rein(new THREE.CylinderGeometry(0.13, 0.18, 8.9, 10), '#e9e2d2', 'lack', [RAD.x + e * 1.95, 4, RAD.z + s * 0.95], [0, 0, e * 0.45]);
   gestell.rolle(0.3, 0.3, 2.4, '#c94f3f', 'lack', [RAD.x, RAD.y, RAD.z], [Math.PI / 2, 0, 0], 18).kasten(RAD.x, 0.25, RAD.z, 9, 0.5, 2.6, '#a9784e', 'holz');
@@ -726,12 +775,12 @@ function bewegtesBauen(szene: THREE.Scene, w: Werkstoffe) {
   rad.position.set(RAD.x, RAD.y, RAD.z);
   const gondeln = Array.from({ length: 12 }, (_, i) => {
     const f = BUNT[i % 6]!;
-    const g = netz(B().rein(new THREE.CylinderGeometry(0.62, 0.45, 0.62, 12), f, 'lack', [0, -1.05, 0]).rein(new THREE.ConeGeometry(0.8, 0.42, 12), ton(f, 1.25), 'stoff', [0, -0.05, 0]).rolle(0.03, 0.03, 0.9, '#e9e2d2', 'lack', [0.45, -0.5, 0], [0, 0, 0], 5).rolle(0.03, 0.03, 0.9, '#e9e2d2', 'lack', [-0.45, -0.5, 0], [0, 0, 0], 5).rein(new THREE.TorusGeometry(0.62, 0.05, 6, 16), '#f3ead6', 'lack', [0, -0.74, 0], [Math.PI / 2, 0, 0]));
+    const g = netz(B().rein(new THREE.CylinderGeometry(0.72, 0.52, 0.6, 14, 1, true), f, 'lack', [0, -1.07, 0]).rein(new THREE.CylinderGeometry(0.7, 0.5, 0.6, 14, 1, true).scale(-1, 1, 1), ton(f, 0.7), 'holz', [0, -1.07, 0]).rolle(0.52, 0.5, 0.05, '#a9784e', 'holz', [0, -1.35, 0]).kasten(0, -1.0, -0.32, 0.9, 0.06, 0.34, '#c79a68', 'holz').rein(new THREE.ConeGeometry(0.95, 0.36, 12), ton(f, 1.25), 'stoff', [0, 0.35, 0]).rolle(0.03, 0.03, 1.1, '#e9e2d2', 'lack', [0.62, -0.32, 0], [0, 0, 0], 5).rolle(0.03, 0.03, 1.1, '#e9e2d2', 'lack', [-0.62, -0.32, 0], [0, 0, 0], 5).rein(new THREE.TorusGeometry(0.72, 0.05, 6, 16), '#f3ead6', 'lack', [0, -0.74, 0], [Math.PI / 2, 0, 0]));
     return g;
   });
 
   // Karussell.
-  const K = { x: 24.5, z: 27.5 };
+  const K = KARUSSELL;
   const sockel = B();
   sockel.rolle(3, 3.05, 0.35, '#c79a68', 'holz', [K.x, 0.18, K.z], [0, 0, 0], 32);
   netz(sockel);
@@ -794,14 +843,16 @@ function bewegtesBauen(szene: THREE.Scene, w: Werkstoffe) {
   };
 
   // Boote.
-  const boote = [[63, 3, '#3f7fb8', 0.7], [66, 24, '#c94f3f', 2.1], [64, -14, '#f3ead6', 4], [84, -34, '#e0a82e', 1.2], [76, -58, '#4f9360', 5.2]].map(([x, z, f, dr]) => {
+  const boote = SEGLER.map(({ x, z }, i) => {
+    const f = ['#c94f3f', '#f3ead6', '#e0a82e', '#4f9360', '#3f7fb8'][i]!;
+    const dr = [2.1, 4, 1.2, 5.2, 0.6][i]!;
     const g = new THREE.SphereGeometry(1, 20, 12, 0, 6.2832, Math.PI / 2, Math.PI / 2);
-    const b = B().rein(g, f as string, 'holz', [0, 0.45, 0], [0, 0, 0], [0.95, 0.75, 2.4]).rein(new THREE.TorusGeometry(1, 0.07, 6, 30), '#f7f0e2', 'holz', [0, 0.46, 0], [Math.PI / 2, 0, 0], [0.95, 2.4, 1]);
+    const b = B().rein(g, f, 'holz', [0, 0.45, 0], [0, 0, 0], [0.95, 0.75, 2.4]).rein(new THREE.TorusGeometry(1, 0.07, 6, 30), '#f7f0e2', 'holz', [0, 0.46, 0], [Math.PI / 2, 0, 0], [0.95, 2.4, 1]);
     b.kasten(0, 0.3, 0, 1.6, 0.06, 3.6, '#a9784e', 'holz').kasten(0, 0.5, -0.5, 1.5, 0.08, 0.35, '#c79a68', 'holz');
-    if (x !== 63) b.rolle(0.05, 0.06, 4.6, '#c79a68', 'holz', [0, 2.6, 0.3], [0, 0, 0], 8).viereck([0.04, 0.9, 0.2], [0.04, 0.9, -1.9], [0.04, 4.6, 0.2], [0.04, 4.6, 0.2], '#f7f0e2', 'stoff').viereck([0.03, 0.9, -1.9], [0.03, 0.9, 0.2], [0.03, 4.6, 0.2], [0.03, 4.6, 0.2], '#f7f0e2', 'stoff');
+    b.rolle(0.05, 0.06, 4.6, '#c79a68', 'holz', [0, 2.6, 0.3], [0, 0, 0], 8).viereck([0.04, 0.9, 0.2], [0.04, 0.9, -1.9], [0.04, 4.6, 0.2], [0.04, 4.6, 0.2], '#f7f0e2', 'stoff').viereck([0.03, 0.9, -1.9], [0.03, 0.9, 0.2], [0.03, 4.6, 0.2], [0.03, 4.6, 0.2], '#f7f0e2', 'stoff');
     const m = netz(b);
-    m.position.set(x as number, -0.4, z as number);
-    m.rotation.y = dr as number;
+    m.position.set(x, -0.4, z);
+    m.rotation.y = dr;
     return m;
   });
   const enten = [0, 2.2, 4.1].map((v, i) => {
@@ -850,21 +901,21 @@ function bewegtesBauen(szene: THREE.Scene, w: Werkstoffe) {
     return { g, fl, i };
   });
 
-  return (zeit: number, dt: number, stunde: number, nacht: number, turm: boolean, ruhig: boolean) => {
+  return (zeit: number, dt: number, stunde: number, nacht: number, turm: boolean, ruhig: boolean, rummel: number) => {
     const t = ruhig ? 0 : zeit;
-    rad.rotation.z = -t * 0.1;
+    rad.rotation.z = -gondel(0, rummel).winkel;
     gondeln.forEach((g, i) => {
-      const a = i * 0.5236 + t * 0.1;
-      g.position.set(RAD.x + Math.sin(a) * RAD.r, RAD.y + Math.cos(a) * RAD.r, RAD.z);
-      g.rotation.z = Math.sin(t * 0.9 + i) * 0.05;
+      const o = gondel(i, rummel);
+      g.position.set(o.x, o.y, o.z);
+      g.rotation.z = ruhig ? 0 : Math.sin(rummel * 0.9 + i) * 0.03;
     });
-    dreh.rotation.y = t * 0.45;
-    pferde.forEach((p, i) => { p.position.y = Math.sin(t * 1.9 + i * 2.1) * 0.18; });
+    dreh.rotation.y = rummel * 0.45;
+    pferde.forEach((p, i) => { p.position.y = pferd(i, rummel).y - 0.3; });
     // Zug: 9 m/s, eine Runde dauert rund eine Minute.
     zug.forEach((v, i) => {
       const p = gleis(t * 9 - (i ? 0.6 : 0) - i * 5);
-      v.position.set(p.x, p.x > 60 ? 0.62 : 0.06, p.z);
-      v.rotation.y = -p.blick + Math.PI / 2;
+      v.position.set(p.x, 0.06 + gleisHoehe(p.x, p.z), p.z);
+      v.rotation.set(0, -p.blick + Math.PI / 2, 0);
     });
     boote.forEach((b, i) => {
       b.position.y = -0.42 + Math.sin(t * 0.8 + i * 2) * 0.05;

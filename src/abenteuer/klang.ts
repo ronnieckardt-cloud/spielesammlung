@@ -73,3 +73,67 @@ export function motorTempo(tempo: number) {
   motor.f.frequency.setTargetAtTime(210 + tempo * 42, t, 0.1);
   motor.g.gain.setTargetAtTime(0.028 + tempo * 0.0022, t, 0.12);
 }
+
+export const boing = () => ton('sine', 150, 460, 0.24, 0.16);
+export const quak = () => { for (const s of [0, 0.13]) ton('sawtooth', 720, 520, 0.09, 0.05, s); };
+
+let rauschen: AudioBuffer | null = null;
+function rauschQuelle(c: AudioContext): AudioBufferSourceNode {
+  if (!rauschen) {
+    rauschen = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    const d = rauschen.getChannelData(0);
+    let n = 7;
+    for (let i = 0; i < d.length; i++) d[i] = (n = (Math.imul(n, 1103515245) + 12345) & 0x7fffffff) / 0x3fffffff - 1;
+  }
+  const q = c.createBufferSource();
+  q.buffer = rauschen;
+  q.loop = true;
+  return q;
+}
+/** Ein kurzes Rauschen: aufspritzendes Wasser oder viele Flügel. */
+export function rausch(tief: number, dauer: number, laut: number) {
+  const c = bereit();
+  if (!c) return;
+  const [q, f, g, t] = [rauschQuelle(c), c.createBiquadFilter(), c.createGain(), c.currentTime];
+  f.type = 'bandpass';
+  f.frequency.value = tief;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(laut, t + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dauer);
+  q.connect(f).connect(g).connect(c.destination);
+  q.start(t);
+  q.stop(t + dauer + 0.05);
+}
+let prasseln: { q: AudioBufferSourceNode; g: GainNode } | null = null;
+/** Leises Prasseln, solange es regnet. 0 schaltet ab. */
+export function regenKlang(staerke: number) {
+  if (staerke <= 0.01) {
+    prasseln?.q.stop();
+    prasseln = null;
+    return;
+  }
+  const c = ctx;
+  // Erst wenn schon einmal etwas geklungen hat: Ohne Berührung bleibt iOS stumm.
+  if (!c || c.state !== 'running') return;
+  if (!prasseln) {
+    const [q, f, g] = [rauschQuelle(c), c.createBiquadFilter(), c.createGain()];
+    f.type = 'lowpass';
+    f.frequency.value = 1900;
+    g.gain.value = 0;
+    q.connect(f).connect(g).connect(c.destination);
+    q.start();
+    prasseln = { q, g };
+  }
+  prasseln.g.gain.setTargetAtTime(staerke * 0.022, c.currentTime, 0.4);
+}
+/** Die Drehorgel: ein kleiner Walzer, selbst ausgedacht, zweimal durch. */
+export function drehorgel() {
+  const N = [0, 4, 7, 12, 11, 7, 9, 5, 9, 7, 4, 0, 2, 5, 11, 12, 7, 4, 5, 9, 12, 11, 7, 11, 12, 7, 4, 0];
+  const hz = (n: number) => 392 * 2 ** (n / 12);
+  for (let k = 0; k < 2; k++) N.forEach((n, i) => {
+    const t = (k * N.length + i) * 0.27 + 0.1;
+    ton('square', hz(n), hz(n), 0.24, 0.035, t);
+    ton('triangle', hz(n + 12), hz(n + 12), 0.2, 0.03, t);
+    if (i % 3 === 0) ton('triangle', hz([0, 0, 5, 7, 0, 7, 5, 7, 0, 0][i / 3]! - 24), hz([0, 0, 5, 7, 0, 7, 5, 7, 0, 0][i / 3]! - 24), 0.3, 0.07, t);
+  });
+}

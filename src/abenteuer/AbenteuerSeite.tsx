@@ -44,14 +44,18 @@ import { WOHNVIERTEL, FIGUR_RADIUS, hindernisse, viertel } from './welt';
 import { kollisionLoesen } from './logik';
 import { AUTO_KREIS, leuteKaesten, verkehrAmStart, verkehrTakt, wagenKaesten, type Hindernis } from './verkehr';
 import { TORE_ZIEL, ballAmStart, ballTakt, emilSagt } from './ball';
-import { aufheben, geschichteBereinigen, liegtDa, plaudern, schritt, sprechen, struppiIstFreund, zuEnde, type Geschichte } from './geschichte';
+import { LEUCHTTURM_AN, aufheben, geschichteBereinigen, liegtDa, obenAngekommen, plaudern, schritt, sprechen, struppiIstFreund, turmLeuchtet, zuEnde, type Folge, type Geschichte } from './geschichte';
 import { begleiten, erwischt, hundAmStart, hundTakt, zurueckgescheucht, type Begleiter, type Hund } from './gegner';
 import { geschichteMarker, wohin } from './wohin';
 import { START_ZEIT, TAG_DAUER } from './tageszeit';
-import { KARTE_RAND, stadtplan } from './karte';
+import { KARTE, stadtplan } from './karte';
 import { LACK_AB, LACKFARBEN, Stadtkarte } from './Stadtkarte';
-import { hupe, motorAn, motorTempo, wuff } from './klang';
-import type { Bild, Szene } from './szene';
+import { boing, drehorgel, hupe, motorAn, motorTempo, quak, rausch, regenKlang, wuff } from './klang';
+import { BOJEN, INSEL_DINGE, REGATTA_LEER, anlegen, aufInsel, bootAmStart, bootEinstieg, bootTakt, inselRand, regattaTakt, type Boot, type Regatta } from './boot';
+import { ausstieg, einstieg, ganzOben, platzWaehlen, sitz } from './rummel';
+import { HUETE, HYDRANTEN, KUEKEN, angerempelt, entenBereinigen, entenTakt, federn, pfiffSagt, schwaermeAmStart, schwarmTakt, spurTakt, type Enten, type Spur } from './spass';
+import { wetter } from './wetter';
+import type { Bild, Modus, Szene } from './szene';
 
 /**
  * Florianville — der spielbare Teil.
@@ -71,11 +75,14 @@ import type { Bild, Szene } from './szene';
 const STICK_TOT = 0.16;
 const STICK_RADIUS = 58;
 
+/** Auf der Insel gilt die Stadtgrenze nicht, dort hält einen der Strand. */
+const AM_MEER = { ...WOHNVIERTEL, grenze: 200 };
+
 /** Was gespeichert wird. */
-type Weltstand = { sterne: string[]; mission: Missionsstand; kurier: Kurier; geschichte: Geschichte; tore: number; lack: number; zeit: number };
+type Weltstand = { sterne: string[]; mission: Missionsstand; kurier: Kurier; geschichte: Geschichte; tore: number; lack: number; zeit: number; wetter: number; huete: string[]; hut: string | null; enten: Enten; regatta: number };
 
 /** Nur für Bildschirmfotos — auf einem echten Gerät nie gesetzt. */
-type Pruefhaken = { x?: number; z?: number; blick?: number; imAuto?: boolean; kurier?: Kurier; schritt?: number; zeit?: number; feier?: number; sterne?: number; karte?: boolean };
+type Pruefhaken = { x?: number; z?: number; blick?: number; imAuto?: boolean; kurier?: Kurier; schritt?: number; zeit?: number; feier?: number; sterne?: number; karte?: boolean; wetter?: number; modus?: Modus; hut?: string; enten?: Enten };
 const pruefhaken = () => (globalThis as { __stadtStart?: Pruefhaken }).__stadtStart;
 
 function weltstandLesen(): Weltstand {
@@ -88,6 +95,11 @@ function weltstandLesen(): Weltstand {
     tore: Math.floor(zahl(roh.tore, 9999)),
     lack: Math.floor(zahl(roh.lack, LACK_AB.length - 1)),
     zeit: h?.zeit ?? zahl(roh.zeit, 1, START_ZEIT),
+    wetter: h?.wetter ?? zahl(roh.wetter, 1e7),
+    huete: Array.isArray(roh.huete) ? HUETE.map((q) => q.id).filter((id) => roh.huete!.includes(id)) : [],
+    hut: h?.hut ?? (HUETE.some((q) => q.id === roh.hut) && Array.isArray(roh.huete) && roh.huete.includes(roh.hut!) ? roh.hut! : null),
+    enten: h?.enten ?? entenBereinigen(roh.enten),
+    regatta: zahl(roh.regatta, 60),
     sterne: h?.sterne ? WOHNVIERTEL.sammelstuecke.slice(0, h.sterne).map((q) => q.id) : Array.isArray(roh.sterne)
       ? [...new Set(roh.sterne.filter((s) => typeof s === 'string' && bekannt.has(s)))]
       : [],
@@ -148,8 +160,19 @@ export function AbenteuerSeite({
   });
   const autoKaestenRef = useRef(autoHindernisse(WOHNVIERTEL));
   const kurierRef = useRef<Kurier>(gespeichert.kurier);
-  const [imAuto, setImAuto] = useState(haken?.imAuto ?? false);
-  const imAutoRef = useRef(imAuto);
+  const [modus, setModus] = useState<Modus>(haken?.modus ?? (haken?.imAuto ? 'auto' : 'fuss'));
+  const imAuto = modus === 'auto';
+  const modusRef = useRef(modus);
+  const bootRef = useRef<Boot>({ ...bootAmStart(), ...(haken?.modus === 'boot' && haken.x !== undefined ? { x: haken.x, z: haken.z ?? 0, blick: haken.blick ?? 0 } : {}) });
+  const regattaRef = useRef<Regatta>({ ...REGATTA_LEER, beste: gespeichert.regatta });
+  /** Welche Gondel, welches Pferd. */
+  const platzRef = useRef(0);
+  const rummelRef = useRef(0);
+  const wetterRef = useRef(gespeichert.wetter);
+  const hueteRef = useRef(new Set(gespeichert.huete));
+  const hutRef = useRef(gespeichert.hut);
+  const entenRef = useRef(gespeichert.enten);
+  const folgeRef = useRef<((f: Folge) => void) | null>(null);
   const autoKnopfRef = useRef<HTMLDivElement>(null);
   const kurierZeileRef = useRef<HTMLSpanElement>(null);
   const tachoRef = useRef<HTMLSpanElement>(null);
@@ -177,7 +200,12 @@ export function AbenteuerSeite({
       tore: toreRef.current,
       lack: lackRef.current,
       zeit: zeitRef.current,
-    });
+      wetter: wetterRef.current,
+      huete: [...hueteRef.current],
+      hut: hutRef.current,
+      enten: entenRef.current,
+      regatta: regattaRef.current.beste,
+    } satisfies Weltstand);
   }, []);
 
   /** Schreibt Erfahrung in denselben Fortschritt wie der Rest von Flow Games. */
@@ -229,7 +257,7 @@ export function AbenteuerSeite({
         ev.preventDefault();
         if (dialogOffenRef.current) weiterRef.current?.();
         else if (karteOffenRef.current) setKarteOffen(false);
-        else if (nahesterRef.current && !imAutoRef.current) redenRef.current?.();
+        else if (nahesterRef.current && modusRef.current === 'fuss') redenRef.current?.();
         else autoWechselRef.current?.();
       }
     };
@@ -261,36 +289,49 @@ export function AbenteuerSeite({
   /** Ein- oder aussteigen, je nachdem, wo man gerade ist. */
   const autoWechsel = useCallback(() => {
     if (dialogOffenRef.current) return;
-    if (imAutoRef.current) {
+    const s = spielerRef.current;
+    let neu: Modus = 'fuss';
+    if (modusRef.current === 'auto') {
       if (!aussteigenMoeglich(autoRef.current)) return;
       spielerRef.current = aussteigen(autoRef.current, kaestenRef.current, WOHNVIERTEL);
       autoRef.current = { ...autoRef.current, tempo: 0, lenk: 0 };
-      imAutoRef.current = false;
-    } else {
-      if (!einsteigenMoeglich(spielerRef.current, autoRef.current)) return;
-      imAutoRef.current = true;
+    } else if (modusRef.current === 'boot') {
+      const land = anlegen(bootRef.current);
+      if (!land) return;
+      spielerRef.current = land;
+      bootRef.current = { ...bootRef.current, tempo: 0, vx: 0, vz: 0, lenk: 0 };
+      sichern(missionRef.current);
+    } else if (modusRef.current !== 'fuss') spielerRef.current = ausstieg(modusRef.current);
+    else if (einsteigenMoeglich(s, autoRef.current)) neu = 'auto';
+    else if (bootEinstieg(s, bootRef.current)) neu = 'boot';
+    else {
+      const f = einstieg(s);
+      if (!f) return;
+      neu = f;
+      platzRef.current = platzWaehlen(f, s, rummelRef.current);
     }
+    modusRef.current = neu;
     if (einstellungen.sound) {
       sfx('klick');
-      motorAn(imAutoRef.current);
+      motorAn(neu === 'auto' || neu === 'boot');
     }
-    setImAuto(imAutoRef.current);
-  }, [einstellungen.sound]);
+    setModus(neu);
+  }, [einstellungen.sound, sichern]);
   autoWechselRef.current = autoWechsel;
 
   /** Der große Knopf rechts: zu Fuß springen, im Auto hupen. */
   const aktion = useCallback(() => {
-    if (!imAutoRef.current) eingabeRef.current.springen = true;
+    if (modusRef.current === 'fuss') eingabeRef.current.springen = true;
     else {
       hupeRef.current = 1.6;
-      if (einstellungen.sound) hupe();
+      if (einstellungen.sound && (modusRef.current === 'auto' || modusRef.current === 'boot')) hupe();
     }
   }, [einstellungen.sound]);
   aktionRef.current = aktion;
 
   const reden = useCallback(() => {
     const id = nahesterRef.current;
-    if (!id || dialogOffenRef.current || imAutoRef.current) return;
+    if (!id || dialogOffenRef.current || modusRef.current !== 'fuss') return;
     redetRef.current = id;
     // Beim Reden steht die Figur still — sonst läuft sie mit offenem
     // Dialogfenster weiter, weil der Stick noch ausgelenkt liegt.
@@ -313,6 +354,12 @@ export function AbenteuerSeite({
       if (einstellungen.sound) sfx(ton);
       setDialog({ dialog: d, zeile: 0 });
     };
+    if (id === 'pfiff') {
+      const p = pfiffSagt(entenRef.current, wetterRef.current, wetter(wetterRef.current).regen > 0.3);
+      entenRef.current = p.nachher;
+      sichern(missionRef.current);
+      return zeigen(p.dialog);
+    }
     if (id === 'emil') return zeigen(emilSagt(toreRef.current));
     // Erst Kurts Werkzeug, danach die lange Geschichte. Wer gerade nicht an der Reihe ist, plaudert.
     const kennt = id === 'mechaniker' || id === 'nachbarin' || id === 'leo';
@@ -326,19 +373,30 @@ export function AbenteuerSeite({
       return zeigen(g.dialog, g.abgeschlossen ? 'stufe' : 'klick');
     }
     const f = missionRef.current.phase === 'fertig' ? sprechen(geschichteRef.current, id) : null;
-    if (!f) return zeigen(plaudern(id, zuEnde(geschichteRef.current)));
-    geschichteRef.current = f.nachher;
-    xpGeben(f.xp);
+    if (!f) return zeigen(plaudern(id, geschichteRef.current));
     if (id === 'struppi' && einstellungen.sound) wuff();
-    if (zuEnde(f.nachher)) {
-      // Der Leuchtturm geht an: Dafür wird es Abend.
-      feierRef.current = 45;
-      zeitRef.current = 0.4;
-    }
-    sichern(missionRef.current);
-    zeigen(f.dialog!, 'stufe');
+    folgeRef.current?.(f);
   }, [einstellungen.sound, sichern, xpGeben]);
   redenRef.current = reden;
+
+  /** Ein Schritt der Geschichte ist geschafft und hat etwas zu sagen. */
+  const folgen = useCallback((f: Folge) => {
+    const vorher = geschichteRef.current;
+    geschichteRef.current = f.nachher;
+    xpGeben(f.xp);
+    const turm = f.nachher.schritt === LEUCHTTURM_AN && vorher.schritt < LEUCHTTURM_AN;
+    if (turm || zuEnde(f.nachher)) {
+      // Der Leuchtturm geht an, oder das Fest beginnt: Dafür wird es Abend, und der Himmel ist klar.
+      feierRef.current = 45;
+      zeitRef.current = 0.4;
+      wetterRef.current = 0;
+      if (!turm && einstellungen.sound) drehorgel();
+    }
+    sichern(missionRef.current);
+    if (einstellungen.sound) sfx('stufe');
+    if (f.dialog) setDialog({ dialog: f.dialog, zeile: 0 });
+  }, [einstellungen.sound, sichern, xpGeben]);
+  folgeRef.current = folgen;
 
   const weiter = useCallback(() => {
     setDialog((alt) => {
@@ -401,7 +459,7 @@ export function AbenteuerSeite({
       // --- Kleine Karte: der ganze Plan liegt darunter und wird nur verschoben ---
       const MASS = 1.5;
       const plan = stadtplan(MASS * 2);
-      plan.style.cssText = `position:absolute;left:0;top:0;width:${KARTE_RAND * 2 * MASS}px;height:${KARTE_RAND * 2 * MASS}px`;
+      plan.style.cssText = `position:absolute;left:0;top:0;width:${KARTE.breite * MASS}px;height:${KARTE.hoehe * MASS}px`;
       planRef.current?.querySelector('canvas')?.remove();
       planRef.current?.prepend(plan);
 
@@ -409,6 +467,14 @@ export function AbenteuerSeite({
       let ball = ballAmStart();
       let hund: Hund = hundAmStart();
       let freund: Begleiter = { x: spielerRef.current.x - 1.6, z: spielerRef.current.z + 1.2, blick: -Math.PI / 2, tempo: 0 };
+      let tauben = schwaermeAmStart();
+      let spur: Spur = [];
+      let huepfer = 0;
+      const fontaenen = new Map<number, { x: number; z: number; rest: number }>();
+      const aufdrehen = (i: number) => {
+        if ((fontaenen.get(i)?.rest ?? 0) < 4 && einstellungen.sound) rausch(1500, 1.6, 0.09);
+        fontaenen.set(i, { ...HYDRANTEN[i]!, rest: 6 });
+      };
       let schreck = 0;
       let gehupt = 0;
       let anzeige = 0;
@@ -419,7 +485,7 @@ export function AbenteuerSeite({
         // Nur für Prüfungen am Rechner: springen und nachsehen.
         Object.assign(globalThis, {
           __stadtHin: (x: number, z: number, y = 0) => { spielerRef.current = { ...spielerRef.current, x, z, y, steigen: 0 }; },
-          __stadtStand: () => ({ s: spielerRef.current, auto: autoRef.current, g: geschichteRef.current, m: missionRef.current, k: kurierRef.current, sterne: gesammeltRef.current.size, tore: toreRef.current, orte: zieleRef.current, hund, ball, zeit: zeitRef.current }),
+          __stadtStand: () => ({ s: spielerRef.current, auto: autoRef.current, g: geschichteRef.current, m: missionRef.current, k: kurierRef.current, sterne: gesammeltRef.current.size, tore: toreRef.current, orte: zieleRef.current, hund, ball, zeit: zeitRef.current, modus: modusRef.current, boot: bootRef.current, enten: entenRef.current, huete: hueteRef.current.size, wetter: wetterRef.current, regatta: regattaRef.current }),
         });
       }
 
@@ -433,7 +499,9 @@ export function AbenteuerSeite({
         const steht = imGespraech || karteOffenRef.current;
         if (!imGespraech) redetRef.current = null;
         const eingabe = steht ? KEINE_EINGABE : eingabeRef.current;
-        const faehrt = imAutoRef.current;
+        const art = modusRef.current;
+        const faehrt = art === 'auto';
+        const zuFuss = art === 'fuss';
         const hier = faehrt ? autoRef.current : spielerRef.current;
         const nah = <T extends { x: number; z: number; breite: number; tiefe: number }>(liste: readonly T[]) =>
           liste.filter((k) => Math.abs(k.x - hier.x) < k.breite / 2 + 4 && Math.abs(k.z - hier.z) < k.tiefe / 2 + 4);
@@ -447,11 +515,29 @@ export function AbenteuerSeite({
           if (einstellungen.sound) motorTempo(steht ? 0 : a.tempo);
           // Die Figur sitzt im Wagen: So gelten Sterne und Kamera ohne Sonderfall.
           spielerRef.current = { x: a.x, y: 0, z: a.z, steigen: 0, blick: a.blick, tempo: a.tempo, amBoden: true };
-        } else {
-          spielerRef.current = takt(spielerRef.current, eingabe, WOHNVIERTEL, dt, [
-            ...nah(kaestenRef.current), ...wagenKaesten(verkehr, hier), autoAlsKasten(autoRef.current),
-          ]);
+        } else if (art === 'boot') {
+          const b = bootTakt(bootRef.current, eingabe, dt);
+          bootRef.current = b;
+          if (einstellungen.sound) motorTempo(steht ? 0 : b.tempo * 0.7);
+          spielerRef.current = { x: b.x, y: 0, z: b.z, steigen: 0, blick: b.blick, tempo: b.tempo, amBoden: true };
+        } else if (art === 'fuss') {
+          const alt = spielerRef.current;
+          if (aufInsel(alt)) spielerRef.current = inselRand(takt(alt, eingabe, AM_MEER, dt, INSEL_DINGE));
+          else {
+            const f = federn(alt, takt(alt, eingabe, WOHNVIERTEL, dt, [
+              ...nah(kaestenRef.current), ...wagenKaesten(verkehr, hier), autoAlsKasten(autoRef.current),
+            ]));
+            spielerRef.current = f.s;
+            if (f.was === 'trampolin') {
+              huepfer += 1;
+              if (einstellungen.sound) boing();
+            } else if (f.was !== null) aufdrehen(f.was);
+            const stoss = angerempelt(f.s);
+            if (stoss >= 0) aufdrehen(stoss);
+          }
         }
+        if (!karteOffenRef.current) rummelRef.current += dt;
+        if (art === 'rad' || art === 'karussell') spielerRef.current = sitz(art, platzRef.current, rummelRef.current);
         const s = spielerRef.current;
         const m = missionRef.current;
 
@@ -461,11 +547,11 @@ export function AbenteuerSeite({
             { x: autoRef.current.x, z: autoRef.current.z, r: AUTO_KREIS },
             ...WOHNVIERTEL.npcs.map((n) => ({ x: n.x, z: n.z, r: FIGUR_RADIUS })),
           ];
-          if (!faehrt) stoerer.push({ x: s.x, z: s.z, r: FIGUR_RADIUS });
+          if (zuFuss) stoerer.push({ x: s.x, z: s.z, r: FIGUR_RADIUS });
           verkehr = verkehrTakt(verkehr, stoerer, faehrt ? autoRef.current : null, dt);
           zeitRef.current = (zeitRef.current + dt / TAG_DAUER) % 1;
           feierRef.current = Math.max(0, feierRef.current - (imGespraech ? 0 : dt));
-          const b = ballTakt(ball, faehrt || steht ? null : s, dt);
+          const b = ballTakt(ball, !zuFuss || steht ? null : s, dt);
           ball = b.ball;
           if (b.schuss && einstellungen.sound) sfx('klick', -10);
           if (b.tor) {
@@ -475,6 +561,36 @@ export function AbenteuerSeite({
             if (n === TORE_ZIEL) xpGeben(80);
             melden(n < TORE_ZIEL ? `Tor! ${n} von ${TORE_ZIEL}` : n === TORE_ZIEL ? 'Fünf Tore! +80 XP' : `Tor Nummer ${n}!`);
             sichern(m);
+          }
+          // --- Wetter, Tauben, Fontänen, Küken ---
+          wetterRef.current += dt;
+          if (einstellungen.sound) regenKlang(wetter(wetterRef.current).regen);
+          for (const [i, f] of fontaenen) f.rest > dt ? (f.rest -= dt) : fontaenen.delete(i);
+          const t = schwarmTakt(tauben, art === 'rad' || art === 'karussell' ? { ...s, tempo: 0 } : s, dt);
+          tauben = t.alle;
+          if (t.auf && einstellungen.sound) rausch(900, 0.9, 0.06);
+          spur = spurTakt(spur, s);
+          const en = zuFuss ? entenTakt(entenRef.current, s) : { e: entenRef.current, ereignis: null };
+          entenRef.current = en.e;
+          if (en.ereignis) {
+            if (einstellungen.sound) quak();
+            const n = en.e.dabei.length;
+            xpGeben(en.ereignis === 'daheim' ? 80 : 5);
+            melden(en.ereignis === 'daheim' ? 'Alle Küken sind im Teich! +80 XP' : n < KUEKEN.length ? `Quak! Küken ${n} von ${KUEKEN.length}` : 'Alle fünf! Ab zum Teich');
+            sichern(m);
+          }
+          // --- Regatta ---
+          const rg = regattaTakt(regattaRef.current, bootRef.current, art === 'boot', steht ? 0 : dt);
+          const ersteMal = regattaRef.current.beste === 0;
+          const alteBoje = regattaRef.current.naechste;
+          regattaRef.current = rg.r;
+          if (rg.ereignis) {
+            if (einstellungen.sound) sfx(rg.ereignis === 'zeit' ? 'schlecht' : rg.ereignis === 'geschafft' ? 'stufe' : 'gut', Math.min(12, alteBoje * 2));
+            if (rg.ereignis === 'geschafft') {
+              xpGeben(ersteMal ? 100 : 25);
+              sichern(m);
+            }
+            melden(rg.ereignis === 'start' ? 'Regatta! Fahr zur nächsten Boje' : rg.ereignis === 'boje' ? `Boje ${alteBoje + 1} von ${BOJEN.length}!` : rg.ereignis === 'zeit' ? 'Zeit um! Boje 1 startet neu' : `Im Ziel! +${ersteMal ? 100 : 25} XP`);
           }
           // Wer einem lange im Weg steht, wird einmal angehupt.
           gehupt -= dt;
@@ -490,14 +606,21 @@ export function AbenteuerSeite({
         const treu = struppiIstFreund(g);
         const wurst = m.phase === 'fertig' && schritt(g)?.art === 'struppi';
         let hundBild: Bild['hund'];
-        if (treu) {
+        if (treu && art === 'boot') {
+          // Struppi sitzt vorn im Boot, die Nase im Wind.
+          freund = { x: s.x + Math.cos(s.blick) * 0.95, z: s.z + Math.sin(s.blick) * 0.95, blick: s.blick, tempo: 0 };
+          hundBild = { ...freund, y: 0.02, sitzt: true, froh: true, da: true };
+        } else if (treu && !zuFuss && !faehrt) {
+          hundBild = { ...freund, tempo: 0, sitzt: true, froh: true, da: true };
+        } else if (treu) {
+          if (Math.hypot(freund.x - s.x, freund.z - s.z) > 25 || aufInsel(s) !== aufInsel(freund)) freund = { ...freund, x: s.x - 0.8, z: s.z + 0.8 };
           freund = begleiten(freund, s, steht ? 0 : dt);
           const f = kollisionLoesen(freund.x, freund.z, 0.3, nah(kaestenRef.current));
           freund = { ...freund, x: f.x, z: f.z };
           hundBild = { ...freund, sitzt: freund.tempo < 0.25, froh: true, da: !faehrt };
         } else {
           const dichte = Math.hypot(hund.x - s.x, hund.z - s.z);
-          if (wurst && dichte < 6 && !faehrt) {
+          if (wurst && dichte < 6 && zuFuss) {
             // Er riecht das Würstchen: näher kommen, hinsetzen und warten.
             const blick = Math.atan2(s.z - hund.z, s.x - hund.x);
             const tempo = dichte > 1.8 && !steht ? 2.2 : 0;
@@ -505,13 +628,13 @@ export function AbenteuerSeite({
             hundBild = { ...hund, tempo, sitzt: tempo === 0, froh: true, da: true };
           } else {
             const alt = hund;
-            hund = hundTakt(hund, faehrt || steht || schreck > 0 ? { ...s, x: 999 } : s, dt);
+            hund = hundTakt(hund, !zuFuss || steht || schreck > 0 ? { ...s, x: 999 } : s, dt);
             const f = kollisionLoesen(hund.x, hund.z, 0.3, WOHNVIERTEL.sperren.filter((k) => k.art === 'hecke'));
             hund = { ...hund, x: f.x, z: f.z };
             hundBild = { ...hund, tempo: dt > 0 ? Math.hypot(hund.x - alt.x, hund.z - alt.z) / dt : 0, sitzt: false, froh: false, da: true };
             schreck = Math.max(0, schreck - dt);
             if (hund.zustand === 'jagd' && alt.zustand !== 'jagd' && einstellungen.sound) wuff();
-            if (!faehrt && schreck === 0 && erwischt(hund, s)) {
+            if (zuFuss && schreck === 0 && erwischt(hund, s)) {
               const weg = zurueckgescheucht(hund, s);
               const frei = kollisionLoesen(weg.x, weg.z, FIGUR_RADIUS, kaestenRef.current);
               spielerRef.current = { ...s, ...frei, tempo: 0 };
@@ -554,6 +677,19 @@ export function AbenteuerSeite({
           sichern(m);
         }
 
+        for (const id of eingesammelt(spielerRef.current, HUETE, hueteRef.current)) {
+          hueteRef.current.add(id);
+          hutRef.current = id;
+          xpGeben(15);
+          if (einstellungen.sound) sfx('stufe');
+          melden(`${HUETE.find((h) => h.id === id)!.name} gefunden! Sitzt perfekt`);
+          sichern(m);
+        }
+        if (art === 'rad' && !imGespraech && m.phase === 'fertig' && ganzOben(platzRef.current, rummelRef.current)) {
+          const f = obenAngekommen(g);
+          if (f) folgeRef.current?.(f);
+        }
+
         // --- Werkzeug und Fundstücke der Geschichte ---
         const offeneWerkzeuge = WOHNVIERTEL.werkzeuge.filter((w) => teilSichtbar(m, w.id));
         const fundstuecke = m.phase === 'fertig' ? liegtDa(g) : [];
@@ -579,11 +715,20 @@ export function AbenteuerSeite({
 
         // --- Wer ist in Reichweite? ---
         // Im großen Moment am Leuchtturm steht kein Knopf im Bild.
-        const npc = faehrt || feierRef.current > 32 ? null : naechsterNpc(s, [
+        const fest = zuEnde(geschichteRef.current);
+        const npc = !zuFuss || feierRef.current > (fest ? 0 : 32) ? null : naechsterNpc(s, [
           ...WOHNVIERTEL.npcs, ...(wurst ? [{ id: 'struppi', x: hund.x, z: hund.z }] : []),
         ]);
         if (autoKnopfRef.current) {
-          const da = !steht && (faehrt ? aussteigenMoeglich(autoRef.current) : einsteigenMoeglich(s, autoRef.current));
+          const text = faehrt ? (aussteigenMoeglich(autoRef.current) ? 'Aussteigen' : null)
+            : art === 'boot' ? (anlegen(bootRef.current) ? 'An Land gehen' : null)
+            : !zuFuss ? 'Absteigen'
+            : einsteigenMoeglich(s, autoRef.current) ? 'Einsteigen'
+            : bootEinstieg(s, bootRef.current) ? 'Ins Boot'
+            : einstieg(s) ? 'Mitfahren' : null;
+          const da = !steht && text !== null;
+          const knopf = autoKnopfRef.current.firstElementChild;
+          if (text && knopf && knopf.textContent !== text) knopf.textContent = text;
           autoKnopfRef.current.style.opacity = da ? '1' : '0';
           autoKnopfRef.current.style.visibility = da ? 'visible' : 'hidden';
         }
@@ -604,6 +749,7 @@ export function AbenteuerSeite({
         for (const n of WOHNVIERTEL.npcs) {
           zeichen[n.id] =
             n.id === 'paula' ? kurierMarker(kurierRef.current)
+            : n.id === 'pfiff' ? ({ offen: '!', suchen: '?', fertig: '✓' } as const)[entenRef.current.phase]
             : n.id === 'emil' ? (toreRef.current === 0 ? '!' : toreRef.current < TORE_ZIEL ? '?' : '✓')
             : m.phase === 'fertig' ? geschichteMarker(m, geschichteRef.current, n.id) : marker(m, n.id);
         }
@@ -616,9 +762,10 @@ export function AbenteuerSeite({
         if (anzeige <= 0) {
           anzeige = 0.1;
           const z = wohin(m, geschichteRef.current, gesammeltRef.current.size);
-          const orte = faehrt && ring !== null ? [ringe[ring]!] : z.orte;
+          const rg = regattaRef.current;
+          const orte = faehrt && ring !== null ? [ringe[ring]!] : rg.laeuft ? [BOJEN[rg.naechste]!] : z.orte;
           const setze = (r: { current: HTMLElement | null }, t: string) => { if (r.current && r.current.textContent !== t) r.current.textContent = t; };
-          setze(zieltextRef, faehrt && ring !== null ? 'Zum nächsten Ring' : z.text);
+          setze(zieltextRef, faehrt && ring !== null ? 'Zum nächsten Ring' : rg.laeuft ? 'Zur nächsten Boje' : z.text);
           setze(viertelRef, viertel(s.x, s.z));
           setze(tachoRef, String(Math.round(autoRef.current.tempo * 3.6)));
           const naechstes = orte.reduce<{ x: number; z: number } | null>((a, o) => (!a || Math.hypot(o.x - s.x, o.z - s.z) < Math.hypot(a.x - s.x, a.z - s.z) ? o : a), null);
@@ -628,7 +775,7 @@ export function AbenteuerSeite({
             if (naechstes) pfeilRef.current.style.transform = `rotate(${Math.atan2(naechstes.x - s.x, s.z - naechstes.z)}rad)`;
             setze(meterRef, naechstes && weite > 3 ? `${Math.round(weite)} m` : '');
           }
-          const zeile = kurierText(k);
+          const zeile = rg.laeuft ? `Boje ${rg.naechste + 1} von ${BOJEN.length} · ${Math.ceil(rg.rest)} s` : kurierText(k);
           if (kurierZeileRef.current) {
             kurierZeileRef.current.style.display = zeile ? '' : 'none';
             if (zeile) setze(kurierZeileRef, zeile);
@@ -637,7 +784,7 @@ export function AbenteuerSeite({
           const zeigeZiel = planRef.current?.querySelector<HTMLElement>('[data-ziel]');
           const zeigeAuto = planRef.current?.querySelector<HTMLElement>('[data-auto]');
           const halb = 44;
-          plan.style.transform = `translate(${halb - (s.x + KARTE_RAND) * MASS}px, ${halb - (s.z + KARTE_RAND) * MASS}px)`;
+          plan.style.transform = `translate(${halb - (s.x - KARTE.x) * MASS}px, ${halb - (s.z - KARTE.z) * MASS}px)`;
           const punkt = (e: HTMLElement | null | undefined, o: { x: number; z: number } | null) => {
             if (!e) return;
             e.style.display = o ? '' : 'none';
@@ -659,10 +806,12 @@ export function AbenteuerSeite({
         }
 
         szene?.zeichnen({
-          spieler: spielerRef.current, auto: autoRef.current, imAuto: faehrt, lack: LACKFARBEN[lackRef.current]!, ringe, ring, verkehr, ball, hund: hundBild,
+          spieler: spielerRef.current, auto: autoRef.current, imAuto: faehrt, modus: art, rummel: rummelRef.current, wetter: wetter(wetterRef.current), hut: hutRef.current, winkt: !faehrt && !zuFuss && hupeRef.current > 0, huepfer,
+          extra: { boot: bootRef.current, imBoot: art === 'boot', boje: art === 'boot' ? regattaRef.current.naechste : null, tauben, wasser: fontaenen, enten: entenRef.current, spur, huete: hueteRef.current, regen: wetter(wetterRef.current).regen, fest, feiert: fest && feierRef.current > 0 },
+          lack: LACKFARBEN[lackRef.current]!, ringe, ring, verkehr, ball, hund: hundBild,
           gesammelt: gesammeltRef.current,
           dinge: [...offeneWerkzeuge.filter((w) => !aufgehoben.includes(w.id)).map((w) => ({ ...w, ding: 'werkzeug' as const })), ...(missionRef.current.phase === 'fertig' ? liegtDa(geschichteRef.current) : [])],
-          marker: zeichen, zeit: zeitRef.current, turm: zuEnde(geschichteRef.current), feier: feierRef.current,
+          marker: zeichen, zeit: zeitRef.current, turm: turmLeuchtet(geschichteRef.current), feier: feierRef.current,
           hupe: Math.min(1, hupeRef.current), redetMit: redetRef.current,
         }, dt);
         bild = requestAnimationFrame(naechstesBild);
@@ -677,6 +826,7 @@ export function AbenteuerSeite({
       cancelAnimationFrame(bild);
       messenAb?.();
       motorAn(false);
+      regenKlang(0);
       szene?.aufraeumen();
     };
   }, [einstellungen.sound, einstellungen.reducedMotion, sichern, xpGeben]);
@@ -814,9 +964,7 @@ export function AbenteuerSeite({
             type="button"
             onClick={autoWechsel}
             className="druckbar pointer-events-auto rounded-full bg-amber-300 px-5 py-2.5 text-sm font-black text-indigo-950"
-          >
-            {imAuto ? 'Aussteigen' : 'Einsteigen'}
-          </button>
+          />
         </div>
 
         {imAuto && (
@@ -916,15 +1064,15 @@ export function AbenteuerSeite({
 
         <button
           type="button"
-          aria-label={imAuto ? 'Hupen' : 'Springen'}
+          aria-label={modus === 'fuss' ? 'Springen' : modus === 'auto' || modus === 'boot' ? 'Hupen' : 'Winken'}
           className="druckbar absolute right-6 bottom-8 grid size-20 touch-none place-items-center rounded-full border-2 border-white/45 bg-white/25 text-3xl backdrop-blur-sm"
           onPointerDown={(ev) => {
             ev.preventDefault();
             aktion();
           }}
         >
-          {imAuto ? (
-            <span className="text-sm font-black text-white">Hupe</span>
+          {modus !== 'fuss' ? (
+            <span className="text-sm font-black text-white">{modus === 'auto' || modus === 'boot' ? 'Hupe' : 'Winken'}</span>
           ) : (
             <span aria-hidden="true">⬆</span>
           )}
@@ -936,6 +1084,13 @@ export function AbenteuerSeite({
           ich={spielerRef.current} auto={autoRef.current} ziele={zieleRef.current} gesammelt={gesammeltRef.current} lack={lackRef.current}
           onLack={(i) => {
             lackRef.current = i;
+            if (einstellungen.sound) sfx('klick');
+            sichern(missionRef.current);
+            neuZeichnen((n) => n + 1);
+          }}
+          huete={hueteRef.current} hut={hutRef.current}
+          onHut={(id) => {
+            hutRef.current = id;
             if (einstellungen.sound) sfx('klick');
             sichern(missionRef.current);
             neuZeichnen((n) => n + 1);
