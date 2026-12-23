@@ -3125,8 +3125,8 @@ Sterne beschreiben einen **Besitz** und wachsen. Drei blasse Sterne sagen
 genauso deutlich „hier ist noch nichts" — und zusätzlich, wie viel es zu
 holen gibt.
 
-**Arena Brawler ist seit v114 ein Spiel der Sammlung** (`games/arena/`, siehe unten). Seine Vorläufer (Godot, Phaser) sind eigene
-Seiten und nur noch unter „Mehr" verlinkt; die Godot-Fassung lädt 35 MB und kennt keine Bestenliste.
+**Arena Brawler ist seit v114 ein Spiel der Sammlung** (`games/arena/`, siehe unten). Die ausgelieferten Vorläufer (Godot, Phaser) sind
+gelöscht, nur ihr Quelltext liegt noch in `arena-brawler-godot/` und `arena-brawler-mini/`.
 
 **Der Farbbruch ist zu.** Die Hüllenseiten (`Seite.tsx`) lagen auf fast
 schwarzem Grund, während die Startseite kräftig bunt war — der auffälligste
