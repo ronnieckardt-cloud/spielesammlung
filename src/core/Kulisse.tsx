@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
  * Gehört als **erstes Kind** in eine `.spielseite` mit der Klasse `.mit-kulisse` (index.css): Die sorgt für helle
  * Schrift, durchscheinende Flächen und einen kräftigen Brettrahmen. Alles steht still, damit nichts vom Brett ablenkt.
  */
-export type KulissenArt = 'weltall' | 'garten' | 'meer' | 'zirkus' | 'theater' | 'berge' | 'nordlicht' | 'hoehle' | 'stadt' | 'spuk' | 'labor' | 'kueche' | 'studio' | 'bibliothek';
+export type KulissenArt = 'weltall' | 'garten' | 'meer' | 'zirkus' | 'theater' | 'berge' | 'nordlicht' | 'hoehle' | 'stadt' | 'spuk' | 'labor' | 'kueche' | 'studio' | 'bibliothek' | 'bambus';
 
 /** Feste Streuung in 0…1 aus einer Zahl. Reine Dekoration, muss nur bei jedem Bild gleich sein. */
 const streu = (i: number) => {
@@ -44,7 +44,45 @@ const Kristall = ({ x, y, h, w, farbe, dreh = 0 }: { x: number; y: number; h: nu
 );
 
 type Bild = { grund: string; oben?: ReactNode; unten: ReactNode };
+const Bambus = ({ x, d, farbe, seite = 1 }: { x: number; d: number; farbe: string; seite?: number }) => (
+  <g>
+    <path d={`M${x},-10 V720`} stroke={farbe} strokeWidth={d} />
+    <path d={`M${x - d * 0.26},-10 V720`} stroke="#fff" strokeOpacity=".28" strokeWidth={d * 0.16} />
+    {[60, 168, 276, 384, 492, 600].map((y) => (
+      <g key={y}>
+        <path d={`M${x - d * 0.6},${y + x % 40} h${d * 1.2}`} stroke="#0f4a2f" strokeOpacity=".55" strokeWidth="3" strokeLinecap="round" />
+        <path d={`M${x + seite * d * 0.5},${y + x % 40 - 4} q${seite * 22},-26 ${seite * 46},-10 q${-seite * 24},14 ${-seite * 46},10 q${seite * 16},14 ${seite * 32},34 q${-seite * 30},-8 ${-seite * 32},-34 Z`} fill={farbe} />
+      </g>
+    ))}
+  </g>
+);
+
 const BILDER: Record<KulissenArt, Bild> = {
+  bambus: {
+    grund: 'linear-gradient(180deg, #ffc6d3 0%, #ffe3cf 24%, #b9dcb0 52%, #3f8f63 100%)',
+    oben: (
+      <>
+        <circle cx="286" cy="118" r="52" fill="#fff" opacity=".35" />
+        <circle cx="286" cy="118" r="37" fill="#ff7f6b" />
+        <path d="M0,330 Q90,200 170,270 Q250,170 400,300 V420 H0 Z" fill="#8fbfae" opacity=".7" />
+        <Bambus x={14} d={20} farbe="#3f9b56" /><Bambus x={47} d={12} farbe="#6bb765" /><Bambus x={388} d={22} farbe="#37904f" seite={-1} /><Bambus x={350} d={11} farbe="#74bd6c" seite={-1} />
+      </>
+    ),
+    unten: (
+      <>
+        <path d="M0,176 Q110,128 220,164 T400,142 V360 H0 Z" fill="#5aa866" />
+        <g transform="translate(286 186)">
+          <path d="M-5,0 V-34 H5 V0 Z M-20,0 h40 v7 h-40 Z" fill="#b9b6a8" />
+          <path d="M-15,-34 h30 v-19 h-30 Z" fill="#d8d5c8" /><path d="M-8,-37 h16 v-13 h-16 Z" fill="#ffcf5c" />
+          <path d="M-29,-52 Q0,-60 29,-52 Q12,-72 0,-78 Q-12,-72 -29,-52 Z" fill="#8e8b7e" />
+        </g>
+        <path d="M0,226 Q130,184 260,222 T400,206 V360 H0 Z" fill="#358a58" />
+        <path d="M60,306 Q120,262 214,276 T372,296 Q352,344 214,346 T60,306 Z" fill="#3aa6b9" />
+        <path d="M96,304 q40,-10 80,-2 M214,322 q44,-9 90,-2" stroke="#d5f7fb" strokeWidth="3" strokeLinecap="round" fill="none" opacity=".7" />
+        {viele(26, (i, a, b, c) => <path key={i} d={`M${a * 400},${238 + b * 110} q7,-9 14,0 q-7,7 -14,0 Z`} fill={c > 0.5 ? '#ffd3de' : '#ff9fb8'} transform={`rotate(${c * 90} ${a * 400} ${238 + b * 110})`} />)}
+      </>
+    ),
+  },
   weltall: {
     grund: 'radial-gradient(90% 45% at 85% 18%, #a23bb8aa, transparent 70%), radial-gradient(90% 40% at 0% 55%, #2563ebaa, transparent 70%), linear-gradient(180deg, #160f3d, #2b1a6b 55%, #57206f)',
     oben: (

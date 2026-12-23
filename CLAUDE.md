@@ -185,6 +185,7 @@ gelbe Kreisfigur, keine originalen Steinfarben.
 | `turmbau` | Tower Stack |
 | `schatzsuche` | Gem Dig |
 | `wortsuche` | Word Seek |
+| `zahlenraetsel` | Panda Sudoku |
 
 Die `id` bleibt immer die alte, deutsche — daran hängt die Bestenliste in
 `localStorage`. Nur `title` ändert sich, sonst nichts.
@@ -392,8 +393,8 @@ Reihenfolge nach Aufwand und Abwechslung:
     und hier gilt die Regel oben (Prinzip frei, Name nicht).
 13. ✅ Tower Stack — schwingende Blöcke stapeln, Überstand fällt weg. Siehe eigenen Abschnitt.
 14. Tap Rhythm — im Takt tippen.
-15. Sudoku Junior — 4×4 und 6×6 statt 9×9.
-16. Flow Connect — gleichfarbige Punkte verbinden, ohne sich zu kreuzen.
+15. ✅ Panda Sudoku — 4×4, 6×6 und 8×8 statt 9×9. Siehe eigenen Abschnitt.
+16. ✅ Flow Connect — als Flow Link gebaut (Punkt 25).
 17. ✅ Mini Golf — Winkel und Stärke, Bande, Loch. Siehe eigenen Abschnitt.
 
 Außer der Reihe dazwischengeschoben, weil Ronni die Idee selbst hatte:
@@ -5049,6 +5050,22 @@ Wortschatz (16 Themen, jedes Wort mit einer Frage), `logik.ts` baut die Gitter, 
   aller Level.
 - **Noch offen: Der Server kennt das Spiel nicht** (`spiel_katalog`), wie Mini Golf. Danach `duellFaehig: true`, `level` wertet es aus.
 - Prüfhaken: `__seekLevel = 12`, `__seekStand()`.
+
+## Panda Sudoku — Besonderheiten
+
+Feld antippen, dann unten die Zahl. Interne `id` ist `zahlenraetsel`. `loeser.ts`, `raetsel.ts` und `logik.ts` sind rein, `Panda.tsx`
+ist der Helfer und zugleich der Tipp-Knopf.
+
+- **Man muss nie raten**, wie bei Gem Dig: Der Löser schließt nur, was man am Brett sehen kann, in drei Stufen (einziger Platz, einzige
+  Zahl, Sperren und Paare). Kommt er durch, ist die Lösung eindeutig; ein Test zählt sie mit eigener, einfacher Rechnung nach.
+- **Weniger Vorgaben machen kein schweres Rätsel.** Nur 30 Prozent der späten Level verlangten mehr als bloßes Hinsehen. Der
+  Erzeuger sucht deshalb weiter, bis ein Brett Sperren oder Paare braucht (jetzt rund 70 Prozent).
+- **Ein Herz kostet nur ein Denkfehler.** Steht die Zahl schon sichtbar in der Reihe, wird sie dort eingekreist, ohne Strafe.
+- Neues einzeln: runde Felder (nur gerade Zahlen) ab Level 5, Puzzle-Gebiete ab 7, Schrägen ab 9, 8 × 8 ab 10. Nur zwei Drittel der
+  geraden Felder sind rund: Eckig heißt also **nicht** ungerade.
+- Eine Zahlentaste ohne freies Feld zeigt nur, wo die Zahl schon steht. Notizen räumen sich beim Eintragen selbst weg.
+- **Noch offen: Der Server kennt das Spiel nicht** (`spiel_katalog`), wie Mini Golf. Danach `duellFaehig: true`, `level` wertet es aus.
+- Prüfhaken: `__sudokuLevel = 9`, `__sudokuStand()`.
 
 ## Die gemalten Welten (`core/Kulisse.tsx`)
 
