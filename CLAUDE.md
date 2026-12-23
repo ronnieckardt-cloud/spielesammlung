@@ -183,6 +183,7 @@ gelbe Kreisfigur, keine originalen Steinfarben.
 | `radfahren` | Flow MTB |
 | `minigolf` | Mini Golf |
 | `turmbau` | Tower Stack |
+| `schatzsuche` | Gem Dig |
 
 Die `id` bleibt immer die alte, deutsche — daran hängt die Bestenliste in
 `localStorage`. Nur `title` ändert sich, sonst nichts.
@@ -408,8 +409,7 @@ Lücke, die keines der bisherigen Spiele abdeckt:
     Deutschland ein geschützter Handelsname, dieselbe Überlegung wie bei
     Pair Up.
 19. ✅ Box Push — Kisten auf Zielfelder schieben. Siehe eigenen Abschnitt.
-20. Schatzsuche — Minensuchen mit Kristallen statt Bomben. Reines
-    Schlussfolgern aus Zahlen.
+20. ✅ Gem Dig (Schatzsuche) — Kristalle aus Zahlen erschließen. Siehe eigenen Abschnitt.
 21. Wortsuche — versteckte Wörter im Buchstabengitter. Kleiner Aufwand,
     ergänzt Word Play um etwas Ruhiges.
 
@@ -5013,6 +5013,24 @@ rein, `szene.ts`, `stock3d.ts`, `insel3d.ts` kennen three.js und werden nachgela
 - **Die Zeit des ersten Bildes kann negativ sein** (Zeitstempel vor dem Ende des Aufbaus). Das blies ein Stockwerk riesig auf.
 - **Noch offen: Der Server kennt das Spiel nicht** (`spiel_katalog`), wie Mini Golf.
 - Prüfhaken: `__turmStart = { hoehe, breite, joker, serie, weg (hält an) }`, `__turmStand()`, `__turmQualitaet`, `__turmInfo = {}`.
+
+## Gem Dig — Besonderheiten
+
+Zahlen sagen, wie viele Kristalle ringsum liegen. „Graben" heißt leer, „Bergen" heißt Kristall; halten nimmt das andere Werkzeug.
+Interne `id` ist `schatzsuche`. `loeser.ts` und `logik.ts` sind rein, `Zeichnung.tsx` malt, `orte.ts` hat die fünf Orte.
+
+- **Man muss nie raten.** Jedes Level wird beim Bauen vom Löser ganz gelöst, nur mit dem, was auch der Spieler sieht. Er gibt auch
+  die Tipps und kennt drei Stufen: eine Zahl genügt, zwei vergleichen, mehrere zusammen durchdenken. Ein Test prüft seine
+  Schlüsse gegen das bloße Durchprobieren aller Belegungen.
+- **Jeder Zug wird sofort geprüft**, ein Irrtum kostet eins von drei Herzen. Fähnchen zum bloßen Vermuten gibt es deshalb nicht.
+- Geschafft ist es, sobald alle Kristalle gefunden sind. Eine erledigte Zahl antippen räumt ringsum auf.
+- Neues einzeln: Felsen ab Level 4, Nebel (leer, verrät seine Zahl nicht) ab 7, Riesen (zählen doppelt) ab 10.
+- **Nebel wird einzeln gesetzt und jedes Mal neu geprüft.** Zufällig verteilt machte er die meisten Bretter unlösbar, und übrig
+  blieben ausgerechnet die leichten.
+- **Die Bretter sind breiter als hoch.** 8 × 10 ergab auf 320 × 500 nur 20 Pixel je Feld, jetzt gut 25.
+- Wegziehen bricht einen Tipp ab.
+- **Noch offen: Der Server kennt das Spiel nicht** (`spiel_katalog`), wie Mini Golf. Danach `duellFaehig: true`, `level` wertet es aus.
+- Prüfhaken: `__gemLevel = 12`, `__gemStand()`.
 
 ## Befehle
 
