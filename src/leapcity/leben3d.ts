@@ -28,13 +28,15 @@ export function lebenBauen(szene: THREE.Scene, u: Uni, dingStoff: THREE.Material
     leute,
     vorbereiten: leute.vorbereiten,
     beeindruckt() { jubel = 3; },
-    stellen(h: Ort & { vy: number; modus: string }, k: THREE.Vector3, blick: { x: number; z: number }, alle: readonly Wagen[], uhr: number, dt: number, voll: number, auftritte: readonly Auftritt[], kampf: Kampf) {
+    stellen(h: Ort & { vy: number; modus: string }, k: THREE.Vector3, blick: { x: number; z: number }, alle: readonly Wagen[], uhr: number, dt: number, voll: number, auftritte: readonly Auftritt[], kampf: Kampf, /** Wen man gerade in Ruhe sehen soll: Zwischen Kamera und diesen Leuten läuft niemand durchs Bild. */ gasse: readonly Ort[] = []) {
       jubel = Math.max(0, jubel - dt);
       leute.anfang();
       const nah = wagenNah(alle, h, 40);
       const streit = kampf.robos.some((r) => r.zustand !== 'aus');
       const sicht = (x: number, z: number, r: number) => { const [dx, dz] = [x - k.x, z - k.z]; const d = Math.hypot(dx, dz); if (d < 1.4 && k.y < h.y + 4) return -1; /* sonst füllt ein Hinterkopf das Bild */ return d < r || (dx * blick.x + dz * blick.z) / d > 0.42 ? d : -1; };
+      const stoert = (x: number, z: number) => gasse.some((q) => { const [ax, az] = [q.x - k.x, q.z - k.z]; const t = Math.max(0, Math.min(1, ((x - k.x) * ax + (z - k.z) * az) / (ax * ax + az * az || 1))); return Math.hypot(x - k.x - ax * t, z - k.z - az * t) < 0.55 + 0.55 * t; });
       for (const m of menschenNah(h, uhr, 92, voll, nah)) {
+        if (gasse.length && stoert(m.x, m.z)) continue;
         const d = sicht(m.x, m.z, 7);
         if (d < 0) continue;
         const t = EINWOHNER[(m.nr * 7 + (m.nr >> 3)) % EINWOHNER.length]!;

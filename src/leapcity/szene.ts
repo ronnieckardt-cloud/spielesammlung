@@ -244,7 +244,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       else auftritte.push(dran ? { id: 'Dachdecker', nr: i, redet: false, ablauf: 'huckepack', blick: h.blick, ort: { x: h.x - c * 0.26, y: h.y + 0.02, z: h.z - s2 * 0.26 } } : { id: 'Dachdecker', nr: i, redet: false, ablauf: 'winkt', ort: q });
     });
     const voll = (b.regen > 0.5 ? 0.55 : nacht > 0.8 ? 0.65 : 1) * [0.4, 0.6, 0.85, 1][stufe]!;
-    leben.stellen(h, kamera.position, k0, b.wagen, b.uhr, dt, voll, auftritte, b.kampf);
+    leben.stellen(h, kamera.position, k0, b.wagen, b.uhr, dt, voll, auftritte, b.kampf, b.partner ? [h, b.partner] : b.umkleide ? [h] : []);
     robos.stellen(b.kampf, b.uhr, dt);
     sammel.stellen({ blaetter: BLAETTER, seiten: SEITEN, taler: TALER }, h, kamera.position, b.uhr, b.gefunden, b.talerWeg, b.menue);
     rollend.forEach((n, i) => { let k = 0; for (const q of b.koerper) if (q.art === sorten[i] && k < 24 && Math.abs(q.x - h.x) < 130 && Math.abs(q.z - h.z) < 130) { obj.position.set(q.x, q.y, q.z); obj.quaternion.setFromAxisAngle(achse.set(0, 1, 0), Math.atan2(q.rz, -q.rx)); const l = Math.hypot(q.rx, q.rz); if (l > 0.01) obj.quaternion.premultiply(dq.setFromAxisAngle(achse.set(q.rz / l, 0, -q.rx / l), q.dreh)); obj.scale.setScalar(1); obj.updateMatrix(); n.setMatrixAt(k++, obj.matrix); } n.count = k; n.instanceMatrix.needsUpdate = true; });
