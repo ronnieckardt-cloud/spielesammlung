@@ -186,6 +186,7 @@ gelbe Kreisfigur, keine originalen Steinfarben.
 | `schatzsuche` | Gem Dig |
 | `wortsuche` | Word Seek |
 | `zahlenraetsel` | Panda Sudoku |
+| `rhythmus` | Beat Parade |
 
 Die `id` bleibt immer die alte, deutsche — daran hängt die Bestenliste in
 `localStorage`. Nur `title` ändert sich, sonst nichts.
@@ -392,7 +393,7 @@ Reihenfolge nach Aufwand und Abwechslung:
     ist in Deutschland ein eingetragener Markenname für genau dieses Spiel,
     und hier gilt die Regel oben (Prinzip frei, Name nicht).
 13. ✅ Tower Stack — schwingende Blöcke stapeln, Überstand fällt weg. Siehe eigenen Abschnitt.
-14. Tap Rhythm — im Takt tippen.
+14. ✅ Beat Parade — im Takt tippen (geplant als „Tap Rhythm“). Siehe eigenen Abschnitt.
 15. ✅ Panda Sudoku — 4×4, 6×6 und 8×8 statt 9×9. Siehe eigenen Abschnitt.
 16. ✅ Flow Connect — als Flow Link gebaut (Punkt 25).
 17. ✅ Mini Golf — Winkel und Stärke, Bande, Loch. Siehe eigenen Abschnitt.
@@ -2582,8 +2583,9 @@ bestehende Spiele nichts:
 - `GameApi.duellFaehig?: boolean` — sagt der Hülle, dass dieses Spiel
   `level` auch wirklich auswertet.
 
-**Nur duellfähige Spiele werden angeboten**, zurzeit sieben: Color Pour,
-Quiz Time, Brain Blitz, Word Play, Pair Up, Even Cut, Flow Link. Bei einem
+**Nur duellfähige Spiele werden angeboten**, zurzeit vierzehn: Color Pour,
+Quiz Time, Brain Blitz, Word Play, Pair Up, Even Cut, Flow Link, Box Push, Flow
+MTB, Mini Golf, Gem Dig, Word Seek, Panda Sudoku, Beat Parade. Bei einem
 Spiel mit frischem Zufall je Runde (Snake Rush, Block Burst, Ring Rise) hinge
 der Sieg am Glück statt am Können, und ein Duell wäre nichts wert. Blade Toss
 fällt ebenfalls raus: Dort steigt das Level **innerhalb** einer Runde.
@@ -2721,6 +2723,10 @@ auf Ronnis Okay von Hand freigegeben: `verdaechtig` auf `false`, und
 unauffälligen Ergebnis selbst getan hätte (nur Line Fall änderte sich, 168 →
 724; Dash City hatte schon 7465). Wer so etwas wiederholt: beides in **einer**
 Anweisung, sonst steht ein freigegebenes Ergebnis ohne Rang in der Liste.
+
+**Ein neues Spiel braucht eine Zeile in `spiel_katalog`** (`id`, `titel`, `max_punkte`), sonst nimmt der Server kein Ergebnis an, ohne
+dass man es in der App merkt. Flow MTB fehlte dort monatelang, Star Dash war bei 2.000 gedeckelt. Abgelehnte Ergebnisse bleiben auf
+dem Gerät liegen und gehen später mit hoch.
 
 **Noch nicht gebaut:** Battle, Co-op, Avatare. Die Tabellen dafür gibt es
 noch nicht.
@@ -4995,7 +5001,6 @@ Vier Plätze (Garten, Strand, Winter, Nacht) mit je sechs Bahnen, in 3-D. Intern
 - Flächen (Eis, Strom, Wasser) genau in den Umriss der Bahn zeichnen, sie werden nicht beschnitten.
 - Wasser kostet einen Strafschlag, nach acht Schlägen geht es ohne Punkte weiter. Höchstens rund 1.800 Punkte je Platz.
 - Benutzt Himmel, Bäume und Nachbearbeitung aus Palm Drive, Flow MTB und Dash City mit.
-- **Noch offen: Der Server kennt das Spiel nicht**, es fehlt die Zeile in `spiel_katalog`. Danach `duellFaehig: true` setzen.
 - Prüfhaken: `__golfStart = { platz, bahn }`, `__golfStand()`, `__golfQualitaet = 0…3`, `__golfInfo = {}`.
 
 ## Tower Stack — Besonderheiten
@@ -5012,7 +5017,6 @@ rein, `szene.ts`, `stock3d.ts`, `insel3d.ts` kennen three.js und werden nachgela
 - Gesetzt wird beim **Berühren**. Ein Doppeltipp zählt nicht, solange das nächste Stockwerk noch am Rand steht.
 - Das Wandmuster hängt am Stockwerk (`von` in der Meldung): Der Schnitt geht durch die Fenster, beide Teile passen zusammen.
 - **Die Zeit des ersten Bildes kann negativ sein** (Zeitstempel vor dem Ende des Aufbaus). Das blies ein Stockwerk riesig auf.
-- **Noch offen: Der Server kennt das Spiel nicht** (`spiel_katalog`), wie Mini Golf.
 - Prüfhaken: `__turmStart = { hoehe, breite, joker, serie, weg (hält an) }`, `__turmStand()`, `__turmQualitaet`, `__turmInfo = {}`.
 
 ## Gem Dig — Besonderheiten
@@ -5030,7 +5034,6 @@ Interne `id` ist `schatzsuche`. `loeser.ts` und `logik.ts` sind rein, `Zeichnung
   blieben ausgerechnet die leichten.
 - **Die Bretter sind breiter als hoch.** 8 × 10 ergab auf 320 × 500 nur 20 Pixel je Feld, jetzt gut 25.
 - Wegziehen bricht einen Tipp ab.
-- **Noch offen: Der Server kennt das Spiel nicht** (`spiel_katalog`), wie Mini Golf. Danach `duellFaehig: true`, `level` wertet es aus.
 - Prüfhaken: `__gemLevel = 12`, `__gemStand()`.
 
 ## Word Seek — Besonderheiten
@@ -5048,7 +5051,6 @@ Wortschatz (16 Themen, jedes Wort mit einer Frage), `logik.ts` baut die Gitter, 
   unter dem Finger weg.
 - Neue Wörter: höchstens 8 Buchstaben, kein ß, Frage höchstens 42 Zeichen und ohne das Wort selbst. Sie verschieben die Gitter
   aller Level.
-- **Noch offen: Der Server kennt das Spiel nicht** (`spiel_katalog`), wie Mini Golf. Danach `duellFaehig: true`, `level` wertet es aus.
 - Prüfhaken: `__seekLevel = 12`, `__seekStand()`.
 
 ## Panda Sudoku — Besonderheiten
@@ -5064,8 +5066,22 @@ ist der Helfer und zugleich der Tipp-Knopf.
 - Neues einzeln: runde Felder (nur gerade Zahlen) ab Level 5, Puzzle-Gebiete ab 7, Schrägen ab 9, 8 × 8 ab 10. Nur zwei Drittel der
   geraden Felder sind rund: Eckig heißt also **nicht** ungerade.
 - Eine Zahlentaste ohne freies Feld zeigt nur, wo die Zahl schon steht. Notizen räumen sich beim Eintragen selbst weg.
-- **Noch offen: Der Server kennt das Spiel nicht** (`spiel_katalog`), wie Mini Golf. Danach `duellFaehig: true`, `level` wertet es aus.
 - Prüfhaken: `__sudokuLevel = 9`, `__sudokuStand()`.
+
+## Beat Parade — Besonderheiten
+
+Töne rollen auf drei oder vier Spuren heran, man tippt sie im Takt. Interne `id` ist `rhythmus`. `lied.ts` und `logik.ts` sind rein,
+`klang.ts` spielt, `zeichnen.ts` malt die Bahn, `Band.tsx` die drei Musiker.
+
+- **Jedes Lied entsteht aus der Levelnummer**, keine Tondateien. Pentatonik klingt nie schief, die wiederholte Frage im `satz` macht
+  aus Zufall ein Lied. Tiefe Töne liegen links, hohe rechts.
+- **Wer trifft, spielt die Melodie selbst.** Ein verpasster Ton fehlt im Lied, das ist die Rückmeldung.
+- Die Begleitung wird kurz im Voraus geplant, jeder Ton gemessen an `zeit` der Runde: Nach einem Ruckler passt alles wieder zusammen.
+  Der Ton startet aus einer Berührung, sonst bleibt iOS stumm.
+- Lange Töne ab Level 3, vierte Spur ab 6, bei 138 Schlägen je Minute ist Schluss: Mehr schafft ein Daumen nicht.
+- **Feuerwerk** (acht Schläge doppelt) zündet der Spieler selbst; der Zeitpunkt ist die Entscheidung.
+- Bei Stimmung null ist das Konzert vorbei. Jede Spur hat Farbe **und** Form.
+- Duellfähig. Prüfhaken: `__beatLevel = 8`, `__beatRunde()`.
 
 ## Die gemalten Welten (`core/Kulisse.tsx`)
 

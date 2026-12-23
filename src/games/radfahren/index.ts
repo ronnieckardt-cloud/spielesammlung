@@ -3,8 +3,7 @@ import { FlowMtb } from './FlowMtb';
 import { MtbIcon } from './Icon';
 
 /**
- * Die Strecken sind nummeriert und für alle gleich, ein Duell wäre also möglich. Freigeschaltet ist es noch
- * nicht: Dafür muss erst der Server dieses Spiel als duellfähig kennen.
+ * Die Strecken sind nummeriert und für alle gleich, deshalb geht auch ein Duell.
  */
 export const radfahren: GameApi = {
   id: 'radfahren',
@@ -12,5 +11,6 @@ export const radfahren: GameApi = {
   accent: '#38d9a9',
   Icon: MtbIcon,
   iconVollflaechig: true,
+  duellFaehig: true,
   Component: FlowMtb,
 };
