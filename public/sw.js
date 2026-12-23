@@ -4,14 +4,13 @@
  * Gedanke: Beim ersten Besuch wird alles Geladene mitgespeichert. Danach
  * funktioniert die App ohne Internet. Die SPA-Seite selbst versucht zuerst
  * das Netz (damit eine neue Fassung ankommt) und fällt sonst auf den
- * Speicher zurück; alles andere — eigene Dateien wie JavaScript und Stil,
- * und seit Arena Brawler auch eigenständige Unterseiten außerhalb der SPA
- * unter `/arena-brawler/` — nimmt zuerst den Speicher, siehe `fetch` unten.
+ * Speicher zurück; alles andere (JavaScript, Stil, Symbole) nimmt zuerst den
+ * Speicher, siehe `fetch` unten.
  *
  * Beim Veröffentlichen einer neuen Fassung die Zahl in SPEICHER erhöhen.
  */
 
-const SPEICHER = 'flow-games-v114';
+const SPEICHER = 'flow-games-v115';
 const GRUNDGERUEST = ['/', '/index.html', '/manifest.webmanifest'];
 
 /**
@@ -32,19 +31,6 @@ const GRUNDGERUEST = ['/', '/index.html', '/manifest.webmanifest'];
  * Schlägt das Holen fehl (kein Netz beim allerersten Besuch), wird die
  * Einrichtung **nicht** abgebrochen — das Grundgerüst steht, und der Rest
  * kommt wie früher beim ersten Abruf dazu.
- *
- * **Der Godot-Web-Export unter `/arena-brawler-godot/` steht bewusst NICHT
- * in dieser Liste.** `vite.config.ts` nimmt nur `public/arena-brawler/`
- * (den kleinen Phaser-Prototyp) mit auf — dessen `index.wasm` allein ist
- * rund 35 MB, und `Cache.addAll` ist alles-oder-nichts: Ein einziges großes,
- * auf schwacher Verbindung scheiterndes Herunterladen risse sonst den
- * *gesamten* Vorrat mit sich, auch das kleine Grundgerüst und Dash Citys
- * three.js-Brocken. Wer die Sammlung besucht, aber Arena Brawler (Godot) nie
- * öffnet, soll dafür nicht ungefragt 35 MB laden. Offline verfügbar wird die
- * Seite trotzdem — ganz ohne Sonderfall, sobald sie einmal mit Netz
- * geöffnet wurde: Dafür reicht der allgemeine „erst Speicher, dann
- * Netz"-Weg im `fetch`-Handler unten, der für jede Datei dieser Herkunft
- * gilt.
  */
 async function vorratFuellen() {
   const speicher = await caches.open(SPEICHER);
@@ -76,16 +62,6 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Unterpfade außerhalb der eigentlichen Ein-Seiten-App (der Phaser-Prototyp
-// Arena Brawler und seit Kurzem auch dessen Godot-Web-Export) — die haben
-// eine **eigene** `index.html` und dürfen mit der der SPA nicht verwechselt
-// werden, siehe unten.
-const EIGENSTAENDIGE_PFADE = ['/arena-brawler/', '/arena-brawler-godot/'];
-
-function istEigenstaendig(pfad) {
-  return EIGENSTAENDIGE_PFADE.some((praefix) => pfad.startsWith(praefix));
-}
-
 self.addEventListener('fetch', (e) => {
   const anfrage = e.request;
   if (anfrage.method !== 'GET') return;
@@ -97,12 +73,8 @@ self.addEventListener('fetch', (e) => {
   // gespeicherte nehmen. Nur echte SPA-Adressen laufen hier durch — welche
   // Ansicht gerade dran ist, steht ohnehin hinter dem Rautezeichen, das
   // bekommt der Server nie zu sehen, jede SPA-Navigation sieht für ihn
-  // gleich aus. Ein eigenständiger Unterpfad wie `/arena-brawler/` ist eine
-  // **andere** Seite mit eigener `index.html`: Liefe die hier durch, würde
-  // ihr HTML das gespeicherte SPA-`index.html` überschreiben — genau das
-  // ist einmal passiert, bevor diese Prüfung dazukam, und äußerte sich als
-  // "die App zeigt beim Öffnen ohne Netz plötzlich Arena Brawler".
-  if (anfrage.mode === 'navigate' && !istEigenstaendig(adresse.pathname)) {
+  // gleich aus.
+  if (anfrage.mode === 'navigate') {
     e.respondWith(
       fetch(anfrage)
         .then((antwort) => {
@@ -115,26 +87,17 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Alles andere: erst Speicher, dann Netz. Das gilt für JavaScript, Stil
-  // und Symbole genauso wie jetzt für eigenständige Unterseiten — die
-  // ändern sich selten, "möglichst verfügbar" wiegt hier mehr als "immer
-  // die neueste Fassung", anders als bei der SPA-Seite oben.
-  //
-  // Ein Seitenaufruf auf `/arena-brawler/` (Ordnerpfad, keine Datei) landet
-  // beim Server als genau diese Anfrage, im Vorrat liegt aber die Datei
-  // selbst unter `/arena-brawler/index.html` (siehe `dateiliste.json`) —
-  // ohne diese Umrechnung des Cache-Schlüssels fände `caches.match` sie nie.
-  const schluessel =
-    anfrage.mode === 'navigate' && anfrage.url.endsWith('/') ? anfrage.url + 'index.html' : anfrage;
-
+  // Alles andere: erst Speicher, dann Netz. Die Dateinamen tragen einen Prüfwert, eine neue Fassung heißt also anders.
+  // `ignoreVary`: Skripte werden mit `Origin` angefragt, der Vorrat holt sie ohne. Schickt ein Server `Vary: Origin`, fände der
+  // Speicher sie sonst nicht, und die App bliebe ohne Netz leer.
   e.respondWith(
-    caches.match(schluessel).then(
+    caches.match(anfrage, { ignoreVary: true }).then(
       (treffer) =>
         treffer ||
         fetch(anfrage).then((antwort) => {
           if (antwort.ok && antwort.type === 'basic') {
             const kopie = antwort.clone();
-            caches.open(SPEICHER).then((speicher) => speicher.put(schluessel, kopie));
+            caches.open(SPEICHER).then((speicher) => speicher.put(anfrage, kopie));
           }
           return antwort;
         }),
