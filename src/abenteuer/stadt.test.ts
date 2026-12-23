@@ -4,7 +4,8 @@ import { KEINE_EINGABE, kollisionLoesen, spielerAmStart, takt, type Spieler } fr
 import { autoAmStart, autoHindernisse, autoTakt, type Auto } from './fahrzeug';
 import { AUTO_KREIS, FAHRSTRECKEN, GEHSTRECKEN, WAGEN_HALB, beruehrt, leuteKaesten, stelle, verkehrAmStart, verkehrTakt, wagenKaesten, type Hindernis } from './verkehr';
 import { LEERER_KURIER, TOUREN, kurierBereinigen, kurierTakt, type Kurier } from './kurier';
-import { GESCHICHTE_ANFANG, SCHRITTE, aufheben, geschichteBereinigen, geschichteZiel, liegtDa, plaudern, sprechen, struppiIstFreund, zuEnde, type Geschichte } from './geschichte';
+import { GESCHICHTE_ANFANG, SCHRITTE, aufheben, geschichteBereinigen, geschichteZiel, liegtDa, obenAngekommen, plaudern, sprechen, struppiIstFreund, zuEnde, type Geschichte } from './geschichte';
+import { HUETE, KUEKEN } from './spass';
 import { BALL_RADIUS, ballAmStart, ballTakt } from './ball';
 import { BOLZPLATZ } from './stadt';
 import { STRECKE, begleiten } from './gegner';
@@ -64,7 +65,9 @@ const erreichbar = (() => {
 
 describe('Die Stadt', () => {
   it('lässt jeden Stern, jedes Werkzeug und jedes Fundstück erreichen', () => {
-    const dinge = [...Z.sammelstuecke, ...Z.werkzeuge, ...SCHRITTE.flatMap((s) => ('stuecke' in s ? s.stuecke : []))];
+    // Was auf dem Meer liegt oder nur im Flug zu holen ist, prüft `neues.test.ts`.
+    const dinge = [...Z.sammelstuecke, ...Z.werkzeuge, ...HUETE, ...KUEKEN.map((k, i) => ({ ...k, id: `kueken-${i}`, y: 0.3 })), ...SCHRITTE.flatMap((s) => ('stuecke' in s ? s.stuecke : []))]
+      .filter((d) => d.x < 62 && !['st-49', 'st-50', 'st-51'].includes(d.id));
     expect(dinge.filter((d) => !erreichbar(d.x, d.z, d.y, 1)).map((d) => d.id)).toEqual([]);
   });
   it('hat hohe Sterne, die vom Boden aus niemand bekommt', () => {
@@ -97,7 +100,7 @@ describe('Die Stadt', () => {
     }
   });
   it('nennt jedes Viertel beim Namen', () => {
-    expect(new Set(Z.sammelstuecke.map((s) => viertel(s.x, s.z))).size).toBe(9);
+    expect(new Set(Z.sammelstuecke.map((s) => viertel(s.x, s.z))).size).toBe(11);
   });
 });
 
@@ -214,7 +217,7 @@ describe('Die Geschichte', () => {
       // Unterwegs neu gestartet: Der Stand muss derselbe bleiben.
       expect(geschichteBereinigen(JSON.parse(JSON.stringify(g)))).toEqual(g);
       const s = SCHRITTE[g.schritt]!;
-      const f = s.art === 'reden' ? sprechen(g, s.wer)! : s.art === 'struppi' ? sprechen(g, 'struppi')! : aufheben(g, liegtDa(g)[0]!.id);
+      const f = s.art === 'reden' ? sprechen(g, s.wer)! : s.art === 'struppi' ? sprechen(g, 'struppi')! : s.art === 'fahren' ? obenAngekommen(g)! : aufheben(g, liegtDa(g)[0]!.id);
       xp += f.xp;
       expect(f.nachher).not.toEqual(g);
       g = f.nachher;
@@ -232,7 +235,7 @@ describe('Die Geschichte', () => {
   it('redet nur mit Leuten, die es gibt, und hat für jeden einen Satz', () => {
     const da = new Set(Z.npcs.map((n) => n.id));
     for (const s of SCHRITTE) if (s.art === 'reden') expect(da.has(s.wer)).toBe(true);
-    for (const n of da) if (n !== 'paula' && n !== 'emil') for (const e of [false, true]) expect(plaudern(n, e).zeilen[0]!.wer).not.toBe('?');
+    for (const n of da) if (n !== 'paula' && n !== 'emil' && n !== 'pfiff') for (const e of [0, 12, SCHRITTE.length]) expect(plaudern(n, { schritt: e, gefunden: [] }).zeilen[0]!.wer).not.toBe('?');
   });
   it('verträgt Unsinn aus dem Speicher', () => {
     expect(geschichteBereinigen(null)).toEqual(GESCHICHTE_ANFANG);

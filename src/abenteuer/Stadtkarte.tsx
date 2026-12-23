@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { KARTE_RAND, stadtplan } from './karte';
+import { KARTE, stadtplan } from './karte';
+import { HUETE } from './spass';
 import { WOHNVIERTEL, viertel } from './welt';
 
 const LACKNAMEN = ['Rot', 'Blau', 'Grün', 'Lila', 'Gelb', 'Creme'];
@@ -8,9 +9,10 @@ export const LACK_AB = [0, 8, 16, 24, 32, 48];
 export const LACKFARBEN = ['#d8523c', '#3f7fb8', '#4f9360', '#8a64a8', '#e0a82e', '#efe6d4'];
 
 /** Der große Stadtplan: Wo bin ich, wo muss ich hin, wo fehlen noch Sterne — und der Lack fürs Auto. */
-export function Stadtkarte({ ich, auto, ziele, gesammelt, lack, onLack, onZu }: {
+export function Stadtkarte({ ich, auto, ziele, gesammelt, lack, onLack, huete, hut, onHut, onZu }: {
   ich: { x: number; z: number }; auto: { x: number; z: number }; ziele: readonly { x: number; z: number }[];
-  gesammelt: ReadonlySet<string>; lack: number; onLack: (i: number) => void; onZu: () => void;
+  gesammelt: ReadonlySet<string>; lack: number; onLack: (i: number) => void;
+  huete: ReadonlySet<string>; hut: string | null; onHut: (id: string | null) => void; onZu: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -19,7 +21,7 @@ export function Stadtkarte({ ich, auto, ziele, gesammelt, lack, onLack, onZu }: 
     ref.current?.prepend(c);
     return () => c.remove();
   }, []);
-  const ort = (p: { x: number; z: number }) => ({ left: `${((p.x + KARTE_RAND) / KARTE_RAND) * 50}%`, top: `${((p.z + KARTE_RAND) / KARTE_RAND) * 50}%` });
+  const ort = (p: { x: number; z: number }) => ({ left: `${((p.x - KARTE.x) / KARTE.breite) * 100}%`, top: `${((p.z - KARTE.z) / KARTE.hoehe) * 100}%` });
   const namen = [...new Set(WOHNVIERTEL.sammelstuecke.map((s) => viertel(s.x, s.z)))];
   return (
     <div role="dialog" aria-label="Stadtplan" className="absolute inset-0 z-40 overflow-y-auto p-3" style={{ background: 'rgb(18 24 38 / 0.82)', paddingTop: 'calc(0.75rem + env(safe-area-inset-top))' }}>
@@ -28,7 +30,7 @@ export function Stadtkarte({ ich, auto, ziele, gesammelt, lack, onLack, onZu }: 
           <h2 className="text-xl font-black text-white">Stadtplan</h2>
           <button type="button" onClick={onZu} className="druckbar rounded-full px-5 py-2 text-sm font-black" style={{ background: '#fff6df', color: '#3a2f2a' }}>Weiter</button>
         </div>
-        <div ref={ref} className="relative aspect-square w-full" style={{ boxShadow: 'var(--schatten-3)' }}>
+        <div ref={ref} className="relative w-full" style={{ aspectRatio: `${KARTE.breite} / ${KARTE.hoehe}`, boxShadow: 'var(--schatten-3)' }}>
           {ziele.map((z, i) => (
             <span key={i} className="absolute grid size-6 -translate-1/2 place-items-center rounded-full text-sm font-black text-white" style={{ ...ort(z), background: '#d8523c', border: '2px solid #fff6df' }}>!</span>
           ))}
@@ -61,6 +63,24 @@ export function Stadtkarte({ ich, auto, ziele, gesammelt, lack, onLack, onZu }: 
                   style={{ background: offen ? f : 'rgb(255 255 255 / 0.12)', color: offen ? (i === 5 ? '#3a2f2a' : '#fff') : '#fff', border: lack === i ? '3px solid #fff6df' : '3px solid transparent' }}
                 >
                   {offen ? (lack === i ? '✓' : '') : `⭐${LACK_AB[i]}`}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div>
+          <h3 className="mb-1.5 text-sm font-black text-white">Hüte · {huete.size} von {HUETE.length} gefunden</h3>
+          <div className="grid grid-cols-4 gap-1.5 pb-4">
+            {[{ id: null, name: 'Kappe' }, ...HUETE].map((h) => {
+              const offen = h.id === null || huete.has(h.id);
+              return (
+                <button
+                  key={h.id ?? 'kappe'} type="button" disabled={!offen} onClick={() => onHut(h.id)} aria-pressed={hut === h.id}
+                  aria-label={offen ? h.name : 'Noch nicht gefundener Hut'}
+                  className="grid min-h-11 place-items-center rounded-xl px-0.5 text-center text-[11px] leading-tight font-black"
+                  style={{ background: offen ? '#fff6df' : 'rgb(255 255 255 / 0.12)', color: offen ? '#3a2f2a' : '#fff', border: hut === h.id ? '3px solid #f0b92e' : '3px solid transparent' }}
+                >
+                  {offen ? `${hut === h.id ? '✓ ' : ''}${h.name}` : '?'}
                 </button>
               );
             })}

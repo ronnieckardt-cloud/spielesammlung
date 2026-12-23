@@ -2,6 +2,7 @@ import type { Geschichte } from './geschichte';
 import { geschichteZiel, liegtDa, schritt, struppiIstFreund, zuEnde } from './geschichte';
 import { STRECKE } from './gegner';
 import { teilSichtbar, zielText, type Missionsstand } from './mission';
+import { RAD } from './rummel';
 import { WOHNVIERTEL } from './welt';
 
 export type Wohin = { text: string; orte: readonly { x: number; z: number }[] };
@@ -13,7 +14,7 @@ export function wohin(m: Missionsstand, g: Geschichte, sterne: number): Wohin {
   if (m.phase !== 'fertig') return { text: m.phase === 'zurueck' ? zielText(m)! : 'Sprich mit Kurt Zange', orte: npc('mechaniker') };
   const s = schritt(g);
   if (s) {
-    const orte = 'stuecke' in s ? liegtDa(g) : s.art === 'struppi' ? [{ x: STRECKE[0].x, z: (STRECKE[0].z + STRECKE[1].z) / 2 }] : npc(s.wer);
+    const orte = 'stuecke' in s ? liegtDa(g) : s.art === 'struppi' ? [{ x: STRECKE[0].x, z: (STRECKE[0].z + STRECKE[1].z) / 2 }] : s.art === 'fahren' ? [{ x: RAD.x, z: RAD.z + 2.2 }] : npc(s.wer);
     return { text: geschichteZiel(g)!, orte };
   }
   const offen = WOHNVIERTEL.sammelstuecke.length - sterne;

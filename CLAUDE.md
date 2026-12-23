@@ -3326,13 +3326,15 @@ im Zweifel gewinnt die Lesbarkeit.
 Eine kleine Stadt zum Herumlaufen und Fahren, 3-D, ein Daumen. Eigener Bereich (`#/abenteuer`), **kein** `GameApi`-Spiel: Ein offenes
 Abenteuer hat keine Runde, die mit `onGameOver` endet. Bewusst ohne Gewalt, niemand wird je angefahren.
 
-**Was es gibt:** neun Viertel, 48 Sterne, Kurts Werkzeug, danach eine Geschichte in zwölf Schritten bis zum Leuchtturm, drei Kuriertouren,
-Bolzplatz, Hund Struppi (erst Wächter, dann Begleiter), Verkehr und Fußgänger, Tag und Nacht, Stadtplan mit Autolacken für Sterne.
+**Was es gibt:** elf Viertel, 60 Sterne, Kurts Werkzeug, danach zwei Kapitel (Leuchtturm, zwölf Schritte; Leuchtturmfest, zehn), drei Kuriertouren,
+Boot mit Möweninsel und Regatta, Riesenrad und Karussell zum Mitfahren, Wetter, sechs Hüte, fünf ausgebüxte Küken, Trampolin, Hydranten, Bolzplatz, Hund Struppi (erst Wächter, dann Begleiter), Verkehr und Fußgänger, Tag und Nacht, Stadtplan mit Autolacken für Sterne.
 
 | Datei | Zweck |
 |---|---|
 | `welt.ts`, `stadt.ts` | Typen, Bodenhöhe, der ganze Grundriss als Daten |
 | `logik.ts`, `fahrzeug.ts`, `verkehr.ts`, `ball.ts`, `gegner.ts`, `tageszeit.ts` | Bewegung — rein, getestet |
+| `wetter.ts`, `rummel.ts`, `boot.ts`, `spass.ts` | Regen, Mitfahren, Meer, alles zum Spaß — rein, getestet (`neues.test.ts`) |
+| `insel3d.ts`, `zierde3d.ts`, `extras3d.ts` | Möweninsel, Kleinkram der Stadt, alles Bewegte (Tauben, Regen, Boot, Fest) |
 | `mission.ts`, `geschichte.ts`, `kurier.ts`, `wohin.ts` | was zu tun ist — rein, getestet |
 | `oberflaechen.ts`, `bauer.ts`, `haus3d.ts`, `stadt3d.ts`, `leute3d.ts`, `auto3d.ts`, `szene.ts` | three.js, nachgeladen |
 | `karte.ts`, `Stadtkarte.tsx`, `klang.ts`, `AbenteuerSeite.tsx` | Karte, Töne, Schleife und Anzeige |
@@ -3365,7 +3367,18 @@ Darum kann `Bauer` ein ganzes Stadtstück zu einem Körper verschmelzen, und neu
 *Prüfhaken:* `__stadtStart = { x, z, blick, imAuto, schritt, sterne, zeit, feier, kurier, karte }`, `__stadtHin(x, z)`, `__stadtStand()`,
 `__stadtQualitaet = 0…3`, `__stadtInfo = {}`.
 
-**Offen:** weitere Fahrzeuge, Häuser von innen, Fortsetzung der Geschichte.
+**Leute (`leute3d.ts`).** Ronni wollte die Figuren „im Simpsons-Style" und dann die Simpsons selbst. Nachgebaut wird **keine** fremde Figur, auch nicht
+ähnlich. Übernommen ist nur, was jeder Zeichentrick darf: Kugelaugen, bunte Haare, überzeichnete Umrisse, jeder mit einer Rolle und einem Tick.
+
+- Eine Figur ist **ein** `SkinnedMesh`, Teile hängen gewichtet an Knochen. `figurFein` tauscht fern gegen eine grobe Fassung.
+- `modus` (`fuss`, `auto`, `boot`, `rad`, `karussell`) sagt, was gerade gilt. Bild und Logik rechnen Gondeln und Pferde mit denselben
+  Funktionen aus `rummel.ts`.
+- `turmLeuchtet` (ab Schritt 12) und `zuEnde` sind zweierlei. Alte Spielstände auf 12 machen mit dem zweiten Kapitel weiter.
+- **Ein Viereck mit zwei gleichen Eckpunkten am Anfang hat keine Normale.** Daraus wurde `NaN`, und das Leuchten machte das ganze Bild schwarz.
+- Es regnet nie zweimal hintereinander und nie mit Blitzen. Bei „weniger Bewegung" fallen keine Tropfen, nass wird es trotzdem.
+- Prüfhaken zusätzlich: `modus`, `wetter` (800 = Regen, 905 = danach), `hut`, `enten`.
+
+**Offen:** weitere Fahrzeuge, Häuser von innen, ein drittes Kapitel.
 
 ## Palm Drive — die Küstenstadt (`src/kuestenstadt/`)
 

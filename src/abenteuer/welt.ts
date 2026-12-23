@@ -53,7 +53,7 @@ export type Ladenart = 'brot' | 'blume' | 'eis' | 'werkstatt' | 'buch' | 'fisch'
 /** Was eine Sperre im Bild ist. Ohne Einfluss auf die Kollision. */
 export type Sperrenart =
   | 'zaun' | 'hecke' | 'tonnen' | 'kiste' | 'stand' | 'brunnen' | 'bank' | 'rad' | 'karussell'
-  | 'bude' | 'teich' | 'wasser' | 'turm' | 'rathaus' | 'bahnhof' | 'baumhaus' | 'rutsche' | 'tor' | 'gelaender' | 'mauer' | 'findling';
+  | 'bude' | 'teich' | 'wasser' | 'turm' | 'rathaus' | 'bahnhof' | 'baumhaus' | 'rutsche' | 'tor' | 'gelaender' | 'mauer' | 'findling' | 'trampolin' | 'hydrant' | 'tisch';
 export type Sperre = Kasten & { art: Sperrenart; farbe?: string };
 
 export type Baumart = 'rund' | 'breit' | 'hoch' | 'tanne';
@@ -150,6 +150,8 @@ export const STRASSEN: readonly { x: number; z: number; breite: number; tiefe: n
 
 /** Wie das Viertel heißt, in dem man gerade steht. */
 export function viertel(x: number, z: number): string {
+  if (x > 77) return Math.hypot(x - 90, z + 8) < 12 ? 'Möweninsel' : 'Auf dem Meer';
+  if (x > 62) return 'Auf dem Meer';
   if (x > 48) return 'Hafen';
   if (z < -47) return 'Rathausplatz';
   if (z > 47) return 'Bolzplatz';

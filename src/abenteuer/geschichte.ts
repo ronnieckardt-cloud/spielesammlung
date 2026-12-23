@@ -9,11 +9,13 @@ import type { Dialog, Zeile } from './mission';
  * hinmuss und wer einen begleitet. Es gibt keinen Bösewicht und keine Frist.
  */
 
-export type Ding = 'apfel' | 'spur' | 'birne' | 'spiegel' | 'kabel';
+export type Ding = 'apfel' | 'spur' | 'birne' | 'spiegel' | 'kabel' | 'lampion' | 'noten' | 'kurbel';
 export type Schritt =
   | { art: 'reden'; wer: string; ziel: string; dialog: Dialog; xp: number }
   | { art: 'suchen' | 'faehrte'; ziel: string; stuecke: readonly (Sammelstueck & { ding: Ding })[]; xp: number }
-  | { art: 'struppi'; ziel: string; dialog: Dialog; xp: number };
+  | { art: 'struppi'; ziel: string; dialog: Dialog; xp: number }
+  /** Im Riesenrad bis ganz nach oben. */
+  | { art: 'fahren'; ziel: string; dialog: Dialog; xp: number };
 
 const z = (wer: string, ...texte: string[]): Zeile[] => texte.map((text) => ({ wer, text }));
 const d = (ding: Ding, nr: number, x: number, zz: number, y = 0.7) => ({ id: `${ding}-${nr}`, ding, x, y, z: zz });
@@ -24,6 +26,7 @@ const BRUMMEL = 'Frau Brummel';
 const MIMI = 'Mimi Funke';
 const KNUT = 'Käpt’n Knut';
 const KURT = 'Kurt Zange';
+const ADA = 'Ada Amsel';
 
 export const SCHRITTE: readonly Schritt[] = [
   {
@@ -95,7 +98,55 @@ export const SCHRITTE: readonly Schritt[] = [
     art: 'reden', wer: 'knut', ziel: 'Hol Käpt’n Knut dazu', xp: 200,
     dialog: { zeilen: z(KNUT, 'Was soll ich? Einen Schalter drücken? Ich alter Seebär?', '…', 'Bei allen Möwen. Er leuchtet!', 'Dreißig Jahre war ich Leuchtturmwärter. Heute ist der schönste Abend von allen.') },
   },
+
+  // --- Zweites Kapitel: das Leuchtturmfest ---
+  {
+    art: 'reden', wer: 'ada', ziel: 'Die Bürgermeisterin sucht dich (Rathaus)', xp: 20,
+    dialog: {
+      zeilen: z(ADA, 'Du bist das mit dem Leuchtturm! Das feiern wir. Ein Fest! Mit Schere! Ich liebe Bänder durchschneiden.', 'Nur ist mir der Wind in die Festkiste gefahren. Fünf Lampions sind durch die ganze Stadt geflogen.'),
+      antworten: [
+        { text: 'Ich hole sie zurück!', erwiderung: { wer: ADA, text: 'Großartig! Hiermit eröffne ich … die Lampionsuche. Schnipp!' } },
+        { text: 'Gibt es auch Kuchen?', erwiderung: { wer: ADA, text: 'Drei Stockwerke hoch. Aber erst die Lampions!' } },
+      ],
+    },
+  },
+  {
+    art: 'suchen', ziel: 'Sammle die Lampions', xp: 80,
+    stuecke: [d('lampion', 1, -17.4, -20.8, 1), d('lampion', 2, 33.6, -24, 1), d('lampion', 3, 49.8, 34, 1), d('lampion', 4, -21.4, 13, 1), d('lampion', 5, -49.6, -20, 1)],
+  },
+  {
+    art: 'reden', wer: 'ada', ziel: 'Bring Ada die Lampions', xp: 20,
+    dialog: { zeilen: z(ADA, 'Alle fünf! Jetzt fehlt nur noch Musik.', 'Früher hatten wir eine Drehorgel. Die Notenrollen liegen seit Jahren auf der Möweninsel.', 'Frag nicht, warum. Es hat mit einem Pudel zu tun. Der Käpt’n hat ein Boot!') },
+  },
+  {
+    art: 'reden', wer: 'knut', ziel: 'Frag Käpt’n Knut nach dem Boot', xp: 15,
+    dialog: { zeilen: z(KNUT, 'Zur Möweninsel? Nimm die „Flotte Frieda“. Liegt am Steg, südlich von hier.', 'Raus aufs Meer, unter der Bahnbrücke durch, immer nach Osten. Und füttere keine Möwen!') },
+  },
+  {
+    art: 'suchen', ziel: 'Hol die Notenrollen von der Möweninsel', xp: 90,
+    stuecke: [d('noten', 1, 84.2, -4.4), d('noten', 2, 95.6, -5.4), d('noten', 3, 86.6, -14.4)],
+  },
+  {
+    art: 'reden', wer: 'mimi', ziel: 'Bring Mimi die Notenrollen', xp: 20,
+    dialog: { zeilen: z(MIMI, 'Eine Drehorgel! Die kriege ich wieder hin. Ich habe nur Kaugummi und eine Socke gebraucht.', 'Aber die goldene Kurbel ist weg. Eine Möwe hatte sie im Schnabel, ich schwöre!', 'Vom Riesenrad aus siehst du die ganze Stadt. Vielleicht glitzert sie irgendwo.') },
+  },
+  {
+    art: 'fahren', ziel: 'Fahr mit dem Riesenrad bis ganz nach oben', xp: 40,
+    dialog: { zeilen: [{ wer: 'Du', text: 'Wow. Von hier sieht man alles!' }, { wer: 'Du', text: 'Moment … da hinten im Gartenviertel. Auf dem Baumhaus glitzert etwas!' }] },
+  },
+  { art: 'suchen', ziel: 'Hol die goldene Kurbel vom Baumhaus', xp: 50, stuecke: [d('kurbel', 1, -27.2, -27.6, 4.3)] },
+  {
+    art: 'reden', wer: 'mimi', ziel: 'Bring Mimi die goldene Kurbel', xp: 20,
+    dialog: { zeilen: z(MIMI, 'Rein damit … und … sie spielt! Hörst du? Fast richtig!', 'Ich rolle sie zum Rathaus. Sag Ada, es kann losgehen!') },
+  },
+  {
+    art: 'reden', wer: 'ada', ziel: 'Sag Ada, dass alles bereit ist', xp: 250,
+    dialog: { zeilen: z(ADA, 'Alles da? Lampions? Musik? Kuchen? Dann bitte alle zurücktreten …', 'Hiermit eröffne ich das erste Florianviller Leuchtturmfest!', 'Schnipp!') },
+  },
 ];
+/** Ab hier brennt der Leuchtturm: das Ende des ersten Kapitels. */
+export const LEUCHTTURM_AN = 12;
+export const turmLeuchtet = (g: Geschichte): boolean => g.schritt >= LEUCHTTURM_AN;
 
 export type Geschichte = { schritt: number; gefunden: string[] };
 export const GESCHICHTE_ANFANG: Geschichte = { schritt: 0, gefunden: [] };
@@ -150,16 +201,23 @@ export function geschichteZiel(g: Geschichte): string | null {
   return 'stuecke' in s ? `${s.ziel}: ${g.gefunden.length} von ${s.stuecke.length}` : s.ziel;
 }
 
-/** Was die Leute sagen, wenn sie gerade nicht an der Reihe sind. Der zweite Satz gilt, sobald der Leuchtturm leuchtet. */
-const PLAUDERN: Record<string, readonly [string, readonly string[], readonly string[]]> = {
-  wilma: [WILMA, ['Frisches Obst, frisches Gemüse! Und Würstchen, falls jemand fragt.', 'Oben auf dem Brunnen glitzert was. Ich komm da nicht hoch.'], ['Der Leuchtturm strahlt bis auf meinen Marktstand. Jetzt verkaufe ich auch nachts Äpfel!']],
-  knut: [KNUT, ['Moin. Schöner Turm, was? Leuchtet nur nicht mehr.', 'Von den Kisten da drüben hat man den besten Blick. Früher bin ich da hochgesprungen.'], ['Hörst du das? Nein? Eben. Ein zufriedener Leuchtturm macht kein Geräusch.']],
-  mimi: [MIMI, ['Äh … ich angle hier nur. Ohne Angel. Ganz normal.'], ['Als Nächstes baue ich einen Raketenrasenmäher. Kurt hat schon Ja gesagt!']],
-  mechaniker: [KURT, ['Alles wieder da, dank dir.', 'Wenn du den findest, der das war — der schuldet mir ein Schloss.'], ['Mimi hat mir ein neues Schloss gebaut. Es singt, wenn man es öffnet. Leider.']],
-  nachbarin: [BRUMMEL, ['Kurts Werkzeug ist wieder da? Dann war’s doch der Marder.'], ['Ein Leuchtturm, der leuchtet! Jetzt sehe ich endlich, was nachts hier los ist.']],
-  leo: [LEO, ['Hast du schon alle Sterne? Achtundvierzig sollen es sein!', 'Einer liegt oben im Baumhaus. Über die Kisten kommst du hoch.'], ['Du bist jetzt der berühmteste Mensch der Stadt. Nach mir.']],
+/** Ganz oben im Riesenrad angekommen. */
+export function obenAngekommen(g: Geschichte): Folge | null {
+  const s = schritt(g);
+  return s?.art === 'fahren' ? { nachher: weiter(g), dialog: s.dialog, xp: s.xp } : null;
+}
+
+/** Was die Leute sagen, wenn sie gerade nicht an der Reihe sind: am Anfang, wenn der Leuchtturm brennt, nach dem Fest. */
+const PLAUDERN: Record<string, readonly [string, readonly string[], readonly string[], readonly string[]]> = {
+  wilma: [WILMA, ['Frisches Obst, frisches Gemüse! Und Würstchen, falls jemand fragt.', 'Oben auf dem Brunnen glitzert was. Ich komm da nicht hoch.'], ['Der Leuchtturm strahlt bis auf meinen Marktstand. Jetzt verkaufe ich auch nachts Äpfel!'], ['Der Festkuchen? Selbst gebacken. Mit Gurke. Hat keiner gemerkt.']],
+  knut: [KNUT, ['Moin. Schöner Turm, was? Leuchtet nur nicht mehr.', 'Von den Kisten da drüben hat man den besten Blick. Früher bin ich da hochgesprungen.'], ['Hörst du das? Nein? Eben. Ein zufriedener Leuchtturm macht kein Geräusch.', 'Die „Flotte Frieda“ liegt am Steg. Draußen stehen Bojen. Wer schafft die Runde?'], ['Ich habe getanzt. Mit Frau Brummel. Zweimal. Kein Wort zu niemandem!']],
+  mimi: [MIMI, ['Äh … ich angle hier nur. Ohne Angel. Ganz normal.'], ['Als Nächstes baue ich einen Raketenrasenmäher. Kurt hat schon Ja gesagt!'], ['Die Drehorgel spielt jetzt auch rückwärts. War keine Absicht.']],
+  mechaniker: [KURT, ['Alles wieder da, dank dir.', 'Wenn du den findest, der das war: Der schuldet mir ein Schloss.'], ['Mimi hat mir ein neues Schloss gebaut. Es singt, wenn man es öffnet. Leider.'], ['Was da noch rumliegt, wird nicht weggeworfen. Das wird noch gebraucht! Irgendwann!']],
+  nachbarin: [BRUMMEL, ['Kurts Werkzeug ist wieder da? Dann war’s doch der Marder.'], ['Ich sag ja nichts. Aber der Professor am Teich sucht Enten. Enten!'], ['Ich sag ja nichts. Aber der Käpt’n kann tanzen. Mehr sag ich nicht. Zweimal!']],
+  leo: [LEO, ['Hast du schon alle Sterne? Es sind richtig viele!', 'Einer liegt oben im Baumhaus. Über die Kisten kommst du hoch.'], ['Kennst du das Trampolin auf dem Rummelplatz? Mit jedem Sprung geht’s höher!', 'Und spring mal auf einen Hydranten. Vertrau mir.'], ['Du bist jetzt der berühmteste Mensch der Stadt. Nach mir.']],
+  ada: [ADA, ['Hiermit eröffne ich … Moment. Was eröffne ich denn heute?', 'Ohne Band zum Durchschneiden ist kein guter Tag.'], ['Hiermit eröffne ich dieses Gespräch. Schnipp!'], ['Das beste Fest seit der Eröffnung der zweiten Parkbank!']],
 };
-export function plaudern(wer: string, ende: boolean): Dialog {
+export function plaudern(wer: string, g: Geschichte): Dialog {
   const p = PLAUDERN[wer];
-  return { zeilen: p ? z(p[0], ...(ende ? p[2] : p[1])) : [{ wer: '?', text: '…' }] };
+  return { zeilen: p ? z(p[0], ...(zuEnde(g) ? p[3] : turmLeuchtet(g) ? p[2] : p[1])) : [{ wer: '?', text: '…' }] };
 }
