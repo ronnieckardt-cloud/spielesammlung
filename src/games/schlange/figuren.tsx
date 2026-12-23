@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { EXTRA_DAUER_SCHRITTE } from './logik';
 import type { Extra, Punkt, Rand, Richtung } from './logik';
-import { gliedArt, kachelMitte, laeufe, laeuftSenkrecht, pfadDurch } from './geometrie';
+import { endeAbtrennen, kachelMitte, pfadDurch } from './geometrie';
 
 /**
  * Snake Rush — die gezeichneten Teile.
@@ -19,14 +19,15 @@ import { gliedArt, kachelMitte, laeufe, laeuftSenkrecht, pfadDurch } from './geo
  * keine Eckvarianten.
  */
 
-const KOERPER_DUNKEL = '#065f46';
-const KOERPER = '#16a34a';
-const KOERPER_HELL = '#6ee7b7';
-const KOPF_HELL = '#22c55e';
+const KOERPER_DUNKEL = '#0b3d2c';
+const KOERPER = '#0f8f4d';
+const STREIFEN = '#f5c843';
+const KOERPER_HELL = '#8df5bd';
+const KOPF_HELL = '#17a85c';
 const ZUNGE = '#f43f5e';
 const APFEL = '#f43f5e';
 const GOLD = '#facc15';
-const HOF = '#0b0f14';
+const HOF = '#2f5a1e';
 /** So viele Schritte liegt ein Extra — der Ring um das Extra schrumpft darauf bezogen. */
 const EXTRA_DAUER = EXTRA_DAUER_SCHRITTE;
 
@@ -34,9 +35,6 @@ const EXTRA_DAUER = EXTRA_DAUER_SCHRITTE;
 const BREIT_KANTE = 0.92;
 const BREIT_FLAECHE = 0.76;
 const BREIT_LICHT = 0.26;
-/** Der Schwanz läuft über die letzten beiden Glieder dünner aus. */
-const BREIT_SCHWANZ_KANTE = 0.55;
-const BREIT_SCHWANZ_FLAECHE = 0.4;
 
 const RUND = {
   fill: 'none',
@@ -47,88 +45,33 @@ const RUND = {
 const WINKEL: Record<Richtung, number> = { rechts: 0, runter: 90, links: 180, hoch: 270 };
 
 /**
- * Der Körper. Die Kette wird an Rand-Umschlägen in Läufe zerlegt (siehe
- * `laeufe`) — ein einziger Pfad würde beim Umschlag quer über das ganze
- * Feld gemalt.
+ * Der Körper als Linienzüge aus `gleitend`, je einer zwischen zwei Rand-Umschlägen.
  *
- * Reihenfolge ist wichtig: **erst alle dunklen Kanten, dann alle Flächen.**
- * Zeichnet man den Schwanz stückweise fertig, malt dessen schmale Kante
- * einen sichtbaren Ring quer über den breiten Körper.
+ * Reihenfolge ist wichtig: **erst alle dunklen Kanten, dann alle Flächen.** Zeichnet man den Schwanz stückweise fertig,
+ * malt dessen schmale Kante einen sichtbaren Ring quer über den breiten Körper. Die Querstreifen sind ein Strichmuster,
+ * das am Kopf beginnt: So wandern sie mit der Schlange, statt auf den Feldern stehen zu bleiben.
  */
-export function Koerper({ schlange }: { schlange: readonly Punkt[] }) {
-  const teile = laeufe(schlange);
-  // Der Schwanz sitzt immer im letzten Lauf. Nur wenn der lang genug ist,
-  // lohnt sich das Auslaufen — sonst überspringen wir es für dieses Bild.
-  const letzter = teile[teile.length - 1] ?? [];
-  const schwanzPfad = letzter.length >= 2 ? pfadDurch(letzter.slice(-2)) : null;
-  const hauptTeile = teile.map((lauf, i) =>
-    i === teile.length - 1 && schwanzPfad && lauf.length > 2 ? lauf.slice(0, -1) : lauf,
-  );
-
+export function Koerper({ teile }: { teile: readonly (readonly Punkt[])[] }) {
+  const [vorn, duenn] = endeAbtrennen(teile[teile.length - 1]!, 0.8);
+  const [, spitze] = endeAbtrennen(duenn, 0.4);
+  const dick = [...teile.slice(0, -1), vorn].map((t) => pfadDurch(t));
   return (
     <>
-      {/* Schatten unter dem Körper. */}
-      <g transform="translate(0 0.16)" opacity="0.45">
-        {hauptTeile.map((lauf, i) => (
-          <path key={i} d={pfadDurch(lauf)} stroke="#000000" strokeWidth={BREIT_KANTE} {...RUND} />
-        ))}
+      <g transform="translate(0.06 0.2)" opacity="0.28">
+        {[...dick, pfadDurch(duenn)].map((d, i) => <path key={i} d={d} stroke="#12330f" strokeWidth={i === dick.length ? 0.5 : BREIT_KANTE} {...RUND} />)}
       </g>
-
-      {/* Dunkle Umrandung, Körper und Schwanz gemeinsam. */}
-      {hauptTeile.map((lauf, i) => (
-        <path key={i} d={pfadDurch(lauf)} stroke={KOERPER_DUNKEL} strokeWidth={BREIT_KANTE} {...RUND} />
-      ))}
-      {schwanzPfad && (
-        <path d={schwanzPfad} stroke={KOERPER_DUNKEL} strokeWidth={BREIT_SCHWANZ_KANTE} {...RUND} />
-      )}
-
-      {/* Fläche. */}
-      {hauptTeile.map((lauf, i) => (
-        <path key={i} d={pfadDurch(lauf)} stroke={KOERPER} strokeWidth={BREIT_FLAECHE} {...RUND} />
-      ))}
-      {schwanzPfad && (
-        <path d={schwanzPfad} stroke={KOERPER} strokeWidth={BREIT_SCHWANZ_FLAECHE} {...RUND} />
-      )}
-
-      {/* Lichtkante, leicht nach oben versetzt — das macht das Runde aus. */}
-      <g transform="translate(0 -0.15)" opacity="0.5">
-        {hauptTeile.map((lauf, i) => (
-          <path key={i} d={pfadDurch(lauf)} stroke={KOERPER_HELL} strokeWidth={BREIT_LICHT} {...RUND} />
-        ))}
+      <path d={pfadDurch(spitze)} stroke={KOERPER_DUNKEL} strokeWidth={0.42} {...RUND} />
+      <path d={pfadDurch(duenn)} stroke={KOERPER_DUNKEL} strokeWidth={0.66} {...RUND} strokeLinecap="butt" />
+      {dick.map((d, i) => <path key={i} d={d} stroke={KOERPER_DUNKEL} strokeWidth={BREIT_KANTE} {...RUND} />)}
+      <path d={pfadDurch(spitze)} stroke={KOERPER} strokeWidth={0.24} {...RUND} />
+      <path d={pfadDurch(duenn)} stroke={KOERPER} strokeWidth={0.48} {...RUND} strokeLinecap="butt" />
+      {dick.map((d, i) => <path key={i} d={d} stroke={KOERPER} strokeWidth={BREIT_FLAECHE} {...RUND} />)}
+      {dick.map((d, i) => <path key={i} d={d} stroke={STREIFEN} strokeWidth={BREIT_FLAECHE} {...RUND} strokeLinecap="butt" strokeDasharray="0.34 0.66" />)}
+      <g transform="translate(-0.04 -0.15)" opacity="0.55">
+        {dick.map((d, i) => <path key={i} d={d} stroke={KOERPER_HELL} strokeWidth={BREIT_LICHT} {...RUND} />)}
       </g>
     </>
   );
-}
-
-/**
- * Querringe auf den geraden Gliedern — sie gliedern den Körper, man kann
- * die Länge abzählen. Auf Kurven bleiben sie weg: Dort läge der Ring
- * schief zum Körper und schwebte sichtbar daneben.
- */
-export function Ringe({ schlange }: { schlange: readonly Punkt[] }) {
-  const ringe = [];
-  for (let i = 2; i < schlange.length - 1; i++) {
-    if (gliedArt(schlange, i) !== 'gerade') continue;
-    const m = kachelMitte(schlange[i]!);
-    // Der Ring steht quer zum Körper: läuft dieser senkrecht, liegt der
-    // Ring waagerecht.
-    const quer = laeuftSenkrecht(schlange, i);
-    const halb = 0.32;
-    ringe.push(
-      <line
-        key={i}
-        x1={m.x - (quer ? halb : 0)}
-        y1={m.y - (quer ? 0 : halb)}
-        x2={m.x + (quer ? halb : 0)}
-        y2={m.y + (quer ? 0 : halb)}
-        stroke={KOERPER_DUNKEL}
-        strokeWidth="0.13"
-        strokeLinecap="round"
-        opacity="0.85"
-      />,
-    );
-  }
-  return <>{ringe}</>;
 }
 
 /**
@@ -194,16 +137,13 @@ export function Kopf({
 export function Apfel({ ort }: { ort: Punkt }) {
   const m = kachelMitte(ort);
   return (
-    <g>
-      <circle cx={m.x} cy={m.y} r="0.5" fill={HOF} opacity="0.7" />
-      <circle cx={m.x} cy={m.y} r="0.4" fill={APFEL} />
-      <ellipse cx={m.x - 0.13} cy={m.y - 0.15} rx="0.13" ry="0.08" fill="#ffffff" opacity="0.5" />
-      <path
-        d={`M${m.x} ${m.y - 0.4} v-0.2`}
-        stroke="#4ade80"
-        strokeWidth="0.12"
-        strokeLinecap="round"
-      />
+    <g transform={`translate(${m.x} ${m.y})`}>
+      <ellipse cx="0.06" cy="0.5" rx="0.46" ry="0.14" fill={HOF} opacity="0.4" />
+      <path d="M0,-0.3 C0.2,-0.52 0.6,-0.42 0.58,-0.02 C0.56,0.36 0.24,0.6 0,0.5 C-0.24,0.6 -0.56,0.36 -0.58,-0.02 C-0.6,-0.42 -0.2,-0.52 0,-0.3 Z" fill={APFEL} stroke="#8f1230" strokeWidth="0.07" />
+      <path d="M0.34,0.3 C0.5,0.12 0.52,-0.1 0.46,-0.24" stroke="#8f1230" strokeWidth="0.1" fill="none" strokeLinecap="round" opacity="0.45" />
+      <ellipse cx="-0.27" cy="-0.12" rx="0.13" ry="0.18" fill="#fff" opacity="0.7" transform="rotate(20)" />
+      <path d="M0,-0.3 Q0.02,-0.52 0.1,-0.62" stroke="#5a3214" strokeWidth="0.1" strokeLinecap="round" fill="none" />
+      <path d="M0.08,-0.5 Q0.3,-0.78 0.52,-0.6 Q0.34,-0.4 0.08,-0.5 Z" fill="#2f9e3f" stroke="#1d6426" strokeWidth="0.05" />
     </g>
   );
 }
@@ -293,10 +233,10 @@ export const Randrahmen = memo(function Randrahmen({
       width={breite - 0.16}
       height={hoehe - 0.16}
       fill="none"
-      stroke="#60a5fa"
-      strokeWidth="0.07"
+      stroke="#3f7d2c"
+      strokeWidth="0.1"
       strokeDasharray="0.2 0.3"
-      opacity="0.6"
+      opacity="0.85"
       aria-hidden="true"
     />
   );
@@ -364,16 +304,22 @@ export function ExtraBild({ extra, rest, ruhig }: { extra: Extra; rest: number; 
  * Linien bei **jedem** Bild neu auf, obwohl sich daran nie etwas ändert.
  */
 export const Raster = memo(function Raster({ breite, hoehe }: { breite: number; hoehe: number }) {
-  const linien = [];
-  for (let i = 1; i < breite; i++) {
-    linien.push(
-      <line key={`s${i}`} x1={i} y1={0} x2={i} y2={hoehe} stroke="#1c2735" strokeWidth="0.03" />,
-    );
-  }
-  for (let i = 1; i < hoehe; i++) {
-    linien.push(
-      <line key={`z${i}`} x1={0} y1={i} x2={breite} y2={i} stroke="#1c2735" strokeWidth="0.03" />,
-    );
-  }
-  return <>{linien}</>;
+  return (
+    <g>
+      <defs>
+        <pattern id="snake-rasen" width="2" height="2" patternUnits="userSpaceOnUse">
+          <rect width="2" height="2" fill="#b9e36c" />
+          <path d="M0,0 H1 V1 H0 Z M1,1 H2 V2 H1 Z" fill="#aad95c" />
+        </pattern>
+      </defs>
+      <rect width={breite} height={hoehe} fill="url(#snake-rasen)" />
+      {/* Ein paar Grasbüschel und Blümchen, blass genug, um nie wie ein Apfel auszusehen. */}
+      {[[1.6, 2.3], [5.2, 13.4], [9.4, 3.7], [14.1, 6.2], [12.3, 14.6], [3.4, 8.7], [15.4, 11.3], [7.7, 10.4]].map(([x, y], i) => (
+        <g key={i} transform={`translate(${x} ${y})`} opacity="0.75">
+          <path d="M-0.2,0.2 L-0.1,-0.15 L0,0.2 L0.12,-0.25 L0.2,0.2" stroke="#82b93c" strokeWidth="0.08" fill="none" strokeLinejoin="round" />
+          {i % 2 === 0 && <circle cx="0.42" r="0.1" fill="#fff" />}
+        </g>
+      ))}
+    </g>
+  );
 });

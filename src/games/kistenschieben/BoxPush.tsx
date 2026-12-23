@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { useInput } from '../../core/useInput';
 import { levelstand } from '../../core/levelstand';
 import { Steuerkreuz } from '../../core/Steuerkreuz';
@@ -291,7 +292,8 @@ export function BoxPush({
   const start = alsFeld(z.spieler, breite);
 
   return (
-    <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pt-2 pb-2">
+    <div className="spielseite mit-kulisse flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pt-2 pb-2">
+      <Kulisse art="berge" />
       <div className="flex w-full max-w-md items-center justify-between gap-1 text-sm">
         <div className="flex items-center gap-1 font-semibold text-gedaempft">
           <button
@@ -372,7 +374,7 @@ export function BoxPush({
       {/* Feste Höhe, damit das Brett nicht springt. */}
       <p
         role="status"
-        className="flex h-9 max-w-md items-center text-center text-sm leading-tight font-semibold"
+        className="hinweis flex h-9 items-center"
         style={{ color: verloren ? '#fcd34d' : 'var(--color-gedaempft)' }}
       >
         {verloren

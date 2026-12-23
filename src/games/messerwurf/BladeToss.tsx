@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ZeigerEreignis } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { useGameLoop } from '../../core/useGameLoop';
 import { sfx } from '../../core/sfx';
 import { saatAus } from '../../core/rng';
@@ -32,6 +33,7 @@ import {
   VorratsMesser,
   ZerteilterApfel,
   Zusammenstoss,
+  Spaene,
 } from './figuren';
 import { BladeTossIcon } from './Icon';
 
@@ -213,10 +215,14 @@ export function BladeToss({ onScore, onGameOver, settings, bestScore, istErsteRu
   const vorLevelRef = useRef(z.level);
   const vorPauseRef = useRef(z.pauseRest > 0);
   const [meldung, setMeldung] = useState<Meldung | null>(null);
+  const stammRef = useRef<SVGGElement>(null);
   useEffect(() => {
     // Ein Apfel in einer Kette klingt höher als der davor, wie überall bei Serien.
     if (z.aepfel.length < vorAepfelRef.current) sfx('stufe', Math.min(12, (z.kette - 1) * 2));
     else if (z.messer.length > vorMesserRef.current) sfx('klick');
+    // Der Einschlag stößt den Stamm kurz nach oben.
+    if (z.messer.length > vorMesserRef.current && !settings.reducedMotion)
+      stammRef.current?.animate({ transform: ['none', 'translateY(-2.2px)', 'none'] }, { duration: 130 });
     if (z.level > vorLevelRef.current) {
       sfx('gut');
       if (istBoss(z.level)) {
@@ -233,7 +239,7 @@ export function BladeToss({ onScore, onGameOver, settings, bestScore, istErsteRu
     vorAepfelRef.current = z.aepfel.length;
     vorLevelRef.current = z.level;
     vorPauseRef.current = z.pauseRest > 0;
-  }, [z]);
+  }, [z, settings.reducedMotion]);
 
   useEffect(() => {
     if (!meldung) return;
@@ -266,9 +272,10 @@ export function BladeToss({ onScore, onGameOver, settings, bestScore, istErsteRu
 
   return (
     <div
-      className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3"
+      className="spielseite mit-kulisse flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3"
       onPointerDown={antippen}
     >
+      <Kulisse art="zirkus" />
       <output
         key={z.punkte}
         aria-live="polite"
@@ -316,13 +323,17 @@ export function BladeToss({ onScore, onGameOver, settings, bestScore, istErsteRu
                 erster Versuch zeichnete die Messer unter den Stamm, damit die
                 Klinge „im Holz verschwindet"; dann waren aber alle Messer
                 unsichtbar, sobald sie nach oben zeigten. */}
-            <Stamm boss={boss} />
+            <g ref={stammRef}>
+            <Stamm boss={boss} winkel={(z.winkel * 180) / Math.PI} />
             {z.aepfel.map((apfel, i) => (
               <Apfel key={i} drehung={alsGrad(apfel.steck, z.winkel)} gold={apfel.gold} />
             ))}
             {z.messer.map((steck, i) => (
               <SteckendesMesser key={i} drehung={alsGrad(steck, z.winkel)} alarm={i === stossIndex} />
             ))}
+
+            </g>
+            {!settings.reducedMotion && geworfen > 0 && z.stoss === null && <Spaene key={`${z.level}-${geworfen}`} />}
 
             {/* Der zerteilte Apfel über den Klingen: Die Hälften fliegen nach
                 vorn weg, sie sollen nicht hinter einem Messer hervorlugen. */}
@@ -383,13 +394,7 @@ export function BladeToss({ onScore, onGameOver, settings, bestScore, istErsteRu
           kurzen Bildschirmen. Vorher verschwand der ganze Absatz unter 720
           Pixeln Höhe — und damit ab der zweiten Runde die einzige Stelle,
           an der überhaupt noch stand, worum es geht. */}
-      <p className="max-w-sm text-center text-xs text-gedaempft">
-        Irgendwo antippen wirft ein Messer — nie in ein Messer, das schon steckt.
-        <span className="nur-bei-platz">
-          {' '}
-          Äpfel geben Extrapunkte, mehrere hintereinander immer mehr. Jeder fünfte Stamm ist ein Boss.
-        </span>
-      </p>
+      <p className="hinweis">Tippe zum Werfen, aber triff kein Messer!</p>
 
       {settings.reducedMotion && <span className="sr-only">Animationen sind reduziert.</span>}
     </div>

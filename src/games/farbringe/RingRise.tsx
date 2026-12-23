@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ZeigerEreignis } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { useGameLoop } from '../../core/useGameLoop';
 import { Punktegewinn, usePunktegewinn } from '../../core/Punktegewinn';
 import { Komboherz } from '../../core/Komboherz';
@@ -22,7 +23,7 @@ import {
 } from './logik';
 import type { Zustand } from './logik';
 import { FARBEN, farbe } from './farben';
-import { Farbwechsel, Hindernis, Kugel } from './figuren';
+import { Farbwechsel, Hindernis, Kugel, Himmel } from './figuren';
 import { FarbringeIcon } from './Icon';
 
 /**
@@ -85,13 +86,15 @@ export function RingRise({ onScore, onGameOver, bestScore, istErsteRunde, settin
   const [z, setZ] = useState<Zustand>(() =>
     neuesSpielAb(saatAus('farbringe', Date.now()), pruefhaken()?.geschafft ?? 0),
   );
+  /** Erst der erste Tipp lässt die Kugel los. Vorher war die Runde vorbei, ehe man hingeschaut hatte. */
+  const [los, setLos] = useState(false);
   const gemeldet = useRef(false);
   const zRef = useRef(z);
   zRef.current = z;
   if (pruefhaken()) (globalThis as { __ringStand?: () => Zustand }).__ringStand = () => zRef.current;
   const gewinn = usePunktegewinn(z.punkte);
 
-  useGameLoop((dt) => setZ((alt) => takt(alt, dt)), { fps: 60, running: gestartet && !z.vorbei && !pruefhaken()?.halt });
+  useGameLoop((dt) => setZ((alt) => takt(alt, dt)), { fps: 60, running: gestartet && los && !z.vorbei && !pruefhaken()?.halt });
 
   // Töne und Meldungen hängen an der Änderung, nicht am Takt — sonst
   // klingelt es sechzigmal je Sekunde.
@@ -134,6 +137,7 @@ export function RingRise({ onScore, onGameOver, bestScore, istErsteRunde, settin
 
   const hopsen = useCallback(() => {
     if (z.vorbei) return;
+    setLos(true);
     setZ((alt) => springen(alt));
     sfx('klick');
   }, [z.vorbei]);
@@ -212,9 +216,10 @@ export function RingRise({ onScore, onGameOver, bestScore, istErsteRunde, settin
 
   return (
     <div
-      className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pt-2"
+      className="spielseite mit-kulisse flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pt-2"
       onPointerDown={antippen}
     >
+      <Kulisse art="nordlicht" />
       <div className="grid w-full max-w-sm grid-cols-[1fr_auto_1fr] items-end gap-2 px-1">
         <p className="text-left text-xs leading-tight font-bold text-gedaempft">
           Etappe <span className="text-base text-text">{etappe}</span>
@@ -264,15 +269,7 @@ export function RingRise({ onScore, onGameOver, bestScore, istErsteRunde, settin
             className="size-full touch-none select-none"
             aria-hidden="true"
           >
-            {/* Ein ruhiger Nachthimmel — die Ringe sollen leuchten, nicht
-                mit dem Hintergrund konkurrieren. */}
-            <defs>
-              <linearGradient id="ringrise-himmel" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#1e1b4b" />
-                <stop offset="1" stopColor="#020617" />
-              </linearGradient>
-            </defs>
-            <rect x={-BREITE / 2} y={0} width={BREITE} height={HOEHE} fill="url(#ringrise-himmel)" />
+            <Himmel hoehe={kamera} etappe={etappe} breite={BREITE} sicht={HOEHE} />
 
             {z.wechsler.map((w) =>
               sichtbar(w.y) ? (
@@ -300,6 +297,7 @@ export function RingRise({ onScore, onGameOver, bestScore, istErsteRunde, settin
               neben dem Brett und schob es bei jedem geschafften Ring eine
               knappe Sekunde lang zur Seite. */}
           <Punktegewinn gewinn={gewinn} />
+          {!los && <p className="startschild absolute">Tippe, um zu steigen!</p>}
 
           {/* Die Meldung liegt im unteren, meist leeren Teil: Oben sieht man den nächsten Ring,
               und den muss man auch während der Meldung sehen. */}
@@ -328,7 +326,7 @@ export function RingRise({ onScore, onGameOver, bestScore, istErsteRunde, settin
       {/* Die eigene Farbe noch einmal groß und mit Namen — bei einer Kugel
           von fünf Einheiten Größe ist das auf einem Handy nicht immer auf
           einen Blick klar, und der Name hilft zusätzlich zum Muster. */}
-      <p className="flex items-center gap-2 text-sm font-semibold">
+      <p className="hinweis flex items-center gap-2">
         <svg viewBox="-10 -10 20 20" className="size-5" aria-hidden="true">
           <circle r={6} fill={meine.hex} />
           <circle r={8.5} fill="none" stroke={meine.hex} strokeWidth={1.6} strokeDasharray={meine.muster} />
@@ -336,11 +334,7 @@ export function RingRise({ onScore, onGameOver, bestScore, istErsteRunde, settin
         Deine Farbe: {meine.name}
       </p>
 
-      <p className="nur-bei-platz max-w-md text-center text-xs text-gedaempft">
-        Antippen lässt die Kugel steigen. Durch kommst du nur dort, wo Farbe
-        <em> und</em> Strichmuster zu dir passen. Steht beim Durchflug die weiße Raute zwischen den
-        beiden Strichen, wächst deine Serie. Die kleinen Sterne färben dich um.
-      </p>
+      <p className="nur-bei-platz hinweis">Durch darfst du nur bei deiner Farbe. Raute zwischen den Strichen: Serie!</p>
     </div>
   );
 }

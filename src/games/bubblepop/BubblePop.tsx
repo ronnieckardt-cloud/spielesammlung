@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { sfx } from '../../core/sfx';
 import { haptik } from '../../core/haptik';
 import { saatAus } from '../../core/rng';
@@ -56,6 +57,8 @@ const ETAPPE_SPERRE_MS = 1000;
 
 /** Länge des Kanonenrohrs im Rechenraum von geometrie.ts. */
 const ROHR_LAENGE = 8;
+/** Flugzeit je Längeneinheit. Schnell genug, dass man beim Weiterspielen nie wartet. */
+const FLUG_MS = 2.6;
 
 /** Wie weit ein Druck auf eine Pfeiltaste das Rohr dreht (2 Grad). */
 const TASTEN_SCHRITT = (Math.PI / 180) * 2;
@@ -180,6 +183,22 @@ function Kugel({ x, y, farbe }: { x: number; y: number; farbe: number }) {
   );
 }
 
+/** Bewegt seinen Inhalt mit gleichbleibendem Tempo einen Linienzug entlang. */
+function Flug({ weg, dauer, children }: { weg: readonly { x: number; y: number }[]; dauer: number; children: ReactNode }) {
+  const ref = useRef<SVGGElement>(null);
+  useLayoutEffect(() => {
+    const l = weg.map((p, i) => (i ? Math.hypot(p.x - weg[i - 1]!.x, p.y - weg[i - 1]!.y) : 0));
+    const ganz = l.reduce((a, b) => a + b, 0) || 1;
+    let bisher = 0;
+    const lauf = ref.current?.animate(
+      weg.map((p, i) => ({ transform: `translate(${p.x}px, ${p.y}px)`, offset: Math.min(1, (bisher += l[i]!) / ganz) })),
+      { duration: dauer, fill: 'both' },
+    );
+    return () => lauf?.cancel();
+  }, [weg, dauer]);
+  return <g ref={ref}>{children}</g>;
+}
+
 /** Dieselbe Kugel klein und für sich — für die Vorschau neben dem Feld. */
 function KugelPlaettchen({ farbe }: { farbe: number }) {
   return (
@@ -254,6 +273,10 @@ export function BubblePop({ onScore, onGameOver, settings, bestScore, istErsteRu
   // Bis wann kein Schuss angenommen wird (nur nach einer geräumten Etappe). Eine Ref, kein Zustand: Es muss
   // nichts neu gezeichnet werden, nur der nächste Schuss fragt danach.
   const sperreBisRef = useRef(0);
+  const [flug, setFlug] = useState<{ weg: readonly { x: number; y: number }[]; dauer: number } | null>(null);
+  const flugRef = useRef(false);
+  const flugUhr = useRef(0);
+  useEffect(() => () => window.clearTimeout(flugUhr.current), []);
   const meldungIdRef = useRef(0);
 
   // Der Zielwinkel steht doppelt: als Zustand für die Anzeige und als Ref
@@ -348,7 +371,7 @@ export function BubblePop({ onScore, onGameOver, settings, bestScore, istErsteRu
   const abschiessen = useCallback(
     (winkel: number) => {
       if (z.vorbei) return;
-      if (performance.now() < sperreBisRef.current) return;
+      if (flugRef.current || performance.now() < sperreBisRef.current) return;
 
       const schuss = flugbahn(z.wabe, winkel);
       if (!schuss.ziel) return;
@@ -356,6 +379,16 @@ export function BubblePop({ onScore, onGameOver, settings, bestScore, istErsteRu
       const ergebnis = andocken(z, schuss.ziel);
       if (ergebnis.zustand === z) return;
 
+      // Die Kugel fliegt ihre Bahn wirklich ab, erst dann wirkt der Treffer. Gerechnet ist er schon jetzt.
+      const weg = [...schuss.punkte.slice(0, -1), mittelpunkt(schuss.ziel)];
+      const laenge = weg.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - weg[i]!.x, p.y - weg[i]!.y), 0);
+      const dauer = Math.min(380, Math.max(90, laenge * FLUG_MS));
+      flugRef.current = true;
+      setFlug({ weg, dauer });
+      sfx('klick', 5);
+      flugUhr.current = window.setTimeout(() => {
+      flugRef.current = false;
+      setFlug(null);
       setZ(ergebnis.zustand);
       // Auch die Bombe zählt, wenn sie ins Leere ging: `geplatzt` ist dann leer, und es klingt wie ein Fehlschuss.
       if (ergebnis.geplatzt.length > 0) {
@@ -394,6 +427,7 @@ export function BubblePop({ onScore, onGameOver, settings, bestScore, istErsteRu
         melden(`${SPEZIAL_NAME[ergebnis.verdient]} verdient!`, ergebnis.verdient === 'bombe' ? 'Sprengt auch Felsen.' : 'Passt sich an.');
         sfx('stufe');
       }
+      }, dauer);
     },
     [z, melden],
   );
@@ -442,6 +476,7 @@ export function BubblePop({ onScore, onGameOver, settings, bestScore, istErsteRu
   );
 
   const kugelTauschen = useCallback(() => {
+    if (flugRef.current) return;
     const neu = tauschen(z);
     if (neu === z) return;
     setZ(neu);
@@ -449,6 +484,7 @@ export function BubblePop({ onScore, onGameOver, settings, bestScore, istErsteRu
   }, [z]);
 
   const spezialAnlegen = useCallback(() => {
+    if (flugRef.current) return;
     const neu = spezialUmschalten(z);
     if (neu === z) return;
     setZ(neu);
@@ -526,8 +562,12 @@ export function BubblePop({ onScore, onGameOver, settings, bestScore, istErsteRu
   const zielKugel = regenFarbe ?? z.aktuell;
   const zielfarbe = spezialImRohr === 'bombe' ? '#fb923c' : spezialImRohr === 'regenbogen' ? '#ffffff' : kugelFarbe(z.aktuell);
 
+  const kugelImRohr = (x: number, y: number) =>
+    spezialImRohr === 'bombe' ? <Bombe x={x} y={y} /> : spezialImRohr === 'regenbogen' ? <Regenbogenkugel x={x} y={y} /> : <Kugel x={x} y={y} farbe={z.aktuell} />;
+
   return (
-    <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3">
+    <div className="spielseite mit-kulisse [--brett:#0b2f66] flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3">
+      <Kulisse art="meer" />
       <div className="relative flex w-full max-w-sm items-center justify-center md:max-w-xl">
         <p className="absolute left-0 top-1/2 -translate-y-1/2 text-left leading-none" aria-label={`Etappe ${z.etappe}`}>
           <span className="block text-[11px] font-bold tracking-wider text-gedaempft uppercase">Etappe</span>
@@ -611,7 +651,7 @@ export function BubblePop({ onScore, onGameOver, settings, bestScore, istErsteRu
             )}
 
             {/* Zielhilfe: die gerechnete Flugbahn inklusive Abprallern. */}
-            {!z.vorbei && (
+            {!z.vorbei && !flug && (
               <polyline
                 points={bahn.punkte.map((p) => `${p.x},${p.y}`).join(' ')}
                 fill="none"
@@ -626,7 +666,7 @@ export function BubblePop({ onScore, onGameOver, settings, bestScore, istErsteRu
                 Kugel im Rohr, damit auch hier nicht die Farbe allein den
                 Unterschied macht. Die Bombe zeigt stattdessen, **was sie
                 sprengt**; der Regenbogen die Farbe, die er annehmen würde. */}
-            {!z.vorbei && bahn.ziel && spezialImRohr === 'bombe' && (
+            {!z.vorbei && !flug && bahn.ziel && spezialImRohr === 'bombe' && (
               <g opacity="0.9">
                 {[bahn.ziel, ...nachbarn(bahn.ziel)].map((p, i) => {
                   const m = mittelpunkt(p);
@@ -646,7 +686,7 @@ export function BubblePop({ onScore, onGameOver, settings, bestScore, istErsteRu
                 })}
               </g>
             )}
-            {!z.vorbei && bahn.ziel && spezialImRohr !== 'bombe' && (
+            {!z.vorbei && !flug && bahn.ziel && spezialImRohr !== 'bombe' && (
               <g opacity="0.8">
                 <circle
                   cx={mittelpunkt(bahn.ziel).x}
@@ -732,22 +772,14 @@ export function BubblePop({ onScore, onGameOver, settings, bestScore, istErsteRu
             )}
 
             {/* Kanone mit der Kugel im Rohr — oder, wenn man sie angelegt hat, mit der Spezialkugel. */}
-            <line
-              x1={KANONE.x}
-              y1={KANONE.y}
-              x2={KANONE.x + Math.cos(zielWinkel) * ROHR_LAENGE}
-              y2={KANONE.y + Math.sin(zielWinkel) * ROHR_LAENGE}
-              stroke="#97a3b8"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-            />
-            {spezialImRohr === 'bombe' ? (
-              <Bombe x={KANONE.x} y={KANONE.y} />
-            ) : spezialImRohr === 'regenbogen' ? (
-              <Regenbogenkugel x={KANONE.x} y={KANONE.y} />
-            ) : (
-              <Kugel x={KANONE.x} y={KANONE.y} farbe={z.aktuell} />
-            )}
+            <g transform={`translate(${KANONE.x} ${KANONE.y}) rotate(${(zielWinkel * 180) / Math.PI})`}>
+              <rect x={RADIUS * 0.5} y={-RADIUS * 0.72} width={ROHR_LAENGE} height={RADIUS * 1.44} rx={RADIUS * 0.3} fill="#f7b733" stroke="#7a3d06" strokeWidth="0.5" />
+              <rect x={ROHR_LAENGE + RADIUS * 0.1} y={-RADIUS * 0.9} width={RADIUS * 0.5} height={RADIUS * 1.8} rx={RADIUS * 0.2} fill="#ffd873" stroke="#7a3d06" strokeWidth="0.5" />
+              <rect x={RADIUS} y={-RADIUS * 0.5} width={ROHR_LAENGE - RADIUS} height={RADIUS * 0.3} rx={RADIUS * 0.15} fill="#fff" opacity="0.5" />
+            </g>
+            <circle cx={KANONE.x} cy={KANONE.y} r={RADIUS * 1.25} fill="#c9680f" stroke="#7a3d06" strokeWidth="0.5" />
+            {!flug && kugelImRohr(KANONE.x, KANONE.y)}
+            {flug && <Flug weg={flug.weg} dauer={flug.dauer}>{kugelImRohr(0, 0)}</Flug>}
           </svg>
 
           <Punktegewinn gewinn={gewinn} />
@@ -785,7 +817,7 @@ export function BubblePop({ onScore, onGameOver, settings, bestScore, istErsteRu
 
         {/* Acht Punkte für acht Schüsse: gefüllt gegen leer ist ein
             Formunterschied, keine Farbunterscheidung. */}
-        <div className="flex shrink-0 flex-col items-center justify-center gap-1 px-0.5 min-[360px]:px-1">
+        <div className="flex shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-black/45 px-1 min-[360px]:px-1.5">
           <span className={`text-[11px] leading-none font-semibold ${warnung ? 'font-bold text-warnung' : ''}`}>
             {warnung ? 'Gleich Nachschub!' : 'Nachschub'}
           </span>
@@ -847,11 +879,7 @@ export function BubblePop({ onScore, onGameOver, settings, bestScore, istErsteRu
         </button>
       </div>
 
-      <p className="nur-bei-platz max-w-sm text-center text-xs text-gedaempft md:max-w-xl">
-        Zum Zielen über das Feld fahren, zum Schießen loslassen. Drei gleiche Farben platzen, was den Halt verliert,
-        fällt hinterher, und Treffer in Folge zählen mehr. Felsen platzen nie — lass sie fallen oder sprenge sie.
-        <span className="hidden md:inline"> Tastatur: Pfeile zielen, Leertaste schießt, T tauscht, B legt die Spezialkugel ein.</span>
-      </p>
+      <p className="nur-bei-platz hinweis">Ziehen zielt, Loslassen schießt. Drei gleiche platzen.</p>
 
       {settings.reducedMotion && <span className="sr-only">Animationen sind reduziert.</span>}
     </div>

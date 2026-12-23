@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { sfx } from '../../core/sfx';
 import type { GameProps } from '../../core/types';
 import { haptik } from '../../core/haptik';
@@ -290,7 +291,8 @@ export function DropFour({ onScore, onGameOver, settings, bestScore, istErsteRun
   const darfStufeWechseln = z.zuege === 0 && !z.vorbei;
 
   return (
-    <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3">
+    <div className="spielseite mit-kulisse flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3">
+      <Kulisse art="zirkus" />
       {/* Feste Höhe: Was hier steht, wechselt ständig — das Brett darf dabei nicht springen. */}
       <div className="flex h-14 w-full max-w-md items-center gap-3">
         <Gesicht stufe={z.stufe} laune={laune} className="size-14 shrink-0" />
@@ -456,7 +458,7 @@ export function DropFour({ onScore, onGameOver, settings, bestScore, istErsteRun
             </button>
           </div>
         ) : (
-          <p className="text-center text-xs text-gedaempft">
+          <p className="hinweis">
             Spalte antippen oder über das Brett ziehen, dann noch einmal antippen zum Einwerfen.
           </p>
         )}

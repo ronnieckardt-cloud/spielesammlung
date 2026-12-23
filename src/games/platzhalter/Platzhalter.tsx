@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { useGameLoop } from '../../core/useGameLoop';
 import { useInput } from '../../core/useInput';
 import { Steuerkreuz } from '../../core/Steuerkreuz';
@@ -384,6 +385,10 @@ export function Platzhalter({ onScore, onGameOver, settings, bestScore, istErste
   const ms = bewegungErlaubt ? gleitMs : 0;
   const kometMs = bewegungErlaubt ? KOMET_MS : 0;
 
+  const landungen = (['up', 'down', 'left', 'right'] as const)
+    .map((r) => gleiten(z, r).zustand.spieler)
+    .filter((p) => p.x !== z.spieler.x || p.y !== z.spieler.y);
+
   const beschreibung =
     `Spielfeld, Welle ${z.welle}. Dein ${FIGUR_NAME} steht in Reihe ${z.spieler.y + 1}, Spalte ${z.spieler.x + 1}. ` +
     `Noch ${z.sterne.length} ${z.sterne.length === 1 ? 'Stern' : 'Sterne'}: ${z.sterne
@@ -392,7 +397,8 @@ export function Platzhalter({ onScore, onGameOver, settings, bestScore, istErste
     `${z.felsen.length} Felsen, ${z.loecher.length} Löcher, ${z.kometen.length} Kometen.`;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-hidden p-3 spielseite">
+    <div className="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-hidden p-3 spielseite mit-kulisse [--brett:#1d1650]">
+      <Kulisse art="weltall" />
       <div className="w-full max-w-sm">
         <div className="mb-1 flex items-baseline justify-between gap-3 text-sm text-gedaempft">
           {/* Die Welle ist die sichtbare Spur der Schwierigkeitskurve; der Puls über `key`
@@ -461,6 +467,13 @@ export function Platzhalter({ onScore, onGameOver, settings, bestScore, istErste
           {/* Alles Bewegliche liegt in einer Ebene, die mit der Welle neu eingehängt wird: Die
               Figur soll nicht quer über das neue Brett gleiten, sondern dort stehen, wo sie war. */}
           <div key={z.welle} className="welle-rein absolute inset-0">
+            {/* Wo ein Wisch endet: ein blasser Ring je Richtung. Das Spiel heißt nicht „rate, wo du anhältst“,
+                sondern „welcher Weg nimmt alle Sterne mit?“. */}
+            {!z.welleGeschafft && !z.vorbei && landungen.map((p) => (
+              <Feld key={`z${z.zuege}-${p.x}-${p.y}`} x={p.x} y={p.y} breite={breite} hoehe={hoehe} einzug={24}>
+                <div className="landung size-full rounded-full" style={{ animationDelay: `${ms}ms` }} />
+              </Feld>
+            ))}
             {z.felsen.map((p) => (
               <Feld key={`f${p.x}-${p.y}`} x={p.x} y={p.y} breite={breite} hoehe={hoehe} einzug={7}>
                 <FelsBild />
@@ -560,12 +573,7 @@ export function Platzhalter({ onScore, onGameOver, settings, bestScore, istErste
 
       <Steuerkreuz onRichtung={schritt} aktiv={!z.vorbei} kompakt />
 
-      {/* Das Spielziel steht immer da, die Zeichenerklärung nur, wenn Platz ist — dieselbe
-          Aufteilung wie in den anderen Spielen. */}
-      <div className="max-w-sm text-center text-gedaempft">
-        <p className="text-xs">Wischen: gleiten. Kreuz: ein Feld. Felsen bremsen, Löcher und Kometen kosten Zeit.</p>
-        <p className="nur-bei-platz mt-1 text-sm">Pfeiltasten gleiten, das Kreuz unten geht Feld für Feld.</p>
-      </div>
+      <p className="hinweis">Wischen gleitet, das Kreuz geht ein Feld.</p>
 
       <p className="sr-only" aria-live="polite">
         Welle {z.welle}, {z.sterne.length} {z.sterne.length === 1 ? 'Stern' : 'Sterne'} übrig, {z.punkte} Punkte

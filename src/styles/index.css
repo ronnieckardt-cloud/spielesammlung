@@ -2043,3 +2043,115 @@ html.eigenstaendig body {
   animation: seek-ploppt 320ms ease-out both;
 }
 .seek-hell { animation: seek-hell 200ms ease-out both; }
+
+/* ══ Spiele mit gemalter Welt dahinter (core/Kulisse.tsx) ══
+
+   Schrift und Flächen müssen auf einem bunten Grund anders aussehen als auf dem dunklen: hell mit Schatten, Knöpfe
+   durchscheinend dunkel. Das steht hier einmal, statt in jedem Spiel. Die Farbtokens werden nur innerhalb der
+   Spielseite umgesetzt, die Hülle merkt davon nichts. */
+.mit-kulisse {
+  position: relative;
+  isolation: isolate;
+  --color-text: #ffffff;
+  --color-gedaempft: rgba(255, 255, 255, 0.92);
+  --color-flaeche: rgba(12, 16, 40, 0.76);
+  --color-flaeche-hoch: rgba(255, 255, 255, 0.13);
+  --color-rand: rgba(255, 255, 255, 0.34);
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+.mit-kulisse .spielbuehne::before {
+  display: none;
+}
+.mit-kulisse .spielbrett-rahmen {
+  /* Deckend: Auf dem Tablet reicht das Brett bis in die Landschaft, und die schiene sonst zwischen den Steinen durch. */
+  background-color: var(--brett, #141b3f);
+  box-shadow:
+    0 0 0 4px var(--rahmen, rgba(255, 255, 255, 0.85)),
+    0 6px 0 4px var(--rahmen-tief, rgba(0, 0, 0, 0.35)),
+    0 18px 34px -6px rgba(0, 0, 0, 0.6);
+}
+.mit-kulisse [aria-label='Steuerkreuz'] button {
+  background: rgba(12, 16, 40, 0.5);
+  border-radius: 0.9rem;
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+.mit-kulisse .glanzstein {
+  background-image: linear-gradient(155deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 42%, rgba(0, 0, 0, 0.2));
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -4px 0 rgba(0, 0, 0, 0.24),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+  text-shadow: none;
+}
+/* Eine Zeile Hilfe unter dem Spiel. Auf der bemalten Welt braucht sie einen eigenen Grund. */
+.mit-kulisse .hinweis {
+  max-width: 24rem;
+  border-radius: 999px;
+  background: rgba(12, 16, 40, 0.62);
+  padding: 0.35rem 0.9rem;
+  text-align: center;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  font-weight: 700;
+  color: #ffffff;
+}
+.mit-kulisse .hinweis:empty {
+  background: none;
+}
+/* „Tippe, um zu steigen!" — steht mitten im Feld, bis die erste Eingabe kommt. */
+.startschild {
+  z-index: 20;
+  top: 74%;
+  left: 50%;
+  translate: -50% 0;
+  border-radius: 999px;
+  border: 2px solid #ffffff;
+  background: rgba(12, 16, 40, 0.82);
+  padding: 0.5rem 1rem;
+  font-size: 0.95rem;
+  font-weight: 900;
+  white-space: nowrap;
+  color: #ffffff;
+  pointer-events: none;
+}
+/* Star Dash: Hier hielte ein Wisch an. */
+@keyframes landung {
+  from { opacity: 0; }
+}
+.landung {
+  border: 2px dashed rgba(190, 225, 255, 0.75);
+  animation: landung 180ms ease-out both;
+}
+
+/* Pair Up: Karten mit Muster und Wappen statt eines Fragezeichens. */
+.mit-kulisse .karte-rueckseite {
+  background:
+    radial-gradient(circle at 50% 50%, #ffd76a 0 9%, #8a4a00 9.5% 11%, #4a1d96 11.5% 24%, transparent 24.5%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.14) 0 2px, transparent 2px 11px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.14) 0 2px, transparent 2px 11px),
+    linear-gradient(155deg, #6d5bf6, #4527a0 60%, #311b7a);
+  box-shadow:
+    inset 0 0 0 3px #ffd76a,
+    inset 0 0 0 6px #35197a,
+    0 4px 8px rgba(0, 0, 0, 0.4);
+}
+.mit-kulisse .karte-vorderseite {
+  background: radial-gradient(circle at 50% 42%, #3c4f94, #1a2454 78%);
+  box-shadow:
+    inset 0 0 0 3px #ffe9b0,
+    0 4px 8px rgba(0, 0, 0, 0.4);
+}
+.mit-kulisse .karte-erledigt {
+  opacity: 0.68;
+}
+.mit-kulisse .karte-erledigt .karte-vorderseite {
+  box-shadow: inset 0 0 0 4px #4ade80;
+}
+@keyframes karte-freude {
+  0%, 100% { scale: 1; }
+  45% { scale: 1.12; }
+}
+.mit-kulisse .karte-erledigt { animation: karte-freude 420ms ease-out 260ms; }

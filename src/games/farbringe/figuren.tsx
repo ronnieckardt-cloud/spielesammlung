@@ -11,6 +11,32 @@ import type { Ring, Wechsler } from './logik';
  * wissen, dass y auf dem Bildschirm nach unten wächst.
  */
 
+const HIMMEL = [['#2a2f7e', '#0f4c81', '#1d8a8f'], ['#2d1b69', '#5b2a86', '#b0478f'], ['#0b1b4d', '#164a7a', '#2f9c83'], ['#1c1147', '#46217a', '#7d2e6f'], ['#071233', '#10315e', '#35538f']] as const;
+
+/** Der Himmel hinter den Ringen: je Etappe andere Farben, Wolken und Sterne ziehen langsamer vorbei als die Ringe. */
+export function Himmel({ hoehe, etappe, breite, sicht }: { hoehe: number; etappe: number; breite: number; sicht: number }) {
+  const [a, b, c] = HIMMEL[(etappe - 1) % HIMMEL.length]!;
+  const lage = (y: number, tempo: number, umlauf: number) => ((y + hoehe * tempo) % umlauf) - 20;
+  return (
+    <g>
+      <defs>
+        <linearGradient id={`ringrise-himmel-${etappe % HIMMEL.length}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={a} /><stop offset="0.6" stopColor={b} /><stop offset="1" stopColor={c} />
+        </linearGradient>
+      </defs>
+      <rect x={-breite / 2} width={breite} height={sicht} fill={`url(#ringrise-himmel-${etappe % HIMMEL.length})`} />
+      <g fill="#fff">
+        {Array.from({ length: 26 }, (_, i) => (
+          <circle key={i} cx={((i * 61.8) % breite) - breite / 2} cy={lage(i * 37.3, 0.12, sicht + 40)} r={0.3 + (i % 4) * 0.18} opacity={0.35 + (i % 3) * 0.2} />
+        ))}
+      </g>
+      {[[-34, 20, 1], [30, 92, 0.8], [-22, 160, 0.7], [38, 214, 1.1]].map(([x, y, s], i) => (
+        <path key={i} transform={`translate(${x} ${lage(y!, 0.35, 260)}) scale(${s})`} d="M-15,5 a5,5 0 0 1 3,-9 a8,8 0 0 1 15,-2 a6,6 0 0 1 9,5 a4,4 0 0 1 1,6 Z" fill="#fff" opacity="0.13" />
+      ))}
+    </g>
+  );
+}
+
 /** Ein Viertelbogen als SVG-Pfad um (0,0), von Winkel `a` bis `b` (Bogenmaß). */
 function bogenPfad(halbmesser: number, a: number, b: number): string {
   // y wird negiert: Welt zeigt nach oben, SVG nach unten.
@@ -104,6 +130,9 @@ export function Farbring({ ring }: { ring: Ring }) {
         />
       ))}
 
+      {/* Ein Lichtstreif innen macht aus dem flachen Band einen runden Reif. */}
+      <circle r={ring.halbmesser - RING_STRICH * 0.24} fill="none" stroke="#ffffff" strokeWidth={RING_STRICH * 0.16} opacity={0.35} />
+
       {/* Die Mitte jedes Bogens: Wer die Raute zwischen den Strichen unten
           durchlässt, fliegt „mitten" durch. */}
       {FARBEN.map((f, i) => {
@@ -175,7 +204,9 @@ export function Kugel({ farbIndex }: { farbIndex: number }) {
   const f = farbe(farbIndex);
   return (
     <g>
+      <circle r={KUGEL_R + 6} fill={f.hex} opacity={0.16} />
       <circle r={KUGEL_R} fill={f.hex} />
+      <path d={`M${-KUGEL_R * 0.9},${KUGEL_R * 0.4} A${KUGEL_R},${KUGEL_R} 0 0 0 ${KUGEL_R * 0.9},${KUGEL_R * 0.4} A${KUGEL_R * 1.3},${KUGEL_R * 1.3} 0 0 1 ${-KUGEL_R * 0.9},${KUGEL_R * 0.4} Z`} fill="#000" opacity={0.25} />
       {/* Lichtpunkt oben links — dieselbe Lichtrichtung wie überall sonst. */}
       <circle cx={-KUGEL_R * 0.32} cy={-KUGEL_R * 0.34} r={KUGEL_R * 0.3} fill="#ffffff" opacity={0.65} />
       <circle

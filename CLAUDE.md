@@ -5050,6 +5050,22 @@ Wortschatz (16 Themen, jedes Wort mit einer Frage), `logik.ts` baut die Gitter, 
 - **Noch offen: Der Server kennt das Spiel nicht** (`spiel_katalog`), wie Mini Golf. Danach `duellFaehig: true`, `level` wertet es aus.
 - Prüfhaken: `__seekLevel = 12`, `__seekStand()`.
 
+## Die gemalten Welten (`core/Kulisse.tsx`)
+
+Sechzehn ältere Spiele liegen vor einer gemalten Landschaft statt auf dunklem Grund. Ein Spiel braucht dafür zwei Dinge: die Klasse
+`mit-kulisse` an seiner `spielseite` und `<Kulisse art="…" />` als erstes Kind.
+
+- `.mit-kulisse` in `index.css` stellt Farbtokens, Brettrahmen und Tasten um. Das Brett ist **deckend** (`--brett`, je Spiel): Auf dem
+  Tablet reicht es bis in die Landschaft, die sonst zwischen den Steinen durchschien.
+- Text unter dem Spiel bekommt `.hinweis` (eigener dunkler Grund), höchstens ein bis zwei kurze Zeilen und nie Tastenhinweise.
+- **Snake Rush gleitet** (`gleitend` in `geometrie.ts`, rein, getestet). Die Logik rückt weiter feldweise; `Gleitschlange` rechnet
+  dazwischen und rendert als einziges in jedem Bild.
+- **Snake Rush und Ring Rise warten auf die erste Eingabe** (`los`). Bei Ring Rise war die Runde vorher vorbei, ehe man hinsah.
+- **Bubble Pop:** Der Treffer wird beim Loslassen gerechnet, wirkt aber erst nach dem Flug (höchstens 380 ms). Solange ist alles
+  gesperrt (`flugRef`), sonst rechnete ein zweiter Schuss mit dem alten Feld.
+- **Star Dash** zeigt blasse Ringe, wo ein Wisch in jede Richtung enden würde. Auf dem Tablet sind Zahlen (Merge Up) und Teile
+  (Block Burst) größer.
+
 ## Befehle
 
 ```bash

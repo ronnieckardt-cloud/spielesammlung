@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { useInput } from '../../core/useInput';
 import { Steuerkreuz } from '../../core/Steuerkreuz';
 import { sfx } from '../../core/sfx';
@@ -422,7 +423,8 @@ export function MergeUp({ onScore, onGameOver, settings, bestScore, istErsteRund
     .join('. ');
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3 spielseite">
+    <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3 spielseite mit-kulisse [--brett:#2b1b55]">
+      <Kulisse art="berge" />
       <output
         aria-live="off"
         key={z.punkte}
@@ -537,7 +539,8 @@ export function MergeUp({ onScore, onGameOver, settings, bestScore, istErsteRund
                       backgroundColor: kachelFarbe(feld),
                       color: kachelTextFarbe(feld),
                       // Große Zahlen brauchen kleinere Schrift, sonst passen sie nicht.
-                      fontSize: wertVonStufe(feld) >= 1024 ? '1.1rem' : wertVonStufe(feld) >= 128 ? '1.4rem' : '1.7rem',
+                      // `cqmin` misst an der Bühne: So wachsen die Zahlen auf dem iPad mit der Kachel.
+                      fontSize: wertVonStufe(feld) >= 1024 ? '6.4cqmin' : wertVonStufe(feld) >= 128 ? '8.4cqmin' : '10.5cqmin',
                       // Die frisch dazugelegte Kachel ploppt auf — das dritte
                       // der drei Ereignisse, und das einzige, das keinen Weg
                       // zurücklegt. `scale` als eigene Eigenschaft, damit es
@@ -610,12 +613,7 @@ export function MergeUp({ onScore, onGameOver, settings, bestScore, istErsteRund
         />
       </div>
 
-      <p className="nur-bei-platz max-w-sm text-center text-xs text-gedaempft">
-        Pfeiltasten, Wischen oder die Knöpfe schieben alle Kacheln. Zwei
-        gleiche verschmelzen zur doppelten. Ziel ist die 2048 — danach darfst
-        du weiterspielen. Joker gibt es für jede neue Bestkachel ab der{' '}
-        {wertVonStufe(MEILENSTEIN_AB)}: einen Zug zurück oder eine Kachel weg.
-      </p>
+      <p className="nur-bei-platz hinweis">Wische: Zwei gleiche Kacheln werden zur doppelten. Ziel ist die 2048.</p>
 
       <p className="sr-only" aria-live="polite">
         {hammerModus
