@@ -21,6 +21,7 @@ import { kistenschieben } from '../games/kistenschieben';
 import { laufen } from '../games/laufen';
 import { radfahren } from '../games/radfahren';
 import { minigolf } from '../games/minigolf';
+import { turmbau } from '../games/turmbau';
 
 /**
  * Die einzige Liste aller Spiele. Ein neues Spiel wird hier eingetragen —
@@ -49,6 +50,7 @@ export const spiele: readonly GameApi[] = [
   laufen,
   radfahren,
   minigolf,
+  turmbau,
 ];
 
 export function spielFinden(id: string): GameApi | undefined {

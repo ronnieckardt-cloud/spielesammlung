@@ -182,6 +182,7 @@ gelbe Kreisfigur, keine originalen Steinfarben.
 | `laufen` | Dash City |
 | `radfahren` | Flow MTB |
 | `minigolf` | Mini Golf |
+| `turmbau` | Tower Stack |
 
 Die `id` bleibt immer die alte, deutsche — daran hängt die Bestenliste in
 `localStorage`. Nur `title` ändert sich, sonst nichts.
@@ -387,7 +388,7 @@ Reihenfolge nach Aufwand und Abwechslung:
 12. ✅ Pair Up — Kartenpaare aufdecken. **Nicht** „Memory Match": „Memory"
     ist in Deutschland ein eingetragener Markenname für genau dieses Spiel,
     und hier gilt die Regel oben (Prinzip frei, Name nicht).
-13. Tower Stack — schwingende Blöcke stapeln, Überstand fällt weg.
+13. ✅ Tower Stack — schwingende Blöcke stapeln, Überstand fällt weg. Siehe eigenen Abschnitt.
 14. Tap Rhythm — im Takt tippen.
 15. Sudoku Junior — 4×4 und 6×6 statt 9×9.
 16. Flow Connect — gleichfarbige Punkte verbinden, ohne sich zu kreuzen.
@@ -4995,6 +4996,23 @@ Vier Plätze (Garten, Strand, Winter, Nacht) mit je sechs Bahnen, in 3-D. Intern
 - Benutzt Himmel, Bäume und Nachbearbeitung aus Palm Drive, Flow MTB und Dash City mit.
 - **Noch offen: Der Server kennt das Spiel nicht**, es fehlt die Zeile in `spiel_katalog`. Danach `duellFaehig: true` setzen.
 - Prüfhaken: `__golfStart = { platz, bahn }`, `__golfStand()`, `__golfQualitaet = 0…3`, `__golfInfo = {}`.
+
+## Tower Stack — Besonderheiten
+
+Stockwerke gleiten herein, ein Tipp setzt sie ab, der Überstand bricht ab. Interne `id` ist `turmbau`. `logik.ts` und `bot.ts` sind
+rein, `szene.ts`, `stock3d.ts`, `insel3d.ts` kennen three.js und werden nachgeladen.
+
+- **Kein Zufall.** Seite, Bewegung und Tempo folgen aus der Nummer des Stockwerks. Die Lage hängt nur am zurückgelegten Weg
+  (`versatz`), nicht an der Bildrate.
+- Alle zehn Stockwerke eine neue Etappe: anderer Baustil, anderer Himmel, bis Etappe 5 je eine neue Bewegung.
+- **Drei genaue in Folge bringen einen Joker**, ein Vorrat für zwei Dinge: Anbau (breiter) oder Zeitlupe (vier Stockwerke).
+- Gemessen (`bot.ts`, Median): 110 ms daneben 22 Stockwerke, 60 ms 51. Klug eingesetzte Joker bringen rund die Hälfte mehr als keine,
+  sofort verbrauchte deutlich weniger.
+- Gesetzt wird beim **Berühren**. Ein Doppeltipp zählt nicht, solange das nächste Stockwerk noch am Rand steht.
+- Das Wandmuster hängt am Stockwerk (`von` in der Meldung): Der Schnitt geht durch die Fenster, beide Teile passen zusammen.
+- **Die Zeit des ersten Bildes kann negativ sein** (Zeitstempel vor dem Ende des Aufbaus). Das blies ein Stockwerk riesig auf.
+- **Noch offen: Der Server kennt das Spiel nicht** (`spiel_katalog`), wie Mini Golf.
+- Prüfhaken: `__turmStart = { hoehe, breite, joker, serie, weg (hält an) }`, `__turmStand()`, `__turmQualitaet`, `__turmInfo = {}`.
 
 ## Befehle
 
