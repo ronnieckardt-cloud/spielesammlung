@@ -89,6 +89,10 @@ function versuch(level: number, thema: Thema, p: Plan, saat: number): Raetsel | 
   }
   const loesung = laengen.get(frei);
   if (!loesung) return null;
+  // Lauter waagerechte Wörter liest man einfach ab. Sind schräge oder verkehrte erlaubt, müssen auch welche da sein.
+  const schritte = new Set(plaetze.map((q) => q.felder[1]! - q.felder[0]!));
+  const schraeg = [...schritte].some((s) => Math.abs(s) !== 1 && Math.abs(s) !== p.breite);
+  if (schritte.size < Math.min(3, p.richtungen) || (p.richtungen > 2 && !schraeg) || (p.richtungen > 4 && ![...schritte].some((s) => s === -1 || s === -p.breite))) return null;
   const rest = gitter.flatMap((b, i) => (b === null ? [i] : []));
   rest.forEach((x, k) => (gitter[x] = loesung.wort[k]!));
   // Zufällig entstandene Wörter, die in keinem Kinderspiel stehen sollen.
