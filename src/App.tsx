@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { spielFinden } from './core/registry';
 import { sfxEinstellen } from './core/sfx';
 import type { Einstellungen } from './core/types';
@@ -20,6 +20,9 @@ import { einstellungenLesen, einstellungenSchreiben } from './shell/speicher';
 import { abgleichen, duelleHolen, kontoBeobachten, kontoLaden } from './shell/konto';
 import type { Duell, Konto } from './shell/konto';
 
+/** Weimar rechnet seinen ganzen Stadtplan beim Laden aus. Das soll den Start der App nicht bremsen. */
+const LeapCitySeite = lazy(() => import('./leapcity/LeapCitySeite').then((q) => ({ default: q.LeapCitySeite })));
+
 /**
  * Die Hülle. Sie entscheidet, was zu sehen ist, und hält die Einstellungen.
  * Welche Ansicht gerade dran ist, steht in der Adresszeile (#/spiel/xyz) —
@@ -30,6 +33,7 @@ export type Ansicht =
   | { art: 'menue' }
   | { art: 'abenteuer' }
   | { art: 'palmdrive' }
+  | { art: 'leapcity' }
   | { art: 'spiele' }
   | { art: 'fortschritt' }
   | { art: 'mehr' }
@@ -49,6 +53,7 @@ function ansichtAusAdresse(): Ansicht {
   }
   if (teile[0] === 'abenteuer') return { art: 'abenteuer' };
   if (teile[0] === 'palmdrive') return { art: 'palmdrive' };
+  if (teile[0] === 'leapcity') return { art: 'leapcity' };
   if (teile[0] === 'spiele') return { art: 'spiele' };
   if (teile[0] === 'fortschritt') return { art: 'fortschritt' };
   if (teile[0] === 'mehr') return { art: 'mehr' };
@@ -70,6 +75,8 @@ function adresseFuer(ansicht: Ansicht): string {
       return '#/abenteuer';
     case 'palmdrive':
       return '#/palmdrive';
+    case 'leapcity':
+      return '#/leapcity';
     case 'spiele':
       return '#/spiele';
     case 'fortschritt':
@@ -218,6 +225,10 @@ export default function App() {
     return <KuestenstadtSeite einstellungen={einstellungen} onZurueck={zumMenue} />;
   }
 
+  if (ansicht.art === 'leapcity') {
+    return <Suspense fallback={<div className="flex-1" style={{ background: 'linear-gradient(180deg,#27516b,#d98f4a)' }} />}><LeapCitySeite einstellungen={einstellungen} onZurueck={zumMenue} /></Suspense>;
+  }
+
   if (ansicht.art === 'duell') {
     return (
       <Duellrunde
@@ -278,6 +289,7 @@ export default function App() {
             onAlleSpiele={() => zeige({ art: 'spiele' })}
             onAbenteuer={() => zeige({ art: 'abenteuer' })}
             onPalmDrive={() => zeige({ art: 'palmdrive' })}
+            onLeapCity={() => zeige({ art: 'leapcity' })}
             onKonto={zumKonto}
           />
         );

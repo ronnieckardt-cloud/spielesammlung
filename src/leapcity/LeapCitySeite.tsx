@@ -1,0 +1,717 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { GameProps } from '../core/types';
+import { leapCityLesen, leapCitySchreiben } from '../shell/speicher';
+import { GESCHICHTE, auftragTakt, auftritteVon, ereignis, gelesen, laufAnfang, nochmal, rennauftrag, sprungauftrag, zielOrte, type Auftrag, type Lauf, type Meldung, type Passiert, type Zeile } from './auftrag';
+import { KEINE, ausDemWasser, heldAmStart, landeOrt, standHoehe, takt, tempo, type Eingabe, type Held } from './bewegung';
+import { DINGE } from './dinge';
+import { Fundbuch } from './Fundbuch';
+import { Karte, type Zeichen } from './Karte';
+import { KAMPF_LEER, WERTE, kampfNah, kampfTakt, nahesterRobo, robosSetzen, type Kampf, type RoboArt } from './kampf';
+import { klangBauen, type Klang } from './klang';
+import { Kleiderschrank } from './Kleiderschrank';
+import type { Garderobe, Stueck } from './kleider';
+import { outfitAus } from './kleider';
+import { koerperAmStart, koerperTakt } from './koerper';
+import { LAENGE, verkehrAmStart, verkehrTakt, wagenDach, wagenNah, wagenOrt } from './leben';
+import { stueckFuer } from './musik';
+import { AUSSICHTEN, BLAETTER, BUDEN, RENNEN, SEITEN, SPRUENGE, TALER, sprungSterne, type Bude, type Ort } from './orte';
+import { PERSONEN, person, personOrt, steckbrief, type PersonId } from './personen';
+import { PLAETZE, bodenHoehe, ortsName, strahl, viertel } from './stadt';
+import { BISSEN_LANG, FAEHIGKEITEN, SCHWEREN, STAND_NEU, anziehen, gehoert, koennen, kaufen, lebenMax, lernbar, medaille, neuGewonnen, outfitVon, punkteFrei, standBereinigen, stufe, type Bissen, type Schwere, type Stand } from './stand';
+import type { Bild, szeneBauen } from './szene';
+
+type Szene = Awaited<ReturnType<typeof szeneBauen>>;
+type Tafel = null | 'pause' | 'karte' | 'koennen' | 'kleider' | 'fundbuch' | 'optionen' | 'mitwirkende' | 'neu' | 'schwere';
+type Haken = { __leapStart?: { held?: Partial<Held>; tag?: number; regen?: number; gier?: number; nick?: number; halt?: number; spiel?: boolean; lauf?: string; stufe?: number; kampf?: RoboArt[]; stand?: Partial<Stand>; stick?: [number, number]; knopf?: boolean; tafel?: Tafel; uhr?: number; ereignis?: number; dunkel?: number; hand?: Bissen['art'] }; __leapStand?: () => unknown; __leapSetze?: (q: NonNullable<Haken['__leapStart']>) => void };
+const G = globalThis as Haken;
+const TAG_LANG = 1200;
+const MEDAILLE = ['', 'Bronze', 'Silber', 'Gold'];
+const weit = (a: Ort, b: Ort) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const flach = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+const wer = (q: Zeile['wer']): { farbe: string; rolle: string } => (q === 'Juno' ? { farbe: '#6fe8ff', rolle: 'am Funk' } : q === 'Flo' ? { farbe: '#ffb648', rolle: 'das bist du' } : steckbrief(q));
+const BRUNNEN = [{ x: 2, z: -15 }, { x: -20, z: 200 }];
+/** Welche Blätter man auf dem Plan sieht: alle im Umkreis der Aussichten, die man schon bestiegen hat. */
+const blaetterAufPlan = (s: Stand) => { const oben = AUSSICHTEN.filter((a) => s.aussichten.includes(a.id)); return BLAETTER.filter((b) => !s.blaetter.includes(b.id) && oben.some((a) => flach(a, b) < 175)); };
+
+/** Wie weit man von hier aus in eine Richtung sieht, bis ein Haus, ein Marktstand oder ein Kübel im Weg steht. */
+const freieSicht = (h: Ort) => {
+  const imWeg = DINGE.filter((d) => flach(d, h) < 9 && (d.art === 'stand' || d.art === 'schirm' || (d.y1 > h.y + 0.5 && d.y0 < h.y + 2)));
+  return (a: number) => imWeg.reduce((w, d) => { const [c, s] = [Math.cos(a), Math.sin(a)]; const [dx, dz] = [d.x - h.x, d.z - h.z]; const [vor, quer] = [dx * c + dz * s, Math.abs(-dx * s + dz * c)]; const breit = Math.max(d.b, d.t) / 2; return vor > 0.4 && quer < breit + 0.6 ? Math.min(w, Math.max(0, vor - breit)) : w; }, strahl(h.x, h.y + 1.3, h.z, Math.cos(a), 0, Math.sin(a), 7)?.weit ?? 7);
+};
+
+type Angebot = { art: 'rennen' | 'sprung' | 'bude' | 'laden' | 'reden'; id: string; titel: string; text: string };
+type Ui = {
+  leben: number; stufe: number; xp: number; ziel: string; tipp: string; titel: string; weit: number | null; zaehler: string; frist: number | null; ort: string; taler: number; bissen: { art: Bissen['art']; rest: number } | null;
+  modus: Held['modus']; kampf: boolean; combo: number; fluss: number; reden: { zeile: Zeile; letzte: boolean; wahl: { text: string; antwort: Zeile }[] | null } | null; angebot: Angebot | null; droht: boolean; konter: boolean; ladung: number; luftspruenge: number;
+};
+type Meld = { nr: number; text: string; klein?: string; gross?: boolean };
+
+const Knopf = ({ children, onClick, stark, disabled }: { children: ReactNode; onClick: () => void; stark?: boolean; disabled?: boolean }) => (
+  <button type="button" disabled={disabled} onClick={onClick} className="w-full rounded-xl px-5 text-left text-lg font-semibold transition-transform active:scale-[.97] disabled:opacity-40" style={{ minHeight: 52, touchAction: 'manipulation', background: stark ? '#ffb648' : 'rgba(12,28,36,.72)', color: stark ? '#17232a' : '#fff', border: stark ? 'none' : '1px solid rgba(255,255,255,.16)' }}>{children}</button>
+);
+const Muenze = ({ className }: { className?: string }) => <svg viewBox="0 0 24 24" className={className} aria-hidden="true"><circle cx="12" cy="12" r="10.500" fill="#f0b93a" stroke="#b77d14" strokeWidth="1.500" /><circle cx="12" cy="12" r="7.500" fill="none" stroke="#d39a22" strokeWidth="1.400" /><path d="M8 14.500c1-5 5-6 7.500-3.500M16 7.500v4h-4" fill="none" stroke="#8a5a0a" strokeWidth="1.900" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+
+/**
+ * LEAP CITY: verbindet die reine Spiellogik mit Szene, Klang und Fingern. Während des Laufens zeichnet React nicht mit; die
+ * Anzeige wird achtmal je Sekunde erneuert, und nur, wenn sich etwas geändert hat.
+ */
+export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: GameProps['settings']; onZurueck: () => void }) {
+  const leinwand = useRef<HTMLCanvasElement>(null);
+  const szene = useRef<Szene | null>(null);
+  const klang = useRef<Klang | null>(null);
+  const pfeil = useRef<HTMLDivElement>(null);
+  const stickBild = useRef<HTMLDivElement>(null);
+  const [bereit, setBereit] = useState<'laden' | 'da' | 'fehler'>('laden');
+  const [gebaut, setGebaut] = useState(0);
+  const [spielt, setSpielt] = useState(false);
+  const [tafel, setTafel] = useState<Tafel>(null);
+  const [stand, setStandBild] = useState<Stand>(() => standBereinigen({ ...(leapCityLesen() as object | null), ...G.__leapStart?.stand }));
+  const [probe, setProbe] = useState<Garderobe>(stand.an);
+  const [ui, setUi] = useState<Ui | null>(null);
+  const [meld, setMeld] = useState<Meld | null>(null);
+  const [plausch, setPlausch] = useState<Zeile | null>(null);
+  const uiAlt = useRef('');
+  const r = useRef({
+    held: heldAmStart(), uhr: { rest: 0 }, kampf: KAMPF_LEER() as Kampf, wagen: verkehrAmStart(), koerper: koerperAmStart(), lauf: null as Lauf | null, zeile: 0, antwort: null as Zeile | null, leben: 100, ruhe: 9, zeit: 0, tag: 0.05, regen: 0, dunkel: 0, sterne: 0,
+    gier: 0, nick: -0.08, schau: 9, stick: { id: -1, x0: 0, y0: 0, x: 0, y: 0 }, blick: { id: -1, x: 0, y: 0 }, knopf: false, knopfId: -1, sturz: false, schlag: false, weich: false, salto: 0, rolle: 0, stampf: 0, geladen: false,
+    tasten: new Set<string>(), ereignisNr: Math.floor(stand.ereignisse) + 1, ereignisIn: 45, zufall: null as Auftrag | null, zufallRest: 0, marke: null as Ort | null, aua: 0, gefunden: new Set([...stand.blaetter, ...stand.seiten]), sperre: null as string | null, meldNr: 0,
+    talerWeg: new Set<number>(), talerKette: 0, talerUhr: 0, bissen: null as Bissen | null, hand: 0, gesprochen: {} as Partial<Record<PersonId, number>>, plauschBei: null as PersonId | null, gekauft: {} as Passiert, schwung: 0, lande: null as Bild['lande'], bildNr: 0, fehl: 0, glocke: -1, seite: 0,
+  }).current;
+  const standRef = useRef(stand);
+  const spieltRef = useRef(false);
+  const tafelRef = useRef<Tafel>(null);
+  spieltRef.current = spielt;
+  tafelRef.current = tafel;
+
+  const setStand = useCallback((s: Stand) => { standRef.current = s; setStandBild(s); leapCitySchreiben(s); }, []);
+  const melden = useCallback((text: string, klein?: string, gross?: boolean) => { const nr = ++r.meldNr; setMeld({ nr, text, ...(klein ? { klein } : {}), ...(gross ? { gross } : {}) }); window.setTimeout(() => setMeld((m) => (m?.nr === nr ? null : m)), Math.max(gross ? 3800 : 2300, 900 + (klein?.length ?? 0) * 58)); }, [r]);
+  const ton = useCallback((n: Parameters<Klang['an']>[0], k = 0) => klang.current?.an(n, k), []);
+  /** Erfahrung, Taler (nach Schwierigkeit) und was sich sonst im Stand ändert. */
+  const verdienen = useCallback((xp: number, dazu: Partial<Stand> = {}, taler = 0) => {
+    const alt = standRef.current;
+    const neu = { ...alt, ...dazu, xp: alt.xp + xp, taler: (dazu.taler ?? alt.taler) + Math.round(taler * SCHWEREN[alt.schwer].taler), zeit: ((r.tag % 1) + 1) % 1 };
+    setStand(neu);
+    if (stufe(neu.xp).stufe > stufe(alt.xp).stufe) window.setTimeout(() => { melden(`Stufe ${stufe(neu.xp).stufe}`, 'Neue Fähigkeit im Pausenmenü', true); ton('geschafft'); }, 1200);
+    const offen = neuGewonnen(alt, neu)[0];
+    if (offen) window.setTimeout(() => { melden(`Gewonnen: ${offen.name}`, 'Anprobieren im Kleiderschrank', true); ton('kauf'); }, 4300);
+  }, [melden, r, setStand, ton]);
+
+  const beginnen = useCallback((a: Auftrag) => {
+    r.lauf = laufAnfang(a); r.zeile = 0; r.antwort = null; r.kampf = KAMPF_LEER(); r.gekauft = {};
+    // Drei Kapitel haben ihre eigene Stunde.
+    if (a.id === 'g8') r.tag = Math.floor(r.tag) + 0.5; if (a.id === 'g9') r.tag = Math.floor(r.tag) + 0.3; if (a.id === 'g10') r.tag = Math.floor(r.tag) + 0.47;
+    melden(a.titel, undefined, true); if (!a.id.startsWith('s-')) ton('scratch');
+  }, [melden, r, ton]);
+
+  const losgehen = useCallback((neu: boolean, schwer?: Schwere) => {
+    klang.current ??= klangBauen();
+    klang.current?.wecken();
+    const alt = standRef.current;
+    const s: Stand = neu ? { ...STAND_NEU, begonnen: true, schwer: schwer ?? 1, musik: alt.musik, effekte: alt.effekte, blick: alt.blick } : alt;
+    klang.current?.laut(einstellungen.sound ? s.musik : 0, einstellungen.sound ? s.effekte : 0);
+    if (neu) { setStand(s); r.gefunden = new Set(); szene.current?.anziehen(outfitVon(s)); }
+    const g = GESCHICHTE[s.geschichte];
+    // Weiter geht es ein paar Schritte vor der nächsten Szene, sonst auf dem Markt.
+    const start = neu ? { x: 9, y: 0, z: 7 } : g ? { x: g.start.x + (g.start.x > 0 ? -12 : 12), y: 0, z: g.start.z + 6 } : { x: 9, y: 0, z: 7 };
+    r.held = heldAmStart({ x: start.x, z: start.z, y: bodenHoehe(start.x, start.z, 3), modus: 'boden', blick: neu ? Math.PI : Math.atan2((g?.start.z ?? 0) - start.z, (g?.start.x ?? -20) - start.x) });
+    Object.assign(r, { gier: r.held.blick, nick: 0.02, leben: lebenMax(s), kampf: KAMPF_LEER(), lauf: null, zufall: null, tag: neu ? 0.04 : s.zeit, talerWeg: new Set<number>(), bissen: null, ereignisIn: 60, sperre: null, koerper: koerperAmStart() });
+    setPlausch(null);
+    setTafel(null);
+    setSpielt(true);
+    if (neu) beginnen(GESCHICHTE[0]!);
+  }, [beginnen, einstellungen.sound, r, setStand]);
+
+  // --- Szene laden, Schleife ---
+  useEffect(() => {
+    const c = leinwand.current;
+    if (!c) return;
+    let [weg, bild, alt] = [false, 0, 0];
+    let naechsteUi = 0;
+    const start = G.__leapStart;
+    void Promise.all([import('./szene').then((q) => { q.leuteBestellen(); return q; }), import('./held3d').then((q) => q.heldVorbereiten(outfitVon(standRef.current)))]).then(async ([{ szeneBauen: bauen }]) => {
+      if (weg) return;
+      setGebaut(0.15);
+      await new Promise((q) => setTimeout(q, 30));
+      const fertige = await bauen(c, outfitVon(standRef.current), { ruhig: einstellungen.reducedMotion, fortschritt: (t) => { if (!weg) setGebaut(0.15 + t * 0.5); } });
+      if (weg) { fertige.aufraeumen(); return; }
+      szene.current = fertige;
+      await fertige.vorbereiten((t) => { if (!weg) setGebaut(0.65 + t * 0.33); });
+      if (weg) return;
+      const messen = () => szene.current?.groesse(c.clientWidth, c.clientHeight);
+      messen();
+      const ro = new ResizeObserver(messen);
+      ro.observe(c);
+      if (start?.spiel) {
+        const a = GESCHICHTE.find((q) => q.id === start.lauf) ?? null;
+        r.held = heldAmStart({ y: 0, modus: 'boden', ...(a ? { ...a.start } : { x: 0, z: 0 }), ...start.held });
+        if (a) { beginnen(a); r.lauf = { ...laufAnfang(a), stufe: start.stufe ?? 0 }; }
+        if (start.kampf) r.kampf = robosSetzen(KAMPF_LEER(), start.kampf, { x: r.held.x + 5, y: r.held.y, z: r.held.z }, 4);
+        r.leben = lebenMax(standRef.current);
+        spieltRef.current = true; setSpielt(true);
+        if (start.tafel) setTafel(start.tafel);
+      } else menueStellen();
+      if (start) { r.gier = start.gier ?? r.gier; r.nick = start.nick ?? r.nick; r.tag = start.tag ?? r.tag; r.regen = start.regen ?? 0; r.schau = start.gier !== undefined ? -1e9 : 9; }
+      // Das erste Bild übersetzt alle Oberflächen. Das darf noch hinter dem Ladebalken geschehen.
+      setGebaut(1);
+      await new Promise((q) => setTimeout(q, 40));
+      if (weg) return;
+      schritt(0.016, start);
+      setBereit('da');
+      alt = performance.now();
+      const schleife = (t: number) => { if (weg) return; bild = requestAnimationFrame(schleife); const dt = Math.max(0.001, Math.min(0.05, (t - alt) / 1000)); alt = t; if (document.hidden) return; schritt(dt, start); if (t > naechsteUi) { naechsteUi = t + 120; uiBauen(); } };
+      bild = requestAnimationFrame(schleife);
+      aufraeumen = () => ro.disconnect();
+    }).catch(() => setBereit('fehler'));
+    let aufraeumen = () => {};
+
+    const eingabe = (): Eingabe => {
+      const s = r.stick;
+      const T = r.tasten;
+      let [q, h] = [s.x, -s.y];
+      if (T.has('KeyA') || T.has('ArrowLeft')) q -= 1; if (T.has('KeyD') || T.has('ArrowRight')) q += 1; if (T.has('KeyW') || T.has('ArrowUp')) h += 1; if (T.has('KeyS') || T.has('ArrowDown')) h -= 1;
+      if (start?.stick) [q, h] = start.stick;
+      const l = Math.hypot(q, h); if (l > 1) { q /= l; h /= l; }
+      const [cg, sg] = [Math.cos(r.gier), Math.sin(r.gier)];
+      return { x: cg * h - sg * q, z: sg * h + cg * q, knopf: r.knopf || T.has('Space') || !!start?.knopf, sturz: r.sturz || T.has('ShiftLeft') };
+    };
+
+    function schritt(dtRoh: number, haken: Haken['__leapStart']) {
+      const s = szene.current;
+      if (!s) return;
+      const sd = standRef.current;
+      const umkleide = tafelRef.current === 'kleider';
+      const pause = !spieltRef.current || tafelRef.current !== null;
+      const st = r.lauf?.a.stufen[r.lauf.stufe];
+      const redet = st?.art === 'reden' && (!st.ort || weit(r.held, st.ort) < 9);
+      let dt = haken?.halt !== undefined && r.zeit > haken.halt ? 0 : dtRoh;
+      const echt = dt;
+      if (r.kampf.zeitlupe > 0) dt *= 0.35;
+      r.zeit += tafelRef.current && !umkleide ? 0 : dt;
+      if (haken?.tag === undefined && spieltRef.current && !tafelRef.current) { r.tag += dt / TAG_LANG; const g = Math.floor(r.tag * 4); if (r.glocke >= 0 && g > r.glocke) ton('turmuhr', 1 + (g % 4)); r.glocke = g; }
+      // Regen: alle acht Minuten eine gute Minute lang, nie gleich zu Anfang.
+      if (haken?.regen === undefined) { const w = r.zeit % 480; const soll = spieltRef.current && w > 290 && w < 380 ? 1 : 0; r.regen += Math.max(-dt * 0.08, Math.min(dt * 0.08, soll - r.regen)); }
+      r.sterne = Math.max(0, r.sterne - dt);
+      r.dunkel = haken?.dunkel ?? r.dunkel + ((r.sterne > 0 ? 1 : 0) - r.dunkel) * Math.min(1, dt * 0.8);
+      if (!tafelRef.current) r.wagen = verkehrTakt(r.wagen, spieltRef.current ? r.held : null, dt);
+
+      if (!pause && dt > 0) spielen(dt, echt, redet);
+      else if (!spieltRef.current && !umkleide && haken?.gier === undefined) r.gier = MENUE.gier + Math.sin(r.zeit * 0.06) * 0.16;
+
+      const l = r.lauf;
+      const jetzt = l?.a.stufen[l.stufe];
+      const gegen = spieltRef.current && !umkleide ? partner() : null;
+      r.bildNr++;
+      if (r.bildNr % 2 === 0 || !spieltRef.current) r.lande = spieltRef.current && !redet && !pause && SCHWEREN[sd.schwer].ring ? landeOrt(r.held, eingabe(), koennen(sd, r.bissen)) : null;
+      const nahDran = <T extends { o: Ort }>(q: T[], n: number, bis: number) => q.map((w) => ({ w, d: flach(w.o, r.held) })).filter((w) => w.d < bis).sort((x, y) => x.d - y.d).slice(0, n).map((w) => w.w);
+      const frei = spieltRef.current && !l;
+      const b: Bild = {
+        held: r.held, zusatz: { schlag: r.kampf.schlag, schlagArt: r.kampf.schlagArt, ausweichen: r.kampf.ausweichen, traegt: l?.traegt != null, aua: r.aua, salto: r.salto, rolle: r.rolle }, kampf: r.kampf, wagen: r.wagen, koerper: r.koerper, uhr: haken?.uhr !== undefined ? haken.uhr + r.zeit : r.zeit, tag: r.tag, regen: r.regen, dunkel: r.dunkel,
+        lauf: l, naechster: GESCHICHTE[sd.geschichte] ?? null, ziele: spieltRef.current ? (l ? zielOrte(l) : ziele().slice(0, 1)) : [], angebote: frei ? [...nahDran(RENNEN.map((q) => ({ o: q.start })), 2, 320), ...nahDran(SPRUENGE.map((q) => ({ o: q.von })), 2, 110)].map((q) => q.o).slice(0, r.marke ? 3 : 4).concat(r.marke ? [r.marke] : []) : [],
+        spruenge: frei ? nahDran(SPRUENGE.map((q) => ({ o: q.von, q })), 2, 60).map((w) => w.q) : [], gefunden: r.gefunden, talerWeg: r.talerWeg, lande: r.lande, gier: r.gier, nick: r.nick, dt: Math.max(0.001, dt), menue: !spieltRef.current || umkleide, umkleide: umkleide ? (c!.clientWidth > c!.clientHeight ? { oben: 1, links: 0.46 } : { oben: 1 - Math.min(0.56, 480 / c!.clientHeight), links: 1 }) : null, partner: gegen,
+        hand: jetzt?.art === 'hin' && jetzt.traegt ? jetzt.traegt : haken?.hand ?? (r.hand > 0 && r.bissen ? r.bissen.art : null),
+      };
+      s.zeichnen(b);
+      klingen(pause);
+      const z = b.ziele[0] ?? r.marke;
+      if (pfeil.current) {
+        pfeil.current.style.opacity = z && !pause && !redet ? '1' : '0';
+        if (z) pfeil.current.style.transform = `rotate(${Math.atan2(z.z - r.held.z, z.x - r.held.x) - r.gier}rad)`;
+      }
+    }
+
+    /** Musik und Geräusche der Umgebung folgen Ort, Tageszeit und Tempo. */
+    function klingen(pause: boolean) {
+      const h = r.held;
+      const v = tempo(h);
+      const st = r.lauf?.a.stufen[r.lauf.stufe]?.art;
+      const soll = Math.max(Math.min(1, v / 24), h.fluss * 0.9, st === 'ringe' || st === 'jagd' ? 0.75 : 0);
+      r.schwung += (soll - r.schwung) * 0.02;
+      const t = ((r.tag % 1) + 1) % 1;
+      const nacht = (t > 0.46 && t < 0.72) || r.dunkel > 0.5;
+      const boden = Math.max(0, 1 - h.y / 14);
+      const platz = Math.max(...PLAETZE.map((q) => 1 - Math.max(0, flach(q, h) - q.r) / 40));
+      const kutsche = Math.max(0, ...r.wagen.filter((w) => w.art === 'kutsche' && w.v > 0.5).map((w) => 1 - flach(wagenOrt(w), h) / 34));
+      klang.current?.lage({
+        tempo: v, schwung: r.schwung, luft: h.modus !== 'boden', regen: r.regen, hoehe: h.y, stumm: pause, nacht, leute: Math.max(0, platz) * boden * (nacht ? 0.5 : 1), brunnen: Math.max(0, ...BRUNNEN.map((q) => 1 - flach(q, h) / 22)) * boden, kutsche: kutsche * boden,
+        stueck: stueckFuer({ x: h.x, z: h.z, nacht, kampf: r.kampf.robos.some((q) => q.zustand !== 'aus' && q.zustand !== 'sucht'), park: viertel(h.x, h.z) === 'Park an der Ilm' || viertel(h.x, h.z) === 'Am Horn' }),
+      });
+    }
+
+    /** Wer Flo gerade gegenübersteht. Juno am Funk zählt nicht, dort bleibt die Kamera hinter Flo. */
+    function partner(): Ort | null {
+      if (r.plauschBei) return personOrt(person(r.plauschBei)!, r.zeit);
+      const l = r.lauf;
+      const st = l?.a.stufen[l.stufe];
+      if (!l || st?.art !== 'reden' || !st.ort || weit(r.held, st.ort) > 9) return null;
+      const da = auftritteVon(l, null, r.zeit)[0]?.ort ?? PERSONEN.filter((p) => st.zeilen.some((z) => z.wer === p.id)).map((p) => personOrt(p, r.zeit)).find((o) => weit(o, r.held) < 9);
+      return da && flach(da, r.held) > 0.5 ? da : null;
+    }
+    function ziele(): Ort[] {
+      const g = GESCHICHTE[standRef.current.geschichte];
+      return r.zufall ? [r.zufall.start] : r.marke ? [r.marke] : g ? [g.start] : [];
+    }
+
+    function spielen(dt: number, echt: number, redet: boolean) {
+      const sz = szene.current!;
+      const sd = standRef.current;
+      const schwer = SCHWEREN[sd.schwer];
+      const k = koennen(sd, r.bissen);
+      const e = redet ? { ...KEINE } : eingabe();
+      const passiert: Passiert = { ...r.gekauft, seite: sd.seiten.length };
+      r.gekauft = {};
+      const st = r.lauf?.a.stufen[r.lauf.stufe];
+      r.hand = Math.max(0, r.hand - dt);
+      if (r.bissen) { r.bissen = { ...r.bissen, rest: r.bissen.rest - dt }; if (r.bissen.rest <= 0) r.bissen = null; }
+      // --- Kampf ---
+      const nah = kampfNah(r.kampf, r.held);
+      const uebt = st?.art === 'lernen' && st.was === 'ausweichen';
+      const droht = r.kampf.robos.some((q) => q.zustand === 'holtAus' && Math.hypot(q.x - r.held.x, q.z - r.held.z) < WERTE[q.art].reich + 3);
+      // Der große Knopf weicht am Boden aus, sobald jemand ausholt; sonst springt er.
+      let weich = r.weich || r.tasten.has('KeyQ');
+      if (e.knopf && !r.held.gedrueckt && r.held.modus === 'boden' && (droht || uebt)) { weich = true; r.held = { ...r.held, gedrueckt: true, ladung: -1 }; }
+      const schlag = (r.schlag || r.tasten.has('KeyF')) && !redet;
+      const tritt = schlag && r.kampf.schlag < 0.1;
+      if (tritt) passiert.schlag = 1;
+      const kt = kampfTakt(r.kampf, r.held, { schlag, stampf: r.stampf, ausweichen: weich, staerke: sd.faehig.includes('kraft') ? 1.34 : 1, haerte: schwer.schaden }, dt);
+      if (weich && r.kampf.ausweichen === 0) { passiert.ausweichen = 1; ton('sprung'); if (e.x || e.z) { kt.h.vx = e.x * 15; kt.h.vz = e.z * 15; } }
+      r.kampf = kt.k;
+      r.held = kt.h;
+      r.schlag = r.weich = false; r.stampf = 0;
+      for (const q of kt.ereignisse) {
+        if (q.was === 'treffer') { sz.funken(q.x, q.y, q.z, 'treffer'); ton('schlag', r.kampf.schlagArt); }
+        else if (q.was === 'umgehauen') { sz.funken(q.x, q.y, q.z, 'zerfall'); sz.jubel(); ton('umgehauen'); verdienen(q.art ? WERTE[q.art].xp : 10, {}, q.art === 'koloss' ? 40 : q.art === 'brocken' ? 5 : 2); }
+        else if (q.was === 'aua') { r.leben -= q.schaden ?? 5; r.ruhe = 0; r.aua = 1; sz.funken(q.x, q.y, q.z, 'aua'); ton('aua'); }
+        else if (q.was === 'konter') { ton('konter'); melden('Konter!', 'Der nächste Schlag zählt doppelt'); }
+        else if (q.was === 'ansage') ton('ansage');
+        else if (q.was === 'phase') melden('Jetzt wird es ernst!', 'Achte auf den Schaum');
+        else if (q.was === 'daneben') ton('los');
+      }
+      // --- Bewegung ---
+      const vor = r.held;
+      const bt = takt(r.held, e, k, dt, r.uhr);
+      r.held = bt.h;
+      for (const q of bt.ereignisse) {
+        sz.bewegt(q.was, q.was === 'wasser' ? vor : r.held, q.kraft);
+        switch (q.was) {
+          case 'sprung': case 'gross': passiert.springen = 1; if (q.was === 'gross') passiert.gross = 1; ton('sprung', q.kraft); break;
+          case 'luftsprung': passiert.luftsprung = 1; r.salto = 1; ton('luft'); sz.jubel(); break;
+          case 'wandsprung': passiert.wandsprung = 1; ton('sprung', 0.5); break;
+          case 'perfekt': ton('perfekt'); if (r.held.kette % 5 === 0) verdienen(3); break;
+          case 'rolle': r.rolle = 1; r.salto = 0; ton('landung', q.kraft); break;
+          case 'landung': ton('landung', q.kraft); break;
+          case 'gleiten': ton('gleiten'); break;
+          case 'stampfer': passiert.stampfer = 1; ton('stampfer'); r.stampf = sd.faehig.includes('stampf') ? 8 : 4.8; break;
+          case 'wand': case 'satz': case 'dach': ton('wand'); break;
+          case 'feder': passiert.feder = 1; ton('feder'); r.salto = 1; break;
+          case 'seil': passiert.seil = 1; ton('seil'); r.salto = 0; break;
+          case 'stange': passiert.stange = 1; ton('stange'); r.salto = 0; break;
+          case 'schwung': ton('schwung'); r.salto = 1; sz.jubel(); break;
+          case 'laub': ton('laub'); break;
+          case 'wasser': ton('platsch'); melden('Platsch!', 'Die Ilm ist kalt im Oktober'); break;
+          default:
+        }
+      }
+      r.salto = r.held.modus === 'luft' ? Math.max(0, r.salto - dt / 0.5) : 0;
+      r.rolle = Math.max(0, r.rolle - dt / 0.42);
+      if (r.held.ladung > 0.1 && !r.geladen) ton('laden');
+      r.geladen = r.held.ladung > 0.1;
+      const h = r.held;
+      if (h.modus === 'boden') passiert.laufen = Math.hypot(h.x - vor.x, h.z - vor.z);
+      if (h.modus === 'wand') passiert.wand = Math.max(0, h.y - vor.y);
+      // Autos sind fest: Man läuft an ihnen vorbei, nie hindurch. Von oben sind ihre Dächer ein Trampolin.
+      const autos = h.y < 6 ? wagenNah(r.wagen, h, 9) : [];
+      if (h.modus === 'luft' && wagenDach(h, autos)) { h.vy = Math.max(9, -h.vy * 0.55); h.luftspruenge = k.luftspruenge; h.stampft = false; passiert.feder = 1; ton('feder'); sz.bewegt('feder', h, 0.5); }
+      for (const w of autos) if (h.y < w.y + 1.2) { const [c, s] = [Math.cos(w.blick), Math.sin(w.blick)]; const [dx, dz] = [h.x - w.x, h.z - w.z]; const [a, q] = [dx * c + dz * s, -dx * s + dz * c]; const [ua, uq] = [LAENGE[w.w.art] / 2 + 0.45 - Math.abs(a), 1.45 - Math.abs(q)]; if (ua > 0 && uq > 0) { if (ua < uq) { const n = Math.sign(a) * ua; h.x += c * n; h.z += s * n; } else { const n = (Math.sign(q) || 1) * uq; h.x -= s * n; h.z += c * n; } } }
+      // --- Was rollt ---
+      { const q = koerperTakt(r.koerper, h, dt, tritt ? 1 : 0); r.koerper = q.k; const s = q.stoesse[0]; if (s) ton('rollen', s.kraft); if (st?.art === 'rollen') passiert.rollt = r.koerper.filter((w) => flach(w, st.nach) < st.r).length; }
+
+      // --- Leben ---
+      r.aua = Math.max(0, r.aua - dt * 3);
+      r.ruhe += dt;
+      const max = lebenMax(sd);
+      if (r.ruhe > 4) r.leben = Math.min(max, r.leben + dt * (sd.faehig.includes('heilen') ? 16 : 8));
+      if (r.leben <= 0) {
+        r.leben = max; r.kampf = KAMPF_LEER(); r.held = { ...ausDemWasser(r.held), x: r.held.x, z: r.held.z, y: standHoehe(r.held.x, r.held.z, r.held.y + 0.5) };
+        if (r.lauf) r.lauf = nochmal(r.lauf);
+        r.ruhe = 0; ton('schade'); melden('Kurz verschnaufen', 'Du versuchst es gleich noch einmal', true);
+      }
+
+      // --- Kamera folgt von selbst, solange niemand sie dreht ---
+      r.schau += echt;
+      if (r.schau > 0.9) {
+        const vh = Math.hypot(h.vx, h.vz);
+        const feind = nah ? nahesterRobo(r.kampf, h, 13) : null;
+        let [ziel, nick, zug]: [number | null, number, number] = [null, 0.02, 0];
+        const spr = st?.art === 'sprung' && r.lauf!.aktiv ? st.sprung.nach : st?.art === 'reden' && redet && st.ort && flach(st.ort, h) > 1.2 ? st.ort : null;
+        const gegen = partner();
+        if (!gegen) r.seite = 0;
+        else if (!r.seite) { const a = Math.atan2(gegen.z - h.z, gegen.x - h.x); const frei = freieSicht({ x: (h.x + gegen.x) / 2, y: h.y, z: (h.z + gegen.z) / 2 }); r.seite = frei(a + 0.62 + Math.PI) >= frei(a - 0.62 + Math.PI) ? 1 : -1; }
+        if (gegen) { const a = Math.atan2(gegen.z - h.z, gegen.x - h.x); [ziel, nick, zug] = [a + r.seite * 0.62, -0.02, 3]; if (h.modus === 'boden' && vh < 1) { const d = Math.atan2(Math.sin(a - h.blick), Math.cos(a - h.blick)); h.blick += d * (1 - Math.exp(-6 * echt)); } }
+        else if (spr) [ziel, nick, zug] = [Math.atan2(spr.z - h.z, spr.x - h.x), st?.art === 'reden' ? -0.02 : -0.2, 2.2];
+        else if (h.modus === 'wand' && h.wand) { const quer = Math.hypot(h.vx, h.vz) > Math.abs(h.vy) && vh > 5; [ziel, nick, zug] = quer ? [Math.atan2(h.vz, h.vx), 0.0, 1.6] : [Math.atan2(-h.wand.nz, -h.wand.nx), 0.2, 2.2]; }
+        else if (feind && h.modus === 'boden') [ziel, nick, zug] = [Math.atan2(feind.z - h.z, feind.x - h.x), -0.16, 1.4];
+        else if (h.modus !== 'boden' && vh > 6) [ziel, nick, zug] = [Math.atan2(h.vz, h.vx), h.stampft ? -0.7 : h.vy < -8 ? -0.34 : -0.14, Math.min(1.8, vh * 0.07)];
+        // Am Boden dreht sie nur bei seitlichem Lauf nach, nie beim Umkehren.
+        else if (vh > 3) { const d = Math.atan2(Math.sin(Math.atan2(h.vz, h.vx) - r.gier), Math.cos(Math.atan2(h.vz, h.vx) - r.gier)); [ziel, nick, zug] = [Math.abs(d) < 2.2 ? r.gier + d : null, -0.1, 0.9]; }
+        if (ziel !== null) { const d = Math.atan2(Math.sin(ziel - r.gier), Math.cos(ziel - r.gier)); r.gier += d * (1 - Math.exp(-zug * echt)); }
+        if (zug > 0) r.nick += (nick - r.nick) * (1 - Math.exp(-1.3 * echt));
+      }
+
+      // --- Fundstücke ---
+      const mitte = { x: h.x, y: h.y + 0.9, z: h.z };
+      for (const q of BLAETTER) if (!r.gefunden.has(q.id) && Math.abs(q.x - h.x) < 3 && weit(q, mitte) < 2.9) { r.gefunden.add(q.id); sz.funken(q.x, q.y, q.z, 'kern'); ton('kern'); const n = sd.blaetter.length + 1; melden(`Ginkgoblatt ${n} von ${BLAETTER.length}`); verdienen(25, { blaetter: [...sd.blaetter, q.id] }, 6); }
+      for (const q of SEITEN) if (!r.gefunden.has(q.id) && weit(q, mitte) < 3.2) { r.gefunden.add(q.id); sz.funken(q.x, q.y + 0.5, q.z, 'kern'); ton('seite'); melden(`Seite ${sd.seiten.length + 1} von ${SEITEN.length}`, `„${q.vers.replace(/[„“]/g, '')}“`, true); verdienen(50, { seiten: [...sd.seiten, q.id] }, 10); }
+      r.talerUhr -= dt; if (r.talerUhr < 0) r.talerKette = 0;
+      TALER.forEach((q, i) => { if (Math.abs(q.x - h.x) > 2.2 || r.talerWeg.has(i) || weit(q, mitte) > 2.1) return; r.talerWeg.add(i); ton('taler', r.talerKette++); r.talerUhr = 1.6; sz.funken(q.x, q.y, q.z, 'taler'); passiert.taler = (passiert.taler ?? 0) + 1; verdienen(1, { taler: standRef.current.taler + 1 }); });
+      if (h.modus === 'boden') for (const q of AUSSICHTEN) if (!sd.aussichten.includes(q.id) && weit(q, h) < 5) { ton('geschafft'); sz.funken(h.x, h.y + 1, h.z, 'konfetti'); melden(q.name, 'Blätter der Umgebung stehen jetzt auf dem Plan', true); verdienen(60, { aussichten: [...standRef.current.aussichten, q.id] }, 15); }
+
+      // --- Aufträge ---
+      if (r.plauschBei) { const p = person(r.plauschBei)!; if (flach(personOrt(p, r.zeit), h) > 8) { r.plauschBei = null; setPlausch(null); } }
+      if (r.fehl > 0) { r.fehl -= dt; if (r.fehl <= 0 && st?.art === 'sprung') zumAbsprung(st.sprung.von, st.sprung.nach); }
+      if (r.lauf) {
+        // Wer von einer Sprungprobe wegläuft, will sie gerade nicht.
+        if (st?.art === 'sprung' && r.lauf.a.id.startsWith('s-') && flach(h, st.sprung.von) > 75) { r.lauf = null; melden('Ein andermal'); return; }
+        const a = auftragTakt(r.lauf, h, r.kampf, passiert, dt, schwer.zeit);
+        const vorher = a.l.a === r.lauf.a && a.meldung === 'geschafft' ? { ...r.lauf, d: a.l.d } : r.lauf;
+        r.lauf = a.l; r.kampf = a.kampf;
+        nachMeldung(a.meldung, vorher);
+      } else {
+        if (r.sperre) { const o = [...RENNEN.map((q) => ({ id: q.id, o: q.start })), ...(GESCHICHTE[sd.geschichte] ? [{ id: GESCHICHTE[sd.geschichte]!.id, o: GESCHICHTE[sd.geschichte]!.start }] : [])].find((q) => q.id === r.sperre); if (!o || weit(o.o, h) > 14) r.sperre = null; }
+        const g = GESCHICHTE[sd.geschichte];
+        if (r.marke && Math.hypot(r.marke.x - h.x, r.marke.z - h.z) < 12) r.marke = null;
+        // Die Geschichte beginnt von allein, sobald man am Lichtkegel ankommt.
+        if (g && !r.zufall && r.sperre !== g.id && weit(g.start, h) < 7) beginnen(g);
+        else if (r.zufall) { r.zufallRest -= dt; if (weit(r.zufall.start, h) < 32) { beginnen(r.zufall); r.zufall = null; } else if (r.zufallRest < 0) { r.zufall = null; r.ereignisIn = 40; } }
+        else if (sd.geschichte > 1) { r.ereignisIn -= dt; if (r.ereignisIn < 0) { r.zufall = ereignis(r.ereignisNr++, h); r.zufallRest = 75; r.ereignisIn = 70; ton('ansage'); melden(r.zufall.titel, 'Ganz in der Nähe. Folge dem Pfeil, wenn du magst'); } }
+      }
+    }
+    /** Zurück auf Anfang der Sprungprobe, mit dem Blick zum Ziel. */
+    function zumAbsprung(von: Ort, nach: Ort) {
+      const blick = Math.atan2(nach.z - von.z, nach.x - von.x);
+      r.held = heldAmStart({ x: von.x, y: von.y, z: von.z, modus: 'boden', blick });
+      r.gier = blick; r.nick = -0.2; r.schau = 0;
+    }
+
+    function nachMeldung(m: Meldung, vorher: Lauf) {
+      if (!m) return;
+      const sz = szene.current!;
+      const sd = standRef.current;
+      if (m === 'ring') { ton('ring', vorher.zahl * 2); verdienen(2); }
+      else if (m === 'fund' || m === 'aufgenommen' || m === 'abgesetzt') { ton('ring', 5); if (m === 'fund') sz.funken(r.held.x, r.held.y + 1, r.held.z, 'taler'); }
+      else if (m === 'welle') ton('ansage');
+      else if (m === 'daneben') { const d = r.lauf?.d ?? 99; ton('schade'); melden(d < 12 ? `${d.toFixed(1).replace('.', ',')} Meter daneben` : 'Daneben', 'Gleich noch einmal'); r.fehl = 1.1; }
+      else if (m === 'gescheitert') { ton('schade'); melden('Zeit um', 'Noch einmal von vorn'); if (vorher.a.id.startsWith('r-') || vorher.a.id.startsWith('e-')) { r.sperre = vorher.a.id; r.lauf = null; r.kampf = KAMPF_LEER(); } }
+      else if (m === 'weiter') { r.zeile = 0; r.antwort = null; ton('ring', 7); }
+      else {
+        const a = vorher.a;
+        ton('geschafft'); sz.jubel(); sz.funken(r.held.x, r.held.y + 1.2, r.held.z, 'konfetti');
+        r.lauf = null; r.zeile = 0; r.kampf = KAMPF_LEER();
+        const rennen = RENNEN.find((q) => q.id === a.id);
+        const probeSprung = SPRUENGE.find((q) => q.id === a.id);
+        if (rennen) { const n = medaille(rennen.gold, vorher.uhr); const best = sd.rennen[a.id] ?? 0; r.sperre = a.id; melden(`${MEDAILLE[n]}!`, `${vorher.uhr.toFixed(1).replace('.', ',')} Sekunden · Gold ab ${rennen.gold}`, true); verdienen(15 + Math.max(0, n - best) * 30, { rennen: { ...sd.rennen, [a.id]: Math.max(best, n) } }, 5 + Math.max(0, n - best) * 12); }
+        else if (probeSprung) { const n = sprungSterne(vorher.d ?? 9); const best = sd.spruenge[a.id] ?? 0; melden('★'.repeat(n) + '☆'.repeat(3 - n), n === 3 ? 'Genau in die Mitte!' : `${(vorher.d ?? 0).toFixed(1).replace('.', ',')} Meter von der Mitte`, true); verdienen(8 + Math.max(0, n - best) * 20, { spruenge: { ...sd.spruenge, [a.id]: Math.max(best, n) } }, Math.max(0, n - best) * 10); }
+        else if (a.id.startsWith('g')) { const nr = GESCHICHTE.findIndex((q) => q.id === a.id) + 1; if (a.id === 'g10') { r.sterne = 75; r.tag = Math.floor(r.tag) + 0.55; } melden('Geschafft', `${a.titel} · 40 Taler`, true); verdienen(a.xp, { geschichte: Math.max(sd.geschichte, nr) }, 40); r.ereignisIn = 45; const n = GESCHICHTE[nr]; if (n && weit(n.start, r.held) < 7) r.sperre = n.id; if (a.danach) r.lauf = laufAnfang({ id: 'ende', titel: 'Knotennacht', start: a.start, xp: 0, stufen: [{ art: 'reden', ziel: 'Hör Juno zu', zeilen: a.danach }] }); }
+        else if (a.id.startsWith('e-')) { melden('Danke!', `${a.titel} · 15 Taler`); verdienen(a.xp, { ereignisse: sd.ereignisse + 1 }, 15); r.ereignisIn = 60; }
+      }
+    }
+    nachMeldungRef.current = nachMeldung;
+
+    function angebotJetzt(): Angebot | null {
+      const h = r.held;
+      const sd = standRef.current;
+      const s = r.lauf?.a.stufen[r.lauf.stufe];
+      if (h.modus !== 'boden' || kampfNah(r.kampf, h) || s?.art === 'reden') return null;
+      const b: Bude | undefined = BUDEN.find((q) => flach(q, h) < 4.6 && Math.abs(q.y - h.y) < 2);
+      if (b) return b.art === 'laden' ? { art: 'laden', id: b.id, titel: 'Klamotten ansehen', text: b.name } : { art: 'bude', id: b.id, titel: b.art === 'wurst' ? 'Bratwurst kaufen' : 'Eine Kugel Eis kaufen', text: `${b.preis} Taler · ${b.art === 'wurst' ? '1 Minute schneller' : '1 Minute leichter'}` };
+      if (r.lauf) return null;
+      const re = RENNEN.find((q) => weit(q.start, h) < 9 && q.id !== r.sperre);
+      if (re) return { art: 'rennen', id: re.id, titel: `Rennen: ${re.name}`, text: `Gold ab ${re.gold} s${sd.rennen[re.id] ? ` · bisher ${MEDAILLE[sd.rennen[re.id]!]}` : ''}` };
+      const sp = SPRUENGE.find((q) => weit(q.von, h) < 4);
+      if (sp) return { art: 'sprung', id: sp.id, titel: `Sprung: ${sp.name}`, text: `${sp.weit} Meter${sd.spruenge[sp.id] ? ` · bisher ${'★'.repeat(sd.spruenge[sp.id]!)}` : ''}` };
+      const p = r.plauschBei ? undefined : PERSONEN.find((q) => { const o = personOrt(q, r.zeit); return flach(o, h) < 3.6 && Math.abs(o.y - h.y) < 2; });
+      return p ? { art: 'reden', id: p.id, titel: `Mit ${p.id} reden`, text: p.rolle } : null;
+    }
+
+    function uiBauen() {
+      if (!spieltRef.current) return;
+      const h = r.held;
+      const sd = standRef.current;
+      const l = r.lauf;
+      const s = l?.a.stufen[l.stufe] ?? null;
+      const z = (l ? zielOrte(l) : ziele())[0] ?? r.marke;
+      const g = GESCHICHTE[sd.geschichte];
+      const redet = s?.art === 'reden' && (!s.ort || weit(h, s.ort) < 9) ? s : null;
+      const zeile = redet ? r.antwort ?? redet.zeilen[Math.min(r.zeile, redet.zeilen.length - 1)]! : null;
+      const letzte = !!redet && r.zeile >= redet.zeilen.length - 1;
+      const sf = stufe(sd.xp);
+      const frist = s && 'frist' in s && s.frist && (l!.aktiv || s.art === 'hin') ? Math.max(0, s.frist * SCHWEREN[sd.schwer].zeit - l!.uhr) : null;
+      const angebot = angebotJetzt();
+      const neu: Ui = {
+        leben: Math.round((r.leben / lebenMax(sd)) * 50) / 50, stufe: sf.stufe, xp: Math.round((sf.rest / sf.braucht) * 50) / 50, titel: l?.a.titel ?? (r.zufall ? r.zufall.titel : ortsName(h.x, h.z)), taler: sd.taler, bissen: r.bissen ? { art: r.bissen.art, rest: Math.ceil(r.bissen.rest / 5) * 5 } : null,
+        ziel: s?.ziel ?? (r.zufall ? 'Sieh nach, was los ist' : r.marke ? 'Zu deiner Marke' : g ? g.titel : 'Lauf, wohin du willst'), tipp: s?.art === 'lernen' ? s.tipp : s?.art === 'sprung' && !l!.aktiv && !l!.fliegt ? 'Stell dich in den blauen Ring, lade die Federn und triff die Mitte' : s?.art === 'rollen' ? 'Lauf dagegen oder tippe KICK' : '',
+        weit: z ? Math.round(weit(h, z) / 5) * 5 : null,
+        zaehler: s?.art === 'ringe' ? `${l!.zahl} / ${s.ringe.length}` : s?.art === 'suchen' ? `${l!.erledigt.length} / ${s.orte.length}` : s?.art === 'retten' ? `${l!.erledigt.length} / ${s.von.length}` : s?.art === 'rollen' ? `${l!.zahl} / ${s.anzahl}` : s?.art === 'kampf' && l!.welle >= 0 ? `noch ${r.kampf.robos.filter((q) => q.zustand !== 'aus').length}` : s?.art === 'lernen' && s.anzahl > 1 ? `${Math.min(s.anzahl, Math.floor(l!.zahl))} / ${s.anzahl}` : '',
+        frist: frist === null ? null : Math.ceil(frist), ort: viertel(h.x, h.z), modus: h.modus, kampf: kampfNah(r.kampf, h) || (s?.art === 'lernen' && s.was === 'schlag'), combo: r.kampf.combo,
+        fluss: Math.round(h.fluss * 20) / 20, ladung: Math.round(Math.max(0, h.modus === 'boden' ? h.ladung : 0) * 12) / 12, luftspruenge: h.luftspruenge,
+        reden: redet && zeile ? { zeile, letzte, wahl: letzte && !r.antwort && redet.wahl ? redet.wahl : null } : null, angebot,
+        droht: r.kampf.robos.some((q) => q.zustand === 'holtAus' && Math.hypot(q.x - h.x, q.z - h.z) < WERTE[q.art].reich + 3), konter: r.kampf.konter > 0,
+      };
+      const t = JSON.stringify(neu);
+      if (t !== uiAlt.current) { uiAlt.current = t; setUi(neu); }
+    }
+
+    const ab = (e: KeyboardEvent) => { if (e.code === 'Space') e.preventDefault(); if (e.code === 'Escape') { if (spieltRef.current) setTafel((q) => (q ? null : 'pause')); return; } r.tasten.add(e.code); };
+    const auf = (e: KeyboardEvent) => r.tasten.delete(e.code);
+    const sicht = () => { klang.current?.ruhe(document.hidden); if (document.hidden) { r.tasten.clear(); r.knopf = r.sturz = false; r.stick.id = r.blick.id = r.knopfId = -1; r.stick.x = r.stick.y = 0; } };
+    window.addEventListener('keydown', ab); window.addEventListener('keyup', auf); document.addEventListener('visibilitychange', sicht);
+    // Für Bildschirmfotos: springt ohne neues Laden in eine andere Lage.
+    if (start) G.__leapSetze = (q) => { Object.assign(start, { halt: undefined, stick: undefined, knopf: undefined, kampf: undefined, dunkel: undefined, hand: undefined }, q); if (q.held) r.held = heldAmStart({ y: 0, modus: 'boden', ...q.held }); r.gier = q.gier ?? r.gier; r.nick = q.nick ?? r.nick; r.tag = q.tag ?? r.tag; r.regen = q.regen ?? 0; r.schau = q.gier !== undefined ? -1e9 : 9; r.zeit = 0; r.lauf = null; r.kampf = q.kampf ? robosSetzen(KAMPF_LEER(), q.kampf, { x: r.held.x + 5, y: r.held.y, z: r.held.z }, 4) : KAMPF_LEER(); if (q.stand) setStand(standBereinigen({ ...standRef.current, ...q.stand })); if (q.lauf) { const a = GESCHICHTE.find((g) => g.id === q.lauf) ?? sprungauftrag(SPRUENGE.find((g) => g.id === q.lauf)!); beginnen(a); if (q.tag !== undefined) r.tag = q.tag; r.lauf = { ...laufAnfang(a), stufe: q.stufe ?? 0 }; } if (q.ereignis !== undefined) { const a = ereignis(q.ereignis, r.held); beginnen(a); } if (q.tafel !== undefined) setTafel(q.tafel); };
+    if (start) { G.__leapStand = () => ({ held: r.held, kampf: r.kampf, lauf: r.lauf && { id: r.lauf.a.id, stufe: r.lauf.stufe, zahl: r.lauf.zahl, art: r.lauf.a.stufen[r.lauf.stufe]?.art, ziele: zielOrte(r.lauf) }, leben: r.leben, stand: standRef.current, zeit: r.zeit, tag: r.tag, gier: r.gier, knopf: r.knopf, zufall: r.zufall?.titel, bissen: r.bissen, stueck: klang.current?.stueck() }); }
+    return () => { weg = true; cancelAnimationFrame(bild); aufraeumen(); window.removeEventListener('keydown', ab); window.removeEventListener('keyup', auf); document.removeEventListener('visibilitychange', sicht); szene.current?.aufraeumen(); szene.current = null; klang.current?.ende(); klang.current = null; };
+    // Die Schleife lebt so lang wie die Seite; alles Veränderliche liegt in Refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const nachMeldungRef = useRef<(m: Meldung, l: Lauf) => void>(() => {});
+
+  /** Hinter dem Menü: Flo auf einem First, vor ihm die Herderkirche. */
+  const MENUE = { x: -65.11, z: -55, gier: -1.62 };
+  function menueStellen() {
+    const y = bodenHoehe(MENUE.x, MENUE.z);
+    r.held = heldAmStart({ x: MENUE.x, y, z: MENUE.z, modus: 'boden', blick: -1.35, dauer: 9 });
+    r.gier = MENUE.gier; r.nick = -0.06; r.tag = 0.05; r.regen = 0;
+  }
+
+  const redenWeiter = (antwort?: Zeile) => {
+    const l = r.lauf;
+    const s = l?.a.stufen[l.stufe];
+    if (!l || s?.art !== 'reden') return;
+    ton('knopf');
+    if (antwort) { r.antwort = antwort; return; }
+    if (!r.antwort && r.zeile < s.zeilen.length - 1) { r.zeile += 1; return; }
+    if (!r.antwort && s.wahl) return;
+    const n = gelesen(l, r.kampf);
+    r.lauf = n.l; r.kampf = n.kampf; r.antwort = null;
+    if (l.a.id === 'ende') { r.lauf = null; return; }
+    nachMeldungRef.current(n.meldung, l);
+  };
+
+  // --- Kaufen, Reden, Loslegen: der Knopf, der nur da ist, wenn es etwas zu tun gibt ---
+  const annehmen = (a: Angebot) => {
+    if (a.art === 'rennen') { const q = RENNEN.find((n) => n.id === a.id); if (q) beginnen(rennauftrag(q)); return; }
+    if (a.art === 'sprung') { const q = SPRUENGE.find((n) => n.id === a.id); if (q) { beginnen(sprungauftrag(q)); const blick = Math.atan2(q.nach.z - q.von.z, q.nach.x - q.von.x); r.held = heldAmStart({ ...q.von, modus: 'boden', blick }); r.gier = blick; r.nick = -0.2; } return; }
+    if (a.art === 'laden') { umkleiden(); return; }
+    if (a.art === 'reden') { const p = person(a.id)!; const n = r.gesprochen[p.id] ?? 0; r.gesprochen[p.id] = n + 1; r.plauschBei = p.id; ton('knopf'); setPlausch({ wer: p.id, text: p.spricht[n % p.spricht.length]! }); return; }
+    const b = BUDEN.find((q) => q.id === a.id)!;
+    const s = standRef.current;
+    if (s.taler < b.preis) { ton('schade'); melden(`Dir fehlen ${b.preis - s.taler} Taler`, 'Auf den Dächern liegen welche'); return; }
+    const art = b.art as Bissen['art'];
+    r.bissen = { art, rest: BISSEN_LANG }; r.hand = 9; r.gekauft = { ...r.gekauft, [art]: 1 };
+    r.leben = Math.min(lebenMax(s), r.leben + 60);
+    ton('kauf'); window.setTimeout(() => ton('essen'), 500);
+    melden(art === 'wurst' ? 'Mmmh. Mit Senf.' : 'Holunder und Vanille!', art === 'wurst' ? 'Eine Minute lang läufst du schneller' : 'Eine Minute lang springst du höher');
+    setStand({ ...s, taler: s.taler - b.preis, gegessen: s.gegessen + 1 });
+  };
+  const plauschWeiter = () => { const p = r.plauschBei ? person(r.plauschBei) : undefined; const n = p ? r.gesprochen[p.id] ?? 0 : 0; ton('knopf'); if (!p || n % p.spricht.length === 0) { r.plauschBei = null; setPlausch(null); return; } r.gesprochen[p.id] = n + 1; setPlausch({ wer: p.id, text: p.spricht[n % p.spricht.length]! }); };
+
+  // --- Umkleide: Die Kamera sucht sich eine freie Seite und schaut Flo ins Gesicht ---
+  const umkleiden = () => {
+    const h = { ...r.held };
+    // Vor Mikas Ständer steht Flo mit dem Rücken zur Stange, die Kleider hängen hinter ihm.
+    const laden = BUDEN.find((q) => q.art === 'laden' && flach(q, h) < 8);
+    if (laden) { h.x = laden.x + Math.cos(laden.blick) * 1.5; h.z = laden.z + Math.sin(laden.blick) * 1.5; h.blick = laden.blick; }
+    const sicht = freieSicht(h);
+    let beste = { a: h.blick, d: 0 };
+    for (let i = 0; i < (laden ? 9 : 24); i++) { const a = h.blick + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 12); const d = sicht(a); if (d > beste.d + 0.5) beste = { a, d }; }
+    r.held = { ...h, blick: beste.a - 0.35, vx: 0, vz: 0, dauer: 9, ladung: -1 }; r.gier = beste.a + Math.PI; r.nick = -0.02; r.schau = -1e9;
+    setProbe(standRef.current.an);
+    ton('knopf');
+    setTafel('kleider');
+  };
+  const anprobe = useRef(0);
+  const zeigen = (g: Garderobe) => { const nr = ++anprobe.current; const o = outfitAus(g); void import('./held3d').then((q) => q.heldVorbereiten(o)).then(() => { if (anprobe.current === nr) szene.current?.anziehen(o); }); };
+  const probieren = (q: Stueck) => { const g = { ...probe, [q.platz]: q.id }; setProbe(g); ton('knopf'); zeigen(g); };
+  const nehmen = (q: Stueck) => { const s = standRef.current; if (gehoert(s, q)) { setStand(anziehen(s, q)); ton('ring', 7); } else { const n = kaufen(s, q); if (n === s) return; setStand(n); ton('kauf'); } };
+  const umkleideZu = () => { const an = standRef.current.an; if (JSON.stringify(an) !== JSON.stringify(probe)) zeigen(an); r.schau = 9; if (!spieltRef.current) menueStellen(); setTafel(null); };
+
+  // --- Finger ---
+  const STICK = 58;
+  const flaecheAb = (e: React.PointerEvent) => {
+    const b = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.clientX - b.left < b.width * 0.45 && r.stick.id < 0) { r.stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }; const q = stickBild.current; if (q) { q.style.opacity = '1'; q.style.left = `${e.clientX - b.left}px`; q.style.top = `${e.clientY - b.top}px`; } }
+    else if (r.blick.id < 0) r.blick = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  };
+  const drehen = (dx: number, dy: number) => { r.gier += dx * 0.0062 * standRef.current.blick; r.nick = Math.max(-1.15, Math.min(0.95, r.nick - dy * 0.0046 * standRef.current.blick)); if (Math.abs(dx) + Math.abs(dy) > 0.5) r.schau = -0.4; };
+  const flaecheZug = (e: React.PointerEvent) => {
+    if (e.pointerId === r.stick.id) {
+      const s = r.stick;
+      let [x, y] = [(e.clientX - s.x0) / STICK, (e.clientY - s.y0) / STICK];
+      const l = Math.hypot(x, y);
+      if (l > 1) { x /= l; y /= l; }
+      s.x = l < 0.12 ? 0 : x; s.y = l < 0.12 ? 0 : y;
+      const k = stickBild.current?.firstElementChild as HTMLElement | null;
+      if (k) k.style.transform = `translate(${x * 36}px, ${y * 36}px)`;
+    } else if (e.pointerId === r.blick.id) { drehen(e.clientX - r.blick.x, e.clientY - r.blick.y); r.blick.x = e.clientX; r.blick.y = e.clientY; }
+  };
+  const flaecheAuf = (e: React.PointerEvent) => {
+    if (e.pointerId === r.stick.id) { r.stick = { id: -1, x0: 0, y0: 0, x: 0, y: 0 }; const q = stickBild.current; if (q) { q.style.opacity = '0'; (q.firstElementChild as HTMLElement).style.transform = ''; } }
+    if (e.pointerId === r.blick.id) r.blick.id = -1;
+  };
+  /** Der Daumen auf dem großen Knopf darf zugleich die Kamera drehen. */
+  const knopfZug = useRef({ x: 0, y: 0 });
+  const rund = (gross: boolean, farbe: string, an: boolean): React.CSSProperties => ({ width: gross ? 104 : 70, height: gross ? 104 : 70, borderRadius: '50%', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', background: an ? farbe : 'rgba(10,26,34,.62)', color: an ? '#14222a' : '#fff', border: `3px solid ${farbe}`, fontWeight: 800, fontSize: gross ? 15.5 : 12, letterSpacing: '.02em' });
+
+  const zurueckZumMenue = () => { setStand({ ...standRef.current, zeit: ((r.tag % 1) + 1) % 1 }); setSpielt(false); setTafel(null); setPlausch(null); r.lauf = null; r.kampf = KAMPF_LEER(); menueStellen(); };
+  const frei = punkteFrei(stand);
+  const zeichen: Zeichen[] = tafel === 'karte' ? [
+    ...blaetterAufPlan(stand).map((q) => ({ ...q, art: 'blatt' as const })), ...BUDEN.map((q) => ({ x: q.x, y: 0, z: q.z, art: q.art })), ...AUSSICHTEN.filter((q) => !stand.aussichten.includes(q.id)).map((q) => ({ ...q, art: 'aussicht' as const })), ...SPRUENGE.filter((q) => (stand.spruenge[q.id] ?? 0) < 3).map((q) => ({ ...q.von, art: 'sprung' as const })),
+    ...RENNEN.map((q) => ({ ...q.start, art: 'rennen' as const })), ...(r.lauf ? zielOrte(r.lauf).map((o) => ({ ...o, art: 'ziel' as const })) : GESCHICHTE[stand.geschichte] ? [{ ...GESCHICHTE[stand.geschichte]!.start, art: 'geschichte' as const }] : []),
+    ...(r.zufall ? [{ ...r.zufall.start, art: 'ereignis' as const }] : []), ...(r.marke ? [{ ...r.marke, art: 'marke' as const }] : []), { x: r.held.x, y: 0, z: r.held.z, art: 'held' as const },
+  ] : [];
+
+  const regler = (name: string, wert: number, min: number, max: number, setzen: (w: number) => void) => (
+    <label className="block text-white">
+      <span className="flex justify-between text-base"><span>{name}</span><span className="tabular-nums text-white/70">{Math.round((wert / (max === 2 ? 1 : max)) * 100)} %</span></span>
+      <input type="range" min={min} max={max} step={0.05} value={wert} onChange={(e) => setzen(Number(e.target.value))} className="h-11 w-full accent-[#ffb648]" />
+    </label>
+  );
+  const schwerewahl = (an: Schwere | null, nehmenDas: (n: Schwere) => void) => SCHWEREN.map((q, i) => <button key={q.name} type="button" onClick={() => nehmenDas(i as Schwere)} aria-pressed={an === i} className="w-full rounded-xl p-3 text-left" style={{ background: an === i ? 'rgba(255,182,72,.22)' : 'rgba(255,255,255,.08)', outline: an === i ? '3px solid #ffb648' : 'none' }}><span className="block text-lg font-bold">{an === i ? '✓ ' : ''}{q.name}</span><span className="block text-white/80">{q.text}</span></button>);
+  const TITEL: Record<Exclude<Tafel, null>, string> = { pause: 'Pause', karte: 'Stadtplan', koennen: 'Fähigkeiten', kleider: '', fundbuch: 'Fundbuch', optionen: 'Optionen', mitwirkende: 'Über das Spiel', neu: 'Neues Spiel', schwere: 'Wie schwer?' };
+  const zurueck = () => { ton('knopf'); setTafel(spielt && tafel !== 'pause' && tafel !== 'karte' ? 'pause' : null); };
+  const karte = (zeile: Zeile, fuss: ReactNode) => { const w = wer(zeile.wer); return (
+    <div className="pointer-events-auto w-full max-w-xl self-center rounded-2xl p-4 text-white" style={{ background: 'rgba(8,20,28,.92)', borderTop: `4px solid ${w.farbe}` }}>
+      <p className="text-sm font-bold" style={{ color: w.farbe }}>{zeile.wer} <span className="font-normal text-white/70">{w.rolle}</span></p>
+      <p className="mt-1 text-lg leading-snug">{zeile.text}</p>
+      <div className="mt-3 flex flex-col gap-2">{fuss}</div>
+    </div>); };
+
+  return (
+    <div className="relative h-full min-h-0 w-full flex-1 overflow-hidden select-none" style={{ background: '#22303a', WebkitTouchCallout: 'none' }}>
+      <canvas ref={leinwand} className="absolute inset-0 h-full w-full" aria-label="LEAP CITY" />
+      {bereit !== 'da' && (
+        <div className="absolute inset-0 grid place-items-center p-8 text-center text-white" style={{ background: 'linear-gradient(180deg,#27516b,#d98f4a)' }}>
+          {bereit === 'laden' ? <div className="w-full max-w-xs"><p className="text-5xl font-black" style={{ letterSpacing: '-.04em' }}>LEAP CITY</p><p className="mt-4 text-lg" role="status">{gebaut < 0.15 ? 'Flo zieht sich an …' : gebaut < 0.65 ? 'Weimar wird gebaut …' : 'Die Leute kommen aus den Häusern …'}</p><div className="mt-4 h-2.5 overflow-hidden rounded-full bg-black/25"><div className="h-full rounded-full bg-white" style={{ width: `${8 + gebaut * 92}%`, transition: 'width .3s' }} /></div></div> : <div><p className="mb-4 text-lg">Die 3-D-Stadt lässt sich hier nicht starten.</p><Knopf onClick={onZurueck}>Zurück</Knopf></div>}
+        </div>
+      )}
+
+      {/* --- Hauptmenü --- */}
+      {bereit === 'da' && !spielt && !tafel && (
+        <div className="absolute inset-0 flex flex-col overflow-y-auto p-6" style={{ background: 'linear-gradient(180deg, rgba(8,18,26,.5), rgba(8,18,26,0) 40%, rgba(8,18,26,.4))', paddingTop: 'max(1.5rem, env(safe-area-inset-top))', paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+          <h1 className="text-white" style={{ fontSize: 'clamp(3rem, 16vw, 6rem)', fontWeight: 900, lineHeight: 0.86, letterSpacing: '-.045em', textShadow: '0 3px 24px rgba(0,0,0,.5)' }}>LEAP<br /><span style={{ color: '#ffb648' }}>CITY</span></h1>
+          <p className="mt-2 text-2xl font-black text-white" style={{ textShadow: '0 1px 8px rgba(0,0,0,.8)' }}>Weimar</p>
+          <p className="mt-1 max-w-[17rem] text-lg text-white" style={{ textShadow: '0 1px 8px rgba(0,0,0,.8)' }}>Goethe ging hier spazieren. Flo springt.</p>
+          <div className="mt-auto flex w-full max-w-xs flex-col gap-2.5 pt-6">
+            {stand.begonnen && <Knopf stark onClick={() => losgehen(false)}>Weiter</Knopf>}
+            <Knopf stark={!stand.begonnen} onClick={() => setTafel(stand.begonnen ? 'neu' : 'schwere')}>Neues Spiel</Knopf>
+            <div className="grid grid-cols-2 gap-2.5"><Knopf onClick={umkleiden}>Klamotten</Knopf><Knopf onClick={() => setTafel('optionen')}>Optionen</Knopf><Knopf onClick={() => setTafel('mitwirkende')}>Info</Knopf><Knopf onClick={onZurueck}>Verlassen</Knopf></div>
+          </div>
+        </div>
+      )}
+
+      {/* --- Spielen --- */}
+      {bereit === 'da' && spielt && !tafel && (
+        <>
+          <div className="absolute inset-0" style={{ touchAction: 'none' }} onPointerDown={flaecheAb} onPointerMove={flaecheZug} onPointerUp={flaecheAuf} onPointerCancel={flaecheAuf} onContextMenu={(e) => e.preventDefault()} />
+          <div ref={stickBild} className="pointer-events-none absolute size-28 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ opacity: 0, border: '2px solid rgba(255,255,255,.5)', background: 'rgba(10,26,34,.3)' }}><div className="absolute left-1/2 top-1/2 -ml-6 -mt-6 size-12 rounded-full bg-white/85" /></div>
+          {ui && (
+            <div className="pointer-events-none absolute inset-0 flex flex-col p-3" style={{ paddingTop: 'max(.6rem, env(safe-area-inset-top))', paddingBottom: 'max(.9rem, env(safe-area-inset-bottom))' }}>
+              <div className="flex items-start gap-2">
+                <div className="w-32 shrink-0 rounded-xl px-2.5 py-2 text-sm font-bold tabular-nums text-white" style={{ background: 'rgba(8,20,28,.62)' }}>
+                  <div className="flex items-center justify-between leading-none"><span>♥ {Math.round(ui.leben * lebenMax(stand))}</span><span className="flex items-center gap-1" aria-label={`${ui.taler} Taler`}><Muenze className="size-4" />{ui.taler}</span></div>
+                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/20"><div className="h-full rounded-full" style={{ width: `${ui.leben * 100}%`, background: ui.leben < 0.35 ? '#ff7a5c' : '#8fe3a4', transition: 'width .2s' }} /></div>
+                  <div className="mt-1.5 flex items-center gap-1" aria-label={`Fluss ${Math.round(ui.fluss * 100)} Prozent`}>{Array.from({ length: 8 }, (_, i) => <span key={i} className="h-1.5 flex-1 -skew-x-12 rounded-[1px]" style={{ background: ui.fluss * 8 > i + 0.3 ? '#ffb648' : 'rgba(255,255,255,.18)' }} />)}</div>
+                  <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold leading-none"><span className="shrink-0">Stufe {ui.stufe}</span><span className="h-1 flex-1 overflow-hidden rounded-full bg-white/15"><span className="block h-full bg-[#b79cff]" style={{ width: `${ui.xp * 100}%` }} /></span></div>
+                </div>
+                <div className="min-w-0 flex-1" />
+                <button type="button" aria-label="Stadtplan" className="pointer-events-auto grid size-12 shrink-0 place-items-center rounded-xl text-white" style={{ background: 'rgba(8,20,28,.62)', touchAction: 'none' }} onClick={() => setTafel('karte')}><svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" /></svg></button>
+                <button type="button" aria-label="Pause" className="pointer-events-auto relative grid size-12 shrink-0 place-items-center rounded-xl text-white" style={{ background: 'rgba(8,20,28,.62)', touchAction: 'none' }} onClick={() => setTafel('pause')}><svg viewBox="0 0 24 24" className="size-6" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>{frei > 0 && <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-[#ffb648] text-xs font-bold text-[#17232a]">{frei}</span>}</button>
+              </div>
+              {/* Beim Reden braucht niemand die Zielzeile, dort stehen jetzt zwei Gesichter. */}
+              <div className="mt-2 flex max-w-md items-center gap-2.5 rounded-xl px-3 py-2 text-white" style={{ background: 'rgba(8,20,28,.62)', visibility: ui.reden || plausch ? 'hidden' : 'visible' }}>
+                <div ref={pfeil} className="grid size-8 shrink-0 place-items-center" style={{ opacity: 0 }}><svg viewBox="0 0 24 24" className="size-8"><path d="M12 2l7 18-7-4-7 4z" fill="#ffb648" stroke="#14222a" strokeWidth="1" /></svg></div>
+                <div className="min-w-0 flex-1 leading-tight"><p className="truncate text-xs text-white/80">{ui.titel}{ui.weit !== null && ` · ${ui.weit} m`}</p><p className="text-[15px] font-semibold">{ui.ziel}</p></div>
+                {ui.zaehler && <span className="shrink-0 text-base font-bold tabular-nums">{ui.zaehler}</span>}
+                {ui.frist !== null && <span className="shrink-0 rounded-md px-1.5 text-lg font-bold tabular-nums" style={{ background: ui.frist < 10 ? '#ff7a5c' : 'transparent', color: ui.frist < 10 ? '#14222a' : '#fff' }}>{ui.frist} s</span>}
+              </div>
+              {ui.bissen && !ui.reden && <p className="mt-2 self-start rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums" style={{ background: '#ffb648', color: '#17232a' }}>{ui.bissen.art === 'wurst' ? 'Schnell' : 'Leicht'} · {ui.bissen.rest} s</p>}
+              {ui.tipp && !ui.reden && <p className="mt-2 max-w-md rounded-xl px-3 py-2 text-[15px] font-semibold" style={{ background: '#ffb648', color: '#17232a' }}>{ui.tipp}</p>}
+              {ui.combo > 1 && <p className="mt-2 self-end rounded-lg px-3 py-1 text-xl font-black text-white" style={{ background: 'rgba(8,20,28,.62)' }}>{ui.combo} Treffer</p>}
+              {meld && !ui.reden && !plausch && <div className="mt-3 max-w-md self-center text-center text-white" role="status" key={meld.nr} style={{ textShadow: '0 2px 10px rgba(0,0,0,.85), 0 0 3px #000' }}><p style={{ fontSize: meld.gross ? 'clamp(1.8rem, 8vw, 3.2rem)' : '1.35rem', fontWeight: 900, lineHeight: 1.05 }}>{meld.text}</p>{meld.klein && <p className="mt-1 text-base font-semibold">{meld.klein}</p>}</div>}
+              <div className="min-h-0 flex-1" />
+
+              {ui.reden ? karte(ui.reden.zeile, ui.reden.wahl ? ui.reden.wahl.map((w) => <Knopf key={w.text} onClick={() => redenWeiter(w.antwort)}>{w.text}</Knopf>) : <Knopf stark onClick={() => redenWeiter()}>Weiter</Knopf>)
+                : plausch ? karte(plausch, <div className="grid grid-cols-2 gap-2"><Knopf stark onClick={plauschWeiter}>Mehr</Knopf><Knopf onClick={() => { r.plauschBei = null; setPlausch(null); }}>Tschüss</Knopf></div>)
+                  : (
+                    <div className="flex flex-col items-end gap-2">
+                      {/* Rechts über den Knöpfen: Links läuft der Daumen, dort darf nichts aufgehen. */}
+{ui.angebot && <button type="button" className="pointer-events-auto max-w-[15.5rem] rounded-xl px-3.5 py-2 text-left leading-tight" style={{ minHeight: 52, background: '#ffb648', color: '#17232a', touchAction: 'manipulation', boxShadow: '0 3px 14px rgba(0,0,0,.35)' }} onClick={() => annehmen(ui.angebot!)}><span className="block text-base font-black">{ui.angebot.titel}</span><span className="block text-[13px] font-semibold">{ui.angebot.text}</span></button>}
+                      <div className="pointer-events-none relative w-[200px] shrink-0" style={{ height: ui.modus === 'luft' ? 172 : 112 }}>
+                        {/* Der Ring um den Knopf füllt sich mit der Spannung der Federn. */}
+                        <svg viewBox="0 0 120 120" className="pointer-events-none absolute -bottom-2 -right-2 size-[120px] -rotate-90" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="none" stroke="#ffb648" strokeWidth="7" strokeLinecap="round" strokeDasharray={`${ui.ladung * 352} 352`} opacity={ui.ladung > 0.05 ? 1 : 0} /></svg>
+                        <button type="button" className="pointer-events-auto absolute bottom-0 right-0 grid place-items-center" style={rund(true, ui.droht && ui.modus === 'boden' ? '#ff8a2a' : '#ffd98a', (ui.droht && ui.modus === 'boden') || ui.ladung > 0.95)}
+                          onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); r.knopf = true; r.knopfId = e.pointerId; knopfZug.current = { x: e.clientX, y: e.clientY }; }}
+                          onPointerMove={(e) => { if (e.pointerId !== r.knopfId) return; drehen(e.clientX - knopfZug.current.x, e.clientY - knopfZug.current.y); knopfZug.current = { x: e.clientX, y: e.clientY }; }}
+                          onPointerUp={() => { r.knopf = false; r.knopfId = -1; }} onPointerCancel={() => { r.knopf = false; r.knopfId = -1; }} onContextMenu={(e) => e.preventDefault()}>
+                          {ui.modus === 'boden' ? (ui.droht ? 'AUSWEICH' : ui.ladung > 0.05 ? 'LOS!' : 'SPRUNG') : ui.modus === 'wand' ? 'ABSTOSS' : ui.modus === 'seil' || ui.modus === 'stange' ? 'ABSPRUNG' : ui.luftspruenge > 0 ? 'NOCHMAL' : 'SPANNEN'}
+                        </button>
+                        <button type="button" className="pointer-events-auto absolute bottom-1 left-0 grid place-items-center" style={rund(false, '#ffb648', ui.konter)} onPointerDown={(e) => { e.preventDefault(); r.schlag = true; }} onContextMenu={(e) => e.preventDefault()}>{ui.kampf ? 'SCHLAG' : 'KICK'}</button>
+                        {ui.modus === 'luft' && <button type="button" className="pointer-events-auto absolute left-9 top-7 grid place-items-center" style={rund(false, '#d9e4ea', false)} onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); r.sturz = true; }} onPointerUp={() => { r.sturz = false; }} onPointerCancel={() => { r.sturz = false; }} onContextMenu={(e) => e.preventDefault()}>STAMPF</button>}
+                      </div>
+                    </div>
+                  )}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* --- Umkleide --- */}
+      {tafel === 'kleider' && <>
+        <div className="absolute inset-0" style={{ touchAction: 'none' }} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); r.blick = { id: e.pointerId, x: e.clientX, y: e.clientY }; }} onPointerMove={(e) => { if (e.pointerId !== r.blick.id) return; r.held = { ...r.held, blick: r.held.blick - (e.clientX - r.blick.x) * 0.012 }; r.blick.x = e.clientX; }} onPointerUp={() => { r.blick.id = -1; }} onPointerCancel={() => { r.blick.id = -1; }} />
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-4 text-white landscape:right-[54%]" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}><div style={{ textShadow: '0 1px 8px rgba(0,0,0,.8)' }}><h2 className="text-2xl font-black">Klamotten</h2><p className="text-sm">Wische, um Flo zu drehen</p></div><span className="flex h-10 items-center gap-1.5 rounded-xl px-3 text-lg font-black tabular-nums" style={{ background: 'rgba(8,20,28,.72)' }}><Muenze className="size-6" />{stand.taler}</span></div>
+        <Kleiderschrank stand={stand} probe={probe} onProbe={probieren} onNehmen={nehmen} onZu={umkleideZu} />
+      </>}
+
+      {/* --- Tafeln --- */}
+      {tafel && tafel !== 'kleider' && (
+        <div className="absolute inset-0 overflow-y-auto" style={{ background: 'rgba(7,17,24,.88)', paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+          <div className="mx-auto flex min-h-full w-full max-w-lg flex-col justify-center gap-3 p-5 text-white">
+            <div className="flex items-center justify-between"><h2 className="text-3xl font-black">{TITEL[tafel]}</h2><button type="button" aria-label="Schließen" className="grid size-12 place-items-center rounded-xl bg-white/10 text-2xl" onClick={zurueck}>✕</button></div>
+            {tafel === 'pause' && <>
+              <p className="text-white/80">{ortsName(r.held.x, r.held.z)} · {stand.taler} Taler · {stand.blaetter.length} von {BLAETTER.length} Blättern · Kapitel {Math.min(GESCHICHTE.length, stand.geschichte + 1)} von {GESCHICHTE.length}</p>
+              <Knopf stark onClick={() => setTafel(null)}>Weiterspielen</Knopf>
+              <Knopf onClick={() => setTafel('karte')}>Stadtplan</Knopf>
+              <Knopf onClick={umkleiden}>Klamotten</Knopf>
+              <Knopf onClick={() => setTafel('fundbuch')}>Fundbuch</Knopf>
+              <Knopf onClick={() => setTafel('koennen')}>Fähigkeiten{frei > 0 ? ` (${frei} frei)` : ''}</Knopf>
+              <Knopf onClick={() => setTafel('optionen')}>Optionen</Knopf>
+              {r.lauf && r.lauf.a.id !== 'ende' && <Knopf onClick={() => { r.sperre = r.lauf!.a.id; r.lauf = null; r.kampf = KAMPF_LEER(); setTafel(null); melden('Abgebrochen', 'Du kannst jederzeit neu anfangen'); }}>Auftrag abbrechen</Knopf>}
+              <Knopf onClick={zurueckZumMenue}>Zum Hauptmenü</Knopf>
+            </>}
+            {tafel === 'karte' && <Karte zeichen={zeichen} blick={r.gier} onMarke={(o) => { r.marke = o; setTafel(null); }} />}
+            {tafel === 'fundbuch' && <Fundbuch stand={stand} />}
+            {tafel === 'koennen' && <>
+              <p className="text-white/80">Je Stufe bekommst du einen Punkt. {frei === 1 ? 'Einer ist' : `${frei} sind`} frei.</p>
+              {FAEHIGKEITEN.map((q) => { const da = stand.faehig.includes(q.id); const geht = lernbar(stand, q.id); return (
+                <div key={q.id} className="flex items-center gap-3 rounded-xl p-3" style={{ background: da ? 'rgba(143,227,164,.18)' : 'rgba(255,255,255,.07)' }}>
+                  <div className="min-w-0 flex-1"><p className="font-bold">{q.name}</p><p className="text-sm text-white/80">{q.text}</p></div>
+                  {da ? <span className="text-sm font-semibold text-[#8fe3a4]">✓ gelernt</span> : geht ? <button type="button" className="rounded-lg px-4 font-bold" style={{ minHeight: 44, background: '#ffb648', color: '#17232a' }} onClick={() => { ton('geschafft'); setStand({ ...stand, faehig: [...stand.faehig, q.id] }); }}>Lernen</button> : <span className="text-sm text-white/70">{stufe(stand.xp).stufe < q.ab ? `ab Stufe ${q.ab}` : 'kein Punkt'}</span>}
+                </div>); })}
+            </>}
+            {tafel === 'optionen' && <>
+              {regler('Musik', stand.musik, 0, 1, (w) => { setStand({ ...stand, musik: w }); klang.current?.laut(einstellungen.sound ? w : 0, einstellungen.sound ? stand.effekte : 0); })}
+              {regler('Geräusche', stand.effekte, 0, 1, (w) => { setStand({ ...stand, effekte: w }); klang.current?.laut(einstellungen.sound ? stand.musik : 0, einstellungen.sound ? w : 0); })}
+              {regler('Kamera drehen', stand.blick, 0.4, 2, (w) => setStand({ ...stand, blick: w }))}
+              {!einstellungen.sound && <p className="text-white/80">Der Ton ist in den Einstellungen der Spielesammlung ausgeschaltet.</p>}
+              <h3 className="mt-1 text-xl font-black">Schwierigkeit</h3>
+              {schwerewahl(stand.schwer, (n) => { ton('knopf'); setStand({ ...stand, schwer: n }); })}
+            </>}
+            {tafel === 'mitwirkende' && <><p className="leading-relaxed">LEAP CITY ist ein eigenes Spiel der Spielesammlung, nach einer Idee von Ronni. Das Weimar darin ist frei nachempfunden: Straßen und Häuser sind zusammengerückt, damit man von Dach zu Dach springen kann.</p><p className="leading-relaxed">Goethe, Schiller, Anna Amalia und Liszt treten als Darsteller auf. Die Musik ist auf deinem Gerät gerechnet und baut auf Stücken von Johann Sebastian Bach und Ludwig van Beethoven auf. Die Verse stammen aus Goethes „Zauberlehrling“.</p><p className="text-white/80">3-D-Bibliothek: three.js</p></>}
+            {tafel === 'neu' && <><p>Dein bisheriger Spielstand wird überschrieben: Kapitel {Math.min(GESCHICHTE.length, stand.geschichte + 1)}, Stufe {stufe(stand.xp).stufe}, {stand.taler} Taler, {stand.blaetter.length} Blätter und alle Klamotten.</p><Knopf onClick={() => setTafel(null)}>Doch nicht</Knopf><Knopf stark onClick={() => setTafel('schwere')}>Neu beginnen</Knopf></>}
+            {tafel === 'schwere' && <><p className="text-white/80">Du kannst das später in den Optionen ändern.</p>{schwerewahl(null, (n) => losgehen(true, n))}</>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

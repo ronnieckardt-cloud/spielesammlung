@@ -1,0 +1,103 @@
+import * as THREE from 'three';
+import { himmelBacken, type Tageszeit } from '../kuestenstadt/himmel';
+import type { Uni } from './stoffe3d';
+
+/** Himmel, Sonne, Wolkenschatten, Regen und Nacht. Vier Tageszeiten reihum, dazwischen wird weich überblendet. */
+const f = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
+const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize();
+const HIMMEL: readonly (Tageszeit & { nebel: number; hell: number })[] = [
+  { sonne: v(-0.5, 0.52, 0.69), sonnenfarbe: f(1, 0.88, 0.7), sonnenkraft: 4, umgebung: 1, zenit: f(0.07, 0.2, 0.46), mitte: f(0.22, 0.45, 0.74), horizont: f(0.7, 0.81, 0.88), wolkeHell: f(1.3, 1.27, 1.2), wolkeDunkel: f(0.5, 0.58, 0.68), dunst: f(0.62, 0.72, 0.78), wasser: 0, lichter: 0, belichtung: 1, wolken: 0.8, nebel: 0.0012, hell: 1 },
+  { sonne: v(-0.86, 0.23, 0.45), sonnenfarbe: f(1, 0.58, 0.28), sonnenkraft: 5, umgebung: 0.8, zenit: f(0.07, 0.12, 0.3), mitte: f(0.4, 0.28, 0.4), horizont: f(1.25, 0.6, 0.28), wolkeHell: f(1.6, 0.76, 0.45), wolkeDunkel: f(0.3, 0.22, 0.34), dunst: f(0.88, 0.52, 0.34), wasser: 0, lichter: 0.5, belichtung: 1, wolken: 0.9, nebel: 0.0016, hell: 0.85 },
+  { sonne: v(-0.5, 0.5, -0.6), sonnenfarbe: f(0.5, 0.62, 0.95), sonnenkraft: 0.75, umgebung: 0.5, zenit: f(0.008, 0.014, 0.045), mitte: f(0.022, 0.04, 0.1), horizont: f(0.12, 0.11, 0.17), wolkeHell: f(0.1, 0.12, 0.2), wolkeDunkel: f(0.02, 0.026, 0.05), dunst: f(0.09, 0.09, 0.15), wasser: 0, lichter: 1, belichtung: 1, wolken: 0.55, nacht: true, nebel: 0.0017, hell: 0.6 },
+  { sonne: v(0.8, 0.26, 0.42), sonnenfarbe: f(1, 0.74, 0.55), sonnenkraft: 3.4, umgebung: 0.85, zenit: f(0.1, 0.2, 0.42), mitte: f(0.42, 0.5, 0.68), horizont: f(1.05, 0.8, 0.68), wolkeHell: f(1.35, 1.05, 0.95), wolkeDunkel: f(0.42, 0.42, 0.54), dunst: f(0.84, 0.74, 0.7), wasser: 0, lichter: 0.2, belichtung: 1, wolken: 0.7, nebel: 0.0026, hell: 0.9 },
+];
+/** Ein Tag dauert zwanzig Minuten. */
+export const TAG = 1200;
+
+export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u: Uni) {
+  const himmel = new Map<number, ReturnType<typeof himmelBacken>>();
+  const holen = (i: number) => { let h = himmel.get(i); if (!h) himmel.set(i, (h = himmelBacken(renderer, HIMMEL[i]!, 2048))); return h; };
+  const kuppel = new THREE.Mesh(new THREE.SphereGeometry(2100, 32, 20), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, uniforms: { ...u, uGrau: { value: 0 }, uGrauTon: { value: f(0.5, 0.55, 0.6) } },
+    vertexShader: 'varying vec3 vR; void main(){ vR = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec3 vR; uniform sampler2D uHimmelA, uHimmelB; uniform float uMisch, uHell, uGrau; uniform vec3 uGrauTon;
+      void main(){ vec3 r = normalize(vR); vec2 q = vec2(atan(abs(r.z) < 1e-5 ? 1e-5 : r.z, r.x) * .1591549 + .5, asin(clamp(r.y, -1., 1.)) * .3183099 + .5);
+      vec3 c = mix(textureLod(uHimmelA, q, 0.).rgb, textureLod(uHimmelB, q, 0.).rgb, uMisch); c = mix(c, uGrauTon * (.7 + .3 * r.y), uGrau); gl_FragColor = vec4(c, 1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }`,
+  }));
+  kuppel.frustumCulled = false; kuppel.renderOrder = -10;
+  const nebel = new THREE.FogExp2('#9fb8c8', 0.0015);
+  szene.fog = nebel;
+  const sonne = new THREE.DirectionalLight('#ffffff', 3);
+  sonne.castShadow = true;
+  sonne.shadow.mapSize.set(2048, 2048);
+  Object.assign(sonne.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 10, far: 460 });
+  sonne.shadow.bias = -0.0004; sonne.shadow.normalBias = 0.07; sonne.shadow.radius = 2.5;
+  const fuell = new THREE.HemisphereLight('#ffffff', '#5a5248', 1);
+  szene.add(kuppel, sonne, sonne.target, fuell);
+
+  // --- Stadtschatten: einmal je Sonnenstand aus Sicht der Sonne gebacken (Schicht 2) ---
+  let gebacken = -1;
+  let umgebung = -1;
+  const sk = new THREE.OrthographicCamera(-600, 600, 600, -600, 10, 2000);
+  sk.layers.set(2);
+  const sz = new THREE.WebGLRenderTarget(4096, 4096, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(4096, 4096), generateMipmaps: false });
+  function schattenBacken(ort: THREE.Vector3) {
+    u.uSan.value = 0; u.uSs.value = null;
+    sk.position.copy(ort).multiplyScalar(1000); sk.lookAt(0, 0, 0); sk.updateMatrixWorld(); sk.updateProjectionMatrix();
+    const [alt, an, umg] = [renderer.getRenderTarget(), renderer.shadowMap.enabled, szene.background];
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(sz); renderer.clear(); renderer.render(szene, sk); renderer.setRenderTarget(alt);
+    renderer.shadowMap.autoUpdate = true; renderer.shadowMap.enabled = an; szene.background = umg;
+    u.uSs.value = sz.depthTexture;
+    u.uSm.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(sk.projectionMatrix).multiply(sk.matrixWorldInverse);
+    u.uSan.value = 1;
+  }
+  const farbe = new THREE.Color();
+  const ort = new THREE.Vector3();
+  const strahlen = { ort: new THREE.Vector3(0, 1, 0), farbe: new THREE.Color(), kraft: 1, dunkel: 1 };
+  return {
+    kuppel, sonne, strahlen,
+    /** Neu geladene Stücke der Stadt sollen auch Schatten werfen. */
+    neuBacken() { gebacken = -1; },
+    stellen(b: { tag: number; regen: number; dunkel: number; uhr: number }) {
+      const t = ((b.tag % 1) + 1) % 1 * 4;
+      const i = Math.floor(t);
+      const n = (i + 1) % 4;
+      // Jede Tageszeit steht eine Weile, dann blendet sie über.
+      const w = Math.max(0, Math.min(1, (t - i - 0.72) / 0.28));
+      const [a, c] = [HIMMEL[i]!, HIMMEL[n]!];
+      u.uHimmelA.value = holen(i).bild; u.uHimmelB.value = (w > 0 ? holen(n) : holen(i)).bild; u.uMisch.value = w;
+      const e = w > 0.5 ? n : i;
+      if (e !== umgebung) { umgebung = e; szene.environment = holen(e).umgebung; }
+      const mi = (x: number, y: number) => x + (y - x) * w;
+      const nacht = Math.max(0, mi(a.lichter, c.lichter));
+      u.uNacht.value = Math.max(nacht, b.regen * 0.35); u.uNass.value = b.regen; u.uZeit.value = b.uhr; u.uDunkel.value = b.dunkel;
+      u.uHell.value = mi(a.hell, c.hell) * (1 - b.regen * 0.35);
+      const g = kuppel.material.uniforms;
+      g['uGrau']!.value = b.regen * 0.82;
+      farbe.copy(a.dunst).lerp(c.dunst, w);
+      const grau = (farbe.r + farbe.g + farbe.b) / 3;
+      (g['uGrauTon']!.value as THREE.Color).setRGB(grau * 0.68, grau * 0.74, grau * 0.8);
+      farbe.lerp(g['uGrauTon']!.value as THREE.Color, b.regen * 0.85);
+      nebel.color.copy(farbe).multiplyScalar(0.92);
+      nebel.density = mi(a.nebel, c.nebel) * (1 + b.regen * 1.3);
+      // Die Sonne springt in der Mitte der Blende, wenn sie ganz schwach ist: ein Stand, ein gebackener Schatten.
+      ort.copy(w > 0.5 ? c.sonne : a.sonne);
+      if (e !== gebacken) { gebacken = e; schattenBacken(ort); }
+      sonne.color.copy(a.sonnenfarbe).lerp(c.sonnenfarbe, w);
+      sonne.intensity = mi(a.sonnenkraft, c.sonnenkraft) * (1 - b.regen * 0.8) * (w > 0 && w < 1 ? Math.min(1, Math.abs(w * 2 - 1) * 1.6) : 1);
+      u.uWolk.value = (1 - nacht) * 0.55 * (1 - b.regen);
+      fuell.color.copy(a.mitte).lerp(c.mitte, w).lerp(farbe, 0.6); const hf = Math.max(fuell.color.r, fuell.color.g, fuell.color.b); fuell.color.multiplyScalar(1 / Math.max(0.05, hf));
+      fuell.intensity = 1.05 * (0.24 + 0.76 * (1 - nacht * 0.75)) * (1 + b.regen * 0.25) * (1 - b.dunkel * 0.35);
+      szene.environmentIntensity = 0.7;
+      strahlen.ort.copy(ort); strahlen.farbe.copy(sonne.color).multiplyScalar(0.23 * (1 - nacht * 0.75)); strahlen.kraft = 1 - b.regen; strahlen.dunkel = 1;
+      return { nacht, ort };
+    },
+    /** Das Licht folgt dem Helden in ganzen Schritten, damit Schattenkanten nicht kriechen. */
+    folgen(x: number, z: number) { sonne.target.position.set(Math.round(x / 4) * 4, 0, Math.round(z / 4) * 4); sonne.position.copy(sonne.target.position).addScaledVector(ort, 260); },
+    aufraeumen() { sz.depthTexture?.dispose(); sz.dispose(); for (const h of himmel.values()) h.aufraeumen(); kuppel.geometry.dispose(); kuppel.material.dispose(); },
+  };
+}

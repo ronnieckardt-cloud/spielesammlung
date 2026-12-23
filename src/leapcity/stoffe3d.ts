@@ -1,0 +1,133 @@
+import * as THREE from 'three';
+
+/**
+ * Die Oberflächen der Stadt. Fassaden, Straßen und Wasser entstehen ganz im Shader aus der Lage in Metern: keine Bilddatei,
+ * ein Zeichenaufruf für alle Häuser, und jedes Fenster hat seinen eigenen Raum, sein eigenes Licht und spiegelt den Himmel.
+ */
+export type Uni = ReturnType<typeof uniBauen>;
+export function uniBauen() {
+  return {
+    uZeit: { value: 0 }, uNacht: { value: 0 }, uNass: { value: 0 }, uDunkel: { value: 0 },
+    uHimmelA: { value: null as THREE.Texture | null }, uHimmelB: { value: null as THREE.Texture | null }, uMisch: { value: 0 },
+    uHell: { value: 1 },
+    /** Sonnenschatten der ganzen Stadt, einmal je Sonnenstand gebacken. */
+    uSs: { value: null as THREE.Texture | null }, uSm: { value: new THREE.Matrix4() }, uSan: { value: 0 }, uWolk: { value: 0 },
+  };
+}
+export const HIMMEL = /* glsl */ `
+uniform sampler2D uHimmelA, uHimmelB; uniform float uMisch, uNacht, uNass, uZeit, uDunkel, uHell;
+vec3 himmel(vec3 r){ // Genau auf der Naht (z = 0) liefert atan auf manchen Karten Unsinn: ein Hauch daneben.
+  vec2 q = vec2(atan(abs(r.z) < 1e-5 ? 1e-5 : r.z, r.x) * .1591549 + .5, asin(clamp(r.y, -.9999, .9999)) * .3183099 + .5);
+  // Ohne diese Zeile zöge die Naht des Rundumbilds einen Strich durch die Scheiben.
+  return min(mix(textureLod(uHimmelA, q, 0.).rgb, textureLod(uHimmelB, q, 0.).rgb, uMisch), vec3(3.)) * uHell; }
+float h1(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float rausch(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+vec2(1,1)), f.x), f.y); }
+float viel(vec2 p){ return rausch(p) * .55 + rausch(p * 2.7) * .3 + rausch(p * 6.1) * .15; }
+float kante(float a, float b, float x, float w){ return smoothstep(a - w, a + w, x) * (1. - smoothstep(b - w, b + w, x)); }
+`;
+/**
+ * Lässt die Sonne nur dort scheinen, wo kein Haus davorsteht — über die ganze Stadt, nicht nur im Umkreis der Schattenkarte.
+ * Dazu ziehen Wolkenschatten über die Dächer.
+ */
+export function mitSonne<M extends THREE.MeshStandardMaterial>(m: M, u: Uni): M {
+  const [alt, schluessel] = [m.onBeforeCompile, m.customProgramCacheKey];
+  m.customProgramCacheKey = () => `${schluessel.call(m)}|sonne`;
+  m.onBeforeCompile = (s, r) => {
+    alt.call(m, s, r);
+    Object.assign(s.uniforms, { uSs: u.uSs, uSm: u.uSm, uSan: u.uSan, uWolk: u.uWolk, uWz: u.uZeit });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSw; varying vec3 vSn;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 sw = vec4(transformed, 1.); vec3 sn = objectNormal;\n#ifdef USE_INSTANCING\nsw = instanceMatrix * sw; sn = mat3(instanceMatrix) * sn;\n#endif\nvSw = (modelMatrix * sw).xyz; vSn = mat3(modelMatrix) * sn; }');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vSw; varying vec3 vSn; uniform sampler2D uSs; uniform mat4 uSm; uniform float uSan, uWolk, uWz;
+float swr(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); vec4 h = fract(sin(vec4(dot(i, vec2(12.9, 78.2)), dot(i + vec2(1,0), vec2(12.9, 78.2)), dot(i + vec2(0,1), vec2(12.9, 78.2)), dot(i + vec2(1,1), vec2(12.9, 78.2)))) * 4375.85); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
+float stadtSonne(){
+  vec2 w = vSw.xz * .0042 + vec2(uWz * .011, uWz * .006); float c = swr(w) * .6 + swr(w * 2.3 + 7.) * .4; float wolke = 1. - uWolk * smoothstep(.46, .66, c);
+  if (uSan < .5) return wolke;
+  vec3 p = (uSm * vec4(vSw + normalize(vSn) * .28, 1.)).xyz; if (any(greaterThan(abs(p - .5), vec3(.5)))) return wolke;
+  float a = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) * 6.283; mat2 d = mat2(cos(a), sin(a), -sin(a), cos(a)) * (1.15 / float(textureSize(uSs, 0).x)); float z = p.z - .00042; float l = 0.;
+  l += step(z, texture2D(uSs, p.xy + d * vec2(.3, .1)).r); l += step(z, texture2D(uSs, p.xy + d * vec2(-.7, .55)).r); l += step(z, texture2D(uSs, p.xy + d * vec2(.15, -.95)).r); l += step(z, texture2D(uSs, p.xy + d * vec2(1.05, .5)).r); l += step(z, texture2D(uSs, p.xy + d * vec2(-.85, -.75)).r);
+  return wolke * l * .2; }`).replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= stadtSonne();'));
+  };
+  return m;
+}
+export const einbauen = (m: THREE.MeshStandardMaterial, u: Uni, kopfV: string, rumpfV: string, kopfF: string, farbe: string, leucht: string, rau = '') => {
+  // three.js erkennt gleiche Programme am Quelltext dieser Funktion — und der ist für alle Werkstoffe hier derselbe.
+  m.customProgramCacheKey = () => farbe + leucht;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWelt; varying vec3 vWeltN;\n${kopfV}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvec4 wp = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nwp = instanceMatrix * wp;\n#endif\nvWelt = (modelMatrix * wp).xyz; vWeltN = normalize(mat3(modelMatrix) * objectNormal);\n${rumpfV}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWelt; varying vec3 vWeltN;\n${HIMMEL}\nfloat gRau; float gGlas; vec3 gLicht; float gHoch;\n${kopfF}`)
+      .replace('#include <map_fragment>', `gRau = roughness; gGlas = 0.; gLicht = vec3(0.); gHoch = 0.;\n${farbe}`)
+      // Relief: Die Höhe aus dem Farbteil kippt die Normale, damit Fugen und Kanten Licht fangen.
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float dt = dot(px, r1); vec3 gg = sign(dt) * (dFdx(gHoch) * r1 + dFdy(gHoch) * r2); vec3 nn = abs(dt) * normal - gg; if (dot(nn, nn) > 1e-24) normal = normalize(nn); if (!(dot(normal, normal) > .5)) normal = vec3(0., 0., 1.); }`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = gRau;\n${rau}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n{ vec3 sicht = normalize(vWelt - cameraPosition); vec3 nw = normalize(vWeltN);\n${leucht}\ntotalEmissiveRadiance += gLicht; }`);
+  };
+};
+
+/** Laub: Karten mit gemalten Blättern. Die Normalen zeigen aus der Krone heraus, darum wirkt sie weich statt zackig. */
+export function laubStoff(u: Uni): THREE.MeshStandardMaterial {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  let z = 11;
+  const r = () => { z = (z * 16807) % 2147483647; return z / 2147483647; };
+  g.strokeStyle = '#4a3a28'; g.lineWidth = 3;
+  for (let i = 0; i < 9; i++) { const a = i * 0.7 + r(); g.beginPath(); g.moveTo(128, 128); g.quadraticCurveTo(128 + Math.cos(a) * 60, 128 + Math.sin(a) * 60 + 10, 128 + Math.cos(a + 0.3) * 105, 128 + Math.sin(a + 0.3) * 105); g.stroke(); }
+  for (let i = 0; i < 230; i++) {
+    const [a, d] = [r() * 6.28, Math.sqrt(r()) * 108];
+    const k = 9 + r() * 8;
+    g.save(); g.translate(128 + Math.cos(a) * d, 128 + Math.sin(a) * d); g.rotate(a + (r() - 0.5) * 1.6);
+    const h = 0.55 + 0.45 * (i / 230) + (r() - 0.5) * 0.25;
+    g.fillStyle = `rgb(${Math.round((120 + r() * 40) * h)},${Math.round((165 + r() * 30) * h)},${Math.round((62 + r() * 20) * h)})`;
+    g.beginPath(); g.moveTo(-k, 0); g.quadraticCurveTo(0, -k * 0.62, k, 0); g.quadraticCurveTo(0, k * 0.62, -k, 0); g.fill();
+    g.strokeStyle = 'rgba(255,255,200,.18)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-k, 0); g.lineTo(k, 0); g.stroke();
+    g.restore();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.8, envMapIntensity: 0.35, vertexColors: true });
+  m.customProgramCacheKey = () => 'weblaub';
+  m.onBeforeCompile = (s) => {
+    s.uniforms['uZeit'] = u.uZeit;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZeit;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float w = uZeit * 1.3 + instanceMatrix[3].x + position.x * 1.7; transformed += vec3(sin(w), sin(w * 1.7) * .4, cos(w * 1.2)) * .035; }');
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
+      // Gegenlicht scheint durch die Blätter.
+      .replace('#include <alphatest_fragment>', `// Dicht vor der Linse löst sich das Laub im Punktraster auf, sonst versperrt ein einziger Zweig das Bild.
+{ float d = length(vViewPosition); float k = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))); if (d < 1.6 + 2.6 * k) discard; }
+#include <alphatest_fragment>`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+reflectedLight.directDiffuse += directionalLights[0].color * pow(max(0., dot(normalize(vViewPosition), -directionalLights[0].direction)), 3.) * diffuseColor.rgb * .35;
+#endif`);
+  };
+  return mitSonne(m, u);
+}
+/** Krone aus gekreuzten Karten auf einer lockeren Kugelschale. */
+export function kroneForm(saat: number): THREE.BufferGeometry {
+  let z = saat * 7919 + 13;
+  const r = () => { z = (z * 16807) % 2147483647; return z / 2147483647; };
+  const [p, n, uv, c, idx]: number[][] = [[], [], [], [], []];
+  const [a, b, m, v] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const ballen = Array.from({ length: 5 }, (_, i) => [Math.cos(i * 1.257 + r()) * 1, (r() - 0.35) * 1.3, Math.sin(i * 1.257 + r()) * 1, 1 + r() * 0.35] as const).concat([[0, 0.9, 0, 1.25]]);
+  for (let i = 0; i < 78; i++) {
+    const q = ballen[i % 6]!;
+    const [t, h] = [r() * 6.283, r() * 2 - 0.8];
+    const s = Math.sqrt(Math.max(0, 1 - Math.min(1, h * h)));
+    v.set(Math.cos(t) * s, h, Math.sin(t) * s).normalize();
+    m.set(q[0], q[1], q[2]).addScaledVector(v, q[3] * (0.62 + r() * 0.42));
+    a.set(r() - 0.5, r() - 0.5, r() - 0.5).normalize();
+    b.crossVectors(a, v).normalize(); a.crossVectors(b, v).applyAxisAngle(b, (r() - 0.5) * 1.5).normalize();
+    const g = 0.72 + r() * 0.42;
+    const e = p.length / 3;
+    // Innen und unten dunkler: Dort kommt kein Licht hin.
+    const hell = 0.42 + 0.58 * Math.min(1, Math.max(0, (m.length() - 0.5) / 1.5)) * (0.62 + 0.38 * Math.min(1, Math.max(0, m.y * 0.5 + 0.5)));
+    const nn = m.clone().add(new THREE.Vector3(0, 0.35, 0)).normalize();
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) { p.push(m.x + (a.x * x + b.x * y) * g, m.y + (a.y * x + b.y * y) * g, m.z + (a.z * x + b.z * y) * g); n.push(nn.x, nn.y, nn.z); uv.push(x / 2 + 0.5, y / 2 + 0.5); c.push(hell, hell, hell * 0.95); }
+    idx.push(e, e + 1, e + 2, e, e + 2, e + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx);
+  return g;
+}

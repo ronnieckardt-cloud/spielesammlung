@@ -5047,6 +5047,42 @@ getestet: `raum.ts` (Grundrisse, Besetzung), `kraefte.ts`, `logik.ts`, `bot.ts`.
 - Prüfhaken: `__arenaStart = { held, raum, saat, kraefte, super, halt, unverwundbar }`, `__arenaStand()`, `__arenaDaumen(x, z)`,
   `__arenaMelden`, `__arenaQualitaet`, `__arenaInfo = {}`.
 
+## LEAP CITY — Parkour durch Weimar (`src/leapcity/`)
+
+Offene Stadt in 3-D: Flo springt mit Federsohlen über Dächer, die Wände hoch und von First zu First. Eigener Bereich (`#/leapcity`), **kein**
+`GameApi`-Spiel. Zehn Kapitel, 50 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, Rennen, kleine Ereignisse, 250 Taler, Kleiderschrank.
+
+**Weimar ist frei nachempfunden**, zusammengerückt und nicht maßstäblich, damit man von Dach zu Dach kommt. Goethe, Schiller, Anna Amalia
+und Liszt sind ausdrücklich **Darsteller**. Zitate sind gemeinfrei. Echte Marken gibt es nicht: Ronni nannte Fahrrad- und Schuhmarken,
+umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist eine stilisierte Figur, kein Porträt; das Foto liegt nirgends im Projekt.
+**Als Springer trägt Flo eine Basecap, nie einen Helm** (Test). Den Helm gibt es erst auf dem Trial-Rad.
+
+| Datei | Zweck |
+|---|---|
+| `stadt.ts`, `dinge.ts`, `orte.ts` | Grundriss, alles Bekletterbare, alles zu Findende — rein |
+| `bewegung.ts`, `kampf.ts`, `koerper.ts`, `leben.ts` | Springen, Roboter, rollende Dinge, Verkehr und Leute — rein, getestet |
+| `auftrag.ts`, `personen.ts`, `kleider.ts`, `stand.ts`, `bot.ts` | Geschichte, Figuren, Garderobe, Spielstand, Testspieler — rein, getestet |
+| `musik.ts`, `klang.ts` | Noten (rein, getestet) und ihr Klang |
+| `anatomie.ts`, `skulptur.ts`, `haut.ts`, `haut.worker.ts`, `werkstatt.ts` | Körper als Abstandsfelder, in Nebenprozessen vernetzt |
+| `leute3d.ts`, `posen.ts`, `typen.ts`, `held3d.ts`, `kleidung3d.ts` | Einwohner, Darsteller, Flo |
+| `haus3d.ts`, `boden3d.ts`, `ding3d.ts`, `licht3d.ts`, `stadt3d.ts`, `szene.ts` | three.js, nachgeladen |
+
+- **Die Seite selbst wird erst beim Antippen geladen** (`lazy` in `App.tsx`): Der Stadtplan rechnet beim Laden, das bremste sonst jeden Start der App.
+- **Körper sind aus Abstandsfeldern modelliert**, nicht aus Kugeln gesteckt; nur so gehen Schulter, Achsel und Stoff ineinander über. `Haufen`,
+  Netze und Denkmäler füllen gleich die Felder der Grafikkarte. Aufbau der Stadt rund 3 s statt 8.
+- **Niemand wird angefahren oder geschlagen.** Gegner sind verstellte Wartungsroboter, sie zerfallen in Zahnräder.
+- **Musik:** Bach und Beethoven über Hip-Hop-Schlagzeug, je Viertel ein Stück, nachts und im Kampf ein anderes; gewechselt wird auf der Eins.
+  Hören kann ich sie nicht, nur messen. Die erste Mischung hatte fast alles unter 150 Hz, das gibt ein iPhone-Lautsprecher gar nicht wieder.
+  *Merksatz:* Musik für Handys nach dem Anteil **über** 250 Hz beurteilen.
+- Wer in einem Kapitel spricht, braucht einen `steckbrief`. Drei fehlten, und das Spiel wäre in Kapitel 2 stehen geblieben (Test).
+- Beim Reden rücken beide Figuren ins Bild (`partner`), in der Umkleide sucht sich die Kamera eine Richtung ohne Marktstand (`freieSicht`).
+- Links unten liegt nichts Antippbares: Dort läuft der Daumen.
+- **Nicht geprüft:** Bildrate auf einem echten iPad. Auf Stufe 0 rund 700.000 Dreiecke, 200 Aufrufe, etwa 8 ms Rechnung je Bild.
+- Prüfhaken: `__leapStart = { spiel, held, lauf, stufe, tag, regen, uhr, stand, tafel … }`, `__leapSetze(q)`, `__leapStand()`, `__leapQualitaet`,
+  `__leapInfo = {}`, `__leapNah`.
+
+**Als Nächstes gewünscht:** Flo auf dem Trial-Rad durch dieselbe Stadt, mit Helm, mehrere Räder, Vorgabe ein 20-Zoll-Rad mit orangen Bremsen.
+
 ## Die gemalten Welten (`core/Kulisse.tsx`)
 
 Neunzehn ältere Spiele liegen vor einer gemalten Landschaft statt auf dunklem Grund. Ein Spiel braucht dafür zwei Dinge: die Klasse

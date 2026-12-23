@@ -126,6 +126,54 @@ function Wortmarke() {
   );
 }
 
+/** Der Einstieg nach LEAP CITY: Dächer, Kirchturm, Wimpelkette und Flo mitten im Sprung. */
+function LeapCityKarte({ onOeffnen }: { onOeffnen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOeffnen}
+      className="druckbar rein-von-unten relative mt-3 w-full overflow-hidden rounded-3xl border border-white/25 p-4 text-left"
+      style={{ background: 'linear-gradient(180deg, #1c5f97 0%, #4d9ccb 55%, #a9d3e4 100%)' }}
+    >
+      <svg viewBox="0 0 200 100" aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 h-full">
+        <path d="M0 100Q34 78 92 76t108-10v34z" fill="#7fa77c" />
+        {/* Die spitze Kirche, davor Dächer und ein Fachwerkgiebel */}
+        <path d="M64 100V58h15v42z" fill="#d8cdb6" />
+        <path d="M62 59L71.500 6 81 59z" fill="#8f4a34" />
+        <circle cx="71.500" cy="66" r="4" fill="#22384a" stroke="#e7bd5a" strokeWidth="1" />
+        <path d="M22 100V82h40v18zM84 100V80h36v20z" fill="#e3b878" />
+        <path d="M18 84l10-16h30l8 16z" fill="#b9573a" />
+        <path d="M80 82l9-18h24l10 18z" fill="#a84c33" />
+        <path d="M148 100V60l24-30 24 30v40z" fill="#f0e6cf" />
+        <path d="M143 63l29-37 30 37" fill="none" stroke="#a84c33" strokeWidth="6" strokeLinejoin="round" />
+        <path d="M150 62h44M150 80h44M172 34v66M160 48h24M152 62l10 18M192 62l-10 18M152 98l10-18M192 98l-10-18" stroke="#6b3a24" strokeWidth="2.400" fill="none" />
+        <path d="M163 66h6v9h-6zM175 66h6v9h-6zM163 85h6v9h-6zM175 85h6v9h-6z" fill="#35506a" />
+        <path d="M71 7Q112 30 170 27" stroke="#5a4634" strokeWidth=".8" fill="none" />
+        {[[84, 13], [96, 18], [109, 22], [122, 25], [135, 26.5], [149, 27.5]].map(([x, y], i) => (
+          <path key={x} d={`M${x! - 3} ${y}h6l-3 6z`} fill={['#c8463a', '#e0a83c', '#2f7d5b'][i % 3]} />
+        ))}
+        <path d="M100 66Q112 38 126 47" stroke="#fff" strokeWidth="1.6" strokeDasharray="1 5" strokeLinecap="round" fill="none" />
+        {/* Flo im Sprung: Kappe, Trägershirt, Jeans */}
+        <g transform="translate(128 52) rotate(10)" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M-5 9l-7 5M4 9l7 3" stroke="#e0a57c" strokeWidth="3" />
+          <path d="M-1 4l-5 6M0 4l5 5" stroke="#2b3a55" strokeWidth="5" />
+          <path d="M-13 14.500l-3 1M11.500 12.500l3 1.500" stroke="#fff" strokeWidth="3" />
+          <path d="M-1 3L1-7" stroke="#f0a193" strokeWidth="6.500" />
+          <path d="M2-8l9-5M0-8l-9-2" stroke="#e0a57c" strokeWidth="2.600" />
+          <circle cx="3" cy="-13.500" r="4" fill="#e0a57c" />
+          <path d="M-1-14.500a4.200 4.200 0 0 1 8 0z" fill="#15191d" stroke="#15191d" strokeWidth="1.200" />
+          <path d="M7-14.500h4" stroke="#15191d" strokeWidth="1.800" />
+        </g>
+      </svg>
+      <span className="relative block text-[11px] font-black tracking-[0.2em] text-white uppercase drop-shadow-[0_1px_3px_rgba(0,0,0,0.5)]">Neu: Weimar</span>
+      <span className="relative mt-0.5 block text-2xl font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]">
+        LEAP CITY
+      </span>
+      <span className="relative mt-0.5 block max-w-[52%] text-sm font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">Mit Flo über die Dächer von Weimar.</span>
+    </button>
+  );
+}
+
 /** Der Einstieg nach Palm Drive: Abendhimmel, Sonne überm Meer, Palmen im Gegenlicht. */
 function PalmDriveKarte({ onOeffnen }: { onOeffnen: () => void }) {
   return (
@@ -147,7 +195,7 @@ function PalmDriveKarte({ onOeffnen }: { onOeffnen: () => void }) {
           </g>
         ))}
       </svg>
-      <span className="relative block text-[11px] font-black tracking-[0.2em] text-white/80 uppercase">Neu · Aussteigen und Garage</span>
+      <span className="relative block text-[11px] font-black tracking-[0.2em] text-white/80 uppercase">Fahren an der Küste</span>
       <span className="relative mt-0.5 block text-2xl font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]">
         Palm Drive
       </span>
@@ -205,6 +253,7 @@ export function StartSeite({
   onAlleSpiele,
   onAbenteuer,
   onPalmDrive,
+  onLeapCity,
   onKonto,
 }: {
   konto: Konto | null;
@@ -212,6 +261,7 @@ export function StartSeite({
   onAlleSpiele: () => void;
   onAbenteuer: () => void;
   onPalmDrive: () => void;
+  onLeapCity: () => void;
   onKonto: () => void;
 }) {
   // Frisch bei jedem Rendern gelesen. Beim Zurückkommen aus einem Spiel wird
@@ -304,6 +354,7 @@ export function StartSeite({
         <div className="lg:flex lg:flex-col lg:gap-3">
           <div className="mb-3 lg:mb-0">
             <Abenteuerkarte onOeffnen={onAbenteuer} />
+            <LeapCityKarte onOeffnen={onLeapCity} />
             <PalmDriveKarte onOeffnen={onPalmDrive} />
           </div>
 
