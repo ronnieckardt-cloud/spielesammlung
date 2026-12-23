@@ -2267,3 +2267,64 @@ html.eigenstaendig body {
   .leiterspiel .leiter-antwort,
   .leiterspiel .leiter-joker { min-height: 2.75rem; padding-block: 0.2rem; }
 }
+
+/* Panda Sudoku: Zahlentasten wie die Felder des Bretts, eine Sprechblase für den Panda, Zahlen ploppen auf. */
+.zahl-taste {
+  position: relative;
+  display: grid;
+  height: 3.5rem;
+  min-width: 0;
+  flex: 1 1 0;
+  place-items: center;
+  border-radius: 0.8rem;
+  background: #fff8e6;
+  box-shadow:
+    inset 0 -4px 0 rgba(122, 69, 34, 0.28),
+    0 3px 6px rgba(0, 0, 0, 0.45);
+  color: #1b3a22;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: none;
+  touch-action: none;
+}
+.zahl-taste:active { translate: 0 2px; }
+.zahl-taste span { padding-bottom: 0.6rem; }
+.zahl-taste small {
+  position: absolute;
+  bottom: 0.3rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #5c4326;
+}
+@media (max-height: 600px) {
+  .zahl-taste { height: 2.75rem; }
+  .zahl-taste small { bottom: 0.2rem; }
+}
+@media (min-width: 768px) {
+  .zahl-taste { height: 4.6rem; }
+  .zahl-taste small { font-size: 0.95rem; }
+}
+.zahl-blase {
+  position: relative;
+  border-radius: 1rem;
+  background: #ffffff;
+  color: #1b2a20;
+  text-shadow: none;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+.zahl-blase::before {
+  content: '';
+  position: absolute;
+  left: -0.5rem;
+  border: 0.45rem solid transparent;
+  border-right-color: #ffffff;
+  border-left-width: 0;
+}
+@keyframes zahl-ploppt {
+  40% { transform: scale(1.45); }
+}
+.zahl-ploppt {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: zahl-ploppt 340ms ease-out;
+}

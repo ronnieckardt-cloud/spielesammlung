@@ -24,6 +24,7 @@ import { minigolf } from '../games/minigolf';
 import { turmbau } from '../games/turmbau';
 import { schatzsuche } from '../games/schatzsuche';
 import { wortsuche } from '../games/wortsuche';
+import { zahlenraetsel } from '../games/zahlenraetsel';
 
 /**
  * Die einzige Liste aller Spiele. Ein neues Spiel wird hier eingetragen —
@@ -55,6 +56,7 @@ export const spiele: readonly GameApi[] = [
   turmbau,
   schatzsuche,
   wortsuche,
+  zahlenraetsel,
 ];
 
 export function spielFinden(id: string): GameApi | undefined {
