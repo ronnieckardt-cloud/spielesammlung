@@ -12,15 +12,12 @@ import {
   type Spieler,
 } from './logik';
 import {
-  LEERE_MISSION,
   NAMEN,
-  WERKZEUGE,
   ansprechen,
   marker,
   missionBereinigen,
   teilGefunden,
   teilSichtbar,
-  zielText,
   type Dialog,
   type Missionsstand,
 } from './mission';
@@ -35,16 +32,26 @@ import {
   type Auto,
 } from './fahrzeug';
 import {
-  KURIER_RINGE,
   kurierBereinigen,
   kurierMarker,
   kurierTakt,
   kurierText,
   paulaAnsprechen,
+  tourVon,
   type Kurier,
 } from './kurier';
-import { WOHNVIERTEL, hindernisse } from './welt';
-import type { Szene } from './szene';
+import { WOHNVIERTEL, FIGUR_RADIUS, hindernisse, viertel } from './welt';
+import { kollisionLoesen } from './logik';
+import { AUTO_KREIS, leuteKaesten, verkehrAmStart, verkehrTakt, wagenKaesten, type Hindernis } from './verkehr';
+import { TORE_ZIEL, ballAmStart, ballTakt, emilSagt } from './ball';
+import { aufheben, geschichteBereinigen, liegtDa, plaudern, schritt, sprechen, struppiIstFreund, zuEnde, type Geschichte } from './geschichte';
+import { begleiten, erwischt, hundAmStart, hundTakt, zurueckgescheucht, type Begleiter, type Hund } from './gegner';
+import { geschichteMarker, wohin } from './wohin';
+import { START_ZEIT, TAG_DAUER } from './tageszeit';
+import { KARTE_RAND, stadtplan } from './karte';
+import { LACK_AB, LACKFARBEN, Stadtkarte } from './Stadtkarte';
+import { hupe, motorAn, motorTempo, wuff } from './klang';
+import type { Bild, Szene } from './szene';
 
 /**
  * Florianville — der spielbare Teil.
@@ -65,23 +72,32 @@ const STICK_TOT = 0.16;
 const STICK_RADIUS = 58;
 
 /** Was gespeichert wird. */
-type Weltstand = { sterne: string[]; mission: Missionsstand; kurier: Kurier };
+type Weltstand = { sterne: string[]; mission: Missionsstand; kurier: Kurier; geschichte: Geschichte; tore: number; lack: number; zeit: number };
 
 /** Nur für Bildschirmfotos — auf einem echten Gerät nie gesetzt. */
-type Pruefhaken = { x?: number; z?: number; blick?: number; imAuto?: boolean; kurier?: Kurier };
+type Pruefhaken = { x?: number; z?: number; blick?: number; imAuto?: boolean; kurier?: Kurier; schritt?: number; zeit?: number; feier?: number; sterne?: number; karte?: boolean };
 const pruefhaken = () => (globalThis as { __stadtStart?: Pruefhaken }).__stadtStart;
 
 function weltstandLesen(): Weltstand {
   const roh = (abenteuerLesen() ?? {}) as Partial<Weltstand>;
+  const h = pruefhaken();
   const bekannt = new Set(WOHNVIERTEL.sammelstuecke.map((s) => s.id));
+  const zahl = (n: unknown, bis: number, sonst = 0) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(bis, n)) : sonst);
   return {
-    sterne: Array.isArray(roh.sterne)
+    geschichte: h?.schritt !== undefined ? { schritt: h.schritt, gefunden: [] } : geschichteBereinigen(roh.geschichte),
+    tore: Math.floor(zahl(roh.tore, 9999)),
+    lack: Math.floor(zahl(roh.lack, LACK_AB.length - 1)),
+    zeit: h?.zeit ?? zahl(roh.zeit, 1, START_ZEIT),
+    sterne: h?.sterne ? WOHNVIERTEL.sammelstuecke.slice(0, h.sterne).map((q) => q.id) : Array.isArray(roh.sterne)
       ? [...new Set(roh.sterne.filter((s) => typeof s === 'string' && bekannt.has(s)))]
       : [],
-    mission: missionBereinigen(roh.mission),
+    mission: h?.schritt !== undefined ? { phase: 'fertig', teile: [] } : missionBereinigen(roh.mission),
     kurier: pruefhaken()?.kurier ?? kurierBereinigen(roh.kurier),
   };
 }
+
+/** Ein gespeicherter Lack gilt nur, wenn die Sterne dafür da sind. */
+const gesammeltGenug = (lack: number, sterne: number) => (sterne >= LACK_AB[lack]! ? lack : 0);
 
 export function AbenteuerSeite({
   einstellungen,
@@ -97,7 +113,28 @@ export function AbenteuerSeite({
 
   const gespeichert = useRef(weltstandLesen()).current;
 
-  const spielerRef = useRef<Spieler>(spielerAmStart(WOHNVIERTEL));
+  const geschichteRef = useRef<Geschichte>(gespeichert.geschichte);
+  const toreRef = useRef(gespeichert.tore);
+  const lackRef = useRef(gesammeltGenug(gespeichert.lack, gespeichert.sterne.length));
+  const zeitRef = useRef(gespeichert.zeit);
+  const feierRef = useRef(pruefhaken()?.feier ?? 0);
+  const [karteOffen, setKarteOffen] = useState(pruefhaken()?.karte ?? false);
+  const karteOffenRef = useRef(karteOffen);
+  karteOffenRef.current = karteOffen;
+  const planRef = useRef<HTMLDivElement>(null);
+  const pfeilRef = useRef<HTMLSpanElement>(null);
+  const zieltextRef = useRef<HTMLSpanElement>(null);
+  const meterRef = useRef<HTMLSpanElement>(null);
+  const viertelRef = useRef<HTMLSpanElement>(null);
+  const hupeRef = useRef(0);
+  const redetRef = useRef<string | null>(null);
+  const [, neuZeichnen] = useState(0);
+  const zieleRef = useRef<readonly { x: number; z: number }[]>([]);
+
+  const spielerRef = useRef<Spieler>({
+    ...spielerAmStart(WOHNVIERTEL),
+    ...(pruefhaken()?.x !== undefined ? { x: pruefhaken()!.x!, z: pruefhaken()!.z ?? 0, blick: pruefhaken()!.blick ?? 0 } : {}),
+  });
   const eingabeRef = useRef<Eingabe>({ ...KEINE_EINGABE });
   const gesammeltRef = useRef<Set<string>>(new Set(gespeichert.sterne));
   const kaestenRef = useRef(hindernisse(WOHNVIERTEL));
@@ -107,7 +144,7 @@ export function AbenteuerSeite({
   const haken = pruefhaken();
   const autoRef = useRef<Auto>({
     ...autoAmStart(WOHNVIERTEL),
-    ...(haken?.x !== undefined ? { x: haken.x, z: haken.z ?? 0, blick: haken.blick ?? 0 } : {}),
+    ...(haken?.x !== undefined && haken.imAuto ? { x: haken.x, z: haken.z ?? 0, blick: haken.blick ?? 0 } : {}),
   });
   const autoKaestenRef = useRef(autoHindernisse(WOHNVIERTEL));
   const kurierRef = useRef<Kurier>(gespeichert.kurier);
@@ -136,6 +173,10 @@ export function AbenteuerSeite({
       sterne: [...gesammeltRef.current],
       mission: m,
       kurier: kurierRef.current,
+      geschichte: geschichteRef.current,
+      tore: toreRef.current,
+      lack: lackRef.current,
+      zeit: zeitRef.current,
     });
   }, []);
 
@@ -187,6 +228,7 @@ export function AbenteuerSeite({
       if (k === 'e' || k === 'enter') {
         ev.preventDefault();
         if (dialogOffenRef.current) weiterRef.current?.();
+        else if (karteOffenRef.current) setKarteOffen(false);
         else if (nahesterRef.current && !imAutoRef.current) redenRef.current?.();
         else autoWechselRef.current?.();
       }
@@ -228,7 +270,10 @@ export function AbenteuerSeite({
       if (!einsteigenMoeglich(spielerRef.current, autoRef.current)) return;
       imAutoRef.current = true;
     }
-    if (einstellungen.sound) sfx('klick');
+    if (einstellungen.sound) {
+      sfx('klick');
+      motorAn(imAutoRef.current);
+    }
     setImAuto(imAutoRef.current);
   }, [einstellungen.sound]);
   autoWechselRef.current = autoWechsel;
@@ -236,13 +281,17 @@ export function AbenteuerSeite({
   /** Der große Knopf rechts: zu Fuß springen, im Auto hupen. */
   const aktion = useCallback(() => {
     if (!imAutoRef.current) eingabeRef.current.springen = true;
-    else if (einstellungen.sound) sfx('klick', -7);
+    else {
+      hupeRef.current = 1.6;
+      if (einstellungen.sound) hupe();
+    }
   }, [einstellungen.sound]);
   aktionRef.current = aktion;
 
   const reden = useCallback(() => {
     const id = nahesterRef.current;
     if (!id || dialogOffenRef.current || imAutoRef.current) return;
+    redetRef.current = id;
     // Beim Reden steht die Figur still — sonst läuft sie mit offenem
     // Dialogfenster weiter, weil der Stick noch ausgelenkt liegt.
     const e = eingabeRef.current;
@@ -260,14 +309,34 @@ export function AbenteuerSeite({
       return;
     }
 
-    const g = ansprechen(missionRef.current, id);
-    if (g.nachher !== missionRef.current) {
-      setMission(g.nachher);
-      sichern(g.nachher);
+    const zeigen = (d: Dialog, ton: 'klick' | 'stufe' = 'klick') => {
+      if (einstellungen.sound) sfx(ton);
+      setDialog({ dialog: d, zeile: 0 });
+    };
+    if (id === 'emil') return zeigen(emilSagt(toreRef.current));
+    // Erst Kurts Werkzeug, danach die lange Geschichte. Wer gerade nicht an der Reihe ist, plaudert.
+    const kennt = id === 'mechaniker' || id === 'nachbarin' || id === 'leo';
+    if (kennt && missionRef.current.phase !== 'fertig') {
+      const g = ansprechen(missionRef.current, id);
+      if (g.nachher !== missionRef.current) {
+        setMission(g.nachher);
+        sichern(g.nachher);
+      }
+      xpGeben(g.xp);
+      return zeigen(g.dialog, g.abgeschlossen ? 'stufe' : 'klick');
     }
-    xpGeben(g.xp);
-    if (einstellungen.sound) sfx(g.abgeschlossen ? 'stufe' : 'klick');
-    setDialog({ dialog: g.dialog, zeile: 0 });
+    const f = missionRef.current.phase === 'fertig' ? sprechen(geschichteRef.current, id) : null;
+    if (!f) return zeigen(plaudern(id, zuEnde(geschichteRef.current)));
+    geschichteRef.current = f.nachher;
+    xpGeben(f.xp);
+    if (id === 'struppi' && einstellungen.sound) wuff();
+    if (zuEnde(f.nachher)) {
+      // Der Leuchtturm geht an: Dafür wird es Abend.
+      feierRef.current = 45;
+      zeitRef.current = 0.4;
+    }
+    sichern(missionRef.current);
+    zeigen(f.dialog!, 'stufe');
   }, [einstellungen.sound, sichern, xpGeben]);
   redenRef.current = reden;
 
@@ -329,136 +398,276 @@ export function AbenteuerSeite({
       window.addEventListener('resize', messen);
       messenAb = () => window.removeEventListener('resize', messen);
 
-      const schritt = (jetzt: number) => {
+      // --- Kleine Karte: der ganze Plan liegt darunter und wird nur verschoben ---
+      const MASS = 1.5;
+      const plan = stadtplan(MASS * 2);
+      plan.style.cssText = `position:absolute;left:0;top:0;width:${KARTE_RAND * 2 * MASS}px;height:${KARTE_RAND * 2 * MASS}px`;
+      planRef.current?.querySelector('canvas')?.remove();
+      planRef.current?.prepend(plan);
+
+      let verkehr = verkehrAmStart();
+      let ball = ballAmStart();
+      let hund: Hund = hundAmStart();
+      let freund: Begleiter = { x: spielerRef.current.x - 1.6, z: spielerRef.current.z + 1.2, blick: -Math.PI / 2, tempo: 0 };
+      let schreck = 0;
+      let gehupt = 0;
+      let anzeige = 0;
+      let sicherung = 0;
+      const melden = (text: string) => setMeldung((alt) => ({ text, nr: (alt?.nr ?? 0) + 1 }));
+
+      if (haken) {
+        // Nur für Prüfungen am Rechner: springen und nachsehen.
+        Object.assign(globalThis, {
+          __stadtHin: (x: number, z: number, y = 0) => { spielerRef.current = { ...spielerRef.current, x, z, y, steigen: 0 }; },
+          __stadtStand: () => ({ s: spielerRef.current, auto: autoRef.current, g: geschichteRef.current, m: missionRef.current, k: kurierRef.current, sterne: gesammeltRef.current.size, tore: toreRef.current, orte: zieleRef.current, hund, ball, zeit: zeitRef.current }),
+        });
+      }
+
+      const naechstesBild = (jetzt: number) => {
         if (abgebrochen) return;
-        const dt = Math.min(0.05, (jetzt - letzte) / 1000);
+        // Das erste Bild kann vor dem Ende des Aufbaus gestempelt sein: Die Zeit darf nie rückwärts laufen.
+        const dt = Math.max(0, Math.min(0.05, (jetzt - letzte) / 1000));
         letzte = jetzt;
 
         const imGespraech = dialogOffenRef.current;
-        const eingabe = imGespraech ? KEINE_EINGABE : eingabeRef.current;
+        const steht = imGespraech || karteOffenRef.current;
+        if (!imGespraech) redetRef.current = null;
+        const eingabe = steht ? KEINE_EINGABE : eingabeRef.current;
         const faehrt = imAutoRef.current;
+        const hier = faehrt ? autoRef.current : spielerRef.current;
+        const nah = <T extends { x: number; z: number; breite: number; tiefe: number }>(liste: readonly T[]) =>
+          liste.filter((k) => Math.abs(k.x - hier.x) < k.breite / 2 + 4 && Math.abs(k.z - hier.z) < k.tiefe / 2 + 4);
+
         if (faehrt) {
-          const a = autoTakt(autoRef.current, eingabe, WOHNVIERTEL, dt, autoKaestenRef.current);
-          if (a.stoss > 0.35 && a.stoss > autoRef.current.stoss && einstellungen.sound) {
-            sfx('schlecht');
-          }
+          const a = autoTakt(autoRef.current, eingabe, WOHNVIERTEL, dt, [
+            ...nah(autoKaestenRef.current), ...wagenKaesten(verkehr, hier), ...leuteKaesten(verkehr, hier),
+          ]);
+          if (a.stoss > 0.35 && a.stoss > autoRef.current.stoss && einstellungen.sound) sfx('schlecht');
           autoRef.current = a;
+          if (einstellungen.sound) motorTempo(steht ? 0 : a.tempo);
           // Die Figur sitzt im Wagen: So gelten Sterne und Kamera ohne Sonderfall.
-          spielerRef.current = {
-            x: a.x, y: 0, z: a.z, steigen: 0, blick: a.blick, tempo: a.tempo, amBoden: true,
-          };
+          spielerRef.current = { x: a.x, y: 0, z: a.z, steigen: 0, blick: a.blick, tempo: a.tempo, amBoden: true };
         } else {
           spielerRef.current = takt(spielerRef.current, eingabe, WOHNVIERTEL, dt, [
-            ...kaestenRef.current,
-            autoAlsKasten(autoRef.current),
+            ...nah(kaestenRef.current), ...wagenKaesten(verkehr, hier), autoAlsKasten(autoRef.current),
           ]);
+        }
+        const s = spielerRef.current;
+        const m = missionRef.current;
+
+        // --- Die Stadt lebt weiter, auch im Gespräch ---
+        if (!karteOffenRef.current) {
+          const stoerer: Hindernis[] = [
+            { x: autoRef.current.x, z: autoRef.current.z, r: AUTO_KREIS },
+            ...WOHNVIERTEL.npcs.map((n) => ({ x: n.x, z: n.z, r: FIGUR_RADIUS })),
+          ];
+          if (!faehrt) stoerer.push({ x: s.x, z: s.z, r: FIGUR_RADIUS });
+          verkehr = verkehrTakt(verkehr, stoerer, faehrt ? autoRef.current : null, dt);
+          zeitRef.current = (zeitRef.current + dt / TAG_DAUER) % 1;
+          feierRef.current = Math.max(0, feierRef.current - (imGespraech ? 0 : dt));
+          const b = ballTakt(ball, faehrt || steht ? null : s, dt);
+          ball = b.ball;
+          if (b.schuss && einstellungen.sound) sfx('klick', -10);
+          if (b.tor) {
+            toreRef.current += 1;
+            const n = toreRef.current;
+            if (einstellungen.sound) sfx('stufe', Math.min(8, n));
+            if (n === TORE_ZIEL) xpGeben(80);
+            melden(n < TORE_ZIEL ? `Tor! ${n} von ${TORE_ZIEL}` : n === TORE_ZIEL ? 'Fünf Tore! +80 XP' : `Tor Nummer ${n}!`);
+            sichern(m);
+          }
+          // Wer einem lange im Weg steht, wird einmal angehupt.
+          gehupt -= dt;
+          if (gehupt <= 0 && verkehr.wagen.some((w) => w.wartet > 3.5 && w.wartet < 3.7 && Math.hypot(w.x - s.x, w.z - s.z) < 8)) {
+            gehupt = 6;
+            if (einstellungen.sound) hupe(true);
+          }
+        }
+        hupeRef.current = Math.max(0, hupeRef.current - dt);
+
+        // --- Struppi ---
+        const g = geschichteRef.current;
+        const treu = struppiIstFreund(g);
+        const wurst = m.phase === 'fertig' && schritt(g)?.art === 'struppi';
+        let hundBild: Bild['hund'];
+        if (treu) {
+          freund = begleiten(freund, s, steht ? 0 : dt);
+          const f = kollisionLoesen(freund.x, freund.z, 0.3, nah(kaestenRef.current));
+          freund = { ...freund, x: f.x, z: f.z };
+          hundBild = { ...freund, sitzt: freund.tempo < 0.25, froh: true, da: !faehrt };
+        } else {
+          const dichte = Math.hypot(hund.x - s.x, hund.z - s.z);
+          if (wurst && dichte < 6 && !faehrt) {
+            // Er riecht das Würstchen: näher kommen, hinsetzen und warten.
+            const blick = Math.atan2(s.z - hund.z, s.x - hund.x);
+            const tempo = dichte > 1.8 && !steht ? 2.2 : 0;
+            hund = { ...hund, blick, x: hund.x + Math.cos(blick) * tempo * dt, z: hund.z + Math.sin(blick) * tempo * dt };
+            hundBild = { ...hund, tempo, sitzt: tempo === 0, froh: true, da: true };
+          } else {
+            const alt = hund;
+            hund = hundTakt(hund, faehrt || steht || schreck > 0 ? { ...s, x: 999 } : s, dt);
+            const f = kollisionLoesen(hund.x, hund.z, 0.3, WOHNVIERTEL.sperren.filter((k) => k.art === 'hecke'));
+            hund = { ...hund, x: f.x, z: f.z };
+            hundBild = { ...hund, tempo: dt > 0 ? Math.hypot(hund.x - alt.x, hund.z - alt.z) / dt : 0, sitzt: false, froh: false, da: true };
+            schreck = Math.max(0, schreck - dt);
+            if (hund.zustand === 'jagd' && alt.zustand !== 'jagd' && einstellungen.sound) wuff();
+            if (!faehrt && schreck === 0 && erwischt(hund, s)) {
+              const weg = zurueckgescheucht(hund, s);
+              const frei = kollisionLoesen(weg.x, weg.z, FIGUR_RADIUS, kaestenRef.current);
+              spielerRef.current = { ...s, ...frei, tempo: 0 };
+              schreck = 2.5;
+              if (einstellungen.sound) wuff();
+              melden('Wuff! Struppi passt hier auf.');
+            }
+          }
         }
 
         // --- Kuriertour --- (im Gespräch steht die Uhr)
-        if (!imGespraech) {
+        if (!steht) {
           const k = kurierTakt(kurierRef.current, autoRef.current, faehrt, dt);
           kurierRef.current = k.stand;
           if (k.ereignis) {
             if (einstellungen.sound) {
-              if (k.ereignis === 'ring') sfx('gut', k.stand.naechster * 2);
+              if (k.ereignis === 'ring') sfx('gut', Math.min(12, k.stand.naechster * 2));
               else sfx(k.ereignis === 'geschafft' ? 'stufe' : 'schlecht');
             }
             xpGeben(k.xp);
-            sichern(missionRef.current);
-            const text =
-              k.ereignis === 'ring' ? `Ring ${k.stand.naechster} von ${KURIER_RINGE.length}!`
-              : k.ereignis === 'geschafft'
-                ? `Geschafft! ${Math.floor(k.stand.rest)} s übrig · +${k.xp} XP`
-                : 'Zeit um — gleich nochmal!';
-            setMeldung((alt) => ({ text, nr: (alt?.nr ?? 0) + 1 }));
+            sichern(m);
+            melden(
+              k.ereignis === 'ring' ? `Ring ${k.stand.naechster} von ${tourVon(k.stand).ringe.length}!`
+              : k.ereignis === 'geschafft' ? `Geschafft! ${Math.floor(k.stand.rest)} s übrig · +${k.xp} XP`
+              : 'Zeit um — gleich nochmal!');
           }
+          eingabeRef.current.springen = false;
         }
-        const zeile = kurierText(kurierRef.current);
-        if (kurierZeileRef.current) {
-          kurierZeileRef.current.style.display = zeile ? '' : 'none';
-          if (zeile && kurierZeileRef.current.textContent !== zeile) {
-            kurierZeileRef.current.textContent = zeile;
-          }
-        }
-        if (tachoRef.current) {
-          tachoRef.current.textContent = String(Math.round(autoRef.current.tempo * 3.6));
-        }
-        if (!imGespraech) eingabeRef.current.springen = false;
-
-        const m = missionRef.current;
 
         // --- Sterne ---
-        const neueSterne = eingesammelt(
-          spielerRef.current,
-          WOHNVIERTEL.sammelstuecke,
-          gesammeltRef.current,
-        );
+        const neueSterne = eingesammelt(spielerRef.current, WOHNVIERTEL.sammelstuecke, gesammeltRef.current);
         if (neueSterne.length > 0) {
+          const vorher = gesammeltRef.current.size;
           for (const id of neueSterne) gesammeltRef.current.add(id);
-          if (einstellungen.sound) sfx('gut', Math.min(12, gesammeltRef.current.size));
-          if (sternRef.current) sternRef.current.textContent = String(gesammeltRef.current.size);
+          const n = gesammeltRef.current.size;
+          xpGeben(neueSterne.length * 5);
+          if (einstellungen.sound) sfx('gut', Math.min(12, n % 12));
+          if (sternRef.current) sternRef.current.textContent = String(n);
+          if (LACK_AB.some((ab) => ab > vorher && ab <= n)) melden(`${n} Sterne! Neuer Lack auf der Karte`);
           sichern(m);
         }
 
-        // --- Werkzeug ---
+        // --- Werkzeug und Fundstücke der Geschichte ---
         const offeneWerkzeuge = WOHNVIERTEL.werkzeuge.filter((w) => teilSichtbar(m, w.id));
-        const aufgehoben = eingesammelt(spielerRef.current, offeneWerkzeuge, new Set());
-        if (aufgehoben.length > 0) {
-          let neu = m;
-          for (const id of aufgehoben) neu = teilGefunden(neu, id);
-          if (neu !== m) {
+        const fundstuecke = m.phase === 'fertig' ? liegtDa(g) : [];
+        const aufgehoben = eingesammelt(spielerRef.current, [...offeneWerkzeuge, ...fundstuecke], new Set());
+        for (const id of aufgehoben) {
+          if (id.startsWith('wz-')) {
+            const neu = teilGefunden(missionRef.current, id);
+            if (neu === missionRef.current) continue;
             if (einstellungen.sound) sfx('stufe');
+            missionRef.current = neu;
             setMission(neu);
             sichern(neu);
+          } else {
+            const f = aufheben(geschichteRef.current, id);
+            if (f.nachher === geschichteRef.current) continue;
+            geschichteRef.current = f.nachher;
+            xpGeben(f.xp);
+            if (einstellungen.sound) sfx(f.xp > 0 ? 'stufe' : 'gut', 4);
+            if (f.xp > 0) melden(`Alles gefunden! +${f.xp} XP`);
+            sichern(m);
           }
         }
 
         // --- Wer ist in Reichweite? ---
-        const npc = faehrt ? null : naechsterNpc(spielerRef.current, WOHNVIERTEL.npcs);
+        // Im großen Moment am Leuchtturm steht kein Knopf im Bild.
+        const npc = faehrt || feierRef.current > 32 ? null : naechsterNpc(s, [
+          ...WOHNVIERTEL.npcs, ...(wurst ? [{ id: 'struppi', x: hund.x, z: hund.z }] : []),
+        ]);
         if (autoKnopfRef.current) {
-          const da =
-            !imGespraech &&
-            (faehrt
-              ? aussteigenMoeglich(autoRef.current)
-              : einsteigenMoeglich(spielerRef.current, autoRef.current));
+          const da = !steht && (faehrt ? aussteigenMoeglich(autoRef.current) : einsteigenMoeglich(s, autoRef.current));
           autoKnopfRef.current.style.opacity = da ? '1' : '0';
           autoKnopfRef.current.style.visibility = da ? 'visible' : 'hidden';
         }
         nahesterRef.current = npc?.id ?? null;
         if (nahRef.current) {
-          nahRef.current.style.opacity = npc && !imGespraech ? '1' : '0';
+          nahRef.current.style.opacity = npc && !steht ? '1' : '0';
           // Nur der Knopf nimmt Tipps an, nie die Hülle: Sie ist so breit wie der
           // Schirm und schluckte sonst jeden Tipp auf „Einsteigen" daneben.
-          nahRef.current.style.visibility = npc && !imGespraech ? 'visible' : 'hidden';
+          nahRef.current.style.visibility = npc && !steht ? 'visible' : 'hidden';
           if (npc) {
             const beschriftung = nahRef.current.querySelector('[data-name]');
-            if (beschriftung) beschriftung.textContent = NAMEN[npc.id] ?? 'Reden';
+            const name = npc.id === 'struppi' ? 'Würstchen geben' : (NAMEN[npc.id] ?? 'Reden');
+            if (beschriftung && beschriftung.textContent !== name) beschriftung.textContent = name;
           }
         }
 
-        const zeichen: Record<string, string | null> = {};
+        const zeichen: Record<string, string | null> = { struppi: geschichteMarker(m, g, 'struppi') };
         for (const n of WOHNVIERTEL.npcs) {
-          zeichen[n.id] = n.id === 'paula' ? kurierMarker(kurierRef.current) : marker(m, n.id);
+          zeichen[n.id] =
+            n.id === 'paula' ? kurierMarker(kurierRef.current)
+            : n.id === 'emil' ? (toreRef.current === 0 ? '!' : toreRef.current < TORE_ZIEL ? '?' : '✓')
+            : m.phase === 'fertig' ? geschichteMarker(m, geschichteRef.current, n.id) : marker(m, n.id);
+        }
+        const k = kurierRef.current;
+        const { ringe } = tourVon(k);
+        const ring = k.phase === 'bereit' || k.phase === 'unterwegs' ? k.naechster : null;
+
+        // --- Anzeigen: zehnmal je Sekunde reicht, und React bleibt draußen ---
+        anzeige -= dt;
+        if (anzeige <= 0) {
+          anzeige = 0.1;
+          const z = wohin(m, geschichteRef.current, gesammeltRef.current.size);
+          const orte = faehrt && ring !== null ? [ringe[ring]!] : z.orte;
+          const setze = (r: { current: HTMLElement | null }, t: string) => { if (r.current && r.current.textContent !== t) r.current.textContent = t; };
+          setze(zieltextRef, faehrt && ring !== null ? 'Zum nächsten Ring' : z.text);
+          setze(viertelRef, viertel(s.x, s.z));
+          setze(tachoRef, String(Math.round(autoRef.current.tempo * 3.6)));
+          const naechstes = orte.reduce<{ x: number; z: number } | null>((a, o) => (!a || Math.hypot(o.x - s.x, o.z - s.z) < Math.hypot(a.x - s.x, a.z - s.z) ? o : a), null);
+          const weite = naechstes ? Math.hypot(naechstes.x - s.x, naechstes.z - s.z) : 0;
+          if (pfeilRef.current && meterRef.current) {
+            pfeilRef.current.style.display = naechstes && weite > 3 ? '' : 'none';
+            if (naechstes) pfeilRef.current.style.transform = `rotate(${Math.atan2(naechstes.x - s.x, s.z - naechstes.z)}rad)`;
+            setze(meterRef, naechstes && weite > 3 ? `${Math.round(weite)} m` : '');
+          }
+          const zeile = kurierText(k);
+          if (kurierZeileRef.current) {
+            kurierZeileRef.current.style.display = zeile ? '' : 'none';
+            if (zeile) setze(kurierZeileRef, zeile);
+          }
+          zieleRef.current = orte;
+          const zeigeZiel = planRef.current?.querySelector<HTMLElement>('[data-ziel]');
+          const zeigeAuto = planRef.current?.querySelector<HTMLElement>('[data-auto]');
+          const halb = 44;
+          plan.style.transform = `translate(${halb - (s.x + KARTE_RAND) * MASS}px, ${halb - (s.z + KARTE_RAND) * MASS}px)`;
+          const punkt = (e: HTMLElement | null | undefined, o: { x: number; z: number } | null) => {
+            if (!e) return;
+            e.style.display = o ? '' : 'none';
+            if (!o) return;
+            // Was außerhalb liegt, klebt am Rand der Karte: Dann stimmt wenigstens die Richtung.
+            const [dx, dz] = [(o.x - s.x) * MASS, (o.z - s.z) * MASS];
+            const l = Math.hypot(dx, dz);
+            const f = l > halb - 7 ? (halb - 7) / l : 1;
+            e.style.transform = `translate(${halb + dx * f}px, ${halb + dz * f}px) translate(-50%, -50%)`;
+          };
+          punkt(zeigeZiel, naechstes);
+          punkt(zeigeAuto, faehrt ? null : autoRef.current);
+        }
+        // Uhrzeit und Auto merken sich nebenbei, nicht in jedem Bild.
+        sicherung += dt;
+        if (sicherung > 20) {
+          sicherung = 0;
+          sichern(m);
         }
 
-        szene?.zeichnen(
-          spielerRef.current,
-          dt,
-          gesammeltRef.current,
-          new Set(offeneWerkzeuge.map((w) => w.id)),
-          zeichen,
-          {
-            auto: autoRef.current,
-            imAuto: imAutoRef.current,
-            ring:
-              kurierRef.current.phase === 'bereit' || kurierRef.current.phase === 'unterwegs'
-                ? kurierRef.current.naechster
-                : null,
-          },
-        );
-        bild = requestAnimationFrame(schritt);
+        szene?.zeichnen({
+          spieler: spielerRef.current, auto: autoRef.current, imAuto: faehrt, lack: LACKFARBEN[lackRef.current]!, ringe, ring, verkehr, ball, hund: hundBild,
+          gesammelt: gesammeltRef.current,
+          dinge: [...offeneWerkzeuge.filter((w) => !aufgehoben.includes(w.id)).map((w) => ({ ...w, ding: 'werkzeug' as const })), ...(missionRef.current.phase === 'fertig' ? liegtDa(geschichteRef.current) : [])],
+          marker: zeichen, zeit: zeitRef.current, turm: zuEnde(geschichteRef.current), feier: feierRef.current,
+          hupe: Math.min(1, hupeRef.current), redetMit: redetRef.current,
+        }, dt);
+        bild = requestAnimationFrame(naechstesBild);
       };
-      bild = requestAnimationFrame(schritt);
+      bild = requestAnimationFrame(naechstesBild);
     };
 
     void start();
@@ -467,6 +676,7 @@ export function AbenteuerSeite({
       abgebrochen = true;
       cancelAnimationFrame(bild);
       messenAb?.();
+      motorAn(false);
       szene?.aufraeumen();
     };
   }, [einstellungen.sound, einstellungen.reducedMotion, sichern, xpGeben]);
@@ -507,7 +717,6 @@ export function AbenteuerSeite({
     e.rennen = false;
   }, []);
 
-  const ziel = zielText(mission);
   const gezeigt = dialog
     ? dialog.dialog.zeilen[Math.min(dialog.zeile, dialog.dialog.zeilen.length - 1)]!
     : null;
@@ -528,35 +737,38 @@ export function AbenteuerSeite({
         <button type="button" onClick={onZurueck} className="spielknopf text-sm font-medium">
           <span aria-hidden="true">←</span> Zurück
         </button>
-        <span className="flex-1 truncate text-base font-black text-white drop-shadow">
+        <span ref={viertelRef} className="flex-1 truncate text-base font-black text-white" style={{ textShadow: '0 1px 5px rgb(20 24 40 / 0.6)' }}>
           Ahornweg
         </span>
-        <span
-          className="flex items-center gap-1.5 rounded-full bg-black/40 px-3 py-1.5 text-sm font-black text-white backdrop-blur"
-          aria-live="polite"
-        >
+        <span className="flex items-center gap-1.5 rounded-full bg-black/40 px-3 py-1.5 text-sm font-black text-white backdrop-blur" aria-live="polite">
           <span aria-hidden="true">⭐</span>
-          <span ref={sternRef} className="tabular-nums">
-            {gesammeltRef.current.size}
-          </span>
-          <span className="text-white/55">/ {WOHNVIERTEL.sammelstuecke.length}</span>
+          <span ref={sternRef} className="tabular-nums">{gesammeltRef.current.size}</span>
+          <span className="text-white/60">/ {WOHNVIERTEL.sammelstuecke.length}</span>
         </span>
       </header>
 
-      {/* Das aktuelle Ziel. Steht dicht unter der Kopfzeile und ist die
-          einzige dauerhafte Textzeile im Bild — mehr würde vom Spiel
-          ablenken, weniger ließe einen ratlos herumlaufen. */}
-      <div className="-mt-1 flex shrink-0 flex-wrap gap-1.5 px-3 pb-1">
-        {ziel && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1 text-xs font-bold text-white backdrop-blur">
-            <span aria-hidden="true">🎯</span> {ziel}
+      <div className="-mt-1 flex items-start gap-2 px-3">
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+          <span className="inline-flex max-w-full items-center gap-1.5 rounded-2xl px-3 py-1.5 text-xs leading-tight font-black" style={{ background: '#fff6df', color: '#3a2f2a', boxShadow: 'var(--schatten-1)' }}>
+            <span ref={pfeilRef} aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-full" style={{ background: '#d8523c', display: 'none' }}>
+              <svg viewBox="0 0 20 20" className="size-4"><path d="M10 3 16 12H12V17H8V12H4Z" fill="#fff" /></svg>
+            </span>
+            <span ref={zieltextRef} className="min-w-0" />
+            <span ref={meterRef} className="shrink-0 tabular-nums" style={{ color: '#a8432f' }} />
           </span>
-        )}
-        <span
-          ref={kurierZeileRef}
-          className="rounded-full bg-amber-300 px-3 py-1 text-xs font-black text-indigo-950 tabular-nums"
-          style={{ display: 'none' }}
-        />
+          <span ref={kurierZeileRef} className="rounded-full bg-amber-300 px-3 py-1 text-xs font-black text-indigo-950 tabular-nums" style={{ display: 'none' }} />
+        </div>
+        <button
+          type="button" aria-label="Stadtplan öffnen" onClick={() => setKarteOffen(true)}
+          className="druckbar pointer-events-auto relative shrink-0 overflow-hidden rounded-full"
+          style={{ width: 88, height: 88, border: '3px solid #fff6df', background: '#8dbb68', boxShadow: 'var(--schatten-2)' }}
+        >
+          <div ref={planRef} className="absolute" style={{ left: -3, top: -3, width: 88, height: 88 }}>
+            <span data-auto className="absolute top-0 left-0 size-2.5 rounded-sm" style={{ background: '#d8523c', border: '2px solid #fff', display: 'none' }} />
+            <span data-ziel className="absolute top-0 left-0 grid size-4 place-items-center rounded-full text-[10px] leading-none font-black text-white" style={{ background: '#d8523c', border: '1.5px solid #fff', display: 'none' }}>!</span>
+            <span className="absolute size-3 -translate-1/2 rounded-full" style={{ left: 44, top: 44, background: '#2f86d8', border: '2px solid #fff' }} />
+          </div>
+        </button>
       </div>
       </div>
 
@@ -580,7 +792,7 @@ export function AbenteuerSeite({
         )}
 
         {meldung && (
-          <div className="pointer-events-none absolute inset-x-0 top-32 z-10 flex justify-center px-4">
+          <div className="pointer-events-none absolute inset-x-0 top-44 z-10 flex justify-center px-4">
             <span
               key={meldung.nr}
               role="status"
@@ -608,7 +820,7 @@ export function AbenteuerSeite({
         </div>
 
         {imAuto && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-8 mx-auto w-20 rounded-2xl bg-black/45 py-2 text-center text-white">
+          <div className="pointer-events-none absolute bottom-8 w-[70px] rounded-2xl bg-black/45 py-2 text-center text-white" style={{ left: 'max(144px, calc(50% - 35px))' }}>
             <span ref={tachoRef} className="block text-2xl leading-none font-black tabular-nums">0</span>
             <span className="text-[11px] font-bold">km/h</span>
           </div>
@@ -640,16 +852,16 @@ export function AbenteuerSeite({
             }}
           >
             <div
-              className="dialog-auf rounded-2xl border-2 border-white/25 p-4"
+              className="dialog-auf mx-auto w-full max-w-xl rounded-3xl p-4"
               style={{
-                background: 'linear-gradient(160deg, #2b2352, #171436)',
+                background: '#fff6df',
                 boxShadow: 'var(--schatten-4)',
               }}
             >
-              <p className="text-[11px] font-black tracking-[0.18em] text-amber-300 uppercase">
+              <p className="text-xs font-black tracking-[0.12em] uppercase" style={{ color: '#a8432f' }}>
                 {gezeigt.wer}
               </p>
-              <p className="mt-1.5 text-base leading-snug font-bold text-white">{gezeigt.text}</p>
+              <p className="mt-1.5 text-lg leading-snug font-bold" style={{ color: '#3a2f2a' }}>{gezeigt.text}</p>
 
               {zeigeAntworten ? (
                 <div className="mt-3 flex flex-col gap-2">
@@ -661,14 +873,14 @@ export function AbenteuerSeite({
                         ev.stopPropagation();
                         antworten(i);
                       }}
-                      className="druckbar rounded-xl border border-white/25 bg-white/12 px-3.5 py-2.5 text-left text-sm font-bold text-white"
+                      className="druckbar rounded-2xl px-4 py-3 text-left text-base font-black" style={{ background: '#3f7fb8', color: '#fff' }}
                     >
                       {a.text}
                     </button>
                   ))}
                 </div>
               ) : (
-                <p className="mt-2 text-right text-xs font-bold text-white/50">
+                <p className="mt-2 text-right text-sm font-black" style={{ color: '#7a6a5c' }}>
                   Tippen für weiter ▸
                 </p>
               )}
@@ -718,9 +930,19 @@ export function AbenteuerSeite({
           )}
         </button>
       </div>
+
+      {karteOffen && (
+        <Stadtkarte
+          ich={spielerRef.current} auto={autoRef.current} ziele={zieleRef.current} gesammelt={gesammeltRef.current} lack={lackRef.current}
+          onLack={(i) => {
+            lackRef.current = i;
+            if (einstellungen.sound) sfx('klick');
+            sichern(missionRef.current);
+            neuZeichnen((n) => n + 1);
+          }}
+          onZu={() => setKarteOffen(false)}
+        />
+      )}
     </div>
   );
 }
-
-/** Für die Anzeige der gefundenen Teile im Ziel — hier nur re-exportiert. */
-export { WERKZEUGE, LEERE_MISSION };

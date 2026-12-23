@@ -258,7 +258,7 @@ export function takt(
   steigen -= SCHWERKRAFT * dt;
   y += steigen * dt;
 
-  const boden = bodenhoehe(zone, x, z);
+  const boden = bodenhoehe(zone, x, z, spieler.y);
   if (y <= boden) {
     y = boden;
     steigen = 0;

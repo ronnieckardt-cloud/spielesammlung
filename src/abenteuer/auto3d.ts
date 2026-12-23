@@ -1,154 +1,247 @@
 import * as THREE from 'three';
 import type { Auto } from './fahrzeug';
+import { Bauer, ton } from './bauer';
+import type { Art, Werkstoffe } from './oberflaechen';
+import { WAGEN_HALB, type Wagenart } from './verkehr';
 
 /**
- * Paulas Flitzer und die Kurier-Ringe — reine Darstellung, keine Regel.
+ * Autos, Kurier-Ringe, Staub und Bremsspuren — reine Darstellung, keine Regel.
  *
- * Das Modell schaut in +z, genau wie die Figuren, damit überall dieselbe
- * Umrechnung von `blick` gilt.
+ * Die Modelle schauen in +z, genau wie die Figuren, damit überall dieselbe Umrechnung von `blick` gilt.
  */
 
-const RAD = 0.4;
 /** Heller als Weiß — nur dadurch springt der Leuchtfilter darauf an. */
-const LEUCHTGELB = new THREE.Color(0xffc21f).multiplyScalar(2);
+const LEUCHTGELB = new THREE.Color(0xffc21f).multiplyScalar(1.7);
+export const LACKE = ['#d8523c', '#3f7fb8', '#4f9360', '#8a64a8', '#e0a82e', '#efe6d4'];
 
-const toon = (farbe: number) => new THREE.MeshToonMaterial({ color: farbe });
+/** [z, halbe Breite, Unterkante, Oberkante, Rundung 0 (Kasten) bis 1 (Ei)] */
+type Spant = readonly [number, number, number, number, number?];
 
-/** Ein Kasten mit runden Ecken: Seitenumriss, quer ausgezogen. */
-function karosserie(punkte: readonly (readonly [number, number])[], breite: number, fase: number) {
-  const form = new THREE.Shape();
-  punkte.forEach(([z, y], i) => (i === 0 ? form.moveTo(z, y) : form.lineTo(z, y)));
-  form.closePath();
-  const geo = new THREE.ExtrudeGeometry(form, {
-    depth: breite - fase * 2,
-    bevelEnabled: true,
-    bevelSize: fase,
-    bevelThickness: fase,
-    bevelSegments: 3,
-  });
-  // Der Umriss liegt in x/y und wird in z ausgezogen; das Auto fährt aber in +z.
-  geo.translate(0, 0, -(breite - fase * 2) / 2);
-  geo.rotateY(-Math.PI / 2);
-  return geo;
-}
-
-function kontur(netz: THREE.Mesh, dicke: number) {
-  /*
-   * Hülle entlang der Normalen statt per Skalierung: Der Ursprung liegt am
-   * Boden, eine Skalierung verschöbe das Dach viel weiter als die Schweller.
-   */
-  const stoff = new THREE.MeshBasicMaterial({ color: 0x1a1430, side: THREE.BackSide });
-  stoff.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace(
-      '#include <begin_vertex>',
-      `vec3 transformed = position + normal * ${dicke.toFixed(3)};`,
-    );
-  };
-  netz.add(new THREE.Mesh(netz.geometry, stoff));
-}
-
-export function autoBauen() {
-  const gruppe = new THREE.Group();
-  /** Alles Gefederte — neigt sich in der Kurve, die Räder bleiben am Boden. */
-  const aufbau = new THREE.Group();
-  gruppe.add(aufbau);
-
-  const lack = toon(0xf0523d);
-  const creme = toon(0xfff3dc);
-  const dunkel = toon(0x2a2f42);
-  const glas = toon(0x9fdcf5);
-
-  const kasten = (
-    b: number, h: number, t: number, stoff: THREE.Material, x: number, y: number, z: number,
-  ) => {
-    const n = new THREE.Mesh(new THREE.BoxGeometry(b, h, t), stoff);
-    n.position.set(x, y, z);
-    aufbau.add(n);
-    return n;
-  };
-
-  const rumpf = new THREE.Mesh(
-    karosserie(
-      [[-1.65, 0.42], [1.65, 0.42], [1.72, 0.72], [1.45, 0.95], [-1.55, 1.0], [-1.72, 0.8]],
-      1.7, 0.1,
-    ),
-    lack,
-  );
-  aufbau.add(rumpf);
-  kontur(rumpf, 0.045);
-
-  const kabine = new THREE.Mesh(
-    karosserie([[-1.25, 1.05], [0.75, 1.05], [0.3, 1.62], [-0.95, 1.62]], 1.45, 0.08),
-    glas,
-  );
-  aufbau.add(kabine);
-  kontur(kabine, 0.04);
-
-  // Dach, mittlerer Holm und Rennstreifen.
-  kasten(1.42, 0.09, 1.35, creme, 0, 1.73, -0.33);
-  kasten(1.53, 0.62, 0.1, lack, 0, 1.36, -0.3);
-  kasten(0.34, 0.03, 0.85, creme, 0, 1.075, 1.2);
-  // Stoßstangen, Grill, Lichter.
-  kasten(1.72, 0.17, 0.16, creme, 0, 0.5, 1.8);
-  kasten(1.72, 0.17, 0.16, creme, 0, 0.5, -1.82);
-  kasten(0.7, 0.16, 0.06, dunkel, 0, 0.74, 1.82);
-  const licht = new THREE.MeshBasicMaterial({ color: 0xfff6c8 });
-  const rueck = new THREE.MeshBasicMaterial({ color: 0xc92238 });
-  const lampe = new THREE.CylinderGeometry(0.15, 0.15, 0.08, 16);
-  for (const seite of [-1, 1]) {
-    const vorn = new THREE.Mesh(lampe, licht);
-    vorn.rotation.x = Math.PI / 2;
-    vorn.position.set(seite * 0.6, 0.76, 1.8);
-    aufbau.add(vorn);
-    kasten(0.3, 0.14, 0.06, rueck, seite * 0.62, 0.78, -1.83);
-    kasten(0.12, 0.13, 0.18, lack, seite * 0.92, 1.13, 0.55);
-  }
-  // Pakete auf dem Dach: Es ist ein Kurierwagen, das soll man sehen.
-  kasten(0.62, 0.34, 0.5, toon(0xc98d4e), -0.28, 1.94, -0.45);
-  kasten(0.5, 0.24, 0.44, toon(0xe0b070), 0.36, 1.89, -0.2);
-  kasten(0.1, 0.35, 0.51, toon(0x3aa0ff), -0.28, 1.945, -0.45);
-
-  const reifen = new THREE.CylinderGeometry(RAD, RAD, 0.3, 20);
-  reifen.rotateZ(Math.PI / 2);
-  const kappe = new THREE.CylinderGeometry(0.21, 0.21, 0.32, 8);
-  kappe.rotateZ(Math.PI / 2);
-  const raeder: { lenker: THREE.Group; rad: THREE.Group; vorn: boolean }[] = [];
-  for (const vorn of [true, false]) {
-    for (const seite of [-1, 1]) {
-      const lenker = new THREE.Group();
-      lenker.position.set(seite * 0.82, RAD, vorn ? 1.08 : -1.08);
-      const rad = new THREE.Group();
-      rad.add(new THREE.Mesh(reifen, dunkel), new THREE.Mesh(kappe, creme));
-      lenker.add(rad);
-      gruppe.add(lenker);
-      raeder.push({ lenker, rad, vorn });
+/** Eine glatte Haut über Spanten: So bekommt ein Blech Wölbung statt Kanten. */
+function haut(spanten: readonly Spant[]): THREE.BufferGeometry {
+  const E = 20;
+  const [p, idx]: [number[], number[]] = [[], []];
+  for (const [z, b, u, o, r = 0.5] of spanten) {
+    const e = 2 / (2 + (1 - r) * 5);
+    for (let i = 0; i < E; i++) {
+      const w = (i / E) * Math.PI * 2;
+      const [c, s] = [Math.cos(w), Math.sin(w)];
+      p.push(Math.sign(c) * Math.abs(c) ** e * b, (u + o) / 2 + (Math.sign(s) * Math.abs(s) ** e * (o - u)) / 2, z);
     }
   }
+  const n = spanten.length;
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < E; i++) {
+    const [a, b] = [j * E + i, j * E + ((i + 1) % E)];
+    idx.push(a, b, b + E, a, b + E, a + E);
+  }
+  for (const [j, vorn] of [[0, false], [n - 1, true]] as const) {
+    const m = p.length / 3;
+    const [z, , u, o] = spanten[j]!;
+    p.push(0, (u + o) / 2, z);
+    for (let i = 0; i < E; i++) {
+      const [a, b] = [j * E + i, j * E + ((i + 1) % E)];
+      idx.push(...(vorn ? [m, a, b] : [m, b, a]));
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+type P = readonly [number, number, number];
+function stab(b: Bauer, a: P, e: P, r: number, f: string, art: Art) {
+  const [va, ve] = [new THREE.Vector3(...a), new THREE.Vector3(...e)];
+  const l = va.distanceTo(ve);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), ve.clone().sub(va).normalize());
+  const w = new THREE.Euler().setFromQuaternion(q);
+  const m = va.add(ve).multiplyScalar(0.5);
+  b.kapsel(r, l, f, art, [m.x, m.y, m.z], [w.x, w.y, w.z]);
+}
 
+const CREME = '#f3ead6';
+const CHROM = '#b9bfc4';
+const DUNKEL = '#2b2d36';
+const SCHEIBE = '#5f8397';
+
+function radBauen(r: number, breit: number): THREE.BufferGeometry {
+  const b = new Bauer(0, true);
+  b.rein(new THREE.TorusGeometry(r - breit * 0.42, breit * 0.44, 10, 26), '#2f3036', 'asphalt', [0, 0, 0], [0, Math.PI / 2, 0], [1, 1, 1.12]);
+  b.rolle(r * 0.66, r * 0.66, breit * 0.72, '#3a3c44', 'glatt', [0, 0, 0], [0, 0, Math.PI / 2], 22);
+  for (const s of [-1, 1]) {
+    b.rolle(r * 0.56, r * 0.62, 0.03, CHROM, 'lack', [s * breit * 0.4, 0, 0], [0, 0, (-s * Math.PI) / 2], 22).kugel(r * 0.3, CREME, 'lack', [s * breit * 0.42, 0, 0], [0.35, 1, 1]);
+    for (let i = 0; i < 5; i++) b.kugel(r * 0.09, '#6d737a', 'glatt', [s * breit * 0.46, Math.cos(i * 1.257) * r * 0.44, Math.sin(i * 1.257) * r * 0.44], [0.5, 1, 1]);
+  }
+  return b.eins();
+}
+
+type Bau = { r: number; achse: number; spur: number };
+function aufbauBauen(art: Wagenart, lack: string, kurier: boolean): { geo: THREE.BufferGeometry; bau: Bau } {
+  const b = new Bauer(0, true);
+  const L = WAGEN_HALB[art];
+  const dunkler = ton(lack, 0.82);
+  const gross = art === 'transporter' || art === 'bus';
+  const r = art === 'bus' ? 0.44 : gross ? 0.4 : 0.36;
+  const achse = art === 'bus' ? 1.9 : L * 0.62;
+  const B = gross ? 0.88 : 0.82;
+  const boden = 0.27;
+  const guertel = gross ? 1.05 : 0.9;
+  if (gross) {
+    const dach = art === 'bus' ? 2.35 : 2.15;
+    b.rein(haut([[-L, B * 0.86, 0.36, dach - 0.2, 0.2], [-L + 0.08, B * 0.97, boden, dach - 0.05, 0.2], [-L + 0.5, B, boden, dach, 0.2], [L - 0.95, B, boden, dach, 0.2], [L - 0.45, B * 0.99, boden, dach - 0.12, 0.25], [L - 0.16, B * 0.95, boden, dach - 0.62, 0.3], [L, B * 0.84, 0.36, guertel - 0.02, 0.35]]), lack, 'lack');
+    // Dach und Bauchbinde heller.
+    b.rein(haut([[-L + 0.1, B * 0.86, dach - 0.1, dach + 0.02, 0.4], [-L + 0.5, B * 0.93, dach - 0.1, dach + 0.05, 0.4], [L - 1, B * 0.93, dach - 0.1, dach + 0.05, 0.4], [L - 0.5, B * 0.88, dach - 0.2, dach - 0.06, 0.4]]), CREME, 'lack');
+    b.kasten(0, guertel - 0.12, -0.1, B * 2 + 0.015, 0.08, L * 2 - 0.9, CREME, 'lack');
+    const scheiben = art === 'bus' ? 5 : 1;
+    const yf = guertel + 0.46;
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < scheiben; i++) b.kasten(s * (B + 0.002), yf, L - 1.15 - i * 0.98, 0.03, 0.68, 0.84, SCHEIBE, art === 'bus' ? 'fensterlicht' : 'glas');
+      b.kasten(s * (B + 0.002), yf - 0.62, L - 1.15, 0.025, 0.05, 0.16, CHROM, 'lack');
+      b.kasten(s * (B + 0.003), 1.0, L - 1.62, 0.02, 1.4, 0.025, dunkler);
+    }
+    b.viereck([-B * 0.84, guertel + 0.06, L - 0.02], [B * 0.84, guertel + 0.06, L - 0.02], [B * 0.8, dach - 0.3, L - 0.42], [-B * 0.8, dach - 0.3, L - 0.42], SCHEIBE, 'glas');
+    b.kasten(0, guertel + 0.42, -L + 0.02, B * 1.5, 0.56, 0.05, SCHEIBE, 'glas');
+    if (art === 'bus') b.kasten(0, dach - 0.14, L - 0.42, 0.95, 0.2, 0.12, '#ffd98a', 'leuchte');
+  } else {
+    const kombi = art === 'kombi';
+    b.rein(haut([[-L, B * 0.72, 0.4, 0.72, 0.45], [-L + 0.09, B * 0.9, boden + 0.02, guertel - 0.06, 0.4], [-L + 0.42, B * 0.99, boden, guertel + 0.02, 0.34], [-0.2, B, boden, guertel + 0.03, 0.3], [L * 0.42, B, boden, guertel, 0.32], [L * 0.68, B * 0.98, boden, guertel - 0.05, 0.38], [L - 0.14, B * 0.92, boden + 0.02, guertel - 0.17, 0.45], [L, B * 0.74, 0.38, 0.64, 0.5]]), lack, 'lack');
+    const [hv, vv] = [kombi ? -L + 0.16 : -L + 0.5, L * 0.44];
+    const dach = kombi ? 1.52 : 1.48;
+    const kab: Spant[] = [[hv, B * 0.8, guertel - 0.1, guertel + 0.02, 0.3], [hv + (kombi ? 0.16 : 0.42), B * 0.8, guertel - 0.1, dach - 0.06, 0.3], [hv + (kombi ? 0.45 : 0.75), B * 0.79, guertel - 0.1, dach, 0.3], [vv - 0.75, B * 0.79, guertel - 0.1, dach, 0.3], [vv - 0.5, B * 0.8, guertel - 0.1, dach - 0.07, 0.3], [vv, B * 0.82, guertel - 0.1, guertel - 0.01, 0.3]];
+    b.rein(haut(kab), SCHEIBE, 'glas');
+    b.rein(haut([[hv + (kombi ? 0.13 : 0.4), B * 0.74, dach - 0.1, dach - 0.01, 0.5], [hv + (kombi ? 0.4 : 0.72), B * 0.82, dach - 0.1, dach + 0.045, 0.5], [vv - 0.8, B * 0.82, dach - 0.1, dach + 0.045, 0.5], [vv - 0.5, B * 0.76, dach - 0.12, dach - 0.02, 0.5]]), kurier ? CREME : lack, 'lack');
+    for (const s of [-1, 1]) {
+      const x = s * B * 0.8;
+      stab(b, [x, guertel, vv - 0.02], [x * 0.95, dach - 0.05, vv - 0.52], 0.032, lack, 'lack');
+      stab(b, [x * 1.01, guertel, (hv + vv) / 2 - 0.05], [x * 0.97, dach - 0.03, (hv + vv) / 2 - 0.1], 0.036, lack, 'lack');
+      stab(b, [x, guertel, hv + 0.06], [x * 0.95, dach - 0.05, hv + (kombi ? 0.2 : 0.46)], kombi ? 0.045 : 0.06, lack, 'lack');
+      // Spiegel, Türfuge, Griff, Zierleiste.
+      b.kugel(0.075, lack, 'lack', [s * (B + 0.07), guertel + 0.1, vv - 0.18], [0.9, 0.75, 0.7]);
+      b.kasten(s * (B - 0.002), 0.64, (hv + vv) / 2 - 0.06, 0.012, 0.52, 0.018, dunkler).kasten(s * (B - 0.002), 0.64, vv - 0.1, 0.012, 0.5, 0.018, dunkler);
+      b.kapsel(0.016, 0.09, CHROM, 'lack', [s * (B + 0.006), guertel - 0.09, (hv + vv) / 2 + 0.06], [Math.PI / 2, 0, 0]);
+      b.kapsel(0.014, L * 1.1, CHROM, 'lack', [s * (B - 0.004), 0.55, 0], [Math.PI / 2, 0, 0]);
+    }
+    b.kasten(0, 1.05, vv - 0.32, 1.1, 0.05, 0.1, '#3a3038');
+    if (kurier) b.kasten(0, guertel - 0.02, L * 0.62, 0.3, 0.03, 0.75, CREME, 'lack', 0, 0.09);
+  }
+  // Radhäuser, Stoßstangen, Lichter, Kennzeichen: bei allen gleich.
+  for (const z of [achse, -achse]) for (const s of [-1, 1]) {
+    b.rolle(r + 0.07, r + 0.07, 0.2, '#1f2026', 'glatt', [s * (B - 0.085), r + 0.01, z], [0, 0, Math.PI / 2], 22);
+    b.rein(new THREE.TorusGeometry(r + 0.075, 0.035, 8, 22, Math.PI), lack, 'lack', [s * (B + 0.005), r + 0.01, z], [0, Math.PI / 2, 0]);
+  }
+  for (const v of [1, -1]) {
+    b.kapsel(0.065, B * 1.42, gross ? '#3a3c44' : CHROM, 'lack', [0, 0.4, v * (L + 0.015)], [0, 0, Math.PI / 2]);
+    b.kasten(0, 0.5, v * (L + 0.05), 0.42, 0.11, 0.03, '#fbf6e6');
+    for (const s of [-1, 1]) {
+      const y = gross ? 0.68 : 0.6;
+      if (v > 0) {
+        b.rolle(0.135, 0.135, 0.09, CHROM, 'lack', [s * B * 0.66, y, L - 0.03], [Math.PI / 2, 0, 0], 20).kugel(0.115, '#fff3cf', 'leuchte', [s * B * 0.66, y, L + 0.01], [1, 1, 0.45]);
+        b.kugel(0.045, '#f0a030', 'leuchte', [s * B * 0.92, y, L - 0.1]);
+      } else b.kasten(s * B * 0.72, y + 0.02, -L + 0.015, 0.2, 0.15, 0.06, '#a8281f', 'leuchte');
+    }
+  }
+  for (let i = 0; i < 4; i++) b.kasten(0, (gross ? 0.6 : 0.52) + i * 0.05, L + 0.012, 0.52, 0.022, 0.03, i % 2 ? CHROM : DUNKEL, 'lack');
+  if (kurier) {
+    // Dachträger mit Paketen: Es ist ein Kurierwagen, das soll man sehen.
+    for (const z of [0.05, -0.75]) b.kapsel(0.018, 1.1, CHROM, 'lack', [0, 1.58, z], [0, 0, Math.PI / 2]);
+    b.kasten(-0.24, 1.78, -0.42, 0.62, 0.34, 0.56, '#c0905a', 'stoff').kasten(0.38, 1.73, -0.18, 0.46, 0.24, 0.44, '#d8b27a', 'stoff', 0.12).kasten(0.34, 1.7, -0.74, 0.4, 0.2, 0.36, '#a87848', 'stoff', -0.1);
+    b.kasten(-0.24, 1.785, -0.42, 0.09, 0.35, 0.575, '#3f7fb8', 'stoff').kasten(0.38, 1.735, -0.18, 0.47, 0.245, 0.07, '#d2504a', 'stoff', 0.12);
+  }
+  return { geo: b.eins(), bau: { r, achse, spur: B - 0.1 } };
+}
+
+const vorrat = new Map<string, { geo: THREE.BufferGeometry; rad: THREE.BufferGeometry; bau: Bau }>();
+function modell(art: Wagenart, lack: string, kurier: boolean) {
+  const s = `${art}${lack}${kurier}`;
+  let m = vorrat.get(s);
+  if (!m) {
+    const a = aufbauBauen(art, lack, kurier);
+    vorrat.set(s, (m = { ...a, rad: radBauen(a.bau.r, 0.24) }));
+  }
+  return m;
+}
+export function autosFreigeben() {
+  for (const m of vorrat.values()) {
+    m.geo.dispose();
+    m.rad.dispose();
+  }
+  vorrat.clear();
+}
+
+let kegelBild: THREE.Texture | null = null;
+/** Lichtkegel auf der Straße, nachts. */
+function kegelBauen(stoff: THREE.Material, L: number): THREE.Mesh {
+  const g = new THREE.PlaneGeometry(4.6, 8);
+  g.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(g, stoff);
+  m.position.set(0, 0.07, L + 3.9);
+  return m;
+}
+export function kegelStoff(): THREE.MeshBasicMaterial {
+  if (!kegelBild) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!;
+    const bild = g.createImageData(128, 128);
+    for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) {
+      const vor = 1 - j / 127;
+      const quer = Math.abs(i / 63.5 - 1) / (0.28 + vor * 0.72);
+      const k = Math.max(0, 1 - quer * quer) * Math.max(0, 1 - vor) ** 1.3 * Math.min(1, vor * 12);
+      bild.data.set([255, 236, 190, k * 255], (j * 128 + i) * 4);
+    }
+    g.putImageData(bild, 0, 0);
+    kegelBild = new THREE.CanvasTexture(c);
+  }
+  return new THREE.MeshBasicMaterial({ map: kegelBild, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+}
+
+type Lage = { x: number; z: number; blick: number; tempo: number; lenk: number; stoss?: number };
+
+export function autoBauen(w: Werkstoffe, kegel: THREE.Material, art: Wagenart = 'klein', lack = LACKE[0]!, kurier = false) {
+  const gruppe = new THREE.Group();
+  const m = modell(art, lack, kurier);
+  const netz = (g: THREE.BufferGeometry) => {
+    const n = new THREE.Mesh(g, w.ding);
+    n.castShadow = n.receiveShadow = true;
+    return n;
+  };
+  /** Alles Gefederte — neigt sich in der Kurve, die Räder bleiben am Boden. */
+  const aufbau = netz(m.geo);
+  gruppe.add(aufbau);
+  const licht = kegelBauen(kegel, WAGEN_HALB[art]);
+  gruppe.add(licht);
+  const raeder = [1, -1].flatMap((v) => [-1, 1].map((s) => {
+    const lenker = new THREE.Group();
+    lenker.position.set(s * m.bau.spur, m.bau.r, v * m.bau.achse);
+    const rad = netz(m.rad);
+    lenker.add(rad);
+    gruppe.add(lenker);
+    return { lenker, rad, vorn: v > 0 };
+  }));
   let neigung = 0;
   let nicken = 0;
   let letztesTempo = 0;
-  const zeigen = (auto: Auto, dt: number) => {
-    gruppe.position.set(auto.x, 0, auto.z);
-    gruppe.rotation.y = -auto.blick + Math.PI / 2;
+  const zeigen = (a: Lage, dt: number) => {
+    gruppe.position.set(a.x, 0, a.z);
+    gruppe.rotation.y = -a.blick + Math.PI / 2;
     for (const r of raeder) {
-      r.rad.rotation.x += (auto.tempo * dt) / RAD;
-      if (r.vorn) r.lenker.rotation.y = -auto.lenk * 0.45;
+      r.rad.rotation.x += (a.tempo * dt) / m.bau.r;
+      if (r.vorn) r.lenker.rotation.y = -a.lenk * 0.45;
     }
     const weich = Math.min(1, dt * 8);
-    const anteil = auto.tempo / 11.5;
-    neigung += (-auto.lenk * anteil * 0.09 - neigung) * weich;
-    const schub = dt > 0 ? (auto.tempo - letztesTempo) / dt : 0;
-    letztesTempo = auto.tempo;
-    nicken += (Math.max(-0.07, Math.min(0.05, -schub * 0.004)) - nicken) * weich;
-    aufbau.rotation.set(nicken + auto.stoss * 0.06, 0, neigung);
+    neigung += (-a.lenk * (a.tempo / 11.5) * 0.09 - neigung) * weich;
+    const schub = dt > 0 ? (a.tempo - letztesTempo) / dt : 0;
+    letztesTempo = a.tempo;
+    nicken += (Math.max(-0.06, Math.min(0.045, -schub * 0.004)) - nicken) * weich;
+    aufbau.rotation.set(nicken + (a.stoss ?? 0) * 0.06, 0, neigung);
   };
-
-  return { gruppe, zeigen };
+  const lackieren = (f: string) => { aufbau.geometry = modell(art, f, kurier).geo; };
+  return { gruppe, licht, zeigen, lackieren };
 }
 
 /** Die Ringe der Kuriertour und der Pfeil über dem Autodach. */
-export function ringeBauen(orte: readonly { x: number; z: number }[]) {
+export function ringeBauen(anfang: readonly { x: number; z: number }[]) {
+  let orte = anfang;
   const gruppe = new THREE.Group();
   const reifGeo = new THREE.TorusGeometry(2.6, 0.16, 10, 48);
   reifGeo.rotateX(Math.PI / 2);
@@ -167,7 +260,8 @@ export function ringeBauen(orte: readonly { x: number; z: number }[]) {
   const bild = new THREE.CanvasTexture(c);
   bild.colorSpace = THREE.SRGBColorSpace;
 
-  const stellen = orte.map((o) => {
+  // So viele Ringe, wie die längste Tour hat.
+  const stellen = Array.from({ length: 9 }, (_, i) => orte[i % orte.length]!).map((o) => {
     const ort = new THREE.Group();
     ort.position.set(o.x, 0, o.z);
     const reif = new THREE.Mesh(reifGeo, new THREE.MeshBasicMaterial({ color: LEUCHTGELB, toneMapped: false }));
@@ -197,7 +291,11 @@ export function ringeBauen(orte: readonly { x: number; z: number }[]) {
   pfeil.add(rand);
   gruppe.add(pfeil);
 
-  const zeigen = (naechster: number | null, zeit: number, auto: Auto | null) => {
+  const zeigen = (naechster: number | null, zeit: number, auto: Auto | null, ringe: readonly { x: number; z: number }[]) => {
+    if (ringe !== orte) {
+      orte = ringe;
+      stellen.forEach((ort, i) => { const o = orte[i % orte.length]!; ort.position.set(o.x, 0, o.z); });
+    }
     stellen.forEach((ort, i) => {
       // Nur der nächste Ring steht da. Fünf gleichzeitig wären ein Suchbild.
       ort.visible = i === naechster;
@@ -207,7 +305,7 @@ export function ringeBauen(orte: readonly { x: number; z: number }[]) {
     pfeil.visible = naechster !== null && auto !== null;
     if (pfeil.visible) {
       const ziel = orte[naechster!]!;
-      pfeil.position.set(auto!.x, 3 + Math.sin(zeit * 4) * 0.1, auto!.z);
+      pfeil.position.set(auto!.x, 2.9 + Math.sin(zeit * 4) * 0.1, auto!.z);
       pfeil.rotation.y = Math.atan2(ziel.x - auto!.x, ziel.z - auto!.z);
     }
   };

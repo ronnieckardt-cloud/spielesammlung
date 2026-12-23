@@ -75,11 +75,7 @@ export function hundTakt(hund: Hund, spieler: Spieler, dtRoh: number): Hund {
   else if (zustand === 'jagd' && weg > AUFGEBEN) zustand = 'heim';
 
   const ziel =
-    zustand === 'jagd'
-      ? { x: spieler.x, z: spieler.z }
-      : zustand === 'heim'
-        ? STRECKE[hund.ziel]
-        : STRECKE[hund.ziel];
+    zustand === 'jagd' ? { x: spieler.x, z: spieler.z } : STRECKE[hund.ziel];
 
   const dx = ziel.x - hund.x;
   const dz = ziel.z - hund.z;
@@ -137,4 +133,21 @@ export function zurueckgescheucht(
     x: spieler.x + (dx / laenge) * ZURUECK,
     z: spieler.z + (dz / laenge) * ZURUECK,
   };
+}
+
+// --- Als Freund ---
+
+export type Begleiter = { x: number; z: number; blick: number; tempo: number };
+
+/** Struppi trottet hinterher: hält anderthalb Meter Abstand, rennt, wenn er zurückbleibt, und holt weite Wege unsichtbar auf. */
+export function begleiten(b: Begleiter, s: { x: number; z: number; blick: number }, dtRoh: number): Begleiter {
+  const dt = Math.min(0.05, Math.max(0, dtRoh));
+  const dx = s.x - b.x;
+  const dz = s.z - b.z;
+  const weg = Math.hypot(dx, dz);
+  if (weg > 18) return { x: s.x - Math.cos(s.blick) * 2, z: s.z - Math.sin(s.blick) * 2, blick: s.blick, tempo: 0 };
+  const ziel = weg < 1.7 ? 0 : Math.min(8.4, (weg - 1.4) * 3);
+  const tempo = b.tempo + (ziel - b.tempo) * Math.min(1, dt * 8);
+  if (weg < 0.05) return { ...b, tempo };
+  return { x: b.x + (dx / weg) * tempo * dt, z: b.z + (dz / weg) * tempo * dt, blick: tempo > 0.3 ? Math.atan2(dz, dx) : b.blick, tempo };
 }

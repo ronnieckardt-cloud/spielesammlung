@@ -150,7 +150,7 @@ export function nachbearbeitungBauen(
    * Stärke des Leuchtens und ab welcher Helligkeit es einsetzt. Eine helle Welt am Tag braucht
    * eine höhere Schwelle — sonst leuchtet jede weiße Fläche in der Sonne, und das Bild wird Nebel.
    */
-  leuchten = { staerke: 0.5, schwelle: 1.0 },
+  leuchten: { staerke: number; schwelle: number; /** Wie dunkel die Ecken werden. */ vignette?: number } = { staerke: 0.5, schwelle: 1.0 },
 ): Nachbearbeitung {
   let stufe: Stufe = startStufe(haken);
   let breite = 1;
@@ -180,6 +180,7 @@ export function nachbearbeitungBauen(
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
     grade = new ShaderPass(GRADE);
+    if (leuchten.vignette !== undefined) grade.uniforms['uVignette']!.value = leuchten.vignette;
     composer.addPass(grade);
   };
 

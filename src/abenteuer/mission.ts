@@ -83,6 +83,10 @@ export const NAMEN: Record<string, string> = {
   nachbarin: 'Frau Brummel',
   leo: 'Leo',
   paula: 'Paula Pedal',
+  wilma: 'Wilma Wurzel',
+  knut: 'Käpt’n Knut',
+  mimi: 'Mimi Funke',
+  emil: 'Emil Elfmeter',
 };
 
 const KURT = NAMEN.mechaniker!;
@@ -120,7 +124,7 @@ export function ansprechen(stand: Missionsstand, npcId: string): Gespraech {
           antworten: [
             {
               text: 'Mach ich!',
-              erwiderung: { wer: KURT, text: 'Guter Junge. Schau hinter den Hecken nach.' },
+              erwiderung: { wer: KURT, text: 'Bist ein Schatz. Schau hinter den Hecken nach.' },
             },
             {
               text: 'Und was krieg ich dafür?',
@@ -159,7 +163,7 @@ export function ansprechen(stand: Missionsstand, npcId: string): Gespraech {
           antworten: [
             {
               text: 'Ich finde es heraus.',
-              erwiderung: { wer: KURT, text: 'Dachte ich mir. Pass auf dich auf, Kleiner.' },
+              erwiderung: { wer: KURT, text: 'Dachte ich mir. Pass auf dich auf.' },
             },
             {
               text: 'Vielleicht dein Rasenmäher?',
