@@ -181,6 +181,7 @@ gelbe Kreisfigur, keine originalen Steinfarben.
 | `kistenschieben` | Box Push |
 | `laufen` | Dash City |
 | `radfahren` | Flow MTB |
+| `minigolf` | Mini Golf |
 
 Die `id` bleibt immer die alte, deutsche — daran hängt die Bestenliste in
 `localStorage`. Nur `title` ändert sich, sonst nichts.
@@ -390,7 +391,7 @@ Reihenfolge nach Aufwand und Abwechslung:
 14. Tap Rhythm — im Takt tippen.
 15. Sudoku Junior — 4×4 und 6×6 statt 9×9.
 16. Flow Connect — gleichfarbige Punkte verbinden, ohne sich zu kreuzen.
-17. Mini Golf — Winkel und Stärke, Bande, Loch.
+17. ✅ Mini Golf — Winkel und Stärke, Bande, Loch. Siehe eigenen Abschnitt.
 
 Außer der Reihe dazwischengeschoben, weil Ronni die Idee selbst hatte:
 
@@ -4970,6 +4971,30 @@ Werkstoff. Himmel und Licht kommen aus `kuestenstadt/himmel.ts` (HDR, je Umgebun
 - **Laub braucht `beidseitig`:** Sonst kehrt three.js die Normale auf der Rückseite um, und halbe Kronen sind schwarz.
 - Rund 440.000 Dreiecke und 150 Zeichenaufrufe je Bild auf Stufe 0. **Bildrate auf einem echten iPad nicht geprüft.**
 - Prüfhaken zusätzlich: `__mtbStart = { saat (= Strecke), stamm, lauf }`, `__mtbPrueftand.trick`, `__mtbInfo = {}`.
+
+## Mini Golf — Besonderheiten
+
+Vier Plätze (Garten, Strand, Winter, Nacht) mit je sechs Bahnen, in 3-D. Interne `id` ist `minigolf`; ein Level ist ein Platz.
+
+| Datei | Zweck |
+|---|---|
+| `bahnen.ts` | alle 24 Bahnen, von Hand gebaut, jede mit einer Idee |
+| `physik.ts`, `logik.ts`, `kamera.ts`, `zielen.ts` | rein, getestet |
+| `bot.ts`, `botpruefung.ts` | Testspieler: beweist, dass jede Bahn mit Par zu schaffen ist |
+| `szene.ts`, `bahn3d.ts`, `dinge3d.ts`, `umland3d.ts`, `orte.ts` | three.js, nachgeladen |
+
+- **Ein Daumen:** zurückziehen und loslassen, irgendwo auf dem Bild. Zu kurz gezogen heißt abgebrochen. Der Pfeil liegt auf
+  dem Bildschirm genau auf dem Zug — die Kamera schaut schräg, das muss herausgerechnet werden (`zugZuSchlag`).
+- **Die Kamera dreht sich nie.** Alle Bahnen wachsen von unten nach oben und sind schmal: Hochformat.
+- **Fester Rechenschritt (`DT`).** Darum stimmt die Vorschau mit dem wirklichen Weg überein. Sie endet kurz nach der ersten
+  Bande; mehr löste die Aufgabe.
+- **Rasen und Physik benutzen dieselbe Höhenfunktion** (`boden`). Gefälle sieht man von schräg oben aber kaum, deshalb die
+  Höhenlinien und die Helligkeit in `rasenBild`. Ohne sie waren „Der Gipfel" und „Der Trichter" zwei flache Wiesen.
+- Flächen (Eis, Strom, Wasser) genau in den Umriss der Bahn zeichnen, sie werden nicht beschnitten.
+- Wasser kostet einen Strafschlag, nach acht Schlägen geht es ohne Punkte weiter. Höchstens rund 1.800 Punkte je Platz.
+- Benutzt Himmel, Bäume und Nachbearbeitung aus Palm Drive, Flow MTB und Dash City mit.
+- **Noch offen: Der Server kennt das Spiel nicht**, es fehlt die Zeile in `spiel_katalog`. Danach `duellFaehig: true` setzen.
+- Prüfhaken: `__golfStart = { platz, bahn }`, `__golfStand()`, `__golfQualitaet = 0…3`, `__golfInfo = {}`.
 
 ## Befehle
 

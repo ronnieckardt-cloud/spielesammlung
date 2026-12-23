@@ -20,7 +20,7 @@ const STUECK = 60;
 export type Landschaft3D = { gruppe: THREE.Group; aktualisieren: (kameraX: number, uhr: number) => void; freigeben: () => void };
 
 /** Einheitliche Attribute, damit sich Teile verschmelzen lassen. `mal` färbt je Eckpunkt. */
-function farbig(geo: THREE.BufferGeometry, mal: (x: number, y: number, z: number, i: number) => THREE.Color): THREE.BufferGeometry {
+export function farbig(geo: THREE.BufferGeometry, mal: (x: number, y: number, z: number, i: number) => THREE.Color): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo;
   const pos = g.getAttribute('position');
   const f = new Float32Array(pos.count * 3);
@@ -38,7 +38,7 @@ function farbig(geo: THREE.BufferGeometry, mal: (x: number, y: number, z: number
  * Das Laubbild: links oben ein Büschel Blätter, rechts oben ein Fichtenzweig, unten eine volle Fläche für Stämme.
  * Nur Helligkeit und Umriss — die Farbe bekommt jeder Baum für sich.
  */
-function laubBild(): THREE.CanvasTexture {
+export function laubBild(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 1024;
   const x = c.getContext('2d')!;
@@ -122,7 +122,7 @@ const alsGeo = (r: Roh): THREE.BufferGeometry => {
 };
 
 /** Fichte: Kränze aus hängenden Zweigen um einen dunklen Kern. `fein` für die nahen. */
-function fichte(fein: boolean, saat: number): THREE.BufferGeometry {
+export function fichte(fein: boolean, saat: number): THREE.BufferGeometry {
   const o = roh();
   const KR = fein ? 24 : 12;
   const ZA = fein ? 9 : 6;
@@ -166,7 +166,7 @@ function fichte(fein: boolean, saat: number): THREE.BufferGeometry {
 }
 
 /** Laubbaum oder Busch: eine Krone aus Blattbüscheln, von innen dunkel, außen hell. */
-function laub(bueschel: number, hoch: number, breit: number, stammHoehe: number, gross: number, saat: number): THREE.BufferGeometry {
+export function laub(bueschel: number, hoch: number, breit: number, stammHoehe: number, gross: number, saat: number): THREE.BufferGeometry {
   const r0 = roh();
   const ballen = Array.from({ length: stammHoehe > 0 ? 9 : 4 }, (_, i) => ({
     x: (streu(i, saat) - 0.5) * breit * 1.05, y: stammHoehe + hoch * (0.2 + 0.62 * streu(i, saat + 1)), z: (streu(i, saat + 2) - 0.5) * breit * 1.05, r: breit * (0.24 + 0.17 * streu(i, saat + 3)),
@@ -216,7 +216,7 @@ function laub(bueschel: number, hoch: number, breit: number, stammHoehe: number,
  * Blätter und Halme sind von beiden Seiten gleich hell. Ohne das kehrt three.js die Normale auf der Rückseite um,
  * und die halbe Krone läge im Schatten ihrer selbst.
  */
-const beidseitig = (fragment: string) =>
+export const beidseitig = (fragment: string) =>
   fragment.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
 
 export function landschaftBauen(g: Gelaende, p: Palette, biom: number, boden: THREE.Material, dunst: THREE.Color, ruhig: boolean): Landschaft3D {
