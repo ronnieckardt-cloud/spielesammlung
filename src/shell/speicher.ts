@@ -208,6 +208,7 @@ export function bestenlisteLoeschen(spielId?: string): void {
     // gelöscht sind, wäre derselbe Widerspruch wie beim Fortschritt.
     localStorage.removeItem(`${PRAEFIX}${LEVELSTAND}`);
     localStorage.removeItem(`${PRAEFIX}${PALMDRIVE}`);
+    localStorage.removeItem(`${PRAEFIX}${LEAPCITY}`);
     // Ebenso die noch nicht abgeschickten Runden und alles, was vom Server
     // kam — sonst tauchen die gelöschten Werte gleich wieder auf.
     localStorage.removeItem(`${PRAEFIX}${AUSGANG}`);
@@ -304,6 +305,17 @@ export function palmDriveLesen(): unknown {
 
 export function palmDriveSchreiben(stand: unknown): void {
   schreiben(PALMDRIVE, stand);
+}
+
+const LEAPCITY = 'leapcity';
+
+/** Spielstand von LEAP CITY — roh, geprüft wird in `leapcity/stand.ts`. */
+export function leapCityLesen(): unknown {
+  return lesen<unknown>(LEAPCITY, null);
+}
+
+export function leapCitySchreiben(stand: unknown): void {
+  schreiben(LEAPCITY, stand);
 }
 
 const LEVELSTAND = 'levelstand';

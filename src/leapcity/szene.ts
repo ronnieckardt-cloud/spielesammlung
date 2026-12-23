@@ -1,0 +1,334 @@
+import * as THREE from 'three';
+import { nachbearbeitungBauen } from '../games/laufen/effekte';
+import { auftritteVon, type Auftrag, type Lauf } from './auftrag';
+import { tempo, type Ereignis, type Held } from './bewegung';
+import { SEILE, seilPunkt } from './dinge';
+import { drohneBauen, katzeBauen, robosBauen } from './figuren3d';
+import { Form } from './form3d';
+import { heldBauen, type Zusatz } from './held3d';
+import type { Kampf } from './kampf';
+import type { Koerper } from './koerper';
+import type { Wagen } from './leben';
+import { denkmaelerBauen, lebenBauen, type Auftritt } from './leben3d';
+import { lichtBauen } from './licht3d';
+import { BLAETTER, SEITEN, SPRUNGRINGE, TALER, type Ort, type Sprung } from './orte';
+import { bodenHoehe, strahl } from './stadt';
+import { stadtBauen } from './stadt3d';
+import type { Outfit } from './kleider';
+import { dampfBauen, fontaenenBauen, laubfallBauen, sammelBauen } from './schmuck3d';
+import { uniBauen } from './stoffe3d';
+import { TiefenPass } from './tiefe';
+
+export { leuteBestellen } from './leute3d';
+export type Bild = {
+  held: Held; zusatz: Zusatz; kampf: Kampf; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number;
+  lauf: Lauf | null; /** Der nächste Teil der Geschichte: Wer ihn erzählt, steht schon da. */ naechster: Auftrag | null; ziele: Ort[]; /** Blätter und Seiten, die schon gefunden sind. */ gefunden: ReadonlySet<string>; talerWeg: ReadonlySet<number>;
+  gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean }) | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | null;
+};
+
+export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o: { ruhig: boolean; fortschritt?: (t: number) => void }) {
+  const atem = async (t: number) => { o.fortschritt?.(t); await new Promise((q) => setTimeout(q, 0)); };
+  const renderer = new THREE.WebGLRenderer({ canvas: leinwand, antialias: true, powerPreference: 'high-performance' });
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const szene = new THREE.Scene();
+  const kamera = new THREE.PerspectiveCamera(66, 1, 0.15, 2600);
+  const u = uniBauen();
+  const licht = lichtBauen(renderer, szene, u);
+  const { kuppel, sonne, strahlen } = licht;
+  // Nachts trägt der Held sein eigenes kleines Licht, sonst verschwände er vor dunklen Wänden.
+  const laterne = new THREE.PointLight('#ffd6a0', 0, 16, 1.6);
+  szene.add(laterne);
+
+  const stadt = await stadtBauen(szene, u, atem);
+  denkmaelerBauen(szene, stadt.dingStoff);
+  await atem(0.9);
+  const leben = lebenBauen(szene, u, stadt.dingStoff);
+  const robos = robosBauen(szene);
+  let held = heldBauen(outfit, u);
+  szene.add(held.wurzel);
+  const fleck = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0.4 } }, vertexShader: 'varying vec2 q; void main(){ q = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; uniform float k; void main(){ gl_FragColor = vec4(0., 0., 0., k * pow(max(0., 1. - length(q)), 1.4)); }' }));
+  szene.add(fleck);
+
+  const hell = (farbe: string, k: number, durch = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(farbe).multiplyScalar(k), transparent: true, opacity: durch, depthWrite: false, blending: THREE.AdditiveBlending });
+  // --- Landering: zeigt vor dem Sprung, wo man ankommt ---
+  const lande = new THREE.Group();
+  const landeStoff = hell('#ffc45a', 1.5, 0.9);
+  landeStoff.depthTest = false;
+  lande.add(new THREE.Mesh(new THREE.RingGeometry(0.72, 0.9, 40), landeStoff), new THREE.Mesh(new THREE.CircleGeometry(0.17, 20), landeStoff));
+  for (let i = 0; i < 4; i++) { const p = new THREE.Mesh(new THREE.CircleGeometry(0.2, 3), landeStoff); p.position.set(Math.cos(i * Math.PI / 2) * 1.2, Math.sin(i * Math.PI / 2) * 1.2, 0); p.rotation.z = i * Math.PI / 2 + Math.PI; lande.add(p); }
+  lande.renderOrder = 20; lande.visible = false; szene.add(lande);
+  // Lichtspur der Federsohlen: ein Band je Fuß
+  const SP = 26;
+  const spur = [0, 1].map(() => { const g = new THREE.BufferGeometry(); const p = new Float32Array(SP * 6); const c = new Float32Array(SP * 6); g.setAttribute('position', new THREE.BufferAttribute(p, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(c, 3).setUsage(THREE.DynamicDrawUsage)); g.setIndex(Array.from({ length: SP - 1 }, (_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]).flat()); const n = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); n.frustumCulled = false; szene.add(n); return { g, p, c, o: Array.from({ length: SP }, () => new THREE.Vector4(0, -99, 0, 0)) }; });
+  const spurFarbe = new THREE.Color(outfit.sohle);
+  const rolle = new THREE.Mesh(new Form().rolle(0.11, 0.11, 0.07, '#e8a52c', [0, 0, 0], [0, 0, Math.PI / 2], 16).kasten(0, -0.16, 0, 0.03, 0.34, 0.05, '#2b3034').fertig(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5 }));
+  rolle.visible = false; szene.add(rolle);
+
+  // --- Teilchen: ein Ringspeicher für Staub, Funken, Zahnräder ---
+  const P = 260;
+  const tp = Array.from({ length: P }, () => ({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, alter: 9, dauer: 1, g: 0, s: 0 }));
+  const teil = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: '#fff' }), P);
+  teil.frustumCulled = false;
+  for (let i = 0; i < P; i++) teil.setColorAt(i, new THREE.Color('#fff'));
+  szene.add(teil);
+  let tn = 0;
+  let wurf = 1;
+  const z = () => { wurf = (wurf * 16807) % 2147483647; return wurf / 2147483647; };
+  const streuen = (x: number, y: number, zz: number, n: number, farbe: string, k: { v?: number; hoch?: number; s?: number; g?: number; dauer?: number; hell?: number } = {}) => {
+    if (o.ruhig) n = Math.ceil(n / 3);
+    for (let i = 0; i < n; i++) { const a = z() * 6.28; const t = tp[tn]!; const r = (0.4 + z() * 0.6) * (k.v ?? 4); Object.assign(t, { x, y, z: zz, vx: Math.cos(a) * r, vz: Math.sin(a) * r, vy: (k.hoch ?? 3) * (0.3 + z()), alter: 0, dauer: (k.dauer ?? 0.7) * (0.6 + z() * 0.6), g: k.g ?? 12, s: (k.s ?? 0.09) * (0.5 + z()) }); teil.setColorAt(tn, new THREE.Color(farbe).multiplyScalar(k.hell ?? 1)); tn = (tn + 1) % P; }
+    teil.instanceColor!.needsUpdate = true;
+  };
+
+  // --- Regen und Fahrtwind: Striche um die Kamera ---
+  const linien = (n: number, farbe: string, additiv: boolean) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: farbe, transparent: true, opacity: 0, depthWrite: false, ...(additiv ? { blending: THREE.AdditiveBlending } : {}) })); l.frustumCulled = false; szene.add(l); return { l, p: Array.from({ length: n }, () => new THREE.Vector3((z() - 0.5) * 40, z() * 26, (z() - 0.5) * 40)) }; };
+  const regen = linien(700, '#b9cfdd', false);
+  const wind = linien(46, '#ffffff', true);
+
+  // --- Sammelsachen, Ringe, Wegweiser ---
+  const sammel = sammelBauen(szene);
+  const ringe = Array.from({ length: 4 }, (_, i) => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.TorusGeometry(6.6, i ? 0.13 : 0.24, 10, 56), hell(i ? '#ffd9a0' : '#ffb648', i ? 0.8 : 1.9, i ? 0.4 : 1))); if (!i) { const h = new THREE.Mesh(new THREE.TorusGeometry(6.6, 0.7, 8, 56), hell('#ff9a2a', 0.4, 0.25)); g.add(h); } g.visible = false; szene.add(g); return g; });
+  const saeule = (farbe: string) => { const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(farbe) } }, vertexShader: 'varying vec2 q; void main(){ q = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; uniform vec3 c; void main(){ gl_FragColor = vec4(c, pow(1. - q.y, 2.2) * .34); }' }); const s = new THREE.Group(); s.add(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 70, 20, 1, true).translate(0, 35, 0), m)); const r = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.09, 6, 40).rotateX(Math.PI / 2), hell(farbe, 1.5)); r.position.y = 0.15; s.add(r); s.visible = false; szene.add(s); return s; };
+  const saeulen = Array.from({ length: 5 }, () => saeule('#ffb648'));
+  const lockend = Array.from({ length: 4 }, () => saeule('#6fe8ff'));
+  /** Zielscheibe einer Sprungprobe: drei Ringe, die Mitte zählt am meisten. */
+  const scheibe = () => { const g = new THREE.Group(); SPRUNGRINGE.forEach((r, i) => { const m = hell(['#ffe08a', '#ff9a3c', '#ff5d4a'][i]!, 1.4, 0.95); const fl = hell(['#ffe08a', '#ff9a3c', '#ff5d4a'][i]!, 0.5, 0.35); g.add(new THREE.Mesh(new THREE.RingGeometry(r - 0.1, r, 48).rotateX(-Math.PI / 2), m)); g.add(new THREE.Mesh(new THREE.RingGeometry(i ? SPRUNGRINGE[i - 1]! : 0, r - 0.1, 48).rotateX(-Math.PI / 2), fl)); }); g.traverse((q) => { const n = q as THREE.Mesh; if (n.material) { (n.material as THREE.MeshBasicMaterial).side = THREE.DoubleSide; } }); g.visible = false; szene.add(g); return g; };
+  const scheiben = Array.from({ length: 3 }, scheibe);
+  const absprung = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 36).rotateX(-Math.PI / 2), hell('#6fe8ff', 1.6)); absprung.visible = false; szene.add(absprung);
+  const katze = katzeBauen(); katze.visible = false; szene.add(katze);
+  const drohne = drohneBauen(); drohne.visible = false; szene.add(drohne);
+  // --- Was rollt ---
+  const ROLLFORM = {
+    ball: new Form().rein(new THREE.IcosahedronGeometry(0.3, 3), '#f4f1e8').fertig(),
+    fass: (() => { const f = new Form(); f.haut([[0, 0, -0.55], [0, 0, -0.3], [0, 0, 0], [0, 0, 0.3], [0, 0, 0.55]], [[0.36, 0.36, 0.36], [0.43, 0.43, 0.43], [0.45, 0.45, 0.45], [0.43, 0.43, 0.43], [0.36, 0.36, 0.36]], '#8a5a30', 20); for (const s of [-0.42, -0.2, 0.2, 0.42]) f.rein(new THREE.TorusGeometry(0.44 - Math.abs(s) * 0.12, 0.018, 5, 26), '#4a4e52', [0, 0, s]); for (const s of [-1, 1]) f.rein(new THREE.CircleGeometry(0.35, 20), '#6b4322', [0, 0, s * 0.56], [0, s > 0 ? 0 : Math.PI, 0]); return f.fertig(); })(),
+    zwiebel: (() => { const f = new Form(); f.haut([[0, 0, -0.4], [0, 0, -0.33], [0, 0, -0.15], [0, 0, 0.08], [0, 0, 0.28], [0, 0, 0.42], [0, 0, 0.62]], [[0.05, 0.05, 0.05], [0.2, 0.2, 0.2], [0.36, 0.36, 0.36], [0.37, 0.37, 0.37], [0.2, 0.2, 0.2], [0.07, 0.07, 0.07], [0.03, 0.03, 0.03]], '#c07a34', 22); for (let i = 0; i < 7; i++) f.rein(new THREE.CylinderGeometry(0.006, 0.002, 0.14, 4), '#d8c79a', [Math.cos(i) * 0.03, Math.sin(i) * 0.03, -0.45], [Math.PI / 2 + Math.cos(i * 2) * 0.5, 0, Math.sin(i * 3) * 0.5]); return f.fertig(); })(),
+  };
+  const rollStoff = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, envMapIntensity: 0.8 });
+  rollStoff.customProgramCacheKey = () => 'leaprollt';
+  rollStoff.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sorte; varying vec3 vR; flat varying float vS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = position; vS = sorte;');
+    // Ball: schwarze Fünfecke. Fass: Dauben. Zwiebel: feine Längsstreifen der Schale.
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vR; flat varying float vS;').replace('#include <color_fragment>', `#include <color_fragment>
+      if (vS < .5) { vec3 n = normalize(vR); float m = 0.; float t = 1.618; vec3 e[6]; e[0] = vec3(0., 1., t); e[1] = vec3(0., 1., -t); e[2] = vec3(1., t, 0.); e[3] = vec3(1., -t, 0.); e[4] = vec3(t, 0., 1.); e[5] = vec3(t, 0., -1.); for (int i = 0; i < 6; i++) m = max(m, abs(dot(n, normalize(e[i])))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.02), smoothstep(.935, .945, m)); }
+      else if (vS < 1.5) { float a = atan(vR.y, vR.x) * 2.86; diffuseColor.rgb *= (.75 + .4 * fract(sin(floor(a) * 12.9) * 43758.)) * (.6 + .4 * smoothstep(0., .07, abs(fract(a) - .5) * 2. < .93 ? 1. : 0.)); }
+      else { float a = atan(vR.y, vR.x); diffuseColor.rgb *= .78 + .3 * sin(a * 34. + sin(vR.z * 9.) * .6) + .15 * sin(a * 9.); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .5, .22), smoothstep(.34, .6, vR.z)); }`);
+  };
+  const sorten = ['ball', 'fass', 'zwiebel'] as const;
+  const rollend = sorten.map((a, i) => { const g = ROLLFORM[a]; g.setAttribute('sorte', new THREE.Float32BufferAttribute(new Float32Array(g.attributes['position']!.count).fill(i), 1)); const n = new THREE.InstancedMesh(g, rollStoff, 24); n.frustumCulled = false; n.castShadow = n.receiveShadow = true; n.count = 0; szene.add(n); return n; });
+  // --- Was man trägt ---
+  const haltbar = (bau: (f: Form) => void) => { const f = new Form(); bau(f); const n = new THREE.Mesh(f.fertig(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 })); n.castShadow = true; n.visible = false; szene.add(n); return n; };
+  const inHand = {
+    wurst: haltbar((f) => { f.kugel(0.1, '#d9a45e', [0, 0, 0], [0.62, 0.52, 0.95], [0, 0, 0], 12).kugel(0.095, '#ecc78a', [0, 0.012, 0], [0.5, 0.42, 0.95], [0, 0, 0], 10).rein(new THREE.CapsuleGeometry(0.021, 0.25, 4, 9), '#8e4a22', [0, 0.036, 0], [Math.PI / 2, 0, 0]); for (let i = 0; i < 9; i++) f.kugel(0.009, '#e8b820', [Math.sin(i * 2) * 0.01, 0.06, -0.1 + i * 0.025], [1, 0.6, 1.4], [0, 0, 0], 6); }),
+    eis: haltbar((f) => { f.rein(new THREE.ConeGeometry(0.036, 0.15, 12), '#d59a55', [0, 0, 0], [Math.PI, 0, 0]).kugel(0.046, '#7a3f8f', [0, 0.1, 0], [1, 0.95, 1], [0, 0, 0], 12).kugel(0.042, '#f6ead0', [0.012, 0.155, 0.004], [1, 0.95, 1], [0, 0, 0], 12).rein(new THREE.BoxGeometry(0.025, 0.07, 0.004), '#e8a24a', [-0.03, 0.18, 0], [0, 0, 0.4]); }),
+    paket: haltbar((f) => { f.kasten(0, 0, 0, 0.36, 0.26, 0.28, '#b98a56').kasten(0, 0, 0, 0.365, 0.265, 0.05, '#e6d3a8').kasten(0, 0, 0, 0.05, 0.268, 0.285, '#c8452e').kugel(0.035, '#c8452e', [0, 0.15, 0], [1.6, 0.8, 1], [0, 0, 0], 8); }),
+  };
+
+  // --- Luft: Rauch, Dampf, fallendes Laub, Brunnen ---
+  const dampf = dampfBauen(szene, stadt.rauch);
+  const laubfall = laubfallBauen(szene);
+  fontaenenBauen(szene, u);
+  // Tauben sitzen in Schwärmen auf den Plätzen und fliegen auf, sobald jemand hineinrennt.
+  const vogelGeo = new THREE.BufferGeometry(); vogelGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.35, -1.1, 0, -0.1, 0, 0, -0.3, 0, 0, 0.35, 0, 0, -0.3, 1.1, 0, -0.1], 3)); vogelGeo.computeVertexNormals();
+  const vogelStoff = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const vUhr = { value: 0 };
+  vogelStoff.onBeforeCompile = (s) => { s.uniforms['vUhr'] = vUhr; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float vUhr;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += abs(position.x) * sin(vUhr * 7. + float(gl_InstanceID)) * .45;'); };
+  const SCHWAERME: readonly (readonly [number, number])[] = [[6, -4], [-262, 14], [-28, 184], [-64, -146], [84, 52], [-130, 70], [-262, -14], [-40, 196], [20, 40], [90, -86]];
+  const JE = 9;
+  const voegel = new THREE.InstancedMesh(vogelGeo, vogelStoff, SCHWAERME.length * JE + 24); voegel.frustumCulled = false; voegel.castShadow = true; szene.add(voegel);
+  const flug = SCHWAERME.map(() => 99);
+
+  let stufe = 3;
+  const nach = nachbearbeitungBauen(renderer, szene, kamera, (s) => { stufe = s; const an = s >= 2; if (sonne.castShadow !== an) sonne.castShadow = an; }, o.ruhig, '__leapQualitaet', { staerke: 0.4, schwelle: 1.05, vignette: 0.34, nachSzene: () => new TiefenPass(kamera, strahlen) });
+
+  const [k0, k1, blick] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const zielpunkt = new THREE.Vector3();
+  const gegenueber = new THREE.Vector3();
+  let gespraech = 0;
+  let abstand = 6;
+  let roll = 0;
+  let ruettel = 0;
+  let erst = true;
+  const obj = new THREE.Object3D();
+  const [achse, dq] = [new THREE.Vector3(), new THREE.Quaternion()];
+
+  function zeichnen(b: Bild) {
+    const { held: h, dt } = b;
+    const v3 = tempo(h);
+    const { nacht } = licht.stellen(b);
+    laterne.intensity = nacht * 14;
+    const faktor = Math.min(1, v3 / 45);
+
+    held.stellen(h, b.hand === 'paket' ? { ...b.zusatz, traegt: true } : b.zusatz, dt, b.uhr);
+    // --- Kamera ---
+    zielpunkt.set(h.x, h.y + 1.5, h.z);
+    gespraech += ((b.partner ? 1 : 0) - gespraech) * (erst ? 1 : 1 - Math.exp(-3.5 * dt));
+    if (b.partner) gegenueber.set((h.x + b.partner.x) / 2, (h.y + b.partner.y) / 2 + 1.38, (h.z + b.partner.z) / 2);
+    if (gespraech > 0.002) zielpunkt.lerp(gegenueber, gespraech); else gespraech = 0;
+    const zuZweit = Math.max(3.2, (Math.hypot(gegenueber.x - h.x, gegenueber.z - h.z) * 1.2 + 1.1) / (0.93 * kamera.aspect));
+    const cn = Math.cos(b.nick);
+    k1.set(-Math.cos(b.gier) * cn, -Math.sin(b.nick), -Math.sin(b.gier) * cn);
+    const wunsch = (globalThis as { __leapNah?: number }).__leapNah ?? (b.umkleide ? 2.1 / (Math.min(b.umkleide.oben, kamera.aspect * b.umkleide.links * 1.7) * 0.8 * 2 * Math.tan(0.4538)) : b.menue ? 5.2 : h.modus === 'boden' ? 5.4 + faktor * 2 : h.modus === 'wand' ? 8 : 6.6 + faktor * 5);
+    const soll = wunsch + (zuZweit - wunsch) * gespraech;
+    const s = strahl(zielpunkt.x, zielpunkt.y, zielpunkt.z, k1.x, k1.y, k1.z, soll + 0.6);
+    let frei = s ? Math.max(1.1, s.weit - 0.55) : soll;
+    if (k1.y < 0) { const gr = bodenHoehe(h.x, h.z, h.y + 1); frei = Math.min(frei, Math.max(1.2, (zielpunkt.y - gr - 0.35) / -k1.y)); }
+    // Heran geht sie sofort, zurück lässt sie sich Zeit: So zuckt sie nie durch eine Wand.
+    abstand = frei < abstand ? frei : abstand + (frei - abstand) * (1 - Math.exp(-3.2 * dt));
+    kamera.position.copy(zielpunkt).addScaledVector(k1, abstand);
+    if (kamera.position.y < bodenHoehe(kamera.position.x, kamera.position.z, kamera.position.y + 1) + 0.3) kamera.position.y = bodenHoehe(kamera.position.x, kamera.position.z, kamera.position.y + 1) + 0.3;
+    // Etwas über den Kopf hinaus schauen: Die Figur steht im unteren Drittel, der Weg liegt frei.
+    blick.copy(zielpunkt).addScaledVector(k1, -8); blick.y += b.menue ? 0.1 : h.modus === 'wand' ? -0.9 : 0.75 * (1 - gespraech);
+    if (b.umkleide) { blick.y = h.y + 0.98; kamera.position.y = h.y + 1.12; } else if (b.menue) { k0.set(-Math.sin(b.gier), 0, Math.cos(b.gier)); blick.addScaledVector(k0, kamera.aspect > 1 ? -2.2 : 0); blick.y += kamera.aspect > 1 ? 0 : -1.1; }
+    ruettel = Math.max(0, ruettel - dt * 3);
+    if (ruettel > 0 && !o.ruhig) { kamera.position.y += Math.sin(b.uhr * 61) * ruettel * 0.12; kamera.position.x += Math.cos(b.uhr * 53) * ruettel * 0.08; }
+    kamera.up.set(0, 1, 0);
+    kamera.lookAt(blick);
+    const quer = h.modus === 'wand' && h.wand && !o.ruhig && Math.hypot(h.vx, h.vz) > Math.abs(h.vy) ? Math.sign(-h.wand.nx * -Math.sin(b.gier) - h.wand.nz * Math.cos(b.gier)) * -0.14 : 0;
+    roll += (quer - roll) * (1 - Math.exp(-3 * dt));
+    kamera.rotateZ(roll);
+    const hoch = b.umkleide ? 52 : (kamera.aspect < 0.8 ? 68 : 58) * (1 - gespraech) + 50 * gespraech;
+    const fov = hoch + (o.ruhig ? 0 : faktor * faktor * 18);
+    kamera.fov += (fov - kamera.fov) * (erst ? 1 : 1 - Math.exp(-4 * dt));
+    // Der freie Teil des Bildes liegt nicht in der Mitte: Der Ausschnitt rückt, die Kamera bleibt gerade stehen.
+    if (b.umkleide) kamera.setViewOffset(kamera.aspect, 1, (kamera.aspect * (1 - b.umkleide.links)) / 2, (1 - b.umkleide.oben) / 2 - 0.02, kamera.aspect, 1); else if (gespraech) kamera.setViewOffset(kamera.aspect, 1, 0, 0.17 * gespraech, kamera.aspect, 1); else if (kamera.view?.enabled) kamera.clearViewOffset();
+    kamera.updateProjectionMatrix();
+    held.wurzel.visible = abstand > 0.9;
+
+    // --- Licht folgt dem Helden ---
+    licht.folgen(h.x + Math.cos(b.gier) * 22, h.z + Math.sin(b.gier) * 22);
+    const boden = bodenHoehe(h.x, h.z, h.y + 0.5);
+    const ab = h.y - boden;
+    fleck.visible = ab < 40 && h.modus !== 'wand' && boden > -2;
+    fleck.position.set(h.x, boden + 0.05, h.z); fleck.scale.setScalar(1 + ab * 0.05); fleck.material.uniforms['k']!.value = 0.85 * Math.max(0.12, 1 - ab / 40);
+    laterne.position.set(h.x - Math.cos(b.gier) * 1.6, h.y + 2.6, h.z - Math.sin(b.gier) * 1.6);
+
+    // --- Landering, Spur, Rolle ---
+    lande.visible = !!b.lande;
+    if (b.lande) { lande.position.set(b.lande.x, b.lande.y + (b.lande.wand ? 0 : 0.06), b.lande.z); if (b.lande.wand) lande.lookAt(kamera.position); else lande.rotation.set(-Math.PI / 2, 0, b.uhr * 0.9); lande.scale.setScalar(Math.max(1, kamera.position.distanceTo(lande.position) * 0.045)); }
+    const zug = Math.max(0, Math.min(1, (v3 - 12) / 12)) * (h.modus === 'boden' ? 0.2 : 1);
+    { const [l, rr] = held.fuesse(new THREE.Vector3(), new THREE.Vector3()); [l, rr].forEach((ort, i) => { const q = spur[i]!; const w = q.o.pop()!; w.set(ort.x, ort.y, ort.z, zug); if (Math.hypot(q.o[0]!.x - w.x, q.o[0]!.y - w.y, q.o[0]!.z - w.z) > 9) q.o.forEach((a) => a.set(ort.x, ort.y, ort.z, 0)); q.o.unshift(w); q.o.forEach((a, k) => { const n = q.o[Math.min(SP - 1, k + 1)]!; const f0 = (1 - k / SP) ** 1.6; const d = 0.05 * f0; blick.set(a.x - n.x, a.y - n.y, a.z - n.z).cross(new THREE.Vector3(a.x - kamera.position.x, a.y - kamera.position.y, a.z - kamera.position.z)).normalize().multiplyScalar(d); q.p.set([a.x - blick.x, a.y - blick.y, a.z - blick.z, a.x + blick.x, a.y + blick.y, a.z + blick.z], k * 6); const c = a.w * f0 * 0.9; q.c.set([spurFarbe.r * c, spurFarbe.g * c, spurFarbe.b * c, spurFarbe.r * c, spurFarbe.g * c, spurFarbe.b * c], k * 6); }); q.g.attributes['position']!.needsUpdate = q.g.attributes['color']!.needsUpdate = true; }); }
+    rolle.visible = !!h.seil;
+    if (h.seil) { const s2 = SEILE[h.seil.nr]!; const p = seilPunkt(s2, Math.min(1, h.seil.t)); rolle.position.set(p.x, p.y + 0.08, p.z); rolle.rotation.y = Math.PI / 2 - h.blick; }
+
+    // --- Teilchen ---
+    tp.forEach((t, i) => { t.alter += dt; const w = 1 - t.alter / t.dauer; if (w > 0) { t.vy -= t.g * dt; t.x += t.vx * dt; t.y += t.vy * dt; t.z += t.vz * dt; obj.position.set(t.x, t.y, t.z); obj.rotation.set(t.alter * 7, i, t.alter * 5); obj.scale.setScalar(t.s * Math.min(1, w * 2)); } else obj.scale.setScalar(0); obj.updateMatrix(); teil.setMatrixAt(i, obj.matrix); });
+    teil.instanceMatrix.needsUpdate = true;
+    obj.rotation.set(0, 0, 0);
+
+    // --- Regen und Wind ---
+    const striche2 = (q: typeof regen, vx: number, vy: number, vz: number, lang: number, durch: number, r: number, hoehe: number) => {
+      const m = q.l.material as THREE.LineBasicMaterial;
+      m.opacity = durch; q.l.visible = durch > 0.01;
+      if (!q.l.visible) return;
+      const p = q.l.geometry.attributes['position']!;
+      q.p.forEach((t, i) => { t.x += vx * dt; t.y += vy * dt; t.z += vz * dt; const um = (a: number, c: number, w: number) => ((((a - c + w / 2) % w) + w) % w) + c - w / 2; t.set(um(t.x, kamera.position.x, r), um(t.y, kamera.position.y, hoehe), um(t.z, kamera.position.z, r)); p.setXYZ(i * 2, t.x, t.y, t.z); p.setXYZ(i * 2 + 1, t.x + vx * lang, t.y + vy * lang, t.z + vz * lang); });
+      p.needsUpdate = true;
+    };
+    striche2(regen, 3, -26, 1, 0.03, o.ruhig ? 0 : b.regen * 0.42, 40, 26);
+    striche2(wind, 0, 0, 0, 0, 0, 34, 24);
+    if (!o.ruhig && v3 > 20 && !b.menue) { const w = Math.min(1, (v3 - 20) / 30); const m = wind.l.material as THREE.LineBasicMaterial; wind.l.visible = true; m.opacity = w * 0.32; const p = wind.l.geometry.attributes['position']!; wind.p.forEach((t, i) => { const um = (a: number, c: number, r: number) => ((((a - c + r / 2) % r) + r) % r) + c - r / 2; t.set(um(t.x, kamera.position.x, 34), um(t.y, kamera.position.y, 24), um(t.z, kamera.position.z, 34)); const nah = Math.hypot(t.x - kamera.position.x, t.y - kamera.position.y, t.z - kamera.position.z) < 4 ? 0 : 0.055; p.setXYZ(i * 2, t.x, t.y, t.z); p.setXYZ(i * 2 + 1, t.x - h.vx * nah, t.y - h.vy * nah, t.z - h.vz * nah); }); p.needsUpdate = true; }
+
+    // --- Dinge der Welt ---
+    stadt.stellen(kamera.position, h, stufe);
+    kamera.getWorldDirection(k0);
+    const st = b.lauf?.a.stufen[b.lauf.stufe] ?? null;
+    const auftritte: Auftritt[] = auftritteVon(b.lauf, b.naechster, b.uhr).map((a) => ({ ...a }));
+    katze.visible = false;
+    if (st?.art === 'retten') st.von.forEach((q, i) => {
+      if (b.lauf!.erledigt.includes(i)) return;
+      const dran = b.lauf!.traegt === i;
+      const [c, s2] = [Math.cos(h.blick), Math.sin(h.blick)];
+      if (b.lauf!.a.titel.startsWith('Katze')) { katze.visible = true; if (dran) { katze.position.set(h.x + s2 * 0.2, h.y + 1.42 * held.wurzel.scale.y, h.z - c * 0.2); katze.rotation.y = Math.PI / 2 - h.blick; } else { katze.position.set(q.x, q.y, q.z); katze.rotation.y = Math.atan2(h.x - q.x, h.z - q.z); } }
+      else auftritte.push(dran ? { id: 'Dachdecker', nr: i, redet: false, ablauf: 'huckepack', blick: h.blick, ort: { x: h.x - c * 0.26, y: h.y + 0.02, z: h.z - s2 * 0.26 } } : { id: 'Dachdecker', nr: i, redet: false, ablauf: 'winkt', ort: q });
+    });
+    const voll = (b.regen > 0.5 ? 0.55 : nacht > 0.8 ? 0.65 : 1) * [0.4, 0.6, 0.85, 1][stufe]!;
+    leben.stellen(h, kamera.position, k0, b.wagen, b.uhr, dt, voll, auftritte, b.kampf);
+    robos.stellen(b.kampf, b.uhr, dt);
+    sammel.stellen({ blaetter: BLAETTER, seiten: SEITEN, taler: TALER }, h, kamera.position, b.uhr, b.gefunden, b.talerWeg, b.menue);
+    rollend.forEach((n, i) => { let k = 0; for (const q of b.koerper) if (q.art === sorten[i] && k < 24 && Math.abs(q.x - h.x) < 130 && Math.abs(q.z - h.z) < 130) { obj.position.set(q.x, q.y, q.z); obj.quaternion.setFromAxisAngle(achse.set(0, 1, 0), Math.atan2(q.rz, -q.rx)); const l = Math.hypot(q.rx, q.rz); if (l > 0.01) obj.quaternion.premultiply(dq.setFromAxisAngle(achse.set(q.rz / l, 0, -q.rx / l), q.dreh)); obj.scale.setScalar(1); obj.updateMatrix(); n.setMatrixAt(k++, obj.matrix); } n.count = k; n.instanceMatrix.needsUpdate = true; });
+    obj.quaternion.identity();
+    ringe.forEach((g, i) => { const q = st?.art === 'ringe' ? st.ringe[b.lauf!.zahl + i] : undefined; g.visible = !!q; if (!q || st?.art !== 'ringe') return; const nr = b.lauf!.zahl + i; const vor = st.ringe[nr + 1] ?? null; const von = nr > 0 ? st.ringe[nr - 1]! : h; g.position.set(q.x, q.y, q.z); g.rotation.y = nr === 0 && vor ? Math.atan2(vor.x - q.x, vor.z - q.z) : Math.atan2(q.x - von.x, q.z - von.z); });
+    const mit = st?.art === 'ringe' || st?.art === 'jagd' || st?.art === 'sprung' ? [] : b.ziele;
+    saeulen.forEach((g, i) => { const q = mit[i]; g.visible = !!q && Math.hypot(q.x - h.x, q.z - h.z) > 5; if (q) g.position.set(q.x, q.y, q.z); });
+    lockend.forEach((g, i) => { const q = b.angebote[i]; g.visible = !!q && Math.hypot(q.x - h.x, q.z - h.z) > 9; if (q) g.position.set(q.x, q.y, q.z); });
+    const probe = st?.art === 'sprung' ? [st.sprung] : b.spruenge;
+    scheiben.forEach((g, i) => { const q = probe[i]; g.visible = !!q; if (q) { g.position.set(q.nach.x, q.nach.y + 0.12, q.nach.z); g.scale.setScalar(1); } });
+    absprung.visible = st?.art === 'sprung' && !b.lauf!.fliegt;
+    if (st?.art === 'sprung') absprung.position.set(st.sprung.von.x, st.sprung.von.y + 0.1, st.sprung.von.z);
+    if (st?.art === 'rollen') { const g = scheiben[0]!; g.visible = true; g.position.set(st.nach.x, st.nach.y + 0.06, st.nach.z); g.scale.setScalar(st.r / SPRUNGRINGE[2]); }
+    drohne.visible = st?.art === 'jagd';
+    if (st?.art === 'jagd') { const d = b.lauf!.drohne ?? st.weg[0]!; k0.set(d.x, d.y, d.z); drohne.rotation.y = drohne.position.distanceTo(k0) > 0.02 ? Math.atan2(k0.x - drohne.position.x, k0.z - drohne.position.z) : drohne.rotation.y; drohne.position.copy(k0); drohne.position.y += Math.sin(b.uhr * 3) * 0.2; }
+    for (const n of Object.values(inHand)) n.visible = false;
+    if (b.hand) { const n = inHand[b.hand]; n.visible = held.wurzel.visible; const [l, r] = held.haende(k0, k1); if (b.hand === 'paket') n.position.copy(l).lerp(r, 0.5); else n.position.copy(r); n.position.y += b.hand === 'paket' ? 0.1 : 0.05; n.rotation.y = Math.PI / 2 - h.blick; }
+
+    // --- Luft ---
+    dampf.stellen(kamera.position, b.uhr, u.uHell.value * (1 - nacht * 0.75));
+    laubfall.stellen(kamera.position, b.uhr, o.ruhig || b.menue ? 0 : 1 - b.regen);
+    vUhr.value = b.uhr;
+    SCHWAERME.forEach(([sx, sz], g) => {
+      const d = Math.hypot(h.x - sx, h.z - sz);
+      flug[g]! += dt;
+      if (d < 7 && h.y < bodenHoehe(sx, sz, 3) + 4 && flug[g]! > 14) flug[g] = 0;
+      const t = flug[g]!;
+      for (let i = 0; i < JE; i++) {
+        const k = g * JE + i;
+        const [px, pz] = [sx + Math.sin(i * 2.4) * (1 + (i % 3)), sz + Math.cos(i * 2.4) * (1 + (i % 4) * 0.8)];
+        const hebt = t < 14 ? Math.sin((Math.min(14, Math.max(0, t - i * 0.05)) / 14) * Math.PI) : 0;
+        const a = b.uhr * 0.9 + i * 0.4 + g;
+        const weit = hebt * (9 + (i % 4) * 2);
+        if (d > 130) { obj.scale.setScalar(0); } else {
+          obj.position.set(px + Math.cos(a) * weit, bodenHoehe(sx, sz, 3) + 0.1 + hebt * (9 + (i % 3)), pz + Math.sin(a) * weit);
+          obj.rotation.set(hebt > 0.02 ? 0 : Math.max(0, Math.sin(b.uhr * 1.6 + i * 2)) * 0.5, hebt > 0.02 ? -a : i * 2.1 + Math.floor(b.uhr * 0.3 + i * 0.4) * 0.8, hebt > 0.02 ? 0.25 : 0);
+          // Zusammengelegte Flügel: schmal. Das liest der Shader an der Breite ab.
+          obj.scale.set(hebt > 0.02 ? 0.42 : 0.16, 0.42, 0.42);
+        }
+        obj.updateMatrix(); voegel.setMatrixAt(k, obj.matrix);
+      }
+    });
+    for (let i = 0; i < 24; i++) { const g = i % 3; const a = b.uhr * (0.1 + g * 0.02) + i * 0.19 + g; const r = 60 + g * 22 + (i % 7) * 3; const [cx, cz] = [[190, 90], [-40, -100], [-180, 60]][g]!; obj.position.set(cx! + Math.cos(a) * r, 44 + g * 9 + Math.sin(a * 2 + i) * 5, cz! + Math.sin(a) * r); obj.rotation.set(0, -a, 0.25); obj.scale.setScalar(nacht > 0.8 ? 0 : 0.75); obj.updateMatrix(); voegel.setMatrixAt(SCHWAERME.length * JE + i, obj.matrix); }
+    voegel.instanceMatrix.needsUpdate = true;
+    obj.rotation.set(0, 0, 0);
+    kuppel.position.copy(kamera.position);
+    renderer.toneMappingExposure = 1.06 + nacht * 0.25 + b.dunkel * 0.5;
+    erst = false;
+    nach.rendern(dt, { tempo: Math.max(0, faktor - 0.35) * 0.9, turbo: 0 });
+    const info = (globalThis as { __leapInfo?: Record<string, number> }).__leapInfo;
+    if (info) { renderer.info.autoReset = false; renderer.info.reset(); renderer.render(szene, kamera); Object.assign(info, { dreiecke: renderer.info.render.triangles, aufrufe: renderer.info.render.calls, stufe: nach.stufe() }); renderer.info.autoReset = true; }
+  }
+  // Beim App-Wechsel kann der Zeichenkontext verloren gehen; Himmel und Stadtschatten müssen dann neu gerechnet werden.
+  const wieder = () => licht.neuBacken();
+  leinwand.addEventListener('webglcontextrestored', wieder);
+
+  return {
+    zeichnen,
+    /** Stellt die Leute von Weimar auf. Dauert ein paar Sekunden, deshalb in kleinen Happen. */
+    vorbereiten: leben.vorbereiten,
+    jubel: () => leben.beeindruckt(),
+    groesse(b: number, h: number) { kamera.aspect = b / h; kamera.updateProjectionMatrix(); nach.groesse(b, h); },
+    anziehen(a: Outfit) { szene.remove(held.wurzel); held.aufraeumen(); held = heldBauen(a, u); szene.add(held.wurzel); spurFarbe.set(a.sohle); },
+    bewegt(was: Ereignis, h: Held, kraft: number) {
+      if (was === 'gross' || was === 'luftsprung' || was === 'wandsprung') streuen(h.x, h.y + 0.1, h.z, 9, '#ffc45a', { v: 3.5, hoch: 1.5, s: 0.05, hell: 2, dauer: 0.4, g: 4 });
+      if (was === 'perfekt') streuen(h.x, h.y + 0.3, h.z, 18, '#ffd98a', { v: 6, hoch: 3, s: 0.06, hell: 2.2, dauer: 0.5, g: 5 });
+      if (was === 'laub') streuen(h.x, h.y + 0.5, h.z, 34, '#c9852a', { v: 5, hoch: 7, s: 0.1, g: 7, dauer: 1.3 });
+      if (was === 'feder') streuen(h.x, h.y + 0.1, h.z, 12, '#f4efe2', { v: 4, hoch: 3, s: 0.07, g: 8 });
+      if (was === 'stange' || was === 'schwung') streuen(h.x, h.y + 2, h.z, 8, '#ffd27a', { v: 3, hoch: 1, s: 0.05, hell: 2 });
+      if (was === 'gross') streuen(h.x, h.y, h.z, 9, '#b5ada0', { v: 4, hoch: 1.4, s: 0.09, g: 5 });
+      if (was === 'stampfer') { streuen(h.x, h.y + 0.1, h.z, 30, '#b5ada0', { v: 11, hoch: 2.5, s: 0.13, g: 8 }); ruettel = 1; }
+      if (was === 'seil') streuen(h.x, h.y + 2.1, h.z, 8, '#ffd27a', { v: 3, hoch: 1, s: 0.05, hell: 2 });
+      if (was === 'landung' || was === 'rolle') { streuen(h.x, h.y + 0.1, h.z, 5 + Math.round(kraft * 14), '#a9a196', { v: 2 + kraft * 5, hoch: 1.2, s: 0.09, g: 5 }); if (kraft > 0.55) ruettel = kraft; }
+      if (was === 'wand') streuen(h.x, h.y + 1, h.z, 5, '#a9a196', { v: 2, hoch: 1, s: 0.07, g: 6 });
+      if (was === 'wasser') streuen(h.x, -1.5, h.z, 26, '#d5eef2', { v: 5, hoch: 8, s: 0.13, g: 16 });
+    },
+    funken(x: number, y: number, zz: number, art: 'treffer' | 'zerfall' | 'kern' | 'aua' | 'taler' | 'konfetti') {
+      if (art === 'treffer') { streuen(x, y, zz, 10, '#ffd27a', { v: 7, hoch: 3, s: 0.07, hell: 2, dauer: 0.35 }); ruettel = Math.max(ruettel, 0.3); }
+      if (art === 'zerfall') { streuen(x, y, zz, 16, '#8b9297', { v: 6, hoch: 7, s: 0.17, dauer: 1.3, g: 18 }); streuen(x, y, zz, 10, '#7df3ff', { v: 5, hoch: 5, s: 0.07, hell: 2 }); ruettel = 0.5; }
+      if (art === 'kern') streuen(x, y, zz, 22, '#ffc45a', { v: 5, hoch: 5, s: 0.09, hell: 2, dauer: 0.9, g: 5 });
+      if (art === 'taler') streuen(x, y, zz, 6, '#ffd766', { v: 2.5, hoch: 3, s: 0.05, hell: 2, dauer: 0.5, g: 6 });
+      if (art === 'konfetti') for (const f of ['#ff5d4a', '#ffd23f', '#5ac8a8', '#5aa0ff']) streuen(x, y, zz, 12, f, { v: 5, hoch: 9, s: 0.08, hell: 1.2, dauer: 1.6, g: 9 });
+      if (art === 'aua') { streuen(x, y, zz, 8, '#ff7a4a', { v: 4, hoch: 3, s: 0.08 }); ruettel = 0.6; }
+    },
+    aufraeumen() { leinwand.removeEventListener('webglcontextrestored', wieder); stadt.aufraeumen(); leben.aufraeumen(); robos.aufraeumen(); held.aufraeumen(); licht.aufraeumen(); szene.traverse((q) => { const n = q as THREE.Mesh; if (n.geometry) { n.geometry.dispose(); for (const m of [n.material].flat()) m?.dispose(); } }); nach.aufraeumen(); renderer.dispose(); renderer.forceContextLoss(); },
+  };
+}

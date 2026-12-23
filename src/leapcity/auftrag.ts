@@ -1,0 +1,315 @@
+import { rng } from '../core/rng';
+import type { Held } from './bewegung';
+import { first } from './dinge';
+import { KAMPF_LEER, robosSetzen, type Kampf, type RoboArt } from './kampf';
+import { AUSSICHTEN, BUDEN, RENNEN, SEITEN, SPRUENGE, SZENEN, amBoden, aufDach, dachNahe, sprungSterne, strecke, type Ort, type Sprung } from './orte';
+import { PERSONEN, personOrt, type PersonId } from './personen';
+import { haus, strahl } from './stadt';
+
+/**
+ * Was zu tun ist — rein. Ein Auftrag ist eine Folge von Stufen; die Seite meldet je Bild, was passiert, und bekommt zurück,
+ * ob die Stufe geschafft ist.
+ *
+ * Die Geschichte: In Weimar geht Nacht für Nacht ein Viertel aus, und auf dem Theaterplatz hat ein Goethe-Darsteller seinen
+ * „Zauberlehrling“ verloren. Beides gehört zusammen. Vera Knoten hat das Lichtnetz der Stadt gebaut und möchte ihrem Enkel eine
+ * einzige dunkle Nacht schenken. Doch die Roboter, die sie rief, wird sie nun nicht los.
+ */
+export type Wer = 'Flo' | 'Juno' | PersonId;
+export type Zeile = { wer: Wer; text: string };
+export type Lernen = 'laufen' | 'springen' | 'gross' | 'luftsprung' | 'wand' | 'wandsprung' | 'schlag' | 'ausweichen' | 'stampfer' | 'taler' | 'wurst' | 'eis' | 'stange' | 'seil' | 'feder' | 'seite';
+export type Stufe =
+  | { art: 'reden'; ziel: string; ort?: Ort; zeilen: Zeile[]; wahl?: { text: string; antwort: Zeile }[] }
+  | { art: 'lernen'; ziel: string; tipp: string; was: Lernen; anzahl: number; orte?: Ort[] }
+  | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; traegt?: 'eis' | 'wurst' | 'paket' }
+  | { art: 'ringe'; ziel: string; ringe: Ort[]; frist?: number }
+  | { art: 'kampf'; ziel: string; ort: Ort; wellen: RoboArt[][] }
+  | { art: 'suchen'; ziel: string; orte: Ort[] }
+  | { art: 'jagd'; ziel: string; weg: Ort[]; tempo: number }
+  | { art: 'retten'; ziel: string; von: Ort[]; nach: Ort; frist: number }
+  | { art: 'sprung'; ziel: string; sprung: Sprung; sterne: number }
+  | { art: 'rollen'; ziel: string; nach: Ort; r: number; anzahl: number };
+export type Auftrag = { id: string; titel: string; start: Ort; xp: number; stufen: Stufe[]; danach?: Zeile[] };
+
+const z = (wer: Wer) => (text: string): Zeile => ({ wer, text });
+const [f, j, t, v, k, g, s, r, e] = [z('Flo'), z('Juno'), z('Tilda'), z('Vera'), z('Kolja'), z('Goethe'), z('Schiller'), z('Rosi'), z('Elli')];
+const bude = (id: string): Ort => { const b = BUDEN.find((q) => q.id === id)!; return { x: b.x, y: b.y, z: b.z }; };
+const dach = (x: number, zz: number, mind = 90) => aufDach(dachNahe(x, zz, mind));
+const aufHaus = (name: string, dx = 0, dz = 0): Ort => { const h = haus(name); return { x: h.x + dx, y: first(h), z: h.z + dz }; };
+const blick = (name: string): Ort => { const a = AUSSICHTEN.find((q) => q.name === name)!; return { x: a.x, y: a.y, z: a.z }; };
+const tilda: Ort = amBoden(-21, 14);
+const denkmal: Ort = amBoden(-272, 5);
+
+export const GESCHICHTE: readonly Auftrag[] = [
+  {
+    id: 'g1', titel: 'Federleicht', start: amBoden(7, 7), xp: 120,
+    stufen: [
+      { art: 'reden', ziel: 'Hör Juno zu', zeilen: [j('Flo? Hier ist Juno, dein Ohr am Funk. Hast du die neuen Schuhe an?'), f('Ja. Sie ticken.'), j('Das sind Uhrwerkfedern! Tilda hat sie in die Sohlen gebaut. Ganz Weimar ist jetzt dein Spielplatz. Probier sie aus.')] },
+      { art: 'lernen', ziel: 'Lauf los', tipp: 'Linker Daumen: laufen. Rechts wischen: umsehen', was: 'laufen', anzahl: 14 },
+      { art: 'lernen', ziel: 'Spring', tipp: 'Tippe den großen Knopf', was: 'springen', anzahl: 2 },
+      { art: 'lernen', ziel: 'Lade die Federn', tipp: 'Knopf halten, dann loslassen. Der Ring zeigt, wo du landest', was: 'gross', anzahl: 2 },
+      { art: 'lernen', ziel: 'Spring in der Luft noch einmal', tipp: 'Tippe den Knopf, während du fliegst', was: 'luftsprung', anzahl: 2 },
+      { art: 'lernen', ziel: 'Lauf eine Hauswand hoch', tipp: 'Lauf einfach auf ein Haus zu und bleib dran', was: 'wand', anzahl: 9 },
+      { art: 'hin', ziel: 'Rauf auf ein Dach am Markt', ort: dach(-34, 44), nah: 9 },
+      { art: 'ringe', ziel: 'Von First zu First: Folge den Ringen', ringe: strecke([[-34, 44], [-60, 60], [-100, 40]], 34) },
+      { art: 'reden', ziel: 'Schau dich um', zeilen: [f('Von hier oben sieht man alles. Den Schlossturm, das Theater, den Park …'), j('Und den Rauch dahinten auf dem Markt. Das ist aber nur Rosi.'), f('Ich hab plötzlich Hunger.')] },
+    ],
+  },
+  {
+    id: 'g2', titel: 'Erst mal eine Bratwurst', start: amBoden(15, 12), xp: 150,
+    stufen: [
+      { art: 'reden', ziel: 'Sprich mit Rosi am Grill', ort: bude('b-wurst'), zeilen: [r('Eine Rostbratwurst? Vier Taler. Mit Senf. Und frag mich nicht nach Ketchup.'), f('Ich hab gerade … null Taler.'), r('Auf den Dächern liegt Geld herum. Da kommt ja keiner hin. Also, fast keiner.')] },
+      { art: 'lernen', ziel: 'Sammle Taler auf den Dächern', tipp: 'Sie liegen aufgereiht auf den Firsten', was: 'taler', anzahl: 6 },
+      { art: 'lernen', ziel: 'Kauf dir eine Bratwurst', tipp: 'Geh zum Grill auf dem Markt und tippe auf „Bratwurst kaufen“', was: 'wurst', anzahl: 1, orte: [bude('b-wurst')] },
+      { art: 'reden', ziel: 'Lass es dir schmecken', ort: bude('b-wurst'), zeilen: [f('Mmmh. Das ist die beste Bratwurst der Welt.'), r('Weiß ich. Sag mal … Warum rollt da eine Laterne über meinen Markt?'), j('Das ist keine Laterne. Das sind Wartungsroboter! Die sollen Lampen putzen, nicht ausschalten!')] },
+      { art: 'lernen', ziel: 'Lande fünf Schläge', tipp: 'Tippe SCHLAG. Der vierte Schlag trifft alle ringsum', was: 'schlag', anzahl: 5 },
+      { art: 'kampf', ziel: 'Schalte die Roboter ab', ort: amBoden(8, 4), wellen: [['greifer', 'greifer', 'greifer']] },
+      { art: 'lernen', ziel: 'Weich einem Angriff aus', tipp: 'Leuchtet ein Roboter orange, tippe den großen Knopf', was: 'ausweichen', anzahl: 1 },
+      { art: 'kampf', ziel: 'Rette die Bratwürste!', ort: amBoden(8, 4), wellen: [['greifer', 'greifer', 'flitzer']] },
+      { art: 'reden', ziel: 'Sprich mit Tilda vor dem Rathaus', ort: tilda, zeilen: [t('Gut gemacht, Kind. Ich bin Tilda. Ich ziehe die Rathausuhr auf, seit einundfünfzig Jahren.'), t('Diese Roboter hat jemand umgestellt. Jemand, der sein Handwerk versteht. Siehst du den Knoten im Kabel?'), f('Ein Seemannsknoten?'), t('Ein Knoten-Knoten. So hat nur eine gebunden.')] },
+    ],
+  },
+  {
+    id: 'g3', titel: 'Der Mann im blauen Rock', start: denkmal, xp: 170,
+    stufen: [
+      { art: 'reden', ziel: 'Sprich mit dem Mann am Denkmal', ort: denkmal, zeilen: [g('Habe nun, ach! Philosophie, Juristerei und Medizin …'), f('Sind Sie … Goethe?'), g('Darsteller, junger Mann. Der echte steht hinter mir, aus Bronze. Heute Abend spiele ich den „Zauberlehrling“, und der Wind hat mir den Text geklaut. Alle acht Seiten!'), g('Eine sitzt oben auf dem Denkmal. Ich komme da nicht hinauf. Mein Rock ist geliehen.')] },
+      { art: 'lernen', ziel: 'Finde drei Seiten des Zauberlehrlings', tipp: 'Zwei Freunde aus Bronze. Ein Brunnen mit Dreizack. Ein Haus voller Klavier', was: 'seite', anzahl: 3, orte: [SEITEN[0]!, SEITEN[1]!, SEITEN[6]!] },
+      { art: 'reden', ziel: 'Bring Goethe die Seiten', ort: denkmal, zeilen: [g('„Die ich rief, die Geister, werd ich nun nicht los.“ Ach, herrlich!'), f('Das ist die Geschichte mit dem Besen, der nicht mehr aufhört, oder?'), g('Genau. Ein Lehrling zaubert, und dann hört sein Besen nicht mehr auf ihn. So etwas passiert heute natürlich nicht mehr.'), j('Äh, Flo? Die Roboter hören auch auf niemanden mehr.')] },
+    ],
+  },
+  {
+    id: 'g4', titel: 'Knoten auf den Dächern', start: tilda, xp: 180,
+    stufen: [
+      { art: 'lernen', ziel: 'Schwing dich an einer Fahnenstange', tipp: 'Spring an eine Stange, die aus der Hauswand ragt. Ganz vorn im Schwung tippst du dich ab', was: 'stange', anzahl: 1 },
+      { art: 'suchen', ziel: 'Such verknotete Kabel auf den Dächern', orte: [dach(-50, -62), dach(-120, 30), dach(20, -140), dach(-40, 130)] },
+      { art: 'reden', ziel: 'Erzähl Juno davon', zeilen: [f('Vier Knoten, vier Dächer. Zusammen ergibt das einen Kreis um die Altstadt.'), j('Warte … Nächste Woche wäre der Kreis um ganz Weimar fertig. Dann geht ALLES aus.')] },
+      { art: 'hin', ziel: 'Schau vom Rathausturm über die Stadt', ort: blick('Rathausturm'), nah: 6 },
+      { art: 'reden', ziel: 'Denk nach', zeilen: [f('Da! Eine Drohne mit einer Kabelrolle. Sie kreist über dem Theater.')] },
+    ],
+  },
+  {
+    id: 'g5', titel: 'Hinterher!', start: amBoden(-250, -8), xp: 200,
+    stufen: [
+      { art: 'jagd', ziel: 'Hol die Drohne ein', weg: strecke([[-235, -20], [-150, -30], [-60, -60], [20, -40], [60, -60]]), tempo: 9.4 },
+      { art: 'reden', ziel: 'Untersuche die Drohne', zeilen: [f('Hab sie. Auf dem Gehäuse steht: „Eigentum V. Knoten“.'), t('Vera Knoten. Sie hat das Lichtnetz gebaut, das ganze. Dann hat die Stadt ihr zum Dank eine Urkunde geschickt. Mit falschem Namen.')] },
+    ],
+  },
+  {
+    id: 'g6', titel: 'Höhenangst am Schloss', start: amBoden(99, -82), xp: 210,
+    stufen: [
+      { art: 'reden', ziel: 'Melde dich am Stadtschloss', ort: amBoden(99, -82), zeilen: [k('He, du da oben! Der Aufzug steht still, und meine Dachdecker hängen fest. Ich bin Kolja, ich habe hier den Helm auf.')] },
+      { art: 'retten', ziel: 'Bring die Dachdecker sicher herunter', von: [aufHaus('Stadtschloss'), dach(60, -70), dach(30, -110)], nach: amBoden(99, -82), frist: 190 },
+      { art: 'reden', ziel: 'Kolja hat etwas gesehen', zeilen: [k('Danke, Springinsfeld! Du, nachts schleppen die Blechkisten hier Batterien vorbei. Riesige. Immer Richtung Bauhaus-Museum.')] },
+    ],
+  },
+  {
+    id: 'g7', titel: 'Eis für Schiller', start: amBoden(-124, 77), xp: 200,
+    stufen: [
+      { art: 'reden', ziel: 'Hilf Elli im Eiscafé', ort: bude('b-eis'), zeilen: [e('Du bist doch der mit den Schuhen! Schiller probt oben auf dem Theater und will Eis. Bei der Hitze schaffe ich das nie.'), f('Schiller? Auf dem Dach?'), e('Er sagt, da oben fällt ihm mehr ein. Drei Taler für die Kugel, das Trinkgeld behältst du.')] },
+      { art: 'lernen', ziel: 'Kauf ein Eis', tipp: 'Tippe am Eiscafé auf „Eine Kugel Eis kaufen“', was: 'eis', anzahl: 1, orte: [bude('b-eis')] },
+      { art: 'hin', ziel: 'Aufs Dach des Nationaltheaters, bevor es schmilzt!', ort: aufHaus('Nationaltheater'), nah: 7, frist: 45, traegt: 'eis' },
+      { art: 'reden', ziel: 'Gib Schiller das Eis', ort: aufHaus('Nationaltheater'), zeilen: [s('Freude, schöner Götterfunken! Holunder! Woher wusstest du …?'), s('Zum Dank ein Geheimnis: Heute Nacht hat das Museum gebrummt. Ein Haus aus Beton brummt nicht. Es sei denn, jemand lädt etwas auf.'), s('Doch erst zeig mir, was du kannst! Ein Sprung wie im „Tell“: genau in die Mitte.')] },
+      { art: 'sprung', ziel: 'Schaffe die Sprungprobe „Theatergasse“', sprung: SPRUENGE.find((q) => q.name === 'Theatergasse')!, sterne: 1 },
+    ],
+  },
+  {
+    id: 'g8', titel: 'Nachts im Museum', start: amBoden(-240, -205), xp: 260,
+    stufen: [
+      { art: 'hin', ziel: 'Klettere auf das Bauhaus-Museum', ort: aufHaus('Bauhaus-Museum'), nah: 12 },
+      { art: 'lernen', ziel: 'Lande einen Stampfer', tipp: 'Spring hoch und tippe STAMPF', was: 'stampfer', anzahl: 1 },
+      { art: 'kampf', ziel: 'Leg das Batterielager still', ort: aufHaus('Bauhaus-Museum'), wellen: [['spucker', 'spucker', 'greifer'], ['brocken', 'flitzer', 'flitzer'], ['brocken', 'spucker', 'spucker', 'greifer']] },
+      { art: 'reden', ziel: 'Eine Stimme aus dem Lautsprecher', zeilen: [v('Du kämpfst gut. Du kämpfst nur für die falsche Sache.'), f('Vera Knoten? Warum wollen Sie ganz Weimar das Licht ausmachen?'), v('Für eine Nacht. Eine einzige dunkle Nacht. Geh auf ein Dach und sag mir, wie viele Sterne du siehst.'), f('… Keinen.')], wahl: [{ text: 'Es gibt andere Wege.', antwort: v('Ich habe achtunddreißig Briefe geschrieben. Zeig mir einen, der beantwortet wurde.') }, { text: 'Irgendwie verstehe ich Sie.', antwort: v('Dann halt mich nicht auf. Bitte.') }] },
+    ],
+  },
+  {
+    id: 'g9', titel: 'Die ich rief, die Geister', start: amBoden(-60, -132), xp: 300,
+    stufen: [
+      { art: 'reden', ziel: 'Juno hat Neuigkeiten', zeilen: [j('Schlechte Nachrichten. Veras Roboter hören nicht mehr auf sie. Sie laden die Batterien immer weiter!'), j('Wenn das überläuft, geht das Licht nicht für eine Nacht aus, sondern für ein Jahr. Krankenhaus inklusive.'), f('Wie beim Zauberlehrling. Der Besen holt immer noch mehr Wasser.')] },
+      { art: 'ringe', ziel: 'Unterbrich den Stromkreis: durch alle Ringe!', ringe: strecke([[-60, -120], [-120, -150], [-190, -120], [-150, -40], [-70, -50]]), frist: 100 },
+      { art: 'suchen', ziel: 'Zieh die drei Hauptstecker auf den Türmen', orte: [blick('Herderkirche'), blick('Schlossturm'), blick('Jakobskirche')] },
+      { art: 'kampf', ziel: 'Verteidige den letzten Stecker', ort: amBoden(-52, -138), wellen: [['flitzer', 'flitzer', 'flitzer'], ['brocken', 'brocken', 'spucker']] },
+      { art: 'reden', ziel: 'Vera meldet sich', zeilen: [v('Flo … der Koloss auf dem Theaterplatz. Ich habe ihn als Wächter gebaut. Er lässt niemanden mehr an den Schalter.'), v('Auch mich nicht. Ich habe das nie gewollt.'), f('Dann holen wir uns den Schalter zusammen zurück.')] },
+    ],
+  },
+  {
+    id: 'g10', titel: 'Mehr Licht!', start: amBoden(-205, 45), xp: 600,
+    stufen: [
+      { art: 'hin', ziel: 'Lauf zum Theaterplatz', ort: amBoden(-262, 2), nah: 18 },
+      { art: 'kampf', ziel: 'Stopp den Koloss', ort: amBoden(-262, 2), wellen: [['greifer', 'greifer', 'flitzer'], ['koloss']] },
+      { art: 'reden', ziel: 'Triff Vera', ort: amBoden(-262, 6), zeilen: [v('Vierzig Jahre habe ich dafür gesorgt, dass es nie dunkel wird. Und dann fragt mich mein Enkel, was ein Stern ist.'), g('„Mehr Licht!“, soll ich am Ende gesagt haben. Vielleicht meinte ich ja die Sterne.'), j('Flo? Der Stadtrat hört mit. Das Krankenhaus läuft auf Notstrom. Sie sagen … eine Stunde. Ganz offiziell.'), f('Eine Stunde Dunkelheit. Sie drücken den Schalter, Frau Knoten.'), v('Knoten. Mit K. Du hast es richtig gesagt.')], wahl: [{ text: 'Alle nach oben schauen!', antwort: v('Da. Siehst du sie? Alle auf einmal.') }, { text: 'Licht aus!', antwort: v('Endlich. Hallo, ihr da oben.') }] },
+    ],
+    danach: [j('Seitdem macht Weimar einmal im Jahr das Licht aus. Sie nennen es die Knotennacht.'), j('Und du? Ab nach draußen. Da fehlen noch Blätter, Seiten und Sprünge. Und ich brauche eine Bratwurst.')],
+  },
+];
+
+// --- Zufälliges in der Stadt ---
+export type EreignisArt = 'rabauken' | 'katze' | 'drohne' | 'eilpaket' | 'grosser' | 'wurst' | 'rollen';
+const FOLGE: readonly EreignisArt[] = ['rabauken', 'katze', 'wurst', 'drohne', 'eilpaket', 'rollen', 'grosser'];
+export function ereignis(nr: number, h: { x: number; z: number }): Auftrag {
+  const w = rng(`ereignis-${nr}`);
+  const weitweg = (o: Ort) => Math.hypot(o.x - h.x, o.z - h.z);
+  // Ein paar Gassen entfernt, nie genau hier.
+  const moeglich = SZENEN.filter((o) => weitweg(o) > 70 && weitweg(o) < 230);
+  const ort = moeglich.length ? w.waehlen(moeglich) : SZENEN.reduce((a, b) => (Math.abs(weitweg(b) - 120) < Math.abs(weitweg(a) - 120) ? b : a));
+  const oben = dach(ort.x, ort.z);
+  const fern = SZENEN.reduce((a, b) => { const q = (o: Ort) => Math.abs(Math.hypot(o.x - ort.x, o.z - ort.z) - 190); return q(b) < q(a) ? b : a; });
+  const art = FOLGE[nr % FOLGE.length]!;
+  const id = `e-${nr}`;
+  const eilig = (o: Ort, q = 7.5) => Math.round(14 + Math.hypot(o.x - ort.x, o.z - ort.z) / q);
+  switch (art) {
+    case 'katze': { const kat = w.zahl() < 0.5; return { id, titel: kat ? 'Katze auf dem Dach' : 'Ausgesperrt', start: oben, xp: 60, stufen: [{ art: 'retten', ziel: kat ? 'Bring die Katze zu ihrem Menschen' : 'Hilf dem Hausmeister vom Dach', von: [oben], nach: ort, frist: 90 }] }; }
+    case 'drohne': return { id, titel: 'Diebische Drohne', start: ort, xp: 80, stufen: [{ art: 'jagd', ziel: 'Hol das gestohlene Paket zurück', weg: strecke([[ort.x, ort.z], [fern.x, fern.z], [(ort.x + fern.x) / 2 + 40, (ort.z + fern.z) / 2 - 40]]), tempo: 8.8 }] };
+    case 'eilpaket': { const o = dach(fern.x, fern.z); return { id, titel: 'Eilpaket', start: ort, xp: 70, stufen: [{ art: 'hin', ziel: 'Nimm das Paket mit', ort, nah: 5 }, { art: 'hin', ziel: 'Bring es aufs Dach, bevor die Post zumacht', ort: o, nah: 8, frist: eilig(o), traegt: 'paket' }] }; }
+    case 'wurst': { const b = w.waehlen(BUDEN.filter((q) => q.art === 'wurst')); const o = SZENEN.reduce((a, c) => { const q = (p: Ort) => Math.abs(Math.hypot(p.x - b.x, p.z - b.z) - 150); return q(c) < q(a) ? c : a; }); return { id, titel: 'Heiße Ware', start: { x: b.x, y: b.y, z: b.z }, xp: 75, stufen: [{ art: 'hin', ziel: 'Hol die Bratwürste am Grill ab', ort: { x: b.x, y: b.y, z: b.z }, nah: 5 }, { art: 'hin', ziel: 'Liefere sie, solange sie heiß sind', ort: o, nah: 6, frist: Math.round(14 + Math.hypot(o.x - b.x, o.z - b.z) / 8), traegt: 'wurst' }] }; }
+    case 'rollen': return { id, titel: 'Zwiebelsalat', start: amBoden(6, 9), xp: 90, stufen: [{ art: 'rollen', ziel: 'Kick drei Zwiebeln, Fässer oder Bälle in den Kreis', nach: amBoden(-6, -8), r: 5.5, anzahl: 3 }] };
+    case 'grosser': return { id, titel: 'Ein ganz schöner Brocken', start: ort, xp: 110, stufen: [{ art: 'kampf', ziel: 'Schalte den Brocken ab', ort, wellen: [['brocken', 'greifer', 'spucker']] }] };
+    default: return { id, titel: 'Roboter drehen durch', start: ort, xp: 70, stufen: [{ art: 'kampf', ziel: 'Beschütze die Leute auf der Straße', ort, wellen: [w.zahl() < 0.5 ? ['greifer', 'greifer', 'flitzer'] : ['greifer', 'spucker', 'greifer', 'flitzer']] }] };
+  }
+}
+export const sprungauftrag = (q: Sprung): Auftrag => ({ id: q.id, titel: q.name, start: q.von, xp: 30, stufen: [{ art: 'sprung', ziel: `${q.weit} Meter bis zur Mitte`, sprung: q, sterne: 1 }] });
+export const rennauftrag = (r: (typeof RENNEN)[number]): Auftrag => ({ id: r.id, titel: r.name, start: r.start, xp: 40, stufen: [{ art: 'ringe', ziel: 'Durch alle Ringe!', ringe: r.ringe, frist: Math.round(r.gold * 1.9) }] });
+
+// --- Ablauf ---
+export type Lauf = { a: Auftrag; stufe: number; zahl: number; uhr: number; erledigt: number[]; welle: number; traegt: number | null; drohne: { s: number; x: number; y: number; z: number } | null; aktiv: boolean; /** Sprungprobe: gerade in der Luft, und der Abstand der letzten Landung zur Mitte. */ fliegt: boolean; d: number | null };
+export const laufAnfang = (a: Auftrag): Lauf => ({ a, stufe: 0, zahl: 0, uhr: 0, erledigt: [], welle: -1, traegt: null, drohne: null, aktiv: false, fliegt: false, d: null });
+export type Meldung = 'weiter' | 'geschafft' | 'gescheitert' | 'ring' | 'fund' | 'aufgenommen' | 'abgesetzt' | 'welle' | 'daneben' | null;
+/** Was in diesem Bild geschah. `seite` ist der Stand der gefundenen Seiten, `rollt` die Zahl der Dinge im Kreis. */
+export type Passiert = Partial<Record<Lernen, number>> & { rollt?: number };
+const weit = (a: Ort, b: Ort) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+function naechste(l: Lauf, k0: Kampf): { l: Lauf; kampf: Kampf; meldung: Meldung } {
+  const letzte = l.stufe + 1 >= l.a.stufen.length;
+  return { l: { ...laufAnfang(l.a), stufe: l.stufe + 1 }, kampf: k0, meldung: letzte ? 'geschafft' : 'weiter' };
+}
+/** Von vorn an der laufenden Stufe: Scheitern kostet nichts als Zeit. */
+export const nochmal = (l: Lauf): Lauf => ({ ...laufAnfang(l.a), stufe: l.stufe });
+
+export function auftragTakt(alt: Lauf, h: Held, kampf: Kampf, p: Passiert, dt: number, langsam = 1): { l: Lauf; kampf: Kampf; meldung: Meldung } {
+  const s = alt.a.stufen[alt.stufe];
+  if (!s) return { l: alt, kampf, meldung: null };
+  const l: Lauf = { ...alt, erledigt: [...alt.erledigt] };
+  // Auf „Leicht“ ist die Uhr nachsichtiger.
+  const frist = 'frist' in s && s.frist ? s.frist * langsam : undefined;
+  if (l.aktiv || s.art === 'hin') l.uhr += dt;
+  if (frist && l.uhr > frist) return { l: nochmal(l), kampf: KAMPF_LEER(), meldung: 'gescheitert' };
+  switch (s.art) {
+    case 'reden': return { l, kampf, meldung: null };
+    case 'lernen': {
+      if (s.was === 'seite') l.zahl = Math.max(l.zahl, p.seite ?? 0);
+      else l.zahl += p[s.was] ?? 0;
+      return l.zahl >= s.anzahl ? naechste(l, kampf) : { l, kampf, meldung: null };
+    }
+    case 'hin': return weit(h, s.ort) < s.nah ? naechste(l, kampf) : { l, kampf, meldung: null };
+    case 'ringe': {
+      const r = s.ringe[l.zahl]!;
+      if (Math.hypot(h.x - r.x, h.z - r.z) > 5 || Math.abs(h.y + 1 - r.y) > 6) return { l, kampf, meldung: null };
+      l.zahl += 1; l.aktiv = true;
+      return l.zahl >= s.ringe.length ? naechste(l, kampf) : { l, kampf, meldung: 'ring' };
+    }
+    case 'suchen': {
+      const i = s.orte.findIndex((o, n) => !l.erledigt.includes(n) && weit(h, o) < 5);
+      if (i < 0) return { l, kampf, meldung: null };
+      l.erledigt.push(i);
+      return l.erledigt.length >= s.orte.length ? naechste(l, kampf) : { l, kampf, meldung: 'fund' };
+    }
+    case 'kampf': {
+      if (l.welle < 0) { if (weit(h, s.ort) > 34) return { l, kampf, meldung: null }; l.welle = 0; return { l, kampf: robosSetzen(KAMPF_LEER(), s.wellen[0]!, s.ort), meldung: 'welle' }; }
+      if (weit(h, s.ort) > 110) return { l: nochmal(l), kampf: KAMPF_LEER(), meldung: null };
+      if (kampf.robos.some((r) => r.zustand !== 'aus')) return { l, kampf, meldung: null };
+      l.welle += 1;
+      return l.welle >= s.wellen.length ? naechste(l, kampf) : { l, kampf: robosSetzen(kampf, s.wellen[l.welle]!, s.ort), meldung: 'welle' };
+    }
+    case 'jagd': {
+      const lang = (n: number) => weit(s.weg[n]!, s.weg[n + 1]!);
+      const d = l.drohne ?? { s: 0, ...s.weg[0]! };
+      // Sie wartet, bis man kommt, und wird langsamer, wenn man weit zurückliegt.
+      const ab = weit(h, d);
+      if (!l.aktiv && ab > 45) return { l: { ...l, drohne: d }, kampf, meldung: null };
+      l.aktiv = true;
+      let ort = d.s + s.tempo * (ab > 55 ? 0.4 : ab > 30 ? 0.75 : 1) * dt;
+      const gesamt = s.weg.slice(1).reduce((q, _, n) => q + lang(n), 0);
+      ort %= gesamt;
+      let [n, rest] = [0, ort];
+      while (rest > lang(n)) { rest -= lang(n); n++; }
+      const q = rest / lang(n);
+      const [a, b] = [s.weg[n]!, s.weg[n + 1]!];
+      l.drohne = { s: ort, x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q + 2, z: a.z + (b.z - a.z) * q };
+      return ab < 4.2 ? naechste(l, kampf) : { l, kampf, meldung: null };
+    }
+    case 'sprung': {
+      const { von, nach } = s.sprung;
+      if (!l.fliegt) {
+        // Bereit ist, wer auf der Absprungstelle steht. Abgehoben wird irgendwo auf dem Weg zum Ziel.
+        if (h.modus === 'boden' && weit(h, von) < 3) l.aktiv = true;
+        if (l.aktiv && h.modus === 'luft') l.fliegt = true;
+        else if (l.aktiv && weit(h, von) > 12) l.aktiv = false;
+        return { l, kampf, meldung: null };
+      }
+      if (h.modus === 'luft') return { l, kampf, meldung: null };
+      l.fliegt = false;
+      // Ein kleiner Hüpfer auf dem Startdach zählt nicht.
+      if (h.modus === 'boden' && Math.hypot(h.x - von.x, h.z - von.z) < 9 && Math.abs(h.y - von.y) < 3) return { l, kampf, meldung: null };
+      l.aktiv = false;
+      l.d = h.modus === 'boden' && Math.abs(h.y - nach.y) < 2.5 ? Math.hypot(h.x - nach.x, h.z - nach.z) : 99;
+      if (sprungSterne(l.d) < s.sterne) return { l, kampf, meldung: 'daneben' };
+      const n = naechste(l, kampf);
+      return { ...n, l: { ...n.l, d: l.d } };
+    }
+    case 'rollen': {
+      const drin = p.rollt ?? 0;
+      const mehr = drin > l.zahl;
+      l.zahl = drin;
+      return drin >= s.anzahl ? naechste(l, kampf) : { l, kampf, meldung: mehr ? 'fund' : null };
+    }
+    case 'retten': {
+      if (l.traegt === null) {
+        const i = s.von.findIndex((o, n) => !l.erledigt.includes(n) && weit(h, o) < 4.5);
+        if (i < 0) return { l, kampf, meldung: null };
+        l.traegt = i; l.aktiv = true;
+        return { l, kampf, meldung: 'aufgenommen' };
+      }
+      if (weit(h, s.nach) > 7 || h.modus !== 'boden') return { l, kampf, meldung: null };
+      l.erledigt.push(l.traegt); l.traegt = null;
+      return l.erledigt.length >= s.von.length ? naechste(l, kampf) : { l, kampf, meldung: 'abgesetzt' };
+    }
+  }
+}
+export const gelesen = (l: Lauf, kampf: Kampf) => naechste(l, kampf);
+
+/** Wohin der Wegweiser zeigt. */
+export function zielOrte(l: Lauf): Ort[] {
+  const s = l.a.stufen[l.stufe];
+  if (!s) return [];
+  switch (s.art) {
+    case 'hin': return [s.ort];
+    case 'reden': return s.ort ? [s.ort] : [];
+    case 'ringe': return s.ringe.slice(l.zahl, l.zahl + 1);
+    case 'suchen': return s.orte.filter((_, i) => !l.erledigt.includes(i));
+    case 'kampf': return [s.ort];
+    case 'jagd': return [l.drohne ?? s.weg[0]!];
+    case 'retten': return l.traegt !== null ? [s.nach] : s.von.filter((_, i) => !l.erledigt.includes(i));
+    case 'lernen': return s.orte ? [...s.orte] : [];
+    case 'sprung': return [l.fliegt || (l.aktiv && !l.fliegt) ? s.sprung.nach : s.sprung.von];
+    case 'rollen': return [s.nach];
+  }
+}
+/** Wer gerade wo auftritt: Wer in der Geschichte spricht, steht schon da, wenn man kommt, und bleibt noch einen Schritt lang. */
+export function auftritteVon(l: Lauf | null, naechster: Auftrag | null, uhr: number): { id: PersonId | 'frau' | 'mann'; ort: Ort; redet: boolean; ablauf?: 'winkt' | 'schaut'; nr?: number }[] {
+  const a = l?.a ?? naechster;
+  if (!a) return [];
+  const nr = l?.stufe ?? 0;
+  for (const i of [nr, nr + 1, nr - 1]) {
+    const s = a.stufen[i];
+    if (s?.art === 'reden' && s.ort) {
+      const ort = s.ort;
+      const wer = [...new Set(s.zeilen.map((q) => q.wer))].filter((w): w is PersonId => w !== 'Flo' && w !== 'Juno');
+      return wer.filter((w) => { const p = PERSONEN.find((q) => q.id === w); return !p?.ort || weit(personOrt(p, uhr), ort) > 4; }).map((id, k) => ({ id, ort: { x: ort.x + (k % 2 ? -1.1 : k ? 1.1 : 0), y: ort.y, z: ort.z - (k ? 0.5 : 0) }, redet: i === nr && !!l }));
+    }
+  }
+  const s = a.stufen[nr];
+  // Bei den kleinen Aufträgen wartet jemand am Ziel und winkt.
+  if (l && s?.art === 'retten' && a.id.startsWith('e-')) return [{ id: 'frau', ort: s.nach, redet: false, ablauf: 'winkt', nr: 3 }];
+  if (l && s?.art === 'hin' && a.id.startsWith('e-')) return [{ id: s.traegt ? 'frau' : 'mann', ort: s.ort, redet: false, ablauf: 'winkt', nr: 5 }];
+  return [];
+}
+/** Sieht man das Ziel, oder ist ein Haus dazwischen? Nur für die Anzeige. */
+export const verdeckt = (h: Ort, o: Ort) => { const d = weit(h, o); return d > 1 && strahl(h.x, h.y + 1.6, h.z, (o.x - h.x) / d, (o.y + 1 - h.y - 1.6) / d, (o.z - h.z) / d, d - 2) !== null; };

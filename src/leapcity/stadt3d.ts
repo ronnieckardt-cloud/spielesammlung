@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+import { BREIT, bodenBauen, ilmBauen, landBauen, lichtkarte } from './boden3d';
+import { BAEUME, BUDENORTE, DINGE } from './dinge';
+import { aufschriften, dingStoff3, dingeBauen, Haufen, M } from './ding3d';
+import { Form } from './form3d';
+import { haeuserBauen, hausStoff, schilderBild } from './haus3d';
+import { GRENZE, grund, nahe } from './stadt';
+import { kroneForm, laubStoff, mitSonne, type Uni } from './stoffe3d';
+
+/** Setzt die Stadt zusammen: Boden, Häuser, Dinge, Bäume, Gras, Laternenschein. */
+const ZELLE = 88;
+/** Weimar im frühen Oktober: Grün, dazwischen Gold und Rostrot. */
+const LAUB = ['#7f9a45', '#8fa84e', '#6f8f3f', '#a8a83f', '#d9a92f', '#c9782a', '#89a350', '#b8652a'];
+
+function kroneFern(saat: number): THREE.BufferGeometry {
+  // Dieselbe Krone mit einem Drittel der Karten, dafür größer: Aus achtzig Metern sieht man keinen Unterschied.
+  const g = kroneForm(saat);
+  const n = Math.floor(g.attributes['position']!.count / 4 / 3);
+  const e = new THREE.BufferGeometry();
+  for (const [name, k] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) {
+    const a = g.attributes[name]!.array;
+    const b = new Float32Array(n * 4 * k);
+    for (let i = 0; i < n; i++) for (let j = 0; j < 4 * k; j++) b[i * 4 * k + j] = a[i * 3 * 4 * k + j]!;
+    if (name === 'position') for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const m = (b[i * 12 + c]! + b[i * 12 + 3 + c]! + b[i * 12 + 6 + c]! + b[i * 12 + 9 + c]!) / 4; for (let q = 0; q < 4; q++) b[i * 12 + q * 3 + c] = m + (b[i * 12 + q * 3 + c]! - m) * 1.62; }
+    e.setAttribute(name, new THREE.BufferAttribute(b, k));
+  }
+  e.setIndex(Array.from({ length: n }, (_, i) => [i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3]).flat());
+  g.dispose();
+  return e;
+}
+/** Fichte: hängende Zweige in Etagen. */
+function tanne(etagen: number, je: number): THREE.BufferGeometry {
+  const [p, n, uv, c, idx]: number[][] = [[], [], [], [], []];
+  for (let e = 0; e < etagen; e++) {
+    const t = e / (etagen - 1);
+    const [y, r] = [-1 + t * 2.05, (1 - t) * 0.62 + 0.09];
+    for (let i = 0; i < je; i++) {
+      const a = (i / je) * Math.PI * 2 + e * 0.7;
+      const [ca, sa] = [Math.cos(a), Math.sin(a)];
+      const w = r * 0.72;
+      const b = p.length / 3;
+      for (const [u, v] of [[0.05, -1], [0.05, 1], [1, 1], [1, -1]] as const) { p.push(ca * r * u - sa * w * v * 0.7, y - u * r * 0.55 + 0.14 * (1 - u), sa * r * u + ca * w * v * 0.7); n.push(ca * 0.7, 0.7, sa * 0.7); uv.push(u, v / 2 + 0.5); const h = 0.4 + 0.6 * u; c.push(h, h, h); }
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx);
+  return g;
+}
+
+/** `atem` gibt zwischen den großen Brocken kurz ab, damit der Ladebalken weiterläuft. */
+export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) => Promise<void> = async () => {}) {
+  const licht = lichtkarte();
+  const schilder = schilderBild();
+  const wurzel = new THREE.Group();
+  szene.add(wurzel);
+  const hStoff = hausStoff(u, schilder, licht, BREIT);
+  const dStoff = dingStoff3(u);
+  await atem(0.1);
+  const haeuser = haeuserBauen(hStoff);
+  await atem(0.3);
+  const boden = bodenBauen(u, licht);
+  await atem(0.45);
+  const dinge = dingeBauen(dStoff);
+  await atem(0.75);
+  const wort = aufschriften(schilder);
+  const ilm = ilmBauen(u);
+  const land = landBauen(u);
+  wurzel.add(...haeuser, ...boden.netze, ...dinge.fern, ...dinge.nah, wort, ilm, land);
+
+  // --- Bäume ---
+  const laub = laubStoff(u);
+  const maß = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); const b = g.boundingBox!; return Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2; };
+  const formen = [1, 2, 3].map((s) => [kroneForm(s), kroneFern(s)] as const);
+  const fichte = [tanne(11, 9), tanne(6, 6)] as const;
+  const k0 = maß(formen[0]![0]);
+  const zellen = new Map<string, { x: number; z: number; b: (typeof BAEUME)[number][] }>();
+  for (const b of BAEUME) { const [i, j] = [Math.floor(b.x / ZELLE), Math.floor(b.z / ZELLE)]; const k = `${i},${j},${b.art === 1 ? 3 : b.nr % 3}`; let q = zellen.get(k); if (!q) zellen.set(k, (q = { x: (i + 0.5) * ZELLE, z: (j + 0.5) * ZELLE, b: [] })); q.b.push(b); }
+  const o = new THREE.Object3D();
+  const farbe = new THREE.Color();
+  const kronen: { x: number; z: number; nah: THREE.InstancedMesh; fern: THREE.InstancedMesh }[] = [];
+  for (const [k, q] of zellen) {
+    const art = Number(k.split(',')[2]);
+    const [gn, gf] = art === 3 ? fichte : formen[art]!;
+    const [nah, fern] = [gn, gf].map((g) => {
+      const n = new THREE.InstancedMesh(g, laub, q.b.length);
+      q.b.forEach((b, i) => { o.position.set(b.x, b.y + b.h, b.z); o.rotation.set(0, b.nr * 1.7, 0); if (art === 3) o.scale.set(b.r * 1.15, b.h * 0.95, b.r * 1.15); else o.scale.set(b.r / k0, ((b.r / k0) * (b.art === 3 ? 1.5 : 0.95 + (b.nr % 5) * 0.04)), b.r / k0); o.updateMatrix(); n.setMatrixAt(i, o.matrix); const z = (b.nr * 7919) % 97; n.setColorAt(i, farbe.set(art === 3 ? ['#4f7048', '#456a45', '#587a4a'][z % 3]! : b.art === 0 ? LAUB[z % 7]! : LAUB[z % 8]!).multiplyScalar(0.92 + (z % 11) * 0.016)); });
+      n.castShadow = n.receiveShadow = true; n.computeBoundingSphere(); n.matrixAutoUpdate = false; wurzel.add(n);
+      return n;
+    }) as unknown as [THREE.InstancedMesh, THREE.InstancedMesh];
+    kronen.push({ x: q.x, z: q.z, nah, fern });
+  }
+  // Stämme mit ein paar Ästen, ins Dingnetz gestempelt
+  const staemme = new Map<string, Haufen>();
+  const stamm = (dick: boolean) => { const f = new Form(); f.marke = M.holz; const c = dick ? '#6f5b46' : '#5b4634'; f.rein(new THREE.CylinderGeometry(0.55, 1, 0.55, 7, 1), c, [0, 0.27, 0]).rein(new THREE.CylinderGeometry(0.42, 0.55, 0.5, 7, 1), c, [0.03, 0.78, 0]); if (dick) for (let i = 0; i < 4; i++) f.rein(new THREE.CylinderGeometry(0.1, 0.24, 0.62, 5, 1).translate(0, 0.31, 0), c, [0, 0.86, 0], [0.75 * Math.cos(i * 1.7), 0, 0.75 * Math.sin(i * 1.7)], [1, 1, 1]); return f.fertig(); };
+  const [st0, st1] = [stamm(true), stamm(false)];
+  for (const b of BAEUME) { const k = `${Math.floor(b.x / ZELLE)},${Math.floor(b.z / ZELLE)}`; let q = staemme.get(k); if (!q) staemme.set(k, (q = new Haufen())); const r = 0.13 + b.r * 0.055; o.position.set(b.x, b.y - 0.2, b.z); o.rotation.set(0, b.nr, 0); o.scale.set(r, b.art === 1 ? b.h : b.h - b.r * 0.12, r); o.updateMatrix(); q.stempeln(b.art === 1 ? st1 : st0, o.matrix); }
+  st0.dispose(); st1.dispose();
+  const stammNetze = [...staemme.values()].map((q) => { const n = new THREE.Mesh(q.fertig(), dStoff); n.castShadow = n.receiveShadow = true; n.matrixAutoUpdate = false; wurzel.add(n); return n; });
+
+  // --- Gras rund um den Helden: Halme nur dort, wo Wiese ist ---
+  const G = 2600;
+  const halm = (() => { const [p, n, c, idx]: number[][] = [[], [], [], []]; for (let i = 0; i < 6; i++) { const a = i * 1.05; const [x, z] = [Math.cos(a * 2.3) * 0.13, Math.sin(a * 1.9) * 0.13]; const [dx, dz] = [Math.cos(a) * 0.016, Math.sin(a) * 0.016]; const h = 0.16 + (i % 3) * 0.06; const e = p.length / 3; p.push(x - dx, 0, z - dz, x + dx, 0, z + dz, x + Math.cos(a * 3) * 0.07, h, z + Math.sin(a * 3) * 0.07); n.push(0, 1, 0, 0, 1, 0, 0, 1, 0); c.push(0.35, 0.42, 0.2, 0.35, 0.42, 0.2, 1, 1, 0.75); idx.push(e, e + 1, e + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx); return g; })();
+  const grasStoff = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, color: '#93a653', envMapIntensity: 0.3 });
+  grasStoff.customProgramCacheKey = () => 'leapgras';
+  grasStoff.onBeforeCompile = (s) => { s.uniforms['uZeit'] = u.uZeit; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZeit;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float w = uZeit * 1.8 + instanceMatrix[3].x * .35 + instanceMatrix[3].z * .2; transformed.xz += vec2(sin(w), cos(w * .8)) * position.y * .28; }'); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
+  const gras = new THREE.InstancedMesh(halm, mitSonne(grasStoff, u), G);
+  gras.frustumCulled = false; gras.receiveShadow = true; gras.count = 0; wurzel.add(gras);
+  let [gx, gz] = [1e9, 1e9];
+  const zufall = (i: number, j: number, k: number) => { const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
+  function saeen(x: number, z: number) {
+    gx = x; gz = z;
+    let n = 0;
+    const [W, R] = [0.62, 26];
+    const [i0, j0] = [Math.floor(x / W), Math.floor(z / W)];
+    for (let r = 0; r <= R / W && n < G; r++) for (let i = -r; i <= r && n < G; i++) for (const j of Math.abs(i) === r ? Array.from({ length: r * 2 + 1 }, (_, q) => q - r) : [-r, r]) {
+      if (n >= G) break;
+      const [a, b] = [i0 + i, j0 + j];
+      const [px, pz] = [(a + zufall(a, b, 1)) * W, (b + zufall(a, b, 2)) * W];
+      if (!boden.wiese(px, pz)) continue;
+      const y = grund(px, pz);
+      if (y < -4.3 || nahe(px, pz, 0.1).length) continue;
+      const s = 0.65 + zufall(a, b, 3) * 0.95;
+      o.position.set(px, y - 0.02, pz); o.rotation.set(0, zufall(a, b, 4) * 6.28, 0); o.scale.set(s * 1.3, s, s * 1.3); o.updateMatrix(); gras.setMatrixAt(n, o.matrix); n++;
+    }
+    gras.count = n; gras.instanceMatrix.needsUpdate = true;
+  }
+
+  // --- Laternenschein bei Nacht ---
+  const lampen = DINGE.filter((d) => d.art === 'laterne');
+  const schein = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNacht: u.uNacht, uDunkel: u.uDunkel }, vertexShader: 'varying vec2 q; void main(){ q = uv * 2. - 1.; vec4 m = viewMatrix * modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.); m.xy += position.xy * 3.4; m.z += .3; gl_Position = projectionMatrix * m; }', fragmentShader: 'varying vec2 q; uniform float uNacht, uDunkel; void main(){ float d = length(q); float k = pow(max(0., 1. - d), 3.) * .8 + exp(-d * 16.) * 1.6; gl_FragColor = vec4(vec3(1., .72, .4) * k * uNacht * (1. - uDunkel), 1.); }' }), lampen.length);
+  lampen.forEach((d, i) => { o.position.set(d.x, d.y1 - 0.5, d.z); o.rotation.set(0, 0, 0); o.scale.setScalar(1); o.updateMatrix(); schein.setMatrixAt(i, o.matrix); });
+  schein.frustumCulled = false; wurzel.add(schein);
+
+  const werfer = [...haeuser, ...dinge.fern, ...stammNetze, ...kronen.map((k) => k.fern)];
+  for (const n of [...werfer, ...boden.netze]) n.layers.enable(2);
+  const kamine = DINGE.filter((d) => d.art === 'kamin' && d.nr % 9 === 0).slice(0, 26).map((d) => ({ x: d.x, y: d.y1 + 0.4, z: d.z, art: 0 }));
+  const grills = BUDENORTE.filter((b) => b.art === 'wurst').map((b) => ({ x: b.x + Math.cos(b.blick), y: grund(b.x, b.z) + 1.1, z: b.z + Math.sin(b.blick), art: 1 }));
+  /** Fahrzeuge und Leute sehen genauso aus wie die Dinge der Stadt. */
+  return {
+    dingStoff: dStoff, rauch: [...grills, ...kamine],
+    stellen(k: THREE.Vector3, h: { x: number; z: number }, stufe: number) {
+      const weit = stufe >= 2 ? 95 : 55;
+      for (const q of kronen) { const n = Math.max(Math.abs(q.x - k.x), Math.abs(q.z - k.z)) < weit && Math.max(Math.abs(q.x), Math.abs(q.z)) < GRENZE + 20; if (q.nah.visible !== n) { q.nah.visible = n; q.fern.visible = !n; } }
+      for (const n of dinge.nah) { const b = n.geometry.boundingSphere!; n.visible = Math.hypot(b.center.x - k.x, b.center.z - k.z) < b.radius + 150; }
+      if (Math.hypot(h.x - gx, h.z - gz) > 4) saeen(h.x, h.z);
+      gras.visible = stufe >= 1;
+      schein.visible = u.uNacht.value > 0.02;
+    },
+    aufraeumen() { licht.dispose(); schilder.dispose(); boden.aufraeumen(); laub.map?.dispose(); },
+  };
+}

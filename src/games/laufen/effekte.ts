@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import type { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
@@ -150,7 +151,7 @@ export function nachbearbeitungBauen(
    * Stärke des Leuchtens und ab welcher Helligkeit es einsetzt. Eine helle Welt am Tag braucht
    * eine höhere Schwelle — sonst leuchtet jede weiße Fläche in der Sonne, und das Bild wird Nebel.
    */
-  leuchten: { staerke: number; schwelle: number; /** Wie dunkel die Ecken werden. */ vignette?: number } = { staerke: 0.5, schwelle: 1.0 },
+  leuchten: { staerke: number; schwelle: number; /** Wie dunkel die Ecken werden. */ vignette?: number; /** Eigener Schritt gleich nach der Szene; das gelesene Bild trägt dann eine `depthTexture`. */ nachSzene?: () => Pass } = { staerke: 0.5, schwelle: 1.0 },
 ): Nachbearbeitung {
   let stufe: Stufe = startStufe(haken);
   let breite = 1;
@@ -172,8 +173,10 @@ export function nachbearbeitungBauen(
       // nur, wenn direkt auf den Bildschirm gezeichnet wird.
       samples: stufe === 3 ? 4 : 2,
     });
+    if (leuchten.nachSzene) ziel.depthTexture = new THREE.DepthTexture(1, 1);
     composer = new EffectComposer(renderer, ziel);
     composer.addPass(new RenderPass(szene, kamera));
+    if (leuchten.nachSzene) composer.addPass(leuchten.nachSzene());
     // Bloom auf halber Auflösung: Ein Leuchten ist ohnehin weich, und der
     // Unterschied zur vollen Auflösung ist nicht zu sehen.
     bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), leuchten.staerke, 0.55, leuchten.schwelle);
