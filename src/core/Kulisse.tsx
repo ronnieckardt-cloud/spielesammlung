@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
  * Gehört als **erstes Kind** in eine `.spielseite` mit der Klasse `.mit-kulisse` (index.css): Die sorgt für helle
  * Schrift, durchscheinende Flächen und einen kräftigen Brettrahmen. Alles steht still, damit nichts vom Brett ablenkt.
  */
-export type KulissenArt = 'weltall' | 'garten' | 'meer' | 'zirkus' | 'theater' | 'berge' | 'nordlicht' | 'hoehle' | 'stadt' | 'spuk' | 'labor' | 'kueche';
+export type KulissenArt = 'weltall' | 'garten' | 'meer' | 'zirkus' | 'theater' | 'berge' | 'nordlicht' | 'hoehle' | 'stadt' | 'spuk' | 'labor' | 'kueche' | 'studio' | 'bibliothek';
 
 /** Feste Streuung in 0…1 aus einer Zahl. Reine Dekoration, muss nur bei jedem Bild gleich sein. */
 const streu = (i: number) => {
@@ -291,6 +291,50 @@ const BILDER: Record<KulissenArt, Bild> = {
         <path d="M0,322 H400 M60,298 V322 M210,298 V322 M330,298 V322 M130,322 V360 M280,322 V360" stroke="#8f5a29" strokeWidth="2.500" />
         <g transform="translate(46 284)"><path d="M-24,0 L-30,-40 H30 L24,0 Z" fill="#e2574c" /><path d="M-33,-46 H33 V-36 H-33 Z" fill="#f27b6f" />{[-20, -6, 8, 20].map((x) => <path key={x} d={`M${x},-46 q${x / 2 - 6},-26 ${x / 3},-44 q10,20 2,44`} fill="#3f9d46" />)}</g>
         <g transform="translate(348 284)"><rect x="-22" y="-52" width="44" height="52" rx="8" fill="#fff" fillOpacity=".85" /><rect x="-26" y="-62" width="52" height="13" rx="5" fill="#7a4a22" /><path d="M-22,-24 H22 V-8 Q22,0 14,0 H-14 Q-22,0 -22,-8 Z" fill="#f4b942" /></g>
+      </>
+    ),
+  },
+  studio: {
+    grund: 'radial-gradient(70% 38% at 50% 58%, #4f7bff99, transparent 75%), linear-gradient(180deg, #0c1250 0%, #2a2f9e 52%, #0f1452 100%)',
+    oben: (
+      <>
+        <g fill="#fff"><path d="M60,20 L-60,560 H120 Z" opacity=".09" /><path d="M340,20 L280,560 H460 Z" opacity=".09" /><path d="M200,20 L110,640 H290 Z" opacity=".1" /></g>
+        <path d="M0,10 H400 M0,26 H400" stroke="#0a0e38" strokeWidth="5" />
+        <path d={viele(20, (i) => `M${i * 20},26 l10,-16 l10,16`).join(' ')} stroke="#0a0e38" strokeWidth="3" fill="none" />
+        {[60, 130, 200, 270, 340].map((x, i) => <g key={x} transform={`translate(${x} 26)`}><path d="M-10,0 H10 L14,20 H-14 Z" fill="#070a2b" /><ellipse cy="21" rx="14" ry="5" fill={i % 2 ? '#ff8ad1' : '#ffe27a'} /></g>)}
+      </>
+    ),
+    unten: (
+      <>
+        <ellipse cx="200" cy="262" rx="260" ry="74" fill="#0a0e3c" /><ellipse cx="200" cy="250" rx="250" ry="66" fill="#3a46c9" /><ellipse cx="200" cy="250" rx="250" ry="66" fill="none" stroke="#ffd54a" strokeWidth="5" />
+        <ellipse cx="200" cy="246" rx="180" ry="42" fill="#5a6af0" /><ellipse cx="200" cy="243" rx="110" ry="24" fill="#8c9bff" />
+        {/* Das Publikum von hinten. */}
+        {viele(9, (i) => <g key={i} transform={`translate(${i * 50} ${322 + (i % 2) * 8})`} fill={i % 2 ? '#090c33' : '#0e1246'}><circle r="17" /><path d="M-29,46 Q-27,17 0,17 T29,46 Z" /></g>)}
+      </>
+    ),
+  },
+  bibliothek: {
+    grund: 'radial-gradient(75% 40% at 50% 55%, #ffb86b88, transparent 75%), linear-gradient(180deg, #4a1c7a 0%, #7d3796 55%, #4b1b5c 100%)',
+    oben: (
+      <>
+        {/* Regale links und rechts; die Mitte bleibt ruhig, dort stehen Frage und Antworten. */}
+        {[0, 1, 2, 3, 4, 5].map((r) => [0, 306].map((x0) => (
+          <g key={`${r}-${x0}`}>
+            {viele(7, (i, a, b) => {
+              const h = 52 + ((a * 97 + r * 31) % 1) * 26;
+              return <rect key={i} x={x0 + 4 + i * 12.5} y={92 + r * 100 - h} width="11" height={h} rx="2" fill={['#ff6fae', '#4fc3f7', '#ffcf4a', '#7bd88f', '#ff8a5c', '#b388ff'][Math.floor((b * 60 + r * 7 + i) % 6)]} opacity=".8" />;
+            })}
+            <rect x={x0 - 4} y={92 + r * 100} width="102" height="9" fill="#5d2c14" /><rect x={x0 - 4} y={92 + r * 100} width="102" height="3" fill="#a4623a" />
+          </g>
+        )))}
+        <path d="M200,0 V46" stroke="#2a0f3f" strokeWidth="4" /><path d="M164,74 Q166,44 200,44 T236,74 Z" fill="#ffcf4a" /><ellipse cx="200" cy="75" rx="36" ry="7" fill="#fff6cf" /><path d="M166,78 L60,520 H340 L234,78 Z" fill="#ffe9a8" opacity=".1" />
+      </>
+    ),
+    unten: (
+      <>
+        <path d="M0,270 H400 V360 H0 Z" fill="#6b3418" /><path d="M0,270 H400 V280 H0 Z" fill="#a85f35" />
+        <path d="M0,306 H400 M0,336 H400 M80,280 V306 M250,280 V306 M150,306 V336 M330,306 V336 M60,336 V360 M220,336 V360" stroke="#482010" strokeWidth="2.500" />
+        <ellipse cx="200" cy="296" rx="170" ry="26" fill="#b8327a" /><ellipse cx="200" cy="296" rx="148" ry="20" fill="none" stroke="#ffcf4a" strokeWidth="3" />
       </>
     ),
   },

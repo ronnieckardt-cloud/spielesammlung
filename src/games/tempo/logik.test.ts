@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DAUERN,
+  GLOCKE,
   TEMPO_FENSTER,
   bewertung,
   neuerRekord,
@@ -12,6 +13,7 @@ import {
   takt,
   tempo,
   tippen,
+  turmhoehe,
   vorsprung,
 } from './logik';
 import type { Zustand } from './logik';
@@ -208,5 +210,30 @@ describe('Rekord-Tempo', () => {
     expect(neuerRekord(40, 10, 40)).toBe(false);
     expect(neuerRekord(41, 10, 40)).toBe(true);
     expect(neuerRekord(100, 10, 0)).toBe(false);
+  });
+});
+
+describe('Hau-den-Lukas', () => {
+  it('merkt sich das Spitzentempo, auch wenn man danach nachlässt', () => {
+    const schnell = tippenMit(neuesSpiel(20), 9, 4);
+    const danach = tippenMit(schnell, 2, 4);
+    expect(schnell.spitze).toBeGreaterThan(7.5);
+    expect(schnell.spitze).toBeLessThan(10.5);
+    expect(danach.spitze).toBe(schnell.spitze);
+    expect(tempo(danach)).toBeLessThan(4);
+  });
+
+  it('lässt sich vom hastigen Start nicht täuschen', () => {
+    let z = tippen(tippen(tippen(neuesSpiel(10))));
+    z = takt(z, 0.12);
+    expect(tempo(z)).toBeGreaterThan(20);
+    expect(z.spitze).toBe(0);
+  });
+
+  it('erreicht die Glocke mit schnellem Tippen und bleibt darin', () => {
+    expect(turmhoehe(0)).toBe(0);
+    expect(turmhoehe(GLOCKE)).toBe(1);
+    expect(turmhoehe(30)).toBe(1);
+    expect(stufeFuerTempo(GLOCKE)).toBe('regenbogen');
   });
 });
