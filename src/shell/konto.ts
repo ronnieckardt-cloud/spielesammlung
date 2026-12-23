@@ -147,8 +147,11 @@ export async function abgleichen(): Promise<void> {
         const ergebnis = await server.ergebnisMelden(gueltig, eintrag);
         ausgangErledigt(eintrag.schluessel);
         if (ergebnis) eigenenServerwertMerken(eintrag.spiel, ergebnis.bestwert);
-      } catch {
-        // Netz weg oder Server zickt — beim nächsten Mal wieder.
+      } catch (e) {
+        // Lehnt der Server genau diesen Eintrag ab (etwa ein Spiel, das er noch nicht kennt), dürfen die übrigen
+        // trotzdem hoch. Ohne diese Unterscheidung hielte ein einziger Eintrag die ganze Schlange auf.
+        if (e instanceof server.ServerFehler) continue;
+        // Netz weg — beim nächsten Mal wieder.
         break;
       }
     }
