@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { LEVEL } from './level';
+import { LEVEL, RAETSEL } from './level';
+import { lebendigeFelder, naechsterSchub } from './loeser';
 import {
   LEVEL_ANZAHL,
-  VERSATZ,
   alsFeld,
+  bestmarke,
   gehen,
   levelLesen,
   neuesLevel,
   neustart,
   punkteFuerZuege,
   stufe,
+  wegZu,
   zurueck,
 } from './logik';
 import type { Richtung, Zustand } from './logik';
@@ -116,6 +118,7 @@ describe('gehen', () => {
       spieler,
       kisten,
       zuege: 0,
+      tipps: 0,
       verlauf: [],
       geloest: false,
     };
@@ -125,7 +128,7 @@ describe('gehen', () => {
   it('schiebt keine Kiste in eine Wand', () => {
     const zeilen = ['#####', '#@$##', '#    #', '#  .#', '#####'];
     const { brett, spieler, kisten } = levelLesen(zeilen);
-    const z: Zustand = { level: 1, brett, spieler, kisten, zuege: 0, verlauf: [], geloest: false };
+    const z: Zustand = { level: 1, brett, spieler, kisten, zuege: 0, tipps: 0, verlauf: [], geloest: false };
     expect(gehen(z, 'rechts')).toBe(z);
   });
 
@@ -142,7 +145,7 @@ describe('gehen', () => {
     // Kiste ihre Nachbarin und beide sprangen.
     const zeilen = ['#######', '#     #', '# $ $ #', '#  @  #', '# . . #', '#######'];
     const { brett, spieler, kisten } = levelLesen(zeilen);
-    const z: Zustand = { level: 1, brett, spieler, kisten, zuege: 0, verlauf: [], geloest: false };
+    const z: Zustand = { level: 1, brett, spieler, kisten, zuege: 0, tipps: 0, verlauf: [], geloest: false };
     // Die rechte Kiste (Platz 1) einen Schritt nach oben schieben — sie
     // liegt danach vor der linken, darf aber nicht nach vorn rutschen.
     const rechts = gehen(z, 'rechts');
@@ -209,7 +212,7 @@ describe('neustart', () => {
 describe('punkteFuerZuege', () => {
   it('belohnt kurze Lösungen und höhere Level', () => {
     expect(punkteFuerZuege(1, 10)).toBeGreaterThan(punkteFuerZuege(1, 40));
-    expect(punkteFuerZuege(9, 20)).toBeGreaterThan(punkteFuerZuege(1, 20));
+    expect(punkteFuerZuege(9, bestmarke(9))).toBeGreaterThan(punkteFuerZuege(1, bestmarke(1)));
   });
 
   it('fällt nie unter den Mindestwert', () => {
@@ -235,138 +238,100 @@ describe('punkteFuerZuege', () => {
 });
 
 /**
- * Der wichtigste Test des ganzen Spiels.
- *
- * Bei einem Schiebe-Rätsel ist „unlösbar" kein theoretisches Risiko: Eine
- * Kiste einen Schritt zu weit links gesetzt, und das Level ist Müll — man
- * merkt es beim Selbertesten aber erst nach zwanzig Minuten Grübeln, und
- * ein Kind schriebe den Fehler sich selbst zu.
- *
- * Deshalb sucht hier eine Breitensuche für **jedes** Level wirklich eine
- * Lösung. Ein Zustand ist Spielerposition plus Kistenpositionen; das reicht
- * bei diesen Größen locker.
+ * Der wichtigste Test des ganzen Spiels: Bei einem Schiebe-Rätsel ist „unlösbar" kein
+ * theoretisches Risiko, und ein Kind schriebe den Fehler sich selbst zu. Deshalb wird jede
+ * mitgelieferte Lösung wirklich nachgespielt, mit denselben Regeln wie im Spiel.
  */
 describe('Jedes Level ist lösbar', () => {
-  /**
-   * Sucht die kürzeste Lösung und gibt die Zahl der **Schübe** zurück
-   * (nicht der Schritte), oder null.
-   *
-   * Gesucht wird über Schübe, nicht über Einzelschritte — und das ist keine
-   * Feinheit, sondern der Unterschied zwischen „läuft" und „läuft nicht":
-   * Über Schritte kam der Suchlauf bei vier Kisten auf über eine Million
-   * Zustände und gab vorzeitig auf, obwohl das Level lösbar war. Über
-   * Schübe sind es ein paar tausend.
-   *
-   * Der Kniff dabei: Wo genau der Spieler steht, ist egal — es zählt nur,
-   * **welchen Bereich** er erreichen kann. Zwei Stände mit denselben Kisten
-   * und demselben erreichbaren Bereich sind dieselbe Lage. Als Kennzeichen
-   * dient deshalb das kleinste erreichbare Feld.
-   */
-  function loesen(zeilen: readonly string[], grenze = 300_000): number | null {
+  const NAME: Record<string, Richtung> = { o: 'oben', u: 'unten', l: 'links', r: 'rechts' };
+
+  it('die mitgelieferte Lösung löst es', () => {
+    RAETSEL.forEach(({ loesung }, i) => {
+      let z = neuesLevel(i + 1);
+      for (const zeichen of loesung) {
+        const neu = gehen(z, NAME[zeichen.toLowerCase()]!);
+        expect(neu, `Level ${i + 1}: Zug ohne Wirkung`).not.toBe(z);
+        z = neu;
+      }
+      expect(z.geloest, `Level ${i + 1}`).toBe(true);
+      expect(z.zuege).toBe(bestmarke(i + 1));
+    });
+  });
+
+  it('wird von Viertel zu Viertel schwerer', () => {
+    const schuebe = RAETSEL.map((r) => r.loesung.replace(/[a-z]/g, '').length);
+    const viertel = [0, 1, 2, 3].map((v) => {
+      const teil = schuebe.slice(v * 10, v * 10 + 10);
+      return teil.reduce((a, b) => a + b, 0) / teil.length;
+    });
+    for (let v = 1; v < 4; v++) expect(viertel[v]).toBeGreaterThan(viertel[v - 1]! * 1.2);
+  });
+
+  it('hat lauter verschiedene Rätsel', () => {
+    expect(LEVEL_ANZAHL).toBe(40);
+    expect(new Set(LEVEL.map((z) => z.join('|'))).size).toBe(40);
+  });
+});
+
+describe('Der Löser', () => {
+  const lage = (zeilen: string[]) => {
     const { brett, spieler, kisten } = levelLesen(zeilen);
-    const { breite, hoehe, wand, ziel } = brett;
+    return naechsterSchub(brett, alsFeld(spieler, brett.breite), kisten);
+  };
 
-    /** Alle Felder, die der Spieler von `start` aus erreicht. */
-    function erreichbar(start: number, besetzt: ReadonlySet<number>): Set<number> {
-      const gesehen = new Set<number>([start]);
-      const rand = [start];
-      while (rand.length) {
-        const f = rand.pop()!;
-        const x = f % breite;
-        const y = Math.floor(f / breite);
-        for (const r of RICHTUNGEN) {
-          const d = VERSATZ[r];
-          const nx = x + d.x;
-          const ny = y + d.y;
-          if (nx < 0 || ny < 0 || nx >= breite || ny >= hoehe) continue;
-          const nf = ny * breite + nx;
-          if (wand[nf] || besetzt.has(nf) || gesehen.has(nf)) continue;
-          gesehen.add(nf);
-          rand.push(nf);
-        }
+  it('führt mit seinen Tipps in jedem Level bis ans Ziel', () => {
+    for (let level = 1; level <= LEVEL_ANZAHL; level++) {
+      let z = neuesLevel(level);
+      const { breite } = z.brett;
+      let rest = naechsterSchub(z.brett, alsFeld(z.spieler, breite), z.kisten).schuebe;
+      while (!z.geloest) {
+        const { schub, schuebe } = naechsterSchub(z.brett, alsFeld(z.spieler, breite), z.kisten);
+        expect(schuebe).toBe(rest);
+        rest -= 1;
+        const d = schub!.nach - schub!.kiste;
+        for (const r of wegZu(z, schub!.kiste - d)!) z = gehen(z, r);
+        z = gehen(z, d === 1 ? 'rechts' : d === -1 ? 'links' : d > 0 ? 'unten' : 'oben');
+        expect(z.kisten).toContain(schub!.nach);
       }
-      return gesehen;
-    }
-
-    const fertig = (k: readonly number[]) => k.every((f) => ziel[f]);
-    if (fertig(kisten)) return 0;
-
-    const kennzeichen = (bereich: Set<number>, k: readonly number[]) =>
-      `${Math.min(...bereich)}|${k.join(',')}`;
-
-    const start = { kisten: [...kisten], von: alsFeld(spieler, breite) };
-    let rand: typeof start[] = [start];
-    const gesehen = new Set<string>([
-      kennzeichen(erreichbar(start.von, new Set(kisten)), kisten),
-    ]);
-    let schuebe = 0;
-
-    while (rand.length > 0 && gesehen.size < grenze) {
-      schuebe += 1;
-      const naechste: typeof rand = [];
-      for (const stand of rand) {
-        const besetzt = new Set(stand.kisten);
-        const bereich = erreichbar(stand.von, besetzt);
-
-        for (const kiste of stand.kisten) {
-          const kx = kiste % breite;
-          const ky = Math.floor(kiste / breite);
-          for (const r of RICHTUNGEN) {
-            const d = VERSATZ[r];
-            // Der Spieler muss auf der Gegenseite stehen können …
-            const sx = kx - d.x;
-            const sy = ky - d.y;
-            if (sx < 0 || sy < 0 || sx >= breite || sy >= hoehe) continue;
-            const sf = sy * breite + sx;
-            if (!bereich.has(sf)) continue;
-            // … und hinter der Kiste muss Platz sein.
-            const zx = kx + d.x;
-            const zy = ky + d.y;
-            if (zx < 0 || zy < 0 || zx >= breite || zy >= hoehe) continue;
-            const zf = zy * breite + zx;
-            if (wand[zf] || besetzt.has(zf)) continue;
-
-            const neu = stand.kisten
-              .filter((k) => k !== kiste)
-              .concat(zf)
-              .sort((a, b) => a - b);
-            if (fertig(neu)) return schuebe;
-
-            const s = kennzeichen(erreichbar(kiste, new Set(neu)), neu);
-            if (gesehen.has(s)) continue;
-            gesehen.add(s);
-            naechste.push({ kisten: neu, von: kiste });
-          }
-        }
-      }
-      rand = naechste;
-    }
-    return null;
-  }
-
-  // Einmal rechnen, zweimal auswerten. Vorher lief der Suchlauf für jeden
-  // der beiden Tests komplett durch und das Prüfen des ganzen Projekts
-  // dauerte plötzlich zehn Sekunden statt einer.
-  const SCHUEBE = LEVEL.map((zeilen) => loesen(zeilen));
-
-  it('findet für alle Level eine Lösung', () => {
-    for (let i = 0; i < LEVEL.length; i++) {
-      expect(SCHUEBE[i], `Level ${i + 1} ist nicht lösbar`).not.toBeNull();
-      expect(SCHUEBE[i], `Level ${i + 1} braucht mindestens einen Schub`).toBeGreaterThan(0);
     }
   });
 
-  it('wird von vorn nach hinten nicht einfacher', () => {
-    // Kein strenger Anstieg — mal ist ein späteres Level kürzer, aber
-    // kniffliger. Nur der Trend muss stimmen: Die zweite Hälfte darf im
-    // Schnitt nicht weniger Schübe brauchen als die erste.
-    const werte = SCHUEBE.map((s) => s ?? 0);
-    const mitte = Math.floor(werte.length / 2);
-    const schnitt = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-    expect(schnitt(werte.slice(mitte))).toBeGreaterThan(schnitt(werte.slice(0, mitte)));
+  it('erkennt eine Kiste in der Ecke', () => {
+    expect(lage(['######', '#$   #', '#  @.#', '######']).unloesbar).toBe(true);
   });
 
-  it('bietet genug Level für eine Weile', () => {
-    expect(LEVEL_ANZAHL).toBeGreaterThanOrEqual(10);
+  it('erkennt zwei Kisten, die sich gegenseitig festklemmen', () => {
+    expect(lage(['######', '# $$ #', '#  @ #', '# .. #', '######']).unloesbar).toBe(true);
+  });
+
+  it('hält kein Startbrett für verloren', () => {
+    for (const zeilen of LEVEL) expect(lage([...zeilen]).unloesbar).toBe(false);
+  });
+
+  it('kennt Felder, von denen keine Kiste mehr wegkommt', () => {
+    const { brett } = levelLesen(['######', '#@ $ #', '#  . #', '#    #', '######']);
+    const lebt = lebendigeFelder(brett);
+    expect(lebt.has(alsFeld({ x: 1, y: 1 }, 6))).toBe(false);
+    // An der oberen Wand entlang: nach unten bekommt sie niemand mehr.
+    expect(lebt.has(alsFeld({ x: 3, y: 1 }, 6))).toBe(false);
+    expect(lebt.has(alsFeld({ x: 2, y: 2 }, 6))).toBe(true);
+  });
+});
+
+describe('wegZu', () => {
+  it('findet den kürzesten Weg um Kisten herum', () => {
+    const z = neuesLevel(2);
+    const ueberKiste = wegZu(z, alsFeld({ x: 3, y: 1 }, z.brett.breite))!;
+    expect(ueberKiste).toHaveLength(4);
+    let lauf = z;
+    for (const r of ueberKiste) lauf = gehen(lauf, r);
+    expect(lauf.spieler).toEqual({ x: 3, y: 1 });
+    expect(lauf.kisten).toEqual(z.kisten);
+  });
+
+  it('gibt für Wand und Kiste keinen Weg', () => {
+    const z = neuesLevel(2);
+    expect(wegZu(z, 0)).toBeNull();
+    expect(wegZu(z, z.kisten[0]!)).toBeNull();
   });
 });

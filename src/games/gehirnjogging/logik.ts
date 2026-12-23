@@ -1,93 +1,137 @@
-import { saatAus } from '../../core/rng';
+import { rng, saatAus } from '../../core/rng';
+import { andersAufgabe } from './anders';
+import type { AndersAufgabe } from './anders';
+import { felderAufgabe, reiheAufgabe } from './felder';
+import type { FelderAufgabe, ReiheAufgabe } from './felder';
 import { kopfrechnenAufgabe } from './kopfrechnen';
 import type { KopfrechnenAufgabe } from './kopfrechnen';
 import { merkfolgenAufgabe } from './merkfolgen';
 import type { MerkfolgenAufgabe } from './merkfolgen';
 import { musterAufgabe } from './muster';
 import type { MusterAufgabe } from './muster';
+import { zeichenAufgabe } from './zeichen';
+import type { ZeichenAufgabe } from './zeichen';
 
 /**
- * Gehirnjogging: Level = Runde, wie beim Farbsortierer und beim Wissensquiz.
- * Welche der drei Varianten ein Level bekommt, ergibt sich reihum aus der
- * Levelnummer. Jede Runde besteht aus mehreren Aufgaben derselben Variante,
- * Schwierigkeit steigt mit dem Level (siehe die einzelnen Varianten-Module).
+ * Brain Blitz — ein Level ist eine **gemischte** Runde aus acht Aufgaben.
+ *
+ * Jede der sieben Sorten kommt mindestens einmal vor, nie zweimal dieselbe hintereinander.
+ * Vorher war ein Level fünfmal dieselbe Sorte: nach der zweiten Aufgabe kam nichts Neues mehr.
+ *
+ * Jede Sorte ist ein eigener, reiner Erzeuger `(saat, level) => aufgabe`. Hier wird nur
+ * gemischt und gezählt.
  */
-
-export type Variante = 'kopfrechnen' | 'merkfolgen' | 'muster';
-
-const VARIANTEN_REIHENFOLGE: readonly Variante[] = ['kopfrechnen', 'merkfolgen', 'muster'];
-
-export function varianteFuerLevel(level: number): Variante {
-  const i = ((level - 1) % VARIANTEN_REIHENFOLGE.length) + VARIANTEN_REIHENFOLGE.length;
-  return VARIANTEN_REIHENFOLGE[i % VARIANTEN_REIHENFOLGE.length]!;
-}
-
 export type Aufgabe =
   | { art: 'kopfrechnen'; daten: KopfrechnenAufgabe }
+  | { art: 'zeichen'; daten: ZeichenAufgabe }
+  | { art: 'muster'; daten: MusterAufgabe }
+  | { art: 'anders'; daten: AndersAufgabe }
+  | { art: 'reihe'; daten: ReiheAufgabe }
   | { art: 'merkfolgen'; daten: MerkfolgenAufgabe }
-  | { art: 'muster'; daten: MusterAufgabe };
+  | { art: 'felder'; daten: FelderAufgabe };
 
-export const AUFGABEN_PRO_LEVEL = 5;
+export type Art = Aufgabe['art'];
+
+export const ARTEN: readonly Art[] = [
+  'kopfrechnen',
+  'zeichen',
+  'muster',
+  'anders',
+  'reihe',
+  'merkfolgen',
+  'felder',
+];
+
+export const AUFGABEN_PRO_LEVEL = 8;
+
+/**
+ * So viele Sekunden läuft der Zeitbalken. Er ist nur ein **Bonus**: Wer länger braucht, bekommt
+ * die Punkte ohne Zuschlag, verloren ist nichts. Bei den Merk-Aufgaben beginnt er erst, wenn
+ * man selbst dran ist.
+ */
+export const ZEIT: Record<Art, number> = {
+  kopfrechnen: 12,
+  zeichen: 12,
+  muster: 18,
+  anders: 15,
+  reihe: 16,
+  merkfolgen: 10,
+  felder: 10,
+};
 
 export type Zustand = {
   level: number;
-  variante: Variante;
   aufgaben: readonly Aufgabe[];
   index: number;
-  /** null = aktuelle Aufgabe noch offen; sonst das Ergebnis der Aufgabe. */
+  /** null = aktuelle Aufgabe noch offen; sonst ihr Ergebnis. */
   ergebnis: boolean | null;
-  richtigeAnzahl: number;
+  /** Ergebnisse aller schon abgeschlossenen Aufgaben. */
+  verlauf: readonly boolean[];
   serie: number;
   punkte: number;
   vorbei: boolean;
 };
 
-function aufgabeErzeugen(variante: Variante, saat: number, level: number): Aufgabe {
-  if (variante === 'kopfrechnen') return { art: 'kopfrechnen', daten: kopfrechnenAufgabe(saat, level) };
-  if (variante === 'merkfolgen') return { art: 'merkfolgen', daten: merkfolgenAufgabe(saat, level) };
-  return { art: 'muster', daten: musterAufgabe(saat, level) };
+export function aufgabeErzeugen(art: Art, saat: number, level: number): Aufgabe {
+  switch (art) {
+    case 'kopfrechnen':
+      return { art, daten: kopfrechnenAufgabe(saat, level) };
+    case 'zeichen':
+      return { art, daten: zeichenAufgabe(saat, level) };
+    case 'muster':
+      return { art, daten: musterAufgabe(saat, level) };
+    case 'anders':
+      return { art, daten: andersAufgabe(saat, level) };
+    case 'reihe':
+      return { art, daten: reiheAufgabe(saat, level) };
+    case 'merkfolgen':
+      return { art, daten: merkfolgenAufgabe(saat, level) };
+    case 'felder':
+      return { art, daten: felderAufgabe(saat, level) };
+  }
+}
+
+export function artenFuerLevel(level: number): Art[] {
+  const gemischt = rng(saatAus('gehirnjogging-arten', level)).mischen(ARTEN);
+  // Die achte wiederholt die erste — die liegt am weitesten zurück.
+  return [...gemischt, gemischt[0]!];
 }
 
 export function neuesLevel(level: number): Zustand {
-  const variante = varianteFuerLevel(level);
-  const aufgaben: Aufgabe[] = [];
-  for (let i = 0; i < AUFGABEN_PRO_LEVEL; i++) {
-    aufgaben.push(aufgabeErzeugen(variante, saatAus('gehirnjogging', level, i), level));
-  }
   return {
     level,
-    variante,
-    aufgaben,
+    aufgaben: artenFuerLevel(level).map((art, i) =>
+      aufgabeErzeugen(art, saatAus('gehirnjogging', level, i), level),
+    ),
     index: 0,
     ergebnis: null,
-    richtigeAnzahl: 0,
+    verlauf: [],
     serie: 0,
     punkte: 0,
     vorbei: false,
   };
 }
 
-const PUNKTE_BASIS = 10;
-const PUNKTE_SERIE_MAX_BONUS = 20;
-const PUNKTE_SERIE_SCHRITT = 2;
+const PUNKTE_BASIS = 6;
+export const TEMPO_BONUS = 4;
 
-/** Richtige Aufgaben geben mehr, je länger die Serie am Stück läuft — bis zu einem Deckel. */
-export function punkteFuerAntwort(richtig: boolean, serieNachAntwort: number): number {
+/** Grundwert, bis zu sechs für die Serie und bis zu vier für Tempo (`zeitRest` von 1 bis 0). */
+export function punkteFuerAntwort(richtig: boolean, serieNachAntwort: number, zeitRest = 0): number {
   if (!richtig) return 0;
-  return PUNKTE_BASIS + Math.min(PUNKTE_SERIE_MAX_BONUS, (serieNachAntwort - 1) * PUNKTE_SERIE_SCHRITT);
+  const rest = Math.min(1, Math.max(0, zeitRest));
+  return PUNKTE_BASIS + Math.min(6, Math.max(0, serieNachAntwort - 1)) + Math.ceil(rest * TEMPO_BONUS);
 }
 
 /** Aktuelle Aufgabe abschließen — geht nur einmal, bis naechsteAufgabe weiterschaltet. */
-export function aufgabeAbschliessen(z: Zustand, richtig: boolean): Zustand {
+export function aufgabeAbschliessen(z: Zustand, richtig: boolean, zeitRest = 0): Zustand {
   if (z.vorbei || z.ergebnis !== null) return z;
   const serie = richtig ? z.serie + 1 : 0;
-  const punkte = z.punkte + punkteFuerAntwort(richtig, serie);
   return {
     ...z,
     ergebnis: richtig,
-    richtigeAnzahl: z.richtigeAnzahl + (richtig ? 1 : 0),
+    verlauf: [...z.verlauf, richtig],
     serie,
-    punkte,
+    punkte: z.punkte + punkteFuerAntwort(richtig, serie, zeitRest),
   };
 }
 

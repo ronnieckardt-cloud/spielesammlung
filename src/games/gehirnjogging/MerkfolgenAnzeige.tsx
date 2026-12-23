@@ -4,13 +4,13 @@ import { merkfolgeTippen } from './merkfolgen';
 import type { MerkfolgenAufgabe } from './merkfolgen';
 
 /** Eigene Farben und eigenes Layout (Raster, nicht die klassische Vierteil-Scheibe). */
-const KACHELN: readonly { name: string; farbe: string }[] = [
-  { name: 'Blau', farbe: '#3b82f6' },
-  { name: 'Grün', farbe: '#22c55e' },
-  { name: 'Gelb', farbe: '#eab308' },
-  { name: 'Rot', farbe: '#ef4444' },
-  { name: 'Lila', farbe: '#a855f7' },
-  { name: 'Türkis', farbe: '#14b8a6' },
+const KACHELN: readonly { name: string; farbe: string; zeichen: string }[] = [
+  { name: 'Blau', farbe: '#3b82f6', zeichen: '●' },
+  { name: 'Grün', farbe: '#22c55e', zeichen: '▲' },
+  { name: 'Gelb', farbe: '#eab308', zeichen: '■' },
+  { name: 'Rot', farbe: '#ef4444', zeichen: '◆' },
+  { name: 'Lila', farbe: '#a855f7', zeichen: '★' },
+  { name: 'Türkis', farbe: '#14b8a6', zeichen: '✚' },
 ];
 
 const ZEIGE_DAUER_MS = 550;
@@ -20,11 +20,12 @@ type Phase = 'zeigen' | 'eingabe' | 'fertig';
 
 export function MerkfolgenAnzeige({
   aufgabe,
-  reducedMotion,
+  onBereit,
   onFertig,
 }: {
   aufgabe: MerkfolgenAufgabe;
-  reducedMotion: boolean;
+  /** Ab jetzt ist man selbst dran — hier beginnt der Zeitbalken. */
+  onBereit: () => void;
   onFertig: (richtig: boolean) => void;
 }) {
   const [phase, setPhase] = useState<Phase>('zeigen');
@@ -35,8 +36,10 @@ export function MerkfolgenAnzeige({
 
   // Folge automatisch der Reihe nach vorführen, dann zur Eingabe wechseln.
   useEffect(() => {
-    const schrittDauer = reducedMotion ? 120 : ZEIGE_DAUER_MS;
-    const pause = reducedMotion ? 60 : PAUSE_DAUER_MS;
+    // Gleich lang auch bei „weniger Bewegung": Das hier ist keine Verzierung, sondern die
+    // Aufgabe. Mit den früheren 120 ms je Kachel war sie dort nicht zu schaffen.
+    const schrittDauer = ZEIGE_DAUER_MS;
+    const pause = PAUSE_DAUER_MS;
     let abgebrochen = false;
     let timeoutId: ReturnType<typeof setTimeout>;
 
@@ -45,6 +48,7 @@ export function MerkfolgenAnzeige({
       if (i >= aufgabe.folge.length) {
         setZeigeIndex(-1);
         setPhase('eingabe');
+        onBereit();
         return;
       }
       setZeigeIndex(i);
@@ -83,12 +87,12 @@ export function MerkfolgenAnzeige({
   };
 
   return (
-    <div className="flex w-full max-w-md flex-col items-center gap-4">
-      <p className="min-h-5 text-sm text-gedaempft" aria-live="polite">
-        {phase === 'zeigen' && 'Merken …'}
+    <div className="flex w-full max-w-md flex-col items-center gap-3">
+      <h2 className="min-h-7 text-center text-lg font-bold" aria-live="polite">
+        {phase === 'zeigen' && 'Schau zu und merk dir die Folge'}
         {phase === 'eingabe' && `Jetzt nachtippen (${eingabe.length} / ${aufgabe.folge.length})`}
         {phase === 'fertig' && (letzterTipp?.richtig === false ? 'Leider falsch' : 'Richtig!')}
-      </p>
+      </h2>
 
       <div className="grid grid-cols-3 gap-3">
         {KACHELN.map((k, i) => {
@@ -113,7 +117,7 @@ export function MerkfolgenAnzeige({
                  aus demselben Grund wie bei den Antwortknöpfen: Ein
                  Übergang auf `scale` überschreibt die Keyframes, die
                  dieselbe Eigenschaft bewegen. */
-              className="h-20 w-20 rounded-xl border-4 transition-[background-color,border-color,opacity] duration-100 enabled:active:scale-95 disabled:cursor-default"
+              className="size-24 rounded-2xl border-4 text-3xl text-white/80 [@media(max-height:620px)]:size-17 transition-[background-color,border-color,opacity] duration-100 enabled:active:scale-95 disabled:cursor-default"
               style={{
                 backgroundColor: k.farbe,
                 borderColor: istLetzterTipp ? (letzterTipp?.richtig ? '#22c55e' : '#ef4444') : 'transparent',
@@ -132,22 +136,26 @@ export function MerkfolgenAnzeige({
                 boxShadow: leuchtet ? `0 0 0 6px rgba(255,255,255,0.9), 0 0 18px ${k.farbe}` : undefined,
                 filter: leuchtet ? 'brightness(1.6)' : undefined,
               }}
-            />
+            >
+              <span aria-hidden="true">{k.zeichen}</span>
+            </button>
           );
         })}
       </div>
 
       {phase === 'fertig' && (
         <div className="flex items-center gap-2 text-xs text-gedaempft">
-          <span>Die Folge war:</span>
+          <span>So war es:</span>
           <div className="flex gap-1">
             {aufgabe.folge.map((wert, i) => (
               <span
                 key={i}
-                aria-hidden="true"
-                className="inline-block h-3 w-3 rounded-full"
+                aria-label={KACHELN[wert]!.name}
+                className="grid size-5 place-items-center rounded text-[0.7rem] text-white"
                 style={{ backgroundColor: KACHELN[wert]!.farbe }}
-              />
+              >
+                {KACHELN[wert]!.zeichen}
+              </span>
             ))}
           </div>
         </div>

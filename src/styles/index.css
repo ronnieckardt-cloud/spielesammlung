@@ -1976,3 +1976,19 @@ html.eigenstaendig body {
   transform-origin: center;
   animation: flow-verbunden 420ms ease-out;
 }
+
+/* Der Zeitbalken in Brain Blitz. Er ist eine Uhr und keine Verzierung, deshalb darf `.ruhig`
+   seine Dauer nicht kürzen — sonst wäre er dort sofort leer. */
+@keyframes zeit-laeuft {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.zeitbalken {
+  animation: zeit-laeuft var(--dauer) linear forwards;
+}
+
+.ruhig .zeitbalken {
+  animation-duration: var(--dauer) !important;
+}

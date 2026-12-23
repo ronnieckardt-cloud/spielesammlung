@@ -574,6 +574,20 @@ versucht deshalb genau dasselbe Level erneut.
   Wassersortier-Puzzles im App Store — eigene Gestaltung, kein Nachbau
   eines bestimmten Spiels.
 
+### Version 2 — acht Farben, Bestmarke, Tipp
+
+Gilt vor dem älteren Text darüber.
+
+- **`loeser.ts` ist eine Strahlsuche** (260 Stellungen je Zugtiefe) statt der alten Breitensuche: acht Farben in rund 50 ms, vorher
+  war bei fünf Schluss. Daraus kommen Bestmarke, Tipp (kostet drei Züge) und die Meldung „hier geht es nicht mehr weiter" — die
+  nur, wenn wirklich **alles** durchsucht war (`bewiesenUnloesbar`).
+- Bis Level 13 wachsen die Farben auf acht, normalerweise mit zwei leeren Röhrchen. **Knobel-Level** (jedes fünfte ab 10): fünf
+  Farben, nur ein leeres. Mehr Farben gehen dort nicht, bei sechs ist kaum ein Brett lösbar (1 von 20).
+- **Verdeckte Schichten** in jedem dritten Level ab 6. Was einmal offen lag, bleibt es auch nach „Rückgängig".
+- **Weitertippen bricht die Gießbewegung ab**, statt eine knappe Sekunde gesperrt zu sein. Dazu muss das fliegende Röhrchen
+  `pointer-events: none` tragen — es schluckte sonst Tipps auf die Röhrchen darunter (gefunden mit echten Touch-Ereignissen).
+- Prüfhaken: `__pourLevel`.
+
 ## Blockblitz — Besonderheiten
 
 - `logik.ts`: 27 Formen (Größe 1 bis 9), alle Drehlagen von L/T/S/Z einzeln
@@ -999,6 +1013,20 @@ hat eine Spinne?" bis zu Fragen, die nur wenige wissen. Interne `id` bleibt
   das Zurücksetzen von `ausgewaehlt` an `[z.index, z.level]`, nicht nur am
   Index, und `MerkfolgenAnzeige` bekommt `key={`${z.level}-${z.index}`}`,
   damit sie in genau diesem Fall wirklich neu mountet.
+
+### Version 2 — sieben Sorten, bunt gemischt
+
+Gilt vor dem älteren Text darüber.
+
+- **Ein Level mischt acht Aufgaben aus sieben Sorten** (vorher fünfmal dieselbe). Neu: Zeichen einsetzen (`zeichen.ts`), welche
+  Figur ist anders (`anders.ts`, ab Stufe 3 gedreht gegen gespiegelt), Felder merken und der Reihe nach antippen (`felder.ts`).
+- **Eine Stufe je fünf Level** (`stufe.ts`), vorher fünfzehn: Die schwersten Aufgaben kamen erst ab Level 76.
+- Der Zeitbalken gibt nur **Bonus** (bis 4 Punkte), nie Verlust; bei Merk-Aufgaben beginnt er nach der Vorführung. Höchstens
+  107 Punkte je Level. Richtig → weiter von allein, falsch → Auflösung und „Weiter".
+- **Vorführzeiten sind keine Animation.** Bei „weniger Bewegung" leuchtete jede Kachel nur 120 ms — unlösbar. Jetzt überall gleich;
+  der Zeitbalken nimmt sich in `index.css` ausdrücklich von `.ruhig` aus.
+- Die Bildraster rechnen ihre Breite aus `cqh` (Höhe der Bühne), sonst fehlen auf kurzen Handys die unteren Reihen.
+- Prüfhaken: `__brainLevel`.
 
 ## Word Play — Besonderheiten
 
@@ -2466,6 +2494,22 @@ dort.
   bewegt hat, ohne hinzusehen.
 - **Duellfähig**, und zwar besonders sauber: Die Level stehen fest, gleiche
   Nummer heißt also wirklich dasselbe Rätsel.
+
+### Version 2 — vierzig Level und ein Löser im Spiel
+
+Gilt vor dem älteren Text darüber.
+
+- **40 Level statt 12.** Die ersten sechs sind von Hand, die übrigen aus einer **Rückwärtssuche**: Kisten von den Zielen wegziehen,
+  bis es nicht weiter geht — das ergibt die schwerste Aufstellung eines Raums. Aus rund 74.000 Räumen nach Schüben und
+  Kistenwechseln ausgewählt. „Gewürfelte Level taugen nichts" gilt nur ohne diese Suche. Jedes Level trägt seine kürzeste
+  `loesung`; der Test spielt sie nach, sie ist zugleich die Bestmarke.
+- **`loeser.ts` läuft im Spiel** (höchstens 12 ms je Level): sofortige Meldung, wenn es nicht mehr aufgeht, rotes Kreuz auf einer
+  festgefahrenen Kiste, Tipp mit Pfeil (kostet fünf Züge).
+- **Feld antippen läuft hin**, Kiste daneben antippen schiebt. Wischen und Kreuz wie bisher ein Schritt.
+- Punkte messen am Abstand zur Bestmarke, nicht an der reinen Zugzahl (die reicht von 1 bis 133); an der Bestmarke höchstens 660.
+- `Zeichnung.tsx`: Mauern und Kisten zeigen Ober- und Vorderseite, bleiben aber **im eigenen Feld** — sonst müsste nach Zeilen
+  sortiert werden, und eine geschobene Kiste spränge. Vier Orte, alle zehn Level ein neuer.
+- Prüfhaken: `__kistenLevel`.
 
 ## Tap Rush — Besonderheiten
 

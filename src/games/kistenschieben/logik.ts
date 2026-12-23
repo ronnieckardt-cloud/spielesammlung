@@ -1,4 +1,4 @@
-import { LEVEL } from './level';
+import { RAETSEL } from './level';
 
 /**
  * Box Push — die Regeln.
@@ -48,6 +48,7 @@ export type Zustand = {
    */
   kisten: readonly number[];
   zuege: number;
+  tipps: number;
   /** Frühere Stände für den Zurück-Knopf. */
   verlauf: readonly { spieler: Punkt; kisten: readonly number[] }[];
   geloest: boolean;
@@ -90,10 +91,10 @@ export function levelLesen(zeilen: readonly string[]): {
 }
 
 /** Wie viele Level gibt es? Danach fängt es von vorn an. */
-export const LEVEL_ANZAHL = LEVEL.length;
+export const LEVEL_ANZAHL = RAETSEL.length;
 
 /**
- * Welches der zwölf Rätsel eine Levelnummer meint.
+ * Welches Rätsel eine Levelnummer meint.
  *
  * Über die letzte Nummer hinaus geht es von vorn los — besser, als vor einer
  * Sackgasse zu stehen. **Alle drei Stellen müssen dieselbe Zahl benutzen:**
@@ -109,16 +110,46 @@ export function stufe(level: number): number {
 
 export function neuesLevel(nummer: number): Zustand {
   const index = stufe(nummer) - 1;
-  const { brett, spieler, kisten } = levelLesen(LEVEL[index]!);
+  const { brett, spieler, kisten } = levelLesen(RAETSEL[index]!.zeilen);
   return {
     level: Math.max(1, nummer),
     brett,
     spieler,
     kisten,
     zuege: 0,
+    tipps: 0,
     verlauf: [],
     geloest: kisten.every((k) => brett.ziel[k]),
   };
+}
+
+/** So viele Schritte braucht die kürzeste Lösung. */
+export function bestmarke(level: number): number {
+  return RAETSEL[stufe(level) - 1]!.loesung.length;
+}
+
+/**
+ * Der kürzeste Fußweg auf ein freies Feld, ohne eine Kiste zu berühren — oder null.
+ * Für „hintippen und hinlaufen": In einem Level mit hundert Schritten ist jeder einzelne
+ * Schritt von Hand die eigentliche Arbeit, und das Rätsel geht darin unter.
+ */
+export function wegZu(z: Zustand, feld: number): Richtung[] | null {
+  const { breite, wand } = z.brett;
+  const start = alsFeld(z.spieler, breite);
+  const her = new Map<number, { von: number; richtung: Richtung } | null>([[start, null]]);
+  for (const f of her.keys()) {
+    if (f === feld) {
+      const weg: Richtung[] = [];
+      for (let s = her.get(f); s; s = her.get(s.von)) weg.unshift(s.richtung);
+      return weg;
+    }
+    for (const richtung of Object.keys(VERSATZ) as Richtung[]) {
+      const n = f + VERSATZ[richtung].x + VERSATZ[richtung].y * breite;
+      if (wand[n] !== false || z.kisten.includes(n) || her.has(n)) continue;
+      her.set(n, { von: f, richtung });
+    }
+  }
+  return null;
 }
 
 function frei(brett: Brett, feld: number): boolean {
@@ -201,25 +232,27 @@ export function zurueck(z: Zustand): Zustand {
 /** Von vorn — der Zug-Zähler läuft weiter. */
 export function neustart(z: Zustand): Zustand {
   const frisch = neuesLevel(z.level);
-  return { ...frisch, zuege: z.zuege };
+  return { ...frisch, zuege: z.zuege, tipps: z.tipps };
 }
 
+/** Ein Tipp kostet so viel wie fünf Züge. */
+export const TIPP_KOSTEN = 5;
+
 /**
- * Punkte für ein Level.
+ * Punkte für ein Level: Grundwert nach Levelnummer, dazu ein Abzug je Zug **über** der
+ * Bestmarke (und ein kleiner Zuschlag darunter, solange man noch unterwegs ist).
  *
- * Grundwert nach Levelnummer, Abzug je Zug. Der Abzug ist mild: Ein Kind
- * soll ausprobieren dürfen. Unter den Mindestwert fällt niemand.
+ * Gemessen wird an der Bestmarke und nicht an der reinen Zugzahl: Die kürzeste Lösung hat in
+ * Level 1 einen Zug und in Level 39 über hundertdreißig. Ein fester Abzug je Zug hätte jedes
+ * späte Level auf den Mindestwert gedrückt, egal wie gut man spielt.
  *
- * Gerechnet wird mit `stufe(level)`, also mit derselben gedeckelten Nummer
- * wie beim Brett — sonst brächte dasselbe Rätsel in der zweiten Runde mehr
- * Punkte als in der ersten.
- *
- * Der Wert gilt auch für ein **ungelöstes** Level: Er ist das, was gerade
- * noch zu holen ist, und schmilzt mit jedem Zug. Genau so steht er auch in
- * der Kopfzeile — eine Kopfzeile, die die ganze Runde „0" zeigt und im
- * Augenblick des Lösens auf den Endwert springt, erklärt niemandem, dass
- * jeder unnötige Zug etwas kostet.
+ * Der Wert gilt auch für ein **ungelöstes** Level und steht so in der Kopfzeile: Er ist das,
+ * was gerade noch zu holen ist, und schmilzt mit jedem Zug.
  */
 export function punkteFuerZuege(level: number, zuege: number): number {
-  return Math.max(50, 300 + stufe(level) * 30 - zuege * 4);
+  const par = bestmarke(level);
+  const jeZug = Math.min(4, Math.max(2, Math.floor(240 / par)));
+  return Math.max(50, 300 + stufe(level) * 9 - (zuege - par) * jeZug);
 }
+
+export const punkteFuerStand = (z: Zustand) => punkteFuerZuege(z.level, z.zuege + z.tipps * TIPP_KOSTEN);

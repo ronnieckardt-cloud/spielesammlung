@@ -3,6 +3,9 @@ import type { FarbEintrag } from './farben';
 
 type Block = { farbe: number; einheiten: number };
 
+/** Kennzahl für eine verdeckte Schicht. */
+const VERDECKT = -1;
+
 /**
  * Fasst aufeinanderfolgende Schichten derselben Farbe zu einem Block zusammen.
  * Ohne das bekäme jede einzelne Schicht ihren eigenen Verlauf und es sähe an
@@ -36,6 +39,7 @@ function bloeckeBauen(
  */
 export function Roehrchen({
   farben,
+  verdeckt = 0,
   kapazitaet,
   palette,
   ausgewaehlt = false,
@@ -45,6 +49,8 @@ export function Roehrchen({
   zumRandGeneigt = 0,
 }: {
   farben: readonly number[];
+  /** So viele Schichten von unten zeigen nur ein Fragezeichen. */
+  verdeckt?: number;
   kapazitaet: number;
   /** Die für dieses Level gezogenen Farben, indiziert wie die Logik-Zahlen. */
   palette: readonly FarbEintrag[];
@@ -73,7 +79,7 @@ export function Roehrchen({
   // farbigem Balken aus, nicht nach Flüssigkeit.
   const hoeheJeSchicht = schichthoehe(kapazitaet);
   const bloecke = bloeckeBauen(
-    farben,
+    farben.map((f, i) => (i < verdeckt ? VERDECKT : f)),
     teilschicht && { farbe: teilschicht.farbe, einheiten: teilschicht.hoehe / hoeheJeSchicht },
   );
 
@@ -102,6 +108,27 @@ export function Roehrchen({
           const oben = y;
           const eintrag = palette[block.farbe];
           const istOben = i === bloecke.length - 1;
+          if (block.farbe === VERDECKT) {
+            return (
+              <g key={i}>
+                <rect x={0} y={oben} width={ROEHRCHEN_BREITE} height={hoehe + 1} fill="#475569" />
+                {Array.from({ length: Math.round(block.einheiten) }, (_, n) => (
+                  <text
+                    key={n}
+                    x={ROEHRCHEN_BREITE / 2}
+                    y={oben + (n + 0.5) * hoeheJeSchicht}
+                    dy="0.35em"
+                    textAnchor="middle"
+                    fontSize={26}
+                    fontWeight={800}
+                    fill="#cbd5e1"
+                  >
+                    ?
+                  </text>
+                ))}
+              </g>
+            );
+          }
           if (!eintrag) return null;
           return (
             <g key={i}>

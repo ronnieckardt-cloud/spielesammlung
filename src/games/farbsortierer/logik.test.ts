@@ -14,9 +14,13 @@ import {
   punkteFuerLoesung,
   roehrchenAntippen,
   zurueck,
+  tippNehmen,
+  punkteFuerStand,
+  istNebelLevel,
   roehrchenFertig,
 } from './logik';
 import type { Brett, Zustand } from './logik';
+import { loesen } from './loeser';
 
 describe('kannGiessen / anzahlUebertragbar', () => {
   it('erlaubt Gießen auf ein leeres Röhrchen', () => {
@@ -295,5 +299,65 @@ describe('roehrchenFertig', () => {
 
   it('ist falsch beim leeren Röhrchen — da gibt es nichts zu feiern', () => {
     expect(roehrchenFertig([], 4)).toBe(false);
+  });
+});
+
+describe('Löser', () => {
+  it('liefert Züge, die das Brett wirklich lösen — in jedem Level', () => {
+    for (let level = 1; level <= 25; level++) {
+      const z = neuesLevel(level);
+      const { zuege } = loesen(z.roehrchen);
+      expect(zuege).toHaveLength(z.par);
+      let brett = z.roehrchen;
+      for (const zug of zuege!) {
+        expect(kannGiessen(brett[zug.von]!, brett[zug.nach]!)).toBe(true);
+        brett = giessen(brett, zug.von, zug.nach);
+      }
+      expect(istGeloest(brett), `Level ${level}`).toBe(true);
+    }
+  }, 30000);
+
+  it('beweist eine Sackgasse — und behauptet sie nie, wo es noch geht', () => {
+    expect(loesen([[0, 1], [1, 0]], 2)).toEqual({ zuege: null, bewiesenUnloesbar: true });
+    expect(loesen([[0, 1], [1, 0], []], 2).zuege).not.toBeNull();
+  });
+});
+
+describe('Verdeckte Schichten', () => {
+  const nebel = neuesLevel(9);
+
+  it('gibt es ab Level 6 in jedem dritten Level', () => {
+    expect([3, 5, 6, 7, 9, 12, 15].map(istNebelLevel)).toEqual([false, false, true, false, true, true, false]);
+    expect(neuesLevel(5).verdeckt.every((n) => n === 0)).toBe(true);
+  });
+
+  it('lässt die oberste Schicht immer offen', () => {
+    nebel.roehrchen.forEach((r, i) => expect(nebel.verdeckt[i]).toBe(Math.max(0, r.length - 1)));
+  });
+
+  it('deckt beim Gießen auf und behält das nach „Rückgängig"', () => {
+    const { von, nach } = loesen(nebel.roehrchen).zuege![0]!;
+    const danach = roehrchenAntippen(roehrchenAntippen(nebel, von), nach);
+    expect(danach.verdeckt[von]).toBeLessThan(nebel.verdeckt[von]!);
+    const wieder = zurueck(danach);
+    expect(wieder.roehrchen).toEqual(nebel.roehrchen);
+    expect(wieder.verdeckt[von]).toBe(danach.verdeckt[von]);
+  });
+
+  it('behält je Röhrchen einen Eintrag, auch mit Extra-Röhrchen', () => {
+    const mehr = extraRoehrchenHinzufuegen(nebel);
+    expect(mehr.verdeckt).toHaveLength(mehr.roehrchen.length);
+    expect(zurueck(mehr).verdeckt).toHaveLength(nebel.roehrchen.length);
+  });
+});
+
+describe('Tipp', () => {
+  it('kostet Punkte, und Rückgängig holt sie nicht zurück', () => {
+    const z = neuesLevel(3);
+    const { von, nach } = loesen(z.roehrchen).zuege![0]!;
+    const mit = tippNehmen(z, von);
+    expect(mit.ausgewaehlt).toBe(von);
+    expect(punkteFuerStand(mit)).toBeLessThan(punkteFuerStand(z));
+    expect(zurueck(roehrchenAntippen(mit, nach)).tipps).toBe(1);
   });
 });

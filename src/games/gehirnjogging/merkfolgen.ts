@@ -12,9 +12,9 @@ export type MerkfolgenAufgabe = {
   folge: readonly number[];
 };
 
-/** Folgenlänge wächst alle 10 Level um eins, gedeckelt bei 9 (Gedächtnisspanne). */
+/** Folgenlänge wächst alle 5 Level um eins, gedeckelt bei 8 (Gedächtnisspanne). */
 export function laengeFuerLevel(level: number): number {
-  return Math.min(9, 3 + Math.floor((level - 1) / 10));
+  return Math.min(8, 3 + Math.floor((Math.max(1, level) - 1) / 5));
 }
 
 export function merkfolgenAufgabe(saat: number, level: number): MerkfolgenAufgabe {

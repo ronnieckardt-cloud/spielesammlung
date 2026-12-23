@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { musterAufgabe, STUFEN, stufeFuerLevel } from './muster';
+import { musterAufgabe, STUFEN } from './muster';
+import { stufeFuerLevel } from './stufe';
 import { saatAus } from '../../core/rng';
 
 /** Läuft die Folge mit immer derselben Differenz? */
@@ -31,7 +32,7 @@ describe('musterAufgabe', () => {
     }
   });
 
-  it('ist auf Stufe 0 (Level 1-15) immer eine echte arithmetische Folge mit konstanter Differenz', () => {
+  it('ist auf Stufe 0 (Level 1-5) immer eine echte arithmetische Folge mit konstanter Differenz', () => {
     for (let saat = 0; saat < 20; saat++) {
       const a = musterAufgabe(saat, 5);
       const diff = a.folge[1]! - a.folge[0]!;
@@ -72,17 +73,14 @@ describe('Schwierigkeit', () => {
   });
 
   it('bringt schon in Stufe 1 Folgen, die nicht mehr gleichmäßig steigen', () => {
-    // „Muster erkennen" ist nur jedes dritte Level dran: Stufe 0 sind die
-    // Muster-Level 3 bis 15, Stufe 1 die Level 18 bis 30. Vorher war Level 30
-    // von Level 3 nicht zu unterscheiden.
-    expect(stufeFuerLevel(15)).toBe(0);
-    expect(stufeFuerLevel(18)).toBe(1);
+    expect(stufeFuerLevel(5)).toBe(0);
+    expect(stufeFuerLevel(6)).toBe(1);
 
     for (let saat = 0; saat < 40; saat++) {
-      expect(gleichmaessig(musterAufgabe(saat, 15).folge)).toBe(true);
+      expect(gleichmaessig(musterAufgabe(saat, 5).folge)).toBe(true);
     }
     const andersartige = Array.from({ length: 40 }, (_, saat) =>
-      musterAufgabe(saat, 18),
+      musterAufgabe(saat, 6),
     ).filter((a) => !gleichmaessig(a.folge));
     expect(andersartige.length).toBeGreaterThan(0);
   });
