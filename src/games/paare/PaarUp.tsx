@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { haptik } from '../../core/haptik';
 import { Komboherz } from '../../core/Komboherz';
 import { levelstand } from '../../core/levelstand';
@@ -326,7 +327,8 @@ export function PaarUp({
   const knapp = uebrig !== null && uebrig <= 5;
 
   return (
-    <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-3 overflow-hidden p-3">
+    <div className="spielseite mit-kulisse [--brett:#4a1230] flex min-h-0 flex-1 flex-col items-center gap-3 overflow-hidden p-3">
+      <Kulisse art="theater" />
       {/* Der Punktestand stand bisher nur klein in der Kopfzeile der Hülle —
           und dort die ganze Runde über auf 0, weil er erst am Schluss
           gerechnet wurde. Jetzt läuft er mit und steht groß über dem Feld,
@@ -352,7 +354,7 @@ export function PaarUp({
         />
       </div>
 
-      <div className="flex w-full max-w-md items-center justify-between text-sm">
+      <div className="flex w-full max-w-md items-center justify-between rounded-2xl bg-black/40 pr-3 text-sm">
         <div className="flex items-center gap-1 font-semibold text-gedaempft">
           <button
             type="button"
@@ -427,11 +429,7 @@ export function PaarUp({
               >
                 <span className={`karte-dreher ${offen ? 'karte-offen' : ''}`}>
                   {/* Rückseite: das, was man sieht, solange die Karte liegt. */}
-                  <span className="karte-seite karte-rueckseite">
-                    <span aria-hidden="true" className="text-2xl opacity-70">
-                      ?
-                    </span>
-                  </span>
+                  <span className="karte-seite karte-rueckseite" />
                   {/* Vorderseite, um 180° gedreht — beim Umschlagen kommt sie
                       nach vorn. */}
                   <span className="karte-seite karte-vorderseite">
@@ -525,12 +523,7 @@ export function PaarUp({
         </div>
       )}
 
-      <p className="nur-bei-platz max-w-sm text-center text-xs text-gedaempft">
-        Tippe zwei Karten an. Passen sie zusammen, bleiben sie liegen — und mehrere Paare in Folge bringen
-        Zuschlag. Der Blick deckt eine Zeile kurz auf (kostet {BLICK_KOSTEN} Punkte). Ab Level 9 mischt jeder
-        sechste Fehlgriff die verdeckten Karten neu.
-        {z.zugGrenze !== null && ` Auf diesem Level hast du höchstens ${z.zugGrenze} Züge.`}
-      </p>
+      <p className="nur-bei-platz hinweis">Finde gleiche Karten. Paare in Folge bringen Zuschlag.{z.zugGrenze !== null && ` Du hast ${z.zugGrenze} Züge.`}</p>
 
       {/* Die verbleibenden Züge kommen erst dazu, wenn es knapp wird. Sonst
           läse ein Screenreader nach **jedem** Zug den ganzen Satz vor,

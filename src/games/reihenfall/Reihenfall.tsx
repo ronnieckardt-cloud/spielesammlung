@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { useGameLoop } from '../../core/useGameLoop';
 import { useInput } from '../../core/useInput';
 import { haptik } from '../../core/haptik';
@@ -619,7 +620,8 @@ export function Reihenfall({ onScore, onGameOver, settings, bestScore, istErsteR
   const raeumbar = kannRaeumen(z);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-2 spielseite">
+    <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-2 spielseite mit-kulisse">
+      <Kulisse art="stadt" />
       {/* Halten und Vorschau stehen links und rechts vom Brett. Das Brett ist halb so breit wie hoch, der
           Platz daneben ist auf jedem Gerät ohnehin leer — darüber kosteten sie Höhe und damit Brettgröße. */}
       <div ref={feldRef} className="flex min-h-0 w-full max-w-xl flex-1 touch-none items-stretch justify-center gap-2 select-none">
@@ -776,9 +778,7 @@ export function Reihenfall({ onScore, onGameOver, settings, bestScore, istErsteR
         <WiederholKnopf onAktion={() => anwenden('rechts')} beschriftung="Nach rechts" symbol="→" aktiv={!z.vorbei} />
       </div>
 
-      <p className="nur-bei-platz max-w-sm text-center text-xs text-gedaempft">
-        Ziehen bewegt, Antippen dreht, nach unten schnipsen lässt fallen, nach oben wischen legt beiseite.
-      </p>
+      <p className="nur-bei-platz hinweis">Ziehen bewegt, Tippen dreht, nach unten schnipsen lässt fallen.</p>
     </div>
   );
 }

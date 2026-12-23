@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { Startbildschirm } from '../../core/Startbildschirm';
 import { levelstand } from '../../core/levelstand';
 import type { DekoTeil } from '../../core/Startbildschirm';
@@ -371,8 +372,9 @@ export function EvenCut({
   const tastenGerade = tastenlinie ? geradeAus(tastenlinie.winkel, tastenlinie.schub) : null;
 
   return (
-    <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pt-2">
-      <div className="flex w-full max-w-md items-baseline justify-between text-sm">
+    <div className="spielseite mit-kulisse [--brett:#17504d] flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pt-2">
+      <Kulisse art="kueche" />
+      <div className="flex w-full max-w-md items-baseline justify-between rounded-xl bg-black/40 px-3 py-0.5 text-sm">
         <span className="font-semibold text-gedaempft">
           Level {z.level} · Form {z.index + 1} von {FORMEN_PRO_LEVEL}
         </span>
@@ -499,9 +501,9 @@ export function EvenCut({
             </p>
           </>
         ) : hinweis ? (
-          <p className="text-center text-xs font-semibold text-amber-300">{hinweis}</p>
+          <p className="hinweis text-amber-300">{hinweis}</p>
         ) : (
-          <p className="text-center text-xs text-gedaempft">
+          <p className="hinweis">
             {tastenlinie
               ? 'Pfeiltasten drehen und schieben · Leertaste schneidet'
               : text.hilfe}

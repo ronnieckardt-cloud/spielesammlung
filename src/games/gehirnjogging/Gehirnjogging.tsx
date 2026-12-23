@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { Punktegewinn, usePunktegewinn } from '../../core/Punktegewinn';
 import { levelstand } from '../../core/levelstand';
 import { sfx } from '../../core/sfx';
@@ -210,7 +211,8 @@ export function Gehirnjogging({
   const schluessel = `${z.level}-${z.index}`;
 
   return (
-    <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3">
+    <div className="spielseite mit-kulisse flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3">
+      <Kulisse art="labor" />
       <div className="flex w-full max-w-md items-center justify-between gap-2 text-sm">
         <div className="flex items-center gap-1 font-semibold text-gedaempft">
           <button

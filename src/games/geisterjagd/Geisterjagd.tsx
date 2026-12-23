@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { useGameLoop } from '../../core/useGameLoop';
 import { useInput } from '../../core/useInput';
 import { Steuerkreuz } from '../../core/Steuerkreuz';
@@ -266,7 +267,8 @@ export function Geisterjagd({ onScore, onGameOver, settings, bestScore, istErste
   if (z.tempoRest > 0) leuchten.push({ art: 'tempo', anteil: z.tempoRest / TEMPO_DAUER });
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3 spielseite">
+    <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3 spielseite mit-kulisse">
+      <Kulisse art="spuk" />
       <div className="flex h-8 w-full max-w-md items-center justify-between text-sm font-bold text-white">
         <span>Level {z.level}</span>
         <span className="flex items-center gap-1.5">
@@ -368,10 +370,7 @@ export function Geisterjagd({ onScore, onGameOver, settings, bestScore, istErste
 
       <Steuerkreuz onRichtung={bewege} aktiv={!z.vorbei} kompakt />
 
-      <p className="nur-bei-platz max-w-sm text-center text-xs text-gedaempft">
-        Wische und lass den Finger liegen — so biegst du ab, ohne abzusetzen. Nach einem großen Stern kannst du
-        die Geister fangen: 200, 400, 800. Alle vier auf einmal schaffen das ganze Level!
-      </p>
+      <p className="nur-bei-platz hinweis">Finger liegen lassen und abbiegen. Große Sterne machen die Geister fangbar.</p>
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+
 /**
  * Die Bildteile von Blade Toss — Bretterwand, Stamm, Messer, Apfel.
  *
@@ -72,22 +74,28 @@ export function Bretterwand() {
         {/* Feste id wie bei den App-Symbolen: Das Brett kann mehrfach auf
             einer Seite stehen, die Definition ist dann überall dieselbe. */}
         <linearGradient id="messerwurf-wand" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#2f1e10" />
-          <stop offset="0.55" stopColor="#1d120a" />
-          <stop offset="1" stopColor="#120b05" />
+          <stop offset="0" stopColor="#9c5a34" />
+          <stop offset="0.55" stopColor="#7a4027" />
+          <stop offset="1" stopColor="#4c2418" />
         </linearGradient>
         <radialGradient id="messerwurf-schein" cx="0.5" cy={MITTE.y / HOEHE} r="0.55">
-          <stop offset="0" stopColor="#fbbf24" stopOpacity="0.22" />
-          <stop offset="1" stopColor="#fbbf24" stopOpacity="0" />
+          <stop offset="0" stopColor="#ffe3a1" stopOpacity="0.55" />
+          <stop offset="1" stopColor="#ffe3a1" stopOpacity="0" />
         </radialGradient>
       </defs>
       <rect width="100" height={HOEHE} fill="url(#messerwurf-wand)" />
       {[20, 40, 60, 80].map((x) => (
         <g key={x}>
-          <line x1={x} y1="0" x2={x} y2={HOEHE} stroke="#0a0603" strokeWidth="1" opacity="0.75" />
-          <line x1={x + 0.9} y1="0" x2={x + 0.9} y2={HOEHE} stroke="#4a2f18" strokeWidth="0.5" opacity="0.5" />
+          <line x1={x} y1="0" x2={x} y2={HOEHE} stroke="#3a1a10" strokeWidth="0.9" opacity="0.85" />
+          <line x1={x + 0.9} y1="0" x2={x + 0.9} y2={HOEHE} stroke="#d08a5a" strokeWidth="0.5" opacity="0.6" />
         </g>
       ))}
+      {/* Maserung, Astlöcher und Nägel: Ohne sie sind Bretter nur Streifen. */}
+      <g fill="none" stroke="#4c2418" strokeWidth="0.5" opacity="0.5">
+        <path d="M8,0 Q12,30 7,60 T10,112 M30,0 Q26,40 32,70 T29,112 M52,86 Q48,98 53,112 M70,0 Q74,30 69,66 T72,112 M91,0 Q87,50 93,80 T90,112" />
+        <ellipse cx="13" cy="88" rx="2" ry="3.400" /><ellipse cx="13" cy="88" rx="3.400" ry="5.600" /><ellipse cx="88" cy="20" rx="1.800" ry="3" /><ellipse cx="88" cy="20" rx="3.200" ry="5" />
+      </g>
+      {[10, 30, 50, 70, 90].flatMap((x) => [5, 107].map((y) => <circle key={`${x}-${y}`} cx={x} cy={y} r="0.9" fill="#d9c4a5" stroke="#3a1a10" strokeWidth="0.4" />))}
       {/* Warmes Licht auf der Wand hinter dem Stamm — dadurch liest sich die
           Fläche als Raum und nicht als schwarzer Kasten. */}
       <rect width="100" height={HOEHE} fill="url(#messerwurf-schein)" />
@@ -100,7 +108,7 @@ export function Bretterwand() {
  * sieht, dass die Klingen wirklich **im** Holz stecken und nicht davor
  * liegen.
  */
-export function Stamm({ boss = false }: { boss?: boolean }) {
+export function Stamm({ boss = false, winkel = 0 }: { boss?: boolean; winkel?: number }) {
   return (
     <g aria-hidden="true">
       <circle cx={MITTE.x} cy={MITTE.y + 1.5} r={RADIUS} fill="#000000" opacity="0.35" />
@@ -119,6 +127,18 @@ export function Stamm({ boss = false }: { boss?: boolean }) {
         />
       ))}
       <circle cx={MITTE.x} cy={MITTE.y} r="2.6" fill={HOLZ_DUNKEL} />
+      {/* Risse und Rindenstücke drehen sich mit. Vorher sah man die Drehung nur an den steckenden Messern, vor dem
+          ersten Wurf also gar nicht. */}
+      <g transform={`rotate(${winkel} ${MITTE.x} ${MITTE.y})`}>
+        <circle cx={MITTE.x} cy={MITTE.y} r={RADIUS - 1.2} fill="none" stroke={boss ? '#6b3b22' : '#7d5230'} strokeWidth="2" strokeDasharray="7 3 11 4 5 3" />
+        <g stroke={HOLZ_DUNKEL} strokeLinecap="round" opacity="0.8">
+          {[[10, 22, 24], [95, 18, 24], [150, 21, 24], [215, 15, 24], [300, 20, 24]].map(([grad, a, b]) => {
+            const w = (grad! * Math.PI) / 180;
+            return <path key={grad} d={`M${MITTE.x + Math.cos(w) * a!},${MITTE.y + Math.sin(w) * a!} L${MITTE.x + Math.cos(w + 0.03) * b!},${MITTE.y + Math.sin(w + 0.03) * b!}`} strokeWidth="1.300" />;
+          })}
+          <path d={`M${MITTE.x + 3},${MITTE.y + 1} L${MITTE.x + 9},${MITTE.y + 4} M${MITTE.x - 3},${MITTE.y - 1} L${MITTE.x - 8},${MITTE.y - 6}`} strokeWidth="0.900" />
+        </g>
+      </g>
       {/* Der Boss trägt zwei Eisenbänder und Nieten — die Form allein sagt „das ist ein anderer
           Stamm", ohne sich auf eine Farbe zu verlassen. Die Bänder liegen **unter** den Klingen. */}
       {boss && (
@@ -347,6 +367,17 @@ export function ZerteilterApfel({ drehung, fortschritt, gold = false }: { drehun
             strokeLinecap="round"
           />
         </g>
+      ))}
+    </g>
+  );
+}
+
+/** Holzspäne beim Einschlag. Läuft über einen neuen `key` jedes Mal von vorn. */
+export function Spaene() {
+  return (
+    <g fill="#f0c98d" aria-hidden="true">
+      {[[-16, 12], [-9, 20], [-3, 14], [5, 21], [11, 13], [18, 9]].map(([x, y], i) => (
+        <rect key={i} x={MITTE.x - 1} y={MITTE.y + RADIUS - 2} width={i % 2 ? 2.2 : 3} height="1.200" rx="0.4" className="gem-funke" style={{ '--fx': `${x}px`, '--fy': `${y}px` } as CSSProperties} />
       ))}
     </g>
   );

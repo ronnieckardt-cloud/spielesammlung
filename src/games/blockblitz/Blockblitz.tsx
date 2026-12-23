@@ -5,6 +5,7 @@ import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
 } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { sfx } from '../../core/sfx';
 import { haptik } from '../../core/haptik';
 import { saatAus } from '../../core/rng';
@@ -112,6 +113,9 @@ function klemmen(wert: number, max: number): number {
 }
 
 /** Zeigt die Form eines Teils als kleines Raster — für Tablett und fliegendes Teil. */
+/** Tablet: Dort dürfen die Teile auf der Ablage so groß sein, dass man sie ohne Zielen greift. */
+const GROSS = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) >= 740;
+
 function TeilAnzeige({ teil, zellgroesse }: { teil: Teil; zellgroesse: number }) {
   const { breite, hoehe } = formGroesse(teil.form);
   const belegt = new Set(teil.form.map((v) => `${v.dx},${v.dy}`));
@@ -756,8 +760,9 @@ export function Blockblitz({ onScore, onGameOver, settings, bestScore, istErsteR
 
   return (
     <div
-      className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3"
+      className="spielseite mit-kulisse flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3"
     >
+      <Kulisse art="hoehle" />
       {/* Etappe links, Punktestand in der Mitte, Rückgängig rechts — in **einer**
           Zeile, die nicht höher ist als die Zahl allein. Der Joker kostet so
           keine Brettgröße. Die Seitenzellen sind gleich breit (`1fr`), damit die
@@ -1010,7 +1015,7 @@ export function Blockblitz({ onScore, onGameOver, settings, bestScore, istErsteR
             // gedrückt" und klingt dadurch nach einem Teil, das es gibt.
             aria-pressed={teil ? ausgewaehlt === i : undefined}
             aria-label={teil ? `Teil ${i + 1}, ${teil.form.length} Felder` : `Platz ${i + 1}, leer`}
-            className={`grid size-24 touch-none place-items-center rounded-xl transition-all disabled:opacity-30 ${
+            className={`grid ${GROSS ? 'size-36' : 'size-24'} touch-none place-items-center rounded-xl transition-all disabled:opacity-30 ${
               ausgewaehlt === i || zug?.tablettIndex === i
                 ? '-translate-y-1.5 drop-shadow-[0_6px_16px_rgba(0,0,0,0.45)]'
                 : ''
@@ -1025,19 +1030,14 @@ export function Blockblitz({ onScore, onGameOver, settings, bestScore, istErsteR
                 key={fehler?.index === i ? `fehler-${fehler.nr}` : 'ruhig'}
                 className={fehler?.index === i ? 'antwort-falsch' : undefined}
               >
-                <TeilAnzeige teil={teil} zellgroesse={16} />
+                <TeilAnzeige teil={teil} zellgroesse={GROSS ? 25 : 16} />
               </div>
             )}
           </button>
         ))}
       </div>
 
-      <p className="nur-bei-platz max-w-sm text-center text-sm text-gedaempft">
-        Ziehen oder antippen und ein Zielfeld antippen. Volle Reihen und
-        Spalten lösen sich auf. Jedes Tablett lässt sich ganz ablegen — überlege
-        dir die Reihenfolge. Alle {LINIEN_JE_ETAPPE} Linien gibt es eine neue
-        Etappe und einen Joker: Er nimmt deinen letzten Zug zurück.
-      </p>
+      <p className="nur-bei-platz hinweis">Zieh die Teile aufs Feld. Volle Reihen und Spalten lösen sich auf.</p>
 
       {zug && vorschauTeil && (
         <div

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { useGameLoop } from '../../core/useGameLoop';
 import { levelstand } from '../../core/levelstand';
 import { haptik } from '../../core/haptik';
@@ -484,7 +485,8 @@ export function Farbsortierer({
   }
 
   return (
-    <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3">
+    <div className="spielseite mit-kulisse flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3">
+      <Kulisse art="labor" />
       <FarbMusterDefs />
 
       <div className="flex w-full max-w-md items-center justify-between gap-1 text-sm">
@@ -637,7 +639,7 @@ export function Farbsortierer({
       {/* Feste Höhe, damit das Brett nicht springt, wenn eine Meldung kommt. */}
       <p
         role="status"
-        className="flex h-9 max-w-md items-center text-center text-sm leading-tight font-semibold"
+        className="hinweis flex h-9 items-center"
         style={{ color: sackgasse ? '#fcd34d' : 'var(--color-gedaempft)' }}
       >
         {sackgasse

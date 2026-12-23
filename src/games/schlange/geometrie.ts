@@ -71,6 +71,46 @@ export function laeuftSenkrecht(schlange: readonly Punkt[], i: number): boolean 
   return versatz(schlange[i]!, schlange[i - 1]!).dx === 0;
 }
 
+const plus = (p: Punkt, d: { dx: number; dy: number }, f = 1): Punkt => ({ x: p.x + d.dx * f, y: p.y + d.dy * f });
+
+/**
+ * Die Schlange zwischen zwei Schritten: `t` läuft von 0 (gerade gerückt) bis 1. Der Kopf kommt aus dem vorletzten Feld,
+ * das Ende zieht aus `frei` nach, dem Feld, das der Schwanz zuletzt geräumt hat (`null`, wenn sie gewachsen ist).
+ *
+ * An einem Umschlag laufen beide Seiten bis über den Rand hinaus: So fährt der Körper hinaus und drüben wieder herein,
+ * statt am Rand abzubrechen.
+ */
+export function gleitend(schlange: readonly Punkt[], frei: Punkt | null, t: number): Punkt[][] {
+  if (schlange.length < 2) return [[...schlange]];
+  const teile = laeufe(schlange);
+  for (let i = 0; i < teile.length - 1; i++) {
+    const [a, b] = [teile[i]![teile[i]!.length - 1]!, teile[i + 1]![0]!];
+    const vor = versatz(b, a);
+    teile[i]!.push(plus(a, vor, -1));
+    teile[i + 1]!.unshift(plus(b, vor, i === 0 && teile[0]!.length === 2 ? t : 1));
+  }
+  teile[0]![0] = plus(schlange[0]!, versatz(schlange[1]!, schlange[0]!), t - 1);
+  const ende = schlange[schlange.length - 1]!;
+  const d = frei ? versatz(ende, frei) : { dx: 0, dy: 0 };
+  if (Math.abs(d.dx) + Math.abs(d.dy) === 1) teile[teile.length - 1]!.push(plus(ende, d, 1 - t));
+  return teile;
+}
+
+/** Trennt das letzte Stück eines Linienzugs von gegebener Länge ab: [vorn, Ende]. Für den dünner werdenden Schwanz. */
+export function endeAbtrennen(zug: readonly Punkt[], laenge: number): [Punkt[], Punkt[]] {
+  let rest = laenge;
+  for (let i = zug.length - 1; i > 0; i--) {
+    const [b, a] = [zug[i]!, zug[i - 1]!];
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    if (l >= rest && l > 0) {
+      const p = { x: b.x + ((a.x - b.x) * rest) / l, y: b.y + ((a.y - b.y) * rest) / l };
+      return [[...zug.slice(0, i), p], [p, ...zug.slice(i)]];
+    }
+    rest -= l;
+  }
+  return [[zug[0]!], [...zug]];
+}
+
 /** Aus einer Punktfolge einen SVG-Pfad durch die Kachelmittelpunkte machen. */
 export function pfadDurch(glieder: readonly Punkt[]): string {
   return glieder

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { Startbildschirm } from '../../core/Startbildschirm';
 import { levelstand } from '../../core/levelstand';
 import type { DekoTeil } from '../../core/Startbildschirm';
@@ -209,7 +210,8 @@ export function FlowLink({
   const alleVerbunden = geschafft === z.raetsel.paare.length;
 
   return (
-    <div className="spielseite flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pt-2">
+    <div className="spielseite mit-kulisse [--brett:#0f2648] flex min-h-0 flex-1 flex-col items-center gap-2 px-3 pt-2">
+      <Kulisse art="nordlicht" />
       <div className="flex w-full max-w-md flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
         <div className="flex items-center gap-1 font-semibold text-gedaempft">
           <button
@@ -356,7 +358,7 @@ export function FlowLink({
             Fast! Noch {feldzahl(z.raetsel) - belegt} {feldzahl(z.raetsel) - belegt === 1 ? 'Feld ist' : 'Felder sind'} leer.
           </p>
         ) : (
-          <p className="text-xs text-gedaempft">
+          <p className="hinweis">
             {z.zieht !== null
               ? `${wegfarbe(z.zieht).name}: zieh zum zweiten Punkt.`
               : 'Verbinde gleiche Punkte und fülle jedes Feld.'}

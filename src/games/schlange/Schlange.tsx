@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { Kulisse } from '../../core/Kulisse';
 import { useGameLoop } from '../../core/useGameLoop';
 import { useInput } from '../../core/useInput';
 import { Steuerkreuz } from '../../core/Steuerkreuz';
@@ -21,11 +22,13 @@ import {
   neuesSpiel,
   richtungWaehlen,
   startLaengeNach,
+  wirksamerTakt,
   zeitFortschritt,
 } from './logik';
-import type { Richtung, Zustand } from './logik';
+import type { Punkt, Richtung, Zustand } from './logik';
 import { SchlangeIcon } from './Icon';
-import { Apfel, ExtraBild, Fels, Goldstern, Kopf, Koerper, Randrahmen, Raster, Ringe } from './figuren';
+import { Apfel, ExtraBild, Fels, Goldstern, Kopf, Koerper, Randrahmen, Raster } from './figuren';
+import { gleitend, versatz } from './geometrie';
 
 /** So lange steht das Schild „Etappe geschafft", bevor die neue Arena kommt. Die Uhr steht dabei. */
 const FEIER_MS = 1500;
@@ -200,11 +203,43 @@ function anfang(): Zustand {
   return z;
 }
 
+/**
+ * Die Schlange, in jedem Bild neu gezeichnet. Die Logik rückt feldweise; hier gleitet sie dazwischen. Eigener Baustein,
+ * damit sechzigmal je Sekunde nur sie neu entsteht und nicht die ganze Seite.
+ */
+function Gleitschlange({ stand, laeuft, ruhig }: { stand: { current: Zustand }; laeuft: boolean; ruhig: boolean }) {
+  const [, bild] = useState(0);
+  const alt = useRef<{ jetzt: readonly Punkt[]; frei: Punkt | null }>({ jetzt: stand.current.schlange, frei: null });
+  useEffect(() => {
+    if (!laeuft) return;
+    let id = 0;
+    const weiter = () => {
+      bild((n) => n + 1);
+      id = requestAnimationFrame(weiter);
+    };
+    id = requestAnimationFrame(weiter);
+    return () => cancelAnimationFrame(id);
+  }, [laeuft]);
+  const z = stand.current;
+  if (alt.current.jetzt !== z.schlange) alt.current = { jetzt: z.schlange, frei: alt.current.jetzt[alt.current.jetzt.length - 1] ?? null };
+  const t = laeuft ? Math.min(1, z.angesammelt / wirksamerTakt(z)) : 1;
+  const teile = gleitend(z.schlange, alt.current.frei, t);
+  const d = z.schlange.length > 1 ? versatz(z.schlange[1]!, z.schlange[0]!) : { dx: 1, dy: 0 };
+  return (
+    <>
+      <Koerper teile={teile} />
+      <Kopf key={z.schlange.length} kopf={teile[0]![0]!} richtung={d.dx > 0 ? 'rechts' : d.dx < 0 ? 'links' : d.dy > 0 ? 'runter' : 'hoch'} ruhig={ruhig} />
+    </>
+  );
+}
+
 export function Schlange({ onScore, onGameOver, settings, bestScore, istErsteRunde }: GameProps) {
   // Nach „Nochmal" direkt weiterspielen statt wieder über den
   // Startbildschirm zu gehen — der gehört nur ans Betreten des Spiels.
   const [gestartet, setGestartet] = useState(!istErsteRunde);
   const [z, setZ] = useState<Zustand>(() => anfang());
+  /** Erst die erste Richtung lässt sie los: Sonst fährt sie schon, während man noch hinschaut. */
+  const [los, setLos] = useState(false);
   const [schild, setSchild] = useState<Schild | null>(null);
   const buehneRef = useRef<HTMLDivElement>(null);
   const vorherRef = useRef({ punkte: 0, futter: 0, etappe: 1 });
@@ -225,7 +260,7 @@ export function Schlange({ onScore, onGameOver, settings, bestScore, istErsteRun
       standRef.current = nachher;
       if (bildGeaendert(vorher, nachher)) setZ(nachher);
     },
-    { fps: 60, running: gestartet && !z.vorbei },
+    { fps: 60, running: gestartet && los && !z.vorbei },
   );
 
   // Die vier Himmelsrichtungen des Eingabe-Bausteins heißen im Spiel anders.
@@ -237,6 +272,7 @@ export function Schlange({ onScore, onGameOver, settings, bestScore, istErsteRun
       left: 'links',
       right: 'rechts',
     };
+    setLos(true);
     // Auch die Eingabe geht durch das Ref: Die Uhr liest von dort, eine
     // nur im React-Zustand vermerkte Richtung wäre im nächsten Takt weg.
     const neu = richtungWaehlen(standRef.current, richtungen[eingabe]);
@@ -323,7 +359,8 @@ export function Schlange({ onScore, onGameOver, settings, bestScore, istErsteRun
   const mauer = z.rand === 'mauer';
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3 spielseite">
+    <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden p-3 spielseite mit-kulisse">
+      <Kulisse art="garten" />
       <div className="grid w-full max-w-sm grid-cols-[1fr_auto_1fr] items-end gap-2 px-1">
         <div className="text-left text-xs leading-tight font-bold text-gedaempft">
           <p>
@@ -406,17 +443,10 @@ export function Schlange({ onScore, onGameOver, settings, bestScore, istErsteRun
           </g>
           {z.futter && <Apfel ort={z.futter} />}
           {z.extra && <ExtraBild extra={z.extra} rest={z.extraRest} ruhig={settings.reducedMotion} />}
-          <Koerper schlange={z.schlange} />
-          <Ringe schlange={z.schlange} />
-          {/* key auf die Länge: Beim Fressen läuft die Schluck-Animation neu an. */}
-          <Kopf
-            key={z.schlange.length}
-            kopf={z.schlange[0]!}
-            richtung={z.richtung}
-            ruhig={settings.reducedMotion}
-          />
+          <Gleitschlange stand={standRef} laeuft={los && !z.vorbei && !z.etappeGeschafft} ruhig={settings.reducedMotion} />
         </svg>
 
+        {!los && <p className="startschild absolute">Wische, um loszufahren!</p>}
         {schild && (
           <div
             aria-hidden="true"
@@ -445,11 +475,7 @@ export function Schlange({ onScore, onGameOver, settings, bestScore, istErsteRun
           Drücken auf einen Pfeil öffnete auf dem iPhone das Auswahlmenü. */}
       <Steuerkreuz kompakt onRichtung={beiKreuz} aktiv={!z.vorbei && !z.etappeGeschafft} />
 
-      <p className="nur-bei-platz max-w-sm text-center text-xs text-gedaempft">
-        Pfeiltasten, Wischen oder die Knöpfe steuern. Sieben Äpfel schaffen eine Etappe. Felsen und
-        der rot gestreifte Rand sind tödlich; der gepunktete lässt dich auf der anderen Seite wieder
-        heraus.
-      </p>
+      <p className="nur-bei-platz hinweis">Friss sieben Äpfel. Felsen und der rot gestreifte Rand sind tödlich.</p>
 
       <p className="sr-only" aria-live="polite">
         Etappe {z.etappe}, {z.futterInEtappe} von {FUTTER_JE_ETAPPE} Äpfeln, {z.punkte} Punkte

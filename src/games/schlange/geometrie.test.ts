@@ -8,8 +8,7 @@ import {
   laeufe,
   laeuftSenkrecht,
   pfadDurch,
-  versatz,
-} from './geometrie';
+  versatz, endeAbtrennen, gleitend } from './geometrie';
 
 describe('kachelMitte', () => {
   it('liegt in der Mitte der Kachel', () => {
@@ -163,5 +162,43 @@ describe('pfadDurch', () => {
 
   it('gibt bei leerer Liste einen leeren Pfad', () => {
     expect(pfadDurch([])).toBe('');
+  });
+});
+
+describe('gleitend', () => {
+  const kette = [{ x: 5, y: 3 }, { x: 4, y: 3 }, { x: 3, y: 3 }];
+  const laenge = (t: readonly { x: number; y: number }[]) => t.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - t[i]!.x, p.y - t[i]!.y), 0);
+
+  it('beginnt am alten und endet am neuen Ort, bei gleicher Länge', () => {
+    const frei = { x: 2, y: 3 };
+    expect(gleitend(kette, frei, 0)[0]![0]).toEqual({ x: 4, y: 3 });
+    expect(gleitend(kette, frei, 0)[0]!.at(-1)).toEqual(frei);
+    expect(gleitend(kette, frei, 1)[0]![0]).toEqual({ x: 5, y: 3 });
+    expect(gleitend(kette, frei, 1)[0]!.at(-1)).toEqual({ x: 3, y: 3 });
+    for (const t of [0, 0.3, 0.7, 1]) expect(laenge(gleitend(kette, frei, t)[0]!)).toBeCloseTo(2);
+  });
+
+  it('lässt das Ende stehen, wenn sie gewachsen oder gekürzt ist', () => {
+    expect(gleitend(kette, { x: 3, y: 3 }, 0.5)[0]!.at(-1)).toEqual({ x: 3, y: 3 });
+    expect(gleitend(kette, null, 0.5)[0]!.at(-1)).toEqual({ x: 3, y: 3 });
+    expect(gleitend(kette, { x: 9, y: 9 }, 0.5)[0]!.at(-1)).toEqual({ x: 3, y: 3 });
+  });
+
+  it('fährt am Rand hinaus und drüben herein, nie quer übers Feld', () => {
+    const um = [{ x: 0, y: 3 }, { x: BREITE - 1, y: 3 }, { x: BREITE - 2, y: 3 }];
+    for (const t of [0, 0.5, 1]) {
+      const teile = gleitend(um, { x: BREITE - 3, y: 3 }, t);
+      expect(teile).toHaveLength(2);
+      expect(teile[0]![0]!.x).toBeCloseTo(t - 1);
+      expect(teile[1]![0]!.x).toBeCloseTo(BREITE - 1 + t);
+      for (const teil of teile) expect(laenge(teil)).toBeLessThan(3.1);
+    }
+  });
+
+  it('trennt ein Endstück genau in der gewünschten Länge ab', () => {
+    const [vorn, ende] = endeAbtrennen([{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 1 }], 1.5);
+    expect(vorn).toEqual([{ x: 0, y: 0 }, { x: 1.5, y: 0 }]);
+    expect(laenge(ende)).toBeCloseTo(1.5);
+    expect(endeAbtrennen([{ x: 1, y: 1 }], 1)[0]).toEqual([{ x: 1, y: 1 }]);
   });
 });
