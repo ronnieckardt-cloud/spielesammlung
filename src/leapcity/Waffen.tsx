@@ -1,9 +1,10 @@
 import type { Stand } from './stand';
 import { WAFFEN, type WaffeId } from './gauner';
 
+export const FAUST = 'M7 11V7.5a1.5 1.5 0 013 0V6a1.5 1.5 0 013 0v1a1.5 1.5 0 013 0v1.5a1.4 1.4 0 012.8 0V14a6 6 0 01-6 6h-1a6 6 0 01-5.8-4.5L5 12.5a1.4 1.4 0 012-1.5z';
 /** Zeichen für jedes Ding im Rucksack: eigene Umrisse, nicht nur Farben. */
 const FORM: Record<WaffeId, string> = {
-  faust: 'M7 11V7.5a1.5 1.5 0 013 0V6a1.5 1.5 0 013 0v1a1.5 1.5 0 013 0v1.5a1.4 1.4 0 012.8 0V14a6 6 0 01-6 6h-1a6 6 0 01-5.8-4.5L5 12.5a1.4 1.4 0 012-1.5z',
+  faust: FAUST,
   pfanne: 'M14.5 3a6.5 6.5 0 11-4.2 11.5L4.5 20.3 3 18.8l5.8-5.8A6.5 6.5 0 0114.5 3z',
   holzschwert: 'M20 3l1 1L10.5 14.5l1.5 1.5-1.5 1.5-2-2L5 19l1 1-1.5 1.5L2.5 19.5 4 18l1 .2L8.5 14.5l-2-2L8 11l1.5 1.5z',
   degen: 'M21.5 2.5L10 14l2 2-1.2 1.2c-1 1-2.6 1-3.5.3L4 21l-1-1 3.5-3.3c-.7-.9-.7-2.5.3-3.5L8 12l1.3 1.3z',
@@ -14,7 +15,7 @@ export function Waffen({ stand, onKauf, onNehmen }: { stand: Stand; onKauf: (id:
   const meiste = Math.max(...Object.values(WAFFEN).map((w) => w.kraft / w.dauer));
   return (
     <>
-      <p className="text-white/80">Für die Fälle der Kommissare Brandt und Wieland. Wer genug hat, setzt sich hin. Verletzt wird keiner. Du hast {stand.taler} Taler.</p>
+      <p className="text-white/80">Für den Kampfmodus und die Fälle der Kommissare. Wer genug hat, setzt sich hin. Verletzt wird keiner. Du hast {stand.taler} Taler.</p>
       <ul className="flex flex-col gap-2.5">
         {(Object.entries(WAFFEN) as [WaffeId, (typeof WAFFEN)[WaffeId]][]).map(([id, w]) => {
           const hat = id === 'faust' || stand.waffen.includes(id);

@@ -1,0 +1,46 @@
+import type { ReactNode } from 'react';
+import { extra, EXTRAS, type Extra } from './extras';
+import type { GegnerArt } from './gauner';
+import { KAEMPFE } from './kampfmodus';
+import type { Stand } from './stand';
+
+/** Wer da wartet, als kleiner Kopf: Man erkennt jede Bande am Umriss, nicht nur an der Farbe. */
+const HAUT = '#e8b48e';
+const KOPF: Record<GegnerArt, ReactNode> = {
+  gangster: <><circle cx="16" cy="16" r="8" fill={HAUT} /><path d="M7 14c0-6 4-9 9-9s9 3 9 9l4 1.500H7z" fill="#2f6fd0" /><path d="M9 25c4 4 10 4 14 0" fill="none" stroke="#f0b93a" strokeWidth="2.500" strokeDasharray="2.500 1.500" /></>,
+  glatze: <><circle cx="16" cy="14" r="9" fill={HAUT} /><path d="M9 11.500l5 1.500M23 11.500l-5 1.500" stroke="#5a3a28" strokeWidth="2" strokeLinecap="round" /><path d="M5 30c1-6 5-8 11-8s10 2 11 8z" fill="#5f7a3a" /></>,
+  autonom: <><path d="M5 30C4 12 9 3 16 3s12 9 11 27z" fill="#23282e" /><path d="M9.500 14c4-3 9-3 13 0l-1 4c-4 1.500-7 1.500-11 0z" fill={HAUT} /></>,
+  punk: <><circle cx="16" cy="18" r="8" fill={HAUT} /><path d="M12 12L11 3l3 5 2-6 2 6 3-5-1 9z" fill="#ff4fa0" /><path d="M8 29c2-3 14-3 16 0" stroke="#2a2a33" strokeWidth="4" fill="none" /></>,
+  hund: <><path d="M7 8l4-4 3 5h5l3-5 4 4-1 10c-1 6-4 9-9 9s-8-3-9-9z" fill="#8a6242" /><ellipse cx="16.500" cy="21" rx="5" ry="4" fill="#d9b48c" /><ellipse cx="16.500" cy="18.500" rx="2" ry="1.500" fill="#23282e" /></>,
+  chef: <><circle cx="16" cy="16" r="10" fill={HAUT} /><path d="M7 8L3 2l8 3zM25 8l4-6-8 3z" fill="#f2ead8" /><path d="M9 13l5 2M23 13l-5 2M12 21h8" stroke="#5a3a28" strokeWidth="2.200" strokeLinecap="round" /></>,
+  zoff: <><circle cx="16" cy="18" r="8" fill={HAUT} /><path d="M11 13L6 4l6 4 1-6 3 6 3-6 1 6 6-4-5 9z" fill="#57e0ff" /><ellipse cx="16" cy="22" rx="3.500" ry="2.500" fill="#7a2430" /></>,
+  psst: <><circle cx="16" cy="17" r="8.500" fill="#cfc6b8" /><path d="M7 16C7 3 25 3 25 16" fill="none" stroke="#5b6168" strokeWidth="2.500" /><rect x="4.500" y="13" width="5" height="9" rx="2.500" fill="#f2c321" /><rect x="22.500" y="13" width="5" height="9" rx="2.500" fill="#f2c321" /><path d="M16 19v8" stroke="#a89c8a" strokeWidth="3" strokeLinecap="round" /></>,
+};
+const Koepfe = ({ arten }: { arten: readonly GegnerArt[] }) => <span className="flex -space-x-1.5">{arten.map((a) => <svg key={a} viewBox="0 0 32 32" className="size-9 rounded-full" style={{ background: 'rgba(255,255,255,.16)', boxShadow: '0 0 0 2px #1a2a33' }} aria-hidden="true">{KOPF[a]}</svg>)}</span>;
+const Sterne = ({ n }: { n: number }) => <span className="shrink-0 text-base font-black tabular-nums" style={{ color: n ? '#ffd24a' : 'rgba(255,255,255,.55)' }} role="img" aria-label={`${n} von 3 Sternen`}>{'★'.repeat(n)}{'☆'.repeat(3 - n)}</span>;
+
+const Eintrag = ({ name, text, rechts, vorn, stark, onClick }: { name: string; text: string; rechts?: ReactNode; vorn?: ReactNode; stark?: boolean; onClick: () => void }) => (
+  <li><button type="button" data-haupt={stark ? 'ja' : undefined} onClick={onClick} className="flex w-full items-center gap-3 rounded-xl p-3 text-left text-white transition-transform active:scale-[.98]" style={{ minHeight: 68, touchAction: 'manipulation', background: stark ? 'rgba(255,182,72,.2)' : 'rgba(255,255,255,.08)', boxShadow: stark ? 'inset 0 0 0 2px #ffb648' : 'none' }}>
+    {vorn}<span className="min-w-0 flex-1"><span className="block text-lg font-black leading-tight">{name}</span><span className="block text-sm leading-snug text-white/80">{text}</span></span>{rechts}
+  </button></li>
+);
+export type Liste = 'kampf' | 'faelle';
+/** Alles, was man sofort anfangen kann, ohne es erst in der Stadt zu suchen: ein Tipp, und Flo steht davor. */
+export function Missionen({ liste, stand, laeuft, onListe, onKampf, onExtra }: { liste: Liste; stand: Stand; /** Name des laufenden Auftrags, der dabei abbricht. */ laeuft: string | null; onListe: (l: Liste) => void; onKampf: (id: string) => void; onExtra: (q: Extra) => void }) {
+  const offenKampf = KAEMPFE.find((q) => !stand.kaempfe[q.id])?.id;
+  const FALL_KOEPFE: Record<string, GegnerArt[]> = { 'f-kunstraub': ['gangster', 'glatze', 'hund'], 'f-juno': ['punk', 'autonom'], 'f-bolzplatz': ['glatze', 'chef'], 'f-dosen': ['punk', 'zoff'], 'f-psst': ['autonom', 'psst'] };
+  const faelle = EXTRAS.filter((q) => q.art === 'fall');
+  const offenFall = faelle.find((q) => !q.sterne(stand))?.id;
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-white/10 p-1" role="tablist">{([['kampf', 'Kampfmodus'], ['faelle', 'Fälle']] as const).map(([id, n]) => <button key={id} type="button" role="tab" aria-selected={liste === id} className="rounded-lg text-lg font-black" style={{ minHeight: 48, touchAction: 'manipulation', background: liste === id ? '#ffb648' : 'transparent', color: liste === id ? '#17232a' : '#fff' }} onClick={() => onListe(id)}>{n}</button>)}</div>
+      <p className="text-white/85">{liste === 'kampf' ? 'Such dir eine Bande aus. Flo steht sofort davor.' : 'Geschichten mit den Kommissaren, mit Spuren, Verfolgung und Raufereien. Ein Tipp, und es geht los.'}{laeuft && <> „{laeuft}“ bricht dabei ab.</>}</p>
+      {liste === 'kampf' ? <ul className="flex flex-col gap-2">{KAEMPFE.map((q) => <Eintrag key={q.id} name={q.name} text={q.endlos ? `${q.text}${stand.truppen ? ` · Rekord: ${stand.truppen} ${stand.truppen === 1 ? 'Truppe' : 'Truppen'}` : ''}` : q.text} stark={q.id === offenKampf} vorn={<Koepfe arten={q.endlos ? ['chef', 'zoff', 'psst'] : [...new Set(q.truppen.flat())].slice(0, 3)} />} rechts={q.endlos ? <span className="text-2xl font-black" aria-hidden="true">∞</span> : <Sterne n={stand.kaempfe[q.id] ?? 0} />} onClick={() => onKampf(q.id)} />)}</ul>
+        : <>
+          <ul className="flex flex-col gap-2">{faelle.map((q, i) => <Eintrag key={q.id} name={`${i + 1}. ${q.name}`} text={q.text} stark={q.id === offenFall} vorn={<Koepfe arten={FALL_KOEPFE[q.id] ?? []} />} rechts={q.sterne(stand) ? <span className="shrink-0 text-sm font-bold text-[#8fe3a4]">✓ gelöst</span> : undefined} onClick={() => onExtra(extra(q.id)!)} />)}</ul>
+          <h3 className="mt-2 text-xl font-black">In den Häusern</h3>
+          <ul className="flex flex-col gap-2">{EXTRAS.filter((q) => q.art === 'haus').map((q) => <Eintrag key={q.id} name={q.name} text={q.text} rechts={q.sterne(stand) ? <span className="shrink-0 text-sm font-bold text-[#8fe3a4]">✓ geschafft</span> : undefined} onClick={() => onExtra(q)} />)}</ul>
+        </>}
+    </>
+  );
+}
