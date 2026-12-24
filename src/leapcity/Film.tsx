@@ -26,7 +26,7 @@ export function Film({ kurz, geladen, fertig, ton, onEnde }: { /** Wer schon ges
     // Wer gerade auf „LEAP CITY“ getippt hat, darf gleich Ton hören. Ohne Berührung erlaubt das kein Browser, dann läuft er stumm an.
     const an = async () => {
       const beruehrt = (navigator as { userActivation?: { isActive: boolean } }).userActivation?.isActive;
-      if (ton && beruehrt) { v.muted = false; try { await v.play(); if (!aus) setStumm(false); return; } catch { v.muted = true; } }
+      if (ton && beruehrt) { v.muted = false; try { await v.play(); if (!aus) setStumm(false); return; } catch { if (aus) return; v.muted = true; } }
       try { await v.play(); } catch { if (!aus) endeRef.current(false); }
     };
     void an();

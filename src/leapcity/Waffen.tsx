@@ -27,8 +27,8 @@ export function Waffen({ stand, onKauf, onNehmen }: { stand: Stand; onKauf: (id:
                 <p className="text-sm leading-snug text-white/80">{w.text}</p>
                 {([['Wucht', (w.kraft / w.dauer) / meiste], ['Reichweite', w.reich / 2.9]] as const).map(([n, q]) => <div key={n} className="mt-1 flex items-center gap-2 text-xs font-semibold text-white/80"><span className="w-[4.5rem]">{n}</span><span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15"><span className="block h-full rounded-full bg-[#8fe3a4]" style={{ width: `${q * 100}%` }} /></span></div>)}
               </div>
-              {an ? <span className="shrink-0 text-sm font-bold text-[#ffb648]">✓ dabei</span>
-                : <button type="button" disabled={!hat && stand.taler < w.preis} className="shrink-0 rounded-lg px-3 font-bold disabled:opacity-50" style={{ minHeight: 48, minWidth: 84, touchAction: 'manipulation', background: hat ? 'rgba(255,255,255,.16)' : '#ffb648', color: hat ? '#fff' : '#17232a' }} onClick={() => (hat ? onNehmen(id) : onKauf(id))}>{hat ? 'Nehmen' : `${w.preis} Taler`}</button>}
+              {an ? <span className="w-24 shrink-0 text-center text-sm font-bold text-[#ffb648]">✓ dabei</span>
+                : <button type="button" disabled={!hat && stand.taler < w.preis} className="w-24 shrink-0 rounded-lg px-1 font-bold disabled:opacity-50" style={{ minHeight: 48, touchAction: 'manipulation', background: hat ? 'rgba(255,255,255,.16)' : '#ffb648', color: hat ? '#fff' : '#17232a' }} onClick={() => (hat ? onNehmen(id) : onKauf(id))}>{hat ? 'Nehmen' : `${w.preis} Taler`}</button>}
             </li>);
         })}
       </ul>
