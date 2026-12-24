@@ -4,7 +4,7 @@ import { noten, STUECKE, type Instrument, type Note, type Stueck } from './musik
  * Klang von LEAP CITY: alles gerechnet, keine Tondatei. `musik.ts` schreibt die Noten, hier werden sie gespielt — Trommeln aus
  * vorberechneten Proben, Tasten und Bass aus Schwingungen, darüber das Knistern einer Schallplatte.
  */
-type Laut = 'luft' | 'los' | 'laden' | 'feder' | 'gleiten' | 'stange' | 'schwung' | 'laub' | 'taler' | 'kauf' | 'essen' | 'huf' | 'rollen' | 'seite' | 'scratch' | 'turmuhr' | 'seil' | 'stampfer' | 'perfekt' | 'sprung' | 'landung' | 'schlag' | 'umgehauen' | 'aua' | 'ansage' | 'kern' | 'ring' | 'geschafft' | 'schade' | 'konter' | 'knopf' | 'platsch' | 'wand';
+type Laut = 'luft' | 'los' | 'laden' | 'feder' | 'gleiten' | 'stange' | 'schwung' | 'laub' | 'taler' | 'kauf' | 'essen' | 'huf' | 'rollen' | 'seite' | 'scratch' | 'turmuhr' | 'seil' | 'stampfer' | 'perfekt' | 'sprung' | 'landung' | 'schlag' | 'umgehauen' | 'aua' | 'ansage' | 'kern' | 'ring' | 'geschafft' | 'schade' | 'konter' | 'knopf' | 'platsch' | 'wand' | 'huepf' | 'punkt' | 'fuss' | 'abgang' | 'stoss' | 'kissen' | 'pfiff' | 'aufzug';
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
 export function klangBauen() {
@@ -54,6 +54,9 @@ export function klangBauen() {
   // Fahrtwind, Regen, Stimmengewirr und Brunnen laufen durch und werden nur lauter und leiser.
   const dauerton = (hz: number, q: number) => { const s = c.createBufferSource(); s.buffer = rausch; s.loop = true; s.loopEnd = 1.9; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = q; const g = gain(0, effekte); s.connect(f).connect(g); s.start(); return { f, g }; };
   const [wind, regen, stadt, brunnen] = [dauerton(500, 0.8), dauerton(3800, 0.4), dauerton(170, 0.7), dauerton(2300, 0.5)];
+  // Freilauf: ein Kranz aus Klicks, der sich mit dem Rad dreht; darunter rollen die Reifen.
+  const frei = (() => { const s = c.createBufferSource(); s.buffer = probe(1, (_t, i) => { const k = i % Math.floor(c.sampleRate / 26); return k < 90 ? (zufall() - 0.5) * Math.exp(-k / 22) * 1.5 : 0; }); s.loop = true; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 4300; f.Q.value = 1.1; const g = gain(0, effekte); s.connect(f).connect(g); s.start(); return { s, g }; })();
+  const reifen = dauerton(420, 0.6);
   // Gemurmel: Rauschen durch drei Vokalfilter, deren Lautstärke wie Silben zittert.
   const gemurmel = gain(0, effekte);
   for (const [hz, q, tempo] of [[430, 5, 3.1], [980, 7, 4.3], [620, 6, 2.3]] as const) { const s = c.createBufferSource(); s.buffer = rausch; s.loop = true; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = q; const g = gain(0.5, gemurmel); const l = c.createOscillator(); l.frequency.value = tempo; l.connect(gain(0.42, g.gain as unknown as AudioNode)); s.connect(f).connect(g); s.start(); l.start(); }
@@ -132,6 +135,15 @@ export function klangBauen() {
     schade: (t) => [5, 3, 0].forEach((n, i) => ton(effekte, midi(57 + n), t + i * 0.16, 0.4, 0.13, 'triangle')),
     konter: (t) => { zisch(effekte, t, 0.5, 0.2, 3000, 260, 0.8); ton(effekte, 1200, t, 0.4, 0.07, 'sine', 300); },
     knopf: (t) => ton(effekte, 620, t, 0.07, 0.08, 'triangle'),
+    // Reifen und Kette: ein kurzer, satter Schlag, das Klappern sagt, wie hart es war.
+    huepf: (t, k) => { zisch(effekte, t, 0.09, 0.16 + k * 0.12, 900, 340, 1.4); ton(effekte, 150, t, 0.1, 0.16 + k * 0.1, 'sine', 240 + k * 120); ton(effekte, 2300, t + 0.02, 0.03, 0.03, 'square'); },
+    punkt: (t, k) => { ton(effekte, 190, t, 0.12, 0.26 + k * 0.1, 'sine', 90); zisch(effekte, t, 0.05, 0.22, 1500, 500, 1.2); for (let i = 0; i < 3; i++) ton(effekte, 1700 + i * 310, t + 0.03 + i * 0.028, 0.03, 0.028, 'square'); ton(effekte, midi(84), t + 0.05, 0.22, 0.06, 'triangle'); },
+    fuss: (t) => { zisch(effekte, t, 0.12, 0.3, 800, 300, 1); ton(effekte, 330, t, 0.16, 0.14, 'triangle', 200); },
+    abgang: (t) => { zisch(effekte, t, 0.45, 0.35, 1100, 200, 0.7); ton(effekte, 110, t, 0.3, 0.34, 'sine', 40); for (let i = 0; i < 8; i++) ton(effekte, 1200 + ((i * 487) % 1500), t + 0.05 + i * 0.06, 0.05, 0.045, 'square'); },
+    stoss: (t, k) => { ton(effekte, 140, t, 0.14, 0.18 + k * 0.2, 'triangle', 60); for (let i = 0; i < 3; i++) ton(effekte, 1500 + i * 420, t + i * 0.022, 0.04, 0.03 + k * 0.03, 'square'); },
+    kissen: (t) => { zisch(effekte, t, 0.9, 0.4, 700, 180, 0.6); ton(effekte, 90, t, 0.4, 0.3, 'sine', 40); },
+    pfiff: (t) => { ton(effekte, 2350, t, 0.16, 0.05, 'square', 2480); ton(effekte, 2350, t + 0.2, 0.3, 0.05, 'square', 2420); },
+    aufzug: (t) => { ton(effekte, 90, t, 2.3, 0.09, 'sawtooth', 130); ton(effekte, 181, t, 2.3, 0.04, 'square', 262); zisch(effekte, t + 2.2, 0.2, 0.3, 900, 300, 1); },
     platsch: (t) => { zisch(effekte, t, 0.6, 0.4, 1400, 260, 0.5); ton(effekte, 200, t, 0.3, 0.16, 'sine', 60); },
   };
   let [hufUhr, vogelUhr] = [0, 0];
@@ -139,13 +151,16 @@ export function klangBauen() {
     an(name: Laut, k = 0) { if (c.state === 'running') L[name](c.currentTime + 0.005, k); },
     wecken() { if (c.state !== 'running') void c.resume(); },
     laut(m: number, e: number) { musik.gain.setTargetAtTime(m, c.currentTime, 0.1); effekte.gain.setTargetAtTime(e, c.currentTime, 0.1); },
-    lage(o: { tempo: number; schwung: number; luft: boolean; regen: number; hoehe: number; stumm: boolean; stueck: Stueck; nacht: boolean; /** Wie nah Leute, Brunnen und Kutschen sind, je 0 bis 1. */ leute: number; brunnen: number; kutsche: number }) {
+    lage(o: { tempo: number; schwung: number; luft: boolean; regen: number; hoehe: number; stumm: boolean; stueck: Stueck; nacht: boolean; /** Wie nah Leute, Brunnen und Kutschen sind, je 0 bis 1. */ leute: number; brunnen: number; kutsche: number; /** Auf dem Rad: Rolltempo am Boden, und ob Flo gerade tritt. */ roll?: number; tritt?: boolean }) {
       if (c.state !== 'running') return;
       const t = c.currentTime;
       const da = o.stumm ? 0 : 1;
       const w = o.luft ? da * Math.min(1, o.tempo / 45) : 0;
       wind.g.gain.setTargetAtTime(w * w * 0.5, t, 0.12); wind.f.frequency.setTargetAtTime(350 + w * 1300, t, 0.12);
       regen.g.gain.setTargetAtTime(da * o.regen * 0.055, t, 0.6);
+      const roll = da * (o.roll ?? 0);
+      frei.s.playbackRate.setTargetAtTime(Math.max(0.2, roll / 5.5), t, 0.08); frei.g.gain.setTargetAtTime(roll > 0.6 && !o.tritt ? 0.34 : 0, t, 0.03);
+      reifen.g.gain.setTargetAtTime(Math.min(1, roll / 13) * 0.12, t, 0.08); reifen.f.frequency.setTargetAtTime(260 + roll * 34, t, 0.1);
       stadt.g.gain.setTargetAtTime(da * 0.07 * Math.max(0.12, 1 - o.hoehe / 60), t, 0.5);
       brunnen.g.gain.setTargetAtTime(da * o.brunnen * 0.05, t, 0.4);
       gemurmel.gain.setTargetAtTime(da * o.leute * 0.2, t, 0.5);

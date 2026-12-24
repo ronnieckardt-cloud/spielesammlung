@@ -4,7 +4,8 @@ import { first } from './dinge';
 import { KAMPF_LEER, robosSetzen, type Kampf, type RoboArt } from './kampf';
 import { AUSSICHTEN, BUDEN, KUER_LANG, RENNEN, SEITEN, SPRUENGE, SZENEN, amBoden, aufDach, dachNahe, sprungSterne, strecke, type Kuerplatz, type Ort, type Sprung } from './orte';
 import { PERSONEN, personOrt, type PersonId } from './personen';
-import { haus, strahl } from './stadt';
+import { FUSS_MAX, sektionSterne, stelle, type Sektion } from './radorte';
+import { grund, haus, strahl } from './stadt';
 import { kuerSterne } from './tricks';
 
 /**
@@ -17,7 +18,7 @@ import { kuerSterne } from './tricks';
  */
 export type Wer = 'Flo' | 'Juno' | PersonId;
 export type Zeile = { wer: Wer; text: string };
-export type Lernen = 'laufen' | 'springen' | 'gross' | 'luftsprung' | 'wand' | 'wandsprung' | 'schlag' | 'ausweichen' | 'stampfer' | 'taler' | 'wurst' | 'eis' | 'stange' | 'seil' | 'feder' | 'seite' | 'trick';
+export type Lernen = 'laufen' | 'springen' | 'gross' | 'luftsprung' | 'wand' | 'wandsprung' | 'schlag' | 'ausweichen' | 'stampfer' | 'taler' | 'wurst' | 'eis' | 'stange' | 'seil' | 'feder' | 'seite' | 'trick' | 'radeln' | 'hopser' | 'punkt' | 'hinauf' | 'wheelie';
 export type Stufe =
   | { art: 'reden'; ziel: string; ort?: Ort; zeilen: Zeile[]; wahl?: { text: string; antwort: Zeile }[] }
   | { art: 'lernen'; ziel: string; tipp: string; was: Lernen; anzahl: number; orte?: Ort[] }
@@ -29,11 +30,12 @@ export type Stufe =
   | { art: 'retten'; ziel: string; von: Ort[]; nach: Ort; frist: number }
   | { art: 'sprung'; ziel: string; sprung: Sprung; sterne: number }
   | { art: 'kuer'; ziel: string; ort: Ort; dauer: number; marken: readonly [number, number, number] }
-  | { art: 'rollen'; ziel: string; nach: Ort; r: number; anzahl: number };
+  | { art: 'rollen'; ziel: string; nach: Ort; r: number; anzahl: number }
+  | { art: 'sektion'; ziel: string; sektion: Sektion; frist: number; sterne: number };
 export type Auftrag = { id: string; titel: string; start: Ort; xp: number; stufen: Stufe[]; danach?: Zeile[] };
 
-const z = (wer: Wer) => (text: string): Zeile => ({ wer, text });
-const [f, j, t, v, k, g, s, r, e] = [z('Flo'), z('Juno'), z('Tilda'), z('Vera'), z('Kolja'), z('Goethe'), z('Schiller'), z('Rosi'), z('Elli')];
+export const sagt = (wer: Wer) => (text: string): Zeile => ({ wer, text });
+const [f, j, t, v, k, g, s, r, e] = [sagt('Flo'), sagt('Juno'), sagt('Tilda'), sagt('Vera'), sagt('Kolja'), sagt('Goethe'), sagt('Schiller'), sagt('Rosi'), sagt('Elli')];
 const bude = (id: string): Ort => { const b = BUDEN.find((q) => q.id === id)!; return { x: b.x, y: b.y, z: b.z }; };
 const dach = (x: number, zz: number, mind = 90) => aufDach(dachNahe(x, zz, mind));
 const aufHaus = (name: string, dx = 0, dz = 0): Ort => { const h = haus(name); return { x: h.x + dx, y: first(h), z: h.z + dz }; };
@@ -172,12 +174,15 @@ export const sprungauftrag = (q: Sprung): Auftrag => ({ id: q.id, titel: q.name,
 export const rennauftrag = (r: (typeof RENNEN)[number]): Auftrag => ({ id: r.id, titel: r.name, start: r.start, xp: 40, stufen: [{ art: 'ringe', ziel: 'Durch alle Ringe!', ringe: r.ringe, frist: Math.round(r.gold * 1.9) }] });
 export const kuerauftrag = (q: Kuerplatz): Auftrag => ({ id: q.id, titel: q.name, start: q.ort, xp: 30, stufen: [{ art: 'kuer', ziel: 'Sammle Punkte mit Tricks', ort: q.ort, dauer: KUER_LANG, marken: q.marken }] });
 
+/** Eine Trial-Sektion oder eine Dachlinie: von Tor zu Tor, jeder Fuß am Boden zählt. */
+export const sektionauftrag = (q: Sektion): Auftrag => ({ id: q.id, titel: q.name, start: q.start, xp: 40, stufen: [{ art: 'sektion', ziel: q.oben ? 'Von First zu First bis ins Kissen' : 'Von Tor zu Tor', sektion: q, frist: q.frist, sterne: 1 }] });
+
 // --- Ablauf ---
-export type Lauf = { a: Auftrag; stufe: number; zahl: number; uhr: number; erledigt: number[]; welle: number; traegt: number | null; drohne: { s: number; x: number; y: number; z: number } | null; aktiv: boolean; /** Sprungprobe: gerade in der Luft, und der Abstand der letzten Landung zur Mitte. */ fliegt: boolean; d: number | null };
-export const laufAnfang = (a: Auftrag): Lauf => ({ a, stufe: 0, zahl: 0, uhr: 0, erledigt: [], welle: -1, traegt: null, drohne: null, aktiv: false, fliegt: false, d: null });
-export type Meldung = 'weiter' | 'geschafft' | 'gescheitert' | 'ring' | 'fund' | 'aufgenommen' | 'abgesetzt' | 'welle' | 'daneben' | null;
+export type Lauf = { a: Auftrag; stufe: number; zahl: number; uhr: number; erledigt: number[]; welle: number; traegt: number | null; drohne: { s: number; x: number; y: number; z: number } | null; aktiv: boolean; /** Sprungprobe: gerade in der Luft, und der Abstand der letzten Landung zur Mitte. */ fliegt: boolean; d: number | null; /** Trial: abgesetzte Füße. */ fuss: number };
+export const laufAnfang = (a: Auftrag): Lauf => ({ a, stufe: 0, zahl: 0, uhr: 0, erledigt: [], welle: -1, traegt: null, drohne: null, aktiv: false, fliegt: false, d: null, fuss: 0 });
+export type Meldung = 'weiter' | 'geschafft' | 'gescheitert' | 'ring' | 'fund' | 'aufgenommen' | 'abgesetzt' | 'welle' | 'daneben' | 'fuss' | 'zurueck' | null;
 /** Was in diesem Bild geschah. `seite` ist der Stand der gefundenen Seiten, `rollt` die Zahl der Dinge im Kreis. */
-export type Passiert = Partial<Record<Lernen, number>> & { rollt?: number; /** Punkte einer eben gezählten Kür, und ob noch eine offen ist. */ kuer?: number; offen?: boolean };
+export type Passiert = Partial<Record<Lernen, number>> & { rollt?: number; /** Punkte einer eben gezählten Kür, und ob noch eine offen ist. */ kuer?: number; offen?: boolean; /** Abgesetzte Füße und Abgänge in diesem Bild. */ fuss?: number; abgang?: number };
 const weit = (a: Ort, b: Ort) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 function naechste(l: Lauf, k0: Kampf): { l: Lauf; kampf: Kampf; meldung: Meldung } {
@@ -268,6 +273,25 @@ export function auftragTakt(alt: Lauf, h: Held, kampf: Kampf, p: Passiert, dt: n
       const n = naechste(l, kampf);
       return { ...n, l: { ...n.l, zahl: l.zahl } };
     }
+    case 'sektion': {
+      const q = s.sektion;
+      const t = q.tore[l.zahl]!;
+      const letztes = l.zahl === q.tore.length - 1;
+      if (h.modus === 'boden' && Math.hypot(h.x - t.x, h.z - t.z) < t.r && Math.abs(h.y - t.y) < 0.45) {
+        l.zahl += 1; l.aktiv = true;
+        if (!letztes) return { l, kampf, meldung: 'ring' };
+        if (sektionSterne(l.fuss) < s.sterne) return { l: nochmal(l), kampf, meldung: 'gescheitert' };
+        const n = naechste(l, kampf);
+        return n.meldung === 'geschafft' ? { ...n, l: { ...n.l, fuss: l.fuss, uhr: l.uhr } } : n;
+      }
+      // Zwischen den Toren ist der Boden tabu. Auf dem Dach gilt als unten, wer vom Steg gerutscht ist.
+      const von = stelle(q, l.zahl);
+      const unten = q.oben ? (letztes ? h.modus === 'boden' && h.y < t.y - 0.6 : h.y < Math.min(von.y, t.y) - 2.4) : l.zahl > 0 && h.modus === 'boden' && h.y < grund(h.x, h.z) + 0.3;
+      const mehr = (l.zahl > 0 || q.oben ? p.fuss ?? 0 : 0) + (unten ? 1 : 0);
+      l.fuss += mehr;
+      if (l.fuss >= FUSS_MAX) return { l: nochmal(l), kampf, meldung: 'gescheitert' };
+      return { l, kampf, meldung: unten ? 'zurueck' : mehr ? 'fuss' : null };
+    }
     case 'rollen': {
       const drin = p.rollt ?? 0;
       const mehr = drin > l.zahl;
@@ -305,6 +329,7 @@ export function zielOrte(l: Lauf): Ort[] {
     case 'sprung': return [l.fliegt || (l.aktiv && !l.fliegt) ? s.sprung.nach : s.sprung.von];
     case 'rollen': return [s.nach];
     case 'kuer': return [];
+    case 'sektion': return s.sektion.tore.slice(l.zahl, l.zahl + 1);
   }
 }
 /** Wer gerade wo auftritt: Wer in der Geschichte spricht, steht schon da, wenn man kommt, und bleibt noch einen Schritt lang. */

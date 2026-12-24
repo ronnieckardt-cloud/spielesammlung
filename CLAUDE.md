@@ -5049,13 +5049,13 @@ getestet: `raum.ts` (Grundrisse, Besetzung), `kraefte.ts`, `logik.ts`, `bot.ts`.
 
 ## LEAP CITY — Parkour durch Weimar (`src/leapcity/`)
 
-Offene Stadt in 3-D: Flo springt mit Federsohlen über Dächer, die Wände hoch und von First zu First. Eigener Bereich (`#/leapcity`), **kein**
+Offene Stadt in 3-D: Flo springt mit Federsohlen über Dächer, die Wände hoch und von First zu First, oder fährt Trial-Rad. Eigener Bereich (`#/leapcity`), **kein**
 `GameApi`-Spiel. Zehn Kapitel, 50 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, Rennen, kleine Ereignisse, 250 Taler, Kleiderschrank.
 
 **Weimar ist frei nachempfunden**, zusammengerückt und nicht maßstäblich, damit man von Dach zu Dach kommt. Goethe, Schiller, Anna Amalia
 und Liszt sind ausdrücklich **Darsteller**. Zitate sind gemeinfrei. Echte Marken gibt es nicht: Ronni nannte Fahrrad- und Schuhmarken,
 umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist eine stilisierte Figur, kein Porträt; das Foto liegt nirgends im Projekt.
-**Als Springer trägt Flo eine Basecap, nie einen Helm** (Test). Den Helm gibt es erst auf dem Trial-Rad.
+**Als Springer trägt Flo eine Basecap, nie einen Helm** (Test).
 
 | Datei | Zweck |
 |---|---|
@@ -5083,11 +5083,33 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 - Wer in einem Kapitel spricht, braucht einen `steckbrief`. Drei fehlten, und das Spiel wäre in Kapitel 2 stehen geblieben (Test).
 - Beim Reden rücken beide Figuren ins Bild (`partner`), in der Umkleide sucht sich die Kamera eine Richtung ohne Marktstand (`freieSicht`).
 - Links unten liegt nichts Antippbares: Dort läuft der Daumen.
-- **Nicht geprüft:** Bildrate auf einem echten iPad. Auf Stufe 0 rund 700.000 Dreiecke, 200 Aufrufe, etwa 8 ms Rechnung je Bild.
+- **Nicht geprüft:** Bildrate auf einem echten iPad. Auf Stufe 0 je nach Platz 450.000 bis 950.000 Dreiecke, 200 Aufrufe, etwa 8 ms Rechnung je Bild.
 - Prüfhaken: `__leapStart = { spiel, held, lauf, stufe, trick, tag, regen, uhr, stand, tafel … }`, `__leapSetze(q)`, `__leapStand()`, `__leapQualitaet`,
   `__leapInfo = {}`, `__leapNah`.
 
-**Als Nächstes gewünscht:** Flo auf dem Trial-Rad durch dieselbe Stadt, mit Helm, mehrere Räder, Vorgabe ein 20-Zoll-Rad mit orangen Bremsen.
+### Trial-Rad (dieselbe Stadt, zweite Geschichte)
+
+Sieben Kapitel mit Tilda, acht Trial-Sektionen, vier Dachlinien mit Bauaufzug, fünf Rennen, sechs Shows, 30 Ventilkappen, sechs Räder, Lacke und
+Helme. **Auf dem Rad immer Helm, zu Fuß immer Kappe.** Vorgabe ist ein 20-Zoll-Rad mit orangen Bremsen; Marken wie oben, eigener Name „LEAP“.
+
+| Datei | Zweck |
+|---|---|
+| `rad.ts` | Fahren, Hüpfen, Hinterrad, `radLandeOrt` — rein |
+| `radbau.ts`, `radorte.ts` | Sektionen, Dachlinien, Rampen; was es dort zu holen gibt — rein |
+| `raeder.ts`, `radgeschichte.ts` | Räder, Lacke, Helme; Kapitel — rein |
+| `radbot.ts`, `rad.test.ts` | Testfahrer: beweist jede Sektion, Linie, Strecke und Show |
+| `rad3d.ts`, `raddinge3d.ts`, `Garage.tsx` | Rad, Hindernisse, Werkstatt |
+
+- **Stehen und HÜPF halten zielt.** Der Stick schiebt dann den Ring, und Flo landet genau dort (Test: höchstens 20 cm daneben). Im Fahren ist
+  derselbe Knopf ein Hüpfer. Rot mit Kreuz heißt: Das geht nur mit einem Fuß am Boden.
+- Wer beide Daumen zugleich hebt, meint trotzdem den gezielten Sprung (`gezielt`, 170 ms).
+- In der Luft lenkt der Stick, er schiebt nicht. Sonst war Dauerhüpfen mit 70 km/h schneller als Fahren.
+- Eine Sektion: Tore der Reihe nach, jeder Fuß kostet einen Stern, beim fünften geht es von vorn los. Drei Sterne überall bringen den goldenen Floh.
+- **Jedes Tor hat mindestens acht verschiedene Absprünge, die sitzen** (`absprünge`). Neue Hindernisse erst mit dem Testfahrer prüfen: Zwei standen
+  im Weg von Sprungproben und Küren zu Fuß, das fand nur der Test.
+- Nur Flo hat Fingerglieder (`fingern` in `held3d.ts`), damit die Hände den Griff umfassen und der Zeigefinger am Bremshebel liegt.
+- Prüfhaken zusätzlich: `rad`, `hoch` (Dachlinie schon oben), `lauf: 'k1' … 'k7', 't-0' …, 'l-0' …, 'm-0' …, 'v-0' …`.
+- Echtzeit im Software-Browser gibt es nur ohne Zeichnen (`drawElements` und Verwandte leer ersetzen), dann lässt sich ein Kapitel durchfahren.
 
 ## Die gemalten Welten (`core/Kulisse.tsx`)
 

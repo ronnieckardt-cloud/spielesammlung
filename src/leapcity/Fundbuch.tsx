@@ -1,6 +1,7 @@
 import { AUSSICHTEN, BLAETTER, KUEREN, RENNEN, SEITEN, SPRUENGE } from './orte';
-import type { Stand } from './stand';
-import { TRICKARTEN, TRICKS } from './tricks';
+import { KAPPEN, LINIEN, RADRENNEN, RADSHOWS, SEKTIONEN } from './radorte';
+import { RADGEWINNE, type Stand } from './stand';
+import { RADTRICKS, TRICKARTEN, TRICKS } from './tricks';
 
 const Sterne = ({ n }: { n: number }) => <span aria-label={`${n} von 3 Sternen`} className="shrink-0 tracking-wider">{[1, 2, 3].map((i) => <span key={i} style={{ color: n >= i ? '#ffc94d' : 'rgba(255,255,255,.3)' }}>{n >= i ? '★' : '☆'}</span>)}</span>;
 /** Was Flo schon gefunden hat und wo der Rest steckt. Die Hinweise auf die Seiten sind kleine Rätsel zur Stadt. */
@@ -18,6 +19,26 @@ export function Fundbuch({ stand }: { stand: Stand }) {
         <ul className="mt-1.5">{TRICKARTEN.map((q) => <li key={q} className="flex justify-between gap-2"><span>{TRICKS[q].name}</span><span className="text-white/70">{TRICKS[q].wie}</span></li>)}</ul>
         <ul className="mt-2 border-t border-white/15 pt-1.5">{KUEREN.map((q) => <li key={q.id} className="flex justify-between gap-2"><span className="min-w-0 truncate">{q.name}</span><Sterne n={stand.kueren[q.id] ?? 0} /></li>)}</ul></section>
       <section className={kasten}><h3 className="text-lg font-black">Rennen</h3><ul className="mt-1">{RENNEN.map((q) => <li key={q.id} className="flex justify-between gap-2"><span className="min-w-0 truncate">{q.name} <span className="text-white/60">Gold ab {q.gold} s</span></span><Sterne n={stand.rennen[q.id] ?? 0} /></li>)}</ul></section>
+    </div>
+  );
+}
+
+/** Tildas Gästebuch: alles, was Flo auf dem Rad geschafft hat. */
+export function Gaestebuch({ stand }: { stand: Stand }) {
+  const r = stand.rad;
+  const kasten = 'rounded-xl bg-white/[.07] p-3';
+  const liste = (q: readonly { id: string; name: string }[], w: Record<string, number>, dazu?: (id: string) => string) => <ul className="mt-1">{q.map((s) => <li key={s.id} className="flex justify-between gap-2"><span className="min-w-0 truncate">{s.name} {dazu && <span className="text-white/60">{dazu(s.id)}</span>}</span><Sterne n={w[s.id] ?? 0} /></li>)}</ul>;
+  const stufen = ['', 'leicht', 'mittel', 'schwer'];
+  return (
+    <div className="flex flex-col gap-3">
+      <section className={kasten}><h3 className="text-lg font-black">Trial-Sektionen</h3><p className="text-white/80">Drei Sterne heißt: null Fehler. {RADGEWINNE.null.frei(r) ? 'Alle geschafft, der goldene Floh gehört dir.' : 'Wer das in allen acht schafft, gewinnt den goldenen Floh.'}</p>{liste(SEKTIONEN, r.sektionen, (id) => stufen[SEKTIONEN.find((q) => q.id === id)!.schwer]!)}</section>
+      <section className={kasten}><h3 className="text-lg font-black">Dachlinien</h3><p className="text-white/80">Der Bauaufzug bringt dich hinauf.</p>{liste(LINIEN, r.linien)}</section>
+      <section className={kasten}><h3 className="text-lg font-black">Radrennen</h3>{liste(RADRENNEN, r.rennen, (id) => `Gold ab ${RADRENNEN.find((q) => q.id === id)!.gold} s`)}</section>
+      <section className={kasten}><h3 className="text-lg font-black">Shows und Tricks</h3>
+        <p className="text-white/80">In der Luft: TRICK tippen, der Stick wählt. Auf dem Hinterrad bleibt der Punktetopf offen.{r.show > 0 && ` Deine beste Show: ${r.show.toLocaleString('de-DE')}.`}</p>
+        <ul className="mt-1.5">{TRICKARTEN.map((q) => <li key={q} className="flex justify-between gap-2"><span>{RADTRICKS[q].name}</span><span className="text-white/70">{RADTRICKS[q].wie}</span></li>)}</ul>
+        <div className="mt-2 border-t border-white/15 pt-1.5">{liste(RADSHOWS, r.shows)}</div></section>
+      <section className={kasten}><h3 className="text-lg font-black">Goldene Ventilkappen</h3><p className="text-white/80">{r.kappen.length} von {KAPPEN.length}. Sie liegen auf Kisten, Mauern und Autodächern. Der Stadtplan zeigt die in deiner Nähe.</p><div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-[#f2b632]" style={{ width: `${(r.kappen.length / KAPPEN.length) * 100}%` }} /></div></section>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { augenStoff, haarStoff, hautStoff, hosenStoff, hutStoff, oberStoff, ruck
 import { felder, netzAus, teilNetz, type Teil } from './mensch3d';
 import { naehen } from './werkstatt';
 import type { Outfit } from './kleider';
+import type { Radsitz } from './rad3d';
 import type { Uni } from './stoffe3d';
 
 /**
@@ -22,7 +23,7 @@ type Haltung = { rumpf: number; dreh: number; kopf: number; al: D3; ar: D3; bl: 
 const H = (o: Partial<Haltung>): Haltung => ({ rumpf: 0, dreh: 0, kopf: 0, al: [0, 0.14, -0.2], ar: [0, 0.14, -0.2], bl: [0, 0.05, 0.05], br: [0, 0.05, 0.05], tief: 0, kipp: 0, ...o });
 const FELDER = ['rumpf', 'dreh', 'kopf', 'tief', 'kipp'] as const;
 const GLIEDER = ['al', 'ar', 'bl', 'br'] as const;
-export type Zusatz = { schlag: number; schlagArt: number; ausweichen: number; traegt: boolean; aua: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null };
+export type Zusatz = { schlag: number; schlagArt: number; ausweichen: number; traegt: boolean; aua: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null; /** Auf dem Rad: wo Hände, Füße und Hüfte hingehören. */ sitz?: Radsitz | null };
 const HAUTTON = '#dba581';
 /** Größe der Figur und des Kopfes gegenüber dem erwachsenen Grundmaß: Kinder haben verhältnismäßig große Köpfe. */
 const GROESSE = 0.86;
@@ -35,6 +36,26 @@ const NETZE = new Map<string, THREE.BufferGeometry>();
 const leibVon = (o: Outfit): Leib => ({ ...FLO, oben: o.oben, unten: o.unten });
 const kennung = (teil: Teil, o: Outfit) => teil === 'hut' ? `hut-${o.kopf}` : teil === 'oben' || teil === 'hand' || teil === 'ruck' ? `${teil}-${o.oben}` : teil === 'unten' ? `unten-${o.unten}` : teil === 'schuh' ? `schuh-${o.hoch}` : teil;
 const wuensche = (o: Outfit) => ({ feder: true, hoch: o.hoch, ruck: !!o.rucksack, ...(o.kopf === 'haar' ? {} : { hut: o.kopf }) });
+/** So weit vom Handgelenk sitzen die drei Gelenke eines Fingers. */
+const FINGER = [0.086, 0.127, 0.152] as const;
+/** Verteilt die starren Finger der Hand auf ihre Glieder. Das Netz wird geteilt, darum nur einmal. */
+function fingern(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (g.userData['finger']) return g;
+  g.userData['finger'] = true;
+  const [ort, si, sw] = [g.attributes['position']!, g.attributes['skinIndex']!, g.attributes['skinWeight']!];
+  const s = (a: number, b: number, v: number) => { const q = Math.max(0, Math.min(1, (v - a) / (b - a))); return q * q * (3 - 2 * q); };
+  for (let i = 0; i < ort.count; i++) {
+    const [x, y, z] = [ort.getX(i), ort.getY(i), ort.getZ(i) - G.schulterZ];
+    const u = (Math.abs(x) - G.schulterX) * Math.SQRT1_2 - (y - G.schulterY) * Math.SQRT1_2 - G.oberarm - G.unterarm;
+    if (u < 0.076 || z > 0.041) continue;
+    const zeige = s(0.015, 0.023, z) > 0.5 ? 0 : 3;
+    const basis = KNOCHEN.length + (x > 0 ? 0 : 6) + zeige;
+    const [a, b, c] = [s(0.076, 0.098, u), s(0.119, 0.135, u), s(0.146, 0.158, u)];
+    si.setXYZW(i, x > 0 ? 9 : 19, basis, basis + 1, basis + 2);
+    sw.setXYZW(i, 1 - a, a * (1 - b), a * b * (1 - c), a * b * c);
+  }
+  return g;
+}
 function netzVon(teil: Teil, o: Outfit): THREE.BufferGeometry {
   const id = kennung(teil, o);
   const leib = leibVon(o);
@@ -65,7 +86,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
   const brust = gelenk(huefte, 0, G.brust - G.huefte, 0);
   const hals = gelenk(brust, 0, G.kopf - G.brust, 0);
   const kopf = gelenk(brust, 0, G.kopf - G.brust, 0);
-  const arm = (s: number) => { const [x, y] = [s * G.schulterX, G.schulterY - G.brust]; const h0 = gelenk(brust, x, y, G.schulterZ); const o = gelenk(brust, x, y, G.schulterZ); const h1 = gelenk(o, 0, -G.oberarm, 0); const u2 = gelenk(o, 0, -G.oberarm, 0); const h = gelenk(u2, 0, -G.unterarm, 0); return { h0, o, h1, u: u2, h }; };
+  const arm = (s: number) => { const [x, y] = [s * G.schulterX, G.schulterY - G.brust]; const h0 = gelenk(brust, x, y, G.schulterZ); const o = gelenk(brust, x, y, G.schulterZ); const h1 = gelenk(o, 0, -G.oberarm, 0); const u2 = gelenk(o, 0, -G.oberarm, 0); const h = gelenk(u2, 0, -G.unterarm, 0); const finger = [0, 1].map(() => { let wo: THREE.Object3D = h; return FINGER.map((y, i) => (wo = gelenk(wo, 0, i ? FINGER[i - 1]! - y : -y, 0))); }); return { h0, o, h1, u: u2, h, finger }; };
   const bein = (s: number) => { const [x, y] = [s * G.beinX, G.beinY - G.huefte]; const h0 = gelenk(huefte, x, y, 0); const o = gelenk(huefte, x, y, 0); const h1 = gelenk(o, 0, -G.oberschenkel, 0); const u2 = gelenk(o, 0, -G.oberschenkel, 0); const f = gelenk(u2, 0, -G.unterschenkel, 0); return { h0, o, h1, u: u2, f }; };
   const [ar, al, br, bl] = [arm(-1), arm(1), bein(-1), bein(1)];
   // Ruhehaltung: Arme 45 Grad abgespreizt. Hier entstehen die Bezugslagen der Knochen.
@@ -73,9 +94,11 @@ export function heldBauen(a: Outfit, u: Uni | null) {
   wurzel.updateMatrixWorld(true);
   const knochen: THREE.Object3D[] = [huefte, taille, brust, hals, kopf, al.h0, al.o, al.h1, al.u, al.h, bl.h0, bl.o, bl.h1, bl.u, bl.f, ar.h0, ar.o, ar.h1, ar.u, ar.h, br.h0, br.o, br.h1, br.u, br.f];
   if (knochen.length !== KNOCHEN.length) throw new Error('Skelett passt nicht zur Haut');
+  // Nur Flo hat Fingerglieder: erst der Zeigefinger (er liegt am Bremshebel), dann die drei anderen.
+  for (const q of [al, ar]) for (const f of q.finger) knochen.push(...f);
   const skelett = new THREE.Skeleton(knochen as THREE.Bone[], knochen.map((q) => q.matrixWorld.clone().invert()));
   const stoffe: THREE.MeshStandardMaterial[] = [];
-  const haut = (teil: Teil, m: THREE.MeshStandardMaterial) => { const n = new THREE.SkinnedMesh(netzVon(teil, a), merken(m)); n.bind(skelett, new THREE.Matrix4()); n.frustumCulled = false; n.castShadow = true; n.receiveShadow = true; wurzel.add(n); stoffe.push(m); return n; };
+  const haut = (teil: Teil, m: THREE.MeshStandardMaterial) => { const n = new THREE.SkinnedMesh(teil === 'hand' ? fingern(netzVon(teil, a)) : netzVon(teil, a), merken(m)); n.bind(skelett, new THREE.Matrix4()); n.frustumCulled = false; n.castShadow = true; n.receiveShadow = true; wurzel.add(n); stoffe.push(m); return n; };
 
   const haarton = a.kopf === 'haar' ? a.kopfton : '#6a472c';
   const gesicht = hautStoff(u, HAUTTON, haarton, { sprossen: 0.35, laecheln: 4.8, socke: '#f2f1ec' });
@@ -148,9 +171,94 @@ export function heldBauen(a: Outfit, u: Uni | null) {
   const nahe = { grip: new THREE.Mesh(merken(new THREE.CapsuleGeometry(0.018, 0.34, 4, 8).rotateZ(Math.PI / 2)), merken(new THREE.MeshStandardMaterial({ color: '#2b3034', roughness: 0.5 }))) };
   nahe.grip.visible = false; wurzel.add(nahe.grip);
 
+  /** Krümmt die Finger: 0 locker, 1 um einen Griff. Der Zeigefinger hat seinen eigenen Wert, auf dem Rad ruht er am Bremshebel. */
+  const greifen = (kraft: number, zeige: number) => { for (const [q, s] of [[al, 1], [ar, -1]] as const) q.finger.forEach((f, n) => { const k = n ? kraft : zeige; f[0]!.rotation.z = -s * k * 0.95; f[1]!.rotation.z = -s * k * 1.4; f[2]!.rotation.z = -s * k * 0.9; }); };
   /** Der Fuß bleibt am Boden flach, rollt beim Laufen über den Ballen ab und setzt mit der Ferse auf. */
   const fussWinkel = (b: D3, vh: number, seite: number) => { const flach = -(b[0] + b[2]); if (vh < 0.6) return Math.max(-0.5, Math.min(0.9, flach)); const s = Math.sin(phase) * seite; return Math.max(-0.45, Math.min(0.8, flach * 0.8 + (s < 0 ? 0.35 : -0.18) * Math.min(1, vh / 8))); };
+  // --- Auf dem Rad ---
+  const [r0, r1, r2, r3, r4, r5] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  /** So steil zeigt die Hand am Lenker nach unten. */
+  const [HS, HC] = [Math.sin(0.5), Math.cos(0.5)];
+  const [rm, rq, rq2] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Quaternion()];
+  /**
+   * Zwei Knochen von `von` nach `ziel` (beides in den Achsen des Elterngelenks), geknickt zur Seite `pol`. `beugt` ist +1 fürs Knie
+   * und −1 für den Ellbogen: So herum lassen sie sich biegen.
+   */
+  const strecken = (o: THREE.Object3D, u2: THREE.Object3D, von: THREE.Vector3, ziel: THREE.Vector3, l1: number, l2: number, pol: THREE.Vector3, beugt: 1 | -1) => {
+    r3.copy(ziel).sub(von);
+    const d = Math.min(l1 + l2 - 0.002, Math.max(Math.abs(l1 - l2) + 0.02, r3.length()));
+    r3.normalize();
+    const c = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
+    r4.copy(pol).addScaledVector(r3, -pol.dot(r3)).normalize();
+    // Oberer Knochen, dann der untere, beide als Richtungen
+    r5.copy(r3).multiplyScalar(c).addScaledVector(r4, Math.sqrt(Math.max(0, 1 - c * c)));
+    r4.copy(r3).multiplyScalar(d).addScaledVector(r5, -l1).normalize();
+    r3.crossVectors(r5, r4).normalize().multiplyScalar(beugt);
+    r5.negate();
+    rm.makeBasis(r3, r5, r4.clone().crossVectors(r3, r5));
+    o.quaternion.setFromRotationMatrix(rm);
+    u2.rotation.set(beugt * Math.acos(Math.max(-1, Math.min(1, -r5.dot(r4)))), 0, 0);
+  };
+  function sitzen(s: Radsitz, h: Held, uhr: number) {
+    const k = 1 / GROESSE;
+    wurzel.position.copy(s.ort); wurzel.quaternion.copy(s.dreh); wurzel.scale.setScalar(GROESSE);
+    const atem = Math.sin(uhr * 2) * 0.008;
+    const huf = r0.copy(s.huefte).multiplyScalar(k);
+    // Der Rumpf beugt sich genau so weit vor, dass die Arme fast gestreckt an den Griffen ankommen.
+    const griff = r1.copy(s.griffe[0]).add(s.griffe[1]).multiplyScalar(0.5 * k);
+    const breite = Math.abs(s.griffe[0].x - s.griffe[1].x) * 0.5 * k - G.schulterX;
+    const reich = (G.oberarm + G.unterarm + 0.05) * (h.modus === 'luft' ? 0.88 : 0.91);
+    let lehn = 0.35;
+    for (; lehn < 1.35; lehn += 0.03) { const y = huf.y + 0.1 + 0.36 * Math.cos(lehn); const zz = huf.z + 0.36 * Math.sin(lehn) + 0.02; if (Math.hypot(griff.y - y, griff.z - zz, breite) < reich) break; }
+    lehn += atem;
+    huefte.position.set(huf.x, huf.y, huf.z);
+    huefte.rotation.set(lehn * 0.42, 0, s.kipp * 0.5);
+    brust.rotation.set(lehn * 0.58, 0, s.kipp * 0.5);
+    kopf.rotation.set(-lehn * 0.78 - 0.05, 0, -s.kipp * 0.6);
+    kopf.position.y = G.kopf - G.brust - 0.03; kopf.scale.setScalar(KOPF); hals.scale.setScalar((1 + KOPF) / 2);
+    // Arme in den Achsen der Brust, Beine in denen der Hüfte
+    rq.copy(huefte.quaternion).multiply(brust.quaternion).invert();
+    [al, ar].forEach((q, i) => {
+      const seit = i ? -1 : 1;
+      q.o.position.set(seit * (G.schulterX - SCHMAL), G.schulterY - G.brust - 0.045, G.schulterZ + 0.02);
+      r2.copy(s.griffe[i]!).multiplyScalar(k).sub(huefte.position);
+      // Der Griff liegt quer unter den Fingerwurzeln, das Handgelenk also ein Stück dahinter und darüber.
+      r2.y += 0.074 * HS + 0.031 * HC; r2.z -= 0.074 * HC - 0.031 * HS; r2.x -= seit * 0.004;
+      r2.applyQuaternion(rq2.copy(huefte.quaternion).invert()).sub(brust.position).applyQuaternion(rq2.copy(brust.quaternion).invert());
+      strecken(q.o, q.u, q.o.position, r2, G.oberarm, G.unterarm, v2.set(seit * 0.85, 0.35, -0.5), -1);
+      // Handrücken nach oben, Finger über den Griff nach vorn unten
+      rq2.copy(rq).invert().multiply(q.o.quaternion).multiply(q.u.quaternion).invert();
+      v1.set(0, HS, -HC); v2.set(-seit, 0, 0);
+      rm.makeBasis(v0.crossVectors(v1, v2), v1, v2);
+      q.h.quaternion.setFromRotationMatrix(rm).premultiply(rq2);
+    });
+    greifen(1 - s.los.hand, 0.42 * (1 - s.los.hand));
+    [bl, br].forEach((q, i) => {
+      const seit = i ? -1 : 1;
+      r2.copy(s.pedale[i]!).multiplyScalar(k); r2.y += 0.098; r2.z -= 0.035; r2.x -= seit * 0.012;
+      r2.sub(huefte.position).applyQuaternion(rq2.copy(huefte.quaternion).invert());
+      strecken(q.o, q.u, q.o.position, r2, G.oberschenkel, G.unterschenkel, v2.set(seit * 0.34, 0.1, 1), 1);
+      rq2.copy(huefte.quaternion).multiply(q.o.quaternion).multiply(q.u.quaternion).invert();
+      q.f.quaternion.setFromAxisAngle(v3.set(1, 0, 0), h.modus === 'luft' ? 0.24 : 0.1).premultiply(rq2);
+    });
+    wurzel.updateMatrixWorld(true);
+    halb(taille, brust, QI); halb(hals, kopf, QI);
+    halb(al.h0, al.o, QL); halb(ar.h0, ar.o, QR); halb(al.h1, al.u, QI); halb(ar.h1, ar.u, QI);
+    for (const q of [bl, br]) { halb(q.h0, q.o, QI); halb(q.h1, q.u, QI); }
+  }
+  let sass = false;
+  let faust = 0.1;
   function stellen(h: Held, w: Zusatz, dt: number, uhr: number): void {
+    if (w.sitz) {
+      sitzen(w.sitz, h, uhr);
+      sass = true; erst = true; nahe.grip.visible = false;
+      gesicht.blink.value = (uhr + Math.sin(uhr * 0.31) * 0.8) % 3.7 < 0.16 ? 0.8 : 0;
+      sohle.emissiveIntensity = 0.25 + Math.max(0, h.ladung) * 2.6;
+      if (w.aua > 0 || rot) { rot = w.aua > 0; for (const m2 of stoffe) m2.emissive.setRGB(w.aua * 0.4, w.aua * 0.05, 0); }
+      return;
+    }
+    // Vom Rad gestiegen: Hände und Füße stehen wieder gerade am Gelenk.
+    if (sass) { sass = false; for (const q of [al, ar]) q.h.quaternion.identity(); for (const q of [bl, br]) q.f.quaternion.identity(); brust.quaternion.identity(); huefte.quaternion.identity(); }
     const vh = Math.hypot(h.vx, h.vz);
     let ziel: Haltung;
     let schnell = 13;
@@ -298,6 +406,8 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     gesicht.blink.value = bl0 < 0.16 ? Math.sin((bl0 / 0.16) * Math.PI) : h.modus === 'luft' && h.vy < -25 ? 0.35 : 0;
     const [bx, by] = [Math.sin(Math.floor(uhr * 0.9) * 12.9) * 0.16, Math.sin(Math.floor(uhr * 0.9) * 7.7) * 0.07];
     for (const q of augen) q.rotation.set(q.rotation.x + (by - q.rotation.x) * 0.4, q.rotation.y + (bx - q.rotation.y) * 0.4, 0);
+    // Im Lauf ballen sich die Hände halb, an Seil und Kante greifen sie zu.
+    { const f = h.modus === 'seil' || h.modus === 'stange' ? 0.9 : h.modus === 'boden' ? 0.12 + 0.5 * Math.min(1, Math.hypot(h.vx, h.vz) / 7) : 0.2; faust += (f - faust) * Math.min(1, 9 * dt); greifen(faust, faust * 0.85); }
     nahe.grip.visible = h.modus === 'seil';
     if (h.modus === 'seil') { wurzel.updateMatrixWorld(true); inv.copy(wurzel.matrixWorld).invert(); v0.setFromMatrixPosition(al.h.matrixWorld).add(v2.setFromMatrixPosition(ar.h.matrixWorld)).multiplyScalar(0.5).applyMatrix4(inv); nahe.grip.position.copy(v0); nahe.grip.position.y -= 0.02; }
     sohle.emissiveIntensity = 0.25 + lad * 2.6;

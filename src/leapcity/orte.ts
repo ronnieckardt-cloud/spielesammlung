@@ -109,7 +109,7 @@ export const SPRUENGE: readonly Sprung[] = ([
   ['Rittersprung', -141.56, 15.92, -80.1, -129.11, 14.6, -58.27],
   ['Am Graben', -151.13, 15.93, -232.35, -166.44, 16.19, -256.62],
   ['Theatergasse', -209.88, 18.03, 5.27, -191.07, 18.52, -16.05],
-  ['Wielands Satz', -298.69, 18.81, -93.3, -292.26, 17.51, -62.92],
+  ['Wielands Satz', -298.3, 18.95, -93.3, -292.26, 17.51, -62.92],
   ['Steubens Sprung', -208.17, 19.4, 129.59, -218.65, 18.46, 158.8],
   ['Der weite Weimarer', -32.39, 16.36, -185.22, -63.36, 15.92, -205.54],
 ] as const).map(([name, x, y, zz, x2, y2, z2], i) => ({ id: `s-${i}`, name, von: { x, y, z: zz }, nach: { x: x2, y: y2, z: z2 }, weit: Math.round(Math.hypot(x - x2, zz - z2)) }));
@@ -122,5 +122,5 @@ export const KUER_LANG = 40;
 export type Kuerplatz = { id: string; name: string; ort: Ort; marken: readonly [number, number, number] };
 export const KUEREN: readonly Kuerplatz[] = ([
   ['Marktkür', -8, -6, 11500], ['Goethe schaut zu', -271, -14, 10500], ['Frauenplan', -33, 202, 13000], ['Vor der Musikhochschule', 82, 48, 12500],
-  ['Schlosskür', 95, -102, 12000], ['Goetheplatz', -287, -162, 10500], ['Wielandkür', -135, 205, 12000], ['Park an der Ilm', 180, 60, 9000],
+  ['Schlosskür', 76, -103, 12000], ['Goetheplatz', -287, -162, 10500], ['Wielandkür', -135, 205, 12000], ['Park an der Ilm', 180, 60, 9000],
 ] as const).map(([name, x, zz, gold], i) => ({ id: `f-${i}`, name, ort: amBoden(x, zz), marken: [2500, 6500, gold] }));
