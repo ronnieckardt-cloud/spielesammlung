@@ -1,7 +1,7 @@
 import { sagt, type Auftrag } from './auftrag';
 import { amBoden, aufDach, dachNahe, strecke, type Ort } from './orte';
 import { WACHE, WACHE_FRAUENPLAN } from './personen';
-import { first } from './dinge';
+import { BOLZPLATZ, first } from './dinge';
 import { haus } from './stadt';
 
 /**
@@ -12,8 +12,11 @@ export type Fall = { id: string; name: string; text: string; auftrag: Auftrag };
 const [f, j, b, w] = [sagt('Flo'), sagt('Juno'), sagt('Brandt'), sagt('Wieland')];
 const dach = (x: number, z: number, mind = 90) => aufDach(dachNahe(x, z, mind));
 const oben = (name: string, dx = 0, dz = 0): Ort => { const h = haus(name); return { x: h.x + dx, y: first(h), z: h.z + dz }; };
-/** Wo die Banden stehen: am Herderplatz, zweimal in Weimar-West, in der Gerberstraße und hinter dem Atrium. */
-export const REVIERE = { herder: amBoden(-74, -188), west: amBoden(-660, -184), block: amBoden(-691, -369), gerber: amBoden(123, -323), atrium: amBoden(-45, -425) } as const;
+const [m, t] = [sagt('Mika'), sagt('Tilda')];
+const grill = amBoden(-638, -230);
+const RATHAUS = amBoden(-50, -35);
+/** Wo die Banden stehen: am Herderplatz, viermal in Weimar-West, zweimal an der Gerberstraße, hinter dem Atrium und vor der geklauten Bühne. */
+export const REVIERE = { herder: amBoden(-74, -188), west: amBoden(-660, -184), block: amBoden(-691, -369), gerber: amBoden(123, -323), atrium: amBoden(-45, -425), bolzplatz: amBoden(BOLZPLATZ.x, BOLZPLATZ.z), hinterhof: amBoden(-642, -420), hof: amBoden(130, -285), buehne: amBoden(92, -431) } as const;
 
 export const FAELLE: readonly Fall[] = [
   {
@@ -53,6 +56,48 @@ export const FAELLE: readonly Fall[] = [
         { art: 'reden', ziel: 'Nimm den Kopf', zeilen: [f('Da bist du ja. Mit einem grünen Iro aus Filz.'), w('Lass ihn dran.'), b('Nimm ihn ab.'), w('Schade.')] },
         { art: 'hin', ziel: 'Trag Juno zurück zum Frauenplan', ort: WACHE_FRAUENPLAN, nah: 5, traegt: 'kopf' },
         { art: 'reden', ziel: 'Übergib den Kopf', ort: WACHE_FRAUENPLAN, zeilen: [b('Heil. Kein Riss, nur ein bisschen grüner Filz hinterm Ohr.'), w('Das Museum will wissen, wer es war. Ich habe geschrieben: Kunstfreunde.'), j('Ich finde übrigens, sie sieht mir ähnlich.'), w('Sie sagt auch weniger.')] },
+      ],
+    },
+  },
+  {
+    id: 'f-bolzplatz', name: 'Der Platz gehört allen', text: 'Die Glatzen haben den Bolzplatz in Weimar-West besetzt. Bälle, Pokal und ein Chef, der rennt wie ein Stier',
+    auftrag: {
+      id: 'f-bolzplatz', titel: 'Der Platz gehört allen', start: amBoden(-625, -174), xp: 300,
+      stufen: [
+        { art: 'reden', ziel: 'Sprich mit Mika in Weimar-West', ort: amBoden(-625, -174), zeilen: [m('Flo! Gut, dass du da bist. Ich wohne hier um die Ecke.'), m('Heute sollte das Hofturnier sein, wie jedes Jahr. Und dann standen die da. Glatzen, Stiefel, zwei Hunde.'), m('Sie sagen, der Platz gehört jetzt ihnen. Und mitspielen darf nur, wer so aussieht wie sie.'), f('Das haben die doch gar nicht zu bestimmen.'), m('Eben. Die Bälle und den Pokal haben sie auch.'), j('Zuerst die Hunde. Die sind nicht böse, nur hungrig. Am Grill nebenan riecht es gut …')] },
+        { art: 'hin', ziel: 'Hol Bratwürste am Grill', ort: grill, nah: 5 },
+        { art: 'hin', ziel: 'Bring die Würste zum Bolzplatz, solange sie duften', ort: REVIERE.bolzplatz, nah: 17, frist: 50, traegt: 'wurst' },
+        { art: 'reden', ziel: 'Lock die Hunde weg', zeilen: [f('Na, ihr zwei? Schaut mal. Mit Senf.'), j('Sie wedeln! Einer hat sich schon auf den Rücken gelegt.'), sagt('Glatze')('He! Rambo! Bei Fuß! … Rambo?'), f('Der heißt jetzt Wurst. Und der Platz gehört allen.')] },
+        { art: 'rauferei', ziel: 'Hol den Bolzplatz zurück', ort: REVIERE.bolzplatz, truppen: [['glatze', 'glatze'], ['glatze', 'gangster', 'glatze']] },
+        { art: 'reden', ziel: 'Frag nach den Bällen', zeilen: [f('Wo sind die Bälle?'), sagt('Glatze')('Auf den Dächern. Wir … treffen das Tor nicht so gut.'), f('Und der Pokal?'), sagt('Glatze')('Den hat der Chef mit aufs Hochhaus genommen. Er schaut ihn gern an. Hat selbst nie einen gewonnen.')] },
+        { art: 'suchen', ziel: 'Hol die drei Bälle von den Dächern', orte: [dach(-627, -121), dach(-667, -84), dach(-706, -121)] },
+        { art: 'hin', ziel: 'Klettere aufs Hochhaus', ort: oben('Hochhaus West'), nah: 8 },
+        { art: 'reden', ziel: 'Schau dich auf dem Dach um', zeilen: [f('Der Pokal! Er steht einfach da, auf einem Campingstuhl.'), j('Flo, schau mal nach unten. In den Hinterhof. Der Große da winkt.'), f('Der winkt nicht. Der ballt die Faust.'), j('Wenn der losrennt, dann nur geradeaus. Spring zur Seite. Danach sieht er Sterne, und du bist dran.')] },
+        { art: 'rauferei', ziel: 'Stell den Chef im Hinterhof', ort: REVIERE.hinterhof, truppen: [['glatze', 'glatze'], ['chef', 'glatze']] },
+        { art: 'reden', ziel: 'Hör zu, was der Chef sagt', zeilen: [sagt('Chef')('Uff. Bin ich gegen ein Haus gelaufen?'), f('Fast. Warum macht ihr das?'), sagt('Chef')('Weil … ich wollte auch mal wo der Erste sein.'), f('Dann üb Elfmeter. Leute wegschicken ist kein Sport.')] },
+        { art: 'hin', ziel: 'Bring den Pokal zurück auf den Bolzplatz', ort: REVIERE.bolzplatz, nah: 5, traegt: 'pokal' },
+        { art: 'reden', ziel: 'Übergib den Pokal', ort: REVIERE.bolzplatz, zeilen: [m('Du hast ihn! Und alle drei Bälle!'), w('Wieland hier, Kripo. Wir haben fünf Herren mit Beulen aufgesammelt. Einer fragt, ob er mitspielen darf.'), m('Kennt er die Regel?'), sagt('Glatze')('Äh. Welche?'), m('Hier spielt jeder mit. Wirklich jeder.'), sagt('Glatze')('… Okay.'), m('Gut. Dann gehst du ins Tor.')] },
+      ],
+    },
+  },
+  {
+    id: 'f-dosen', name: 'Dreieinhalb Dosen', text: 'Die Rathausglocke ist stumm. Eine Punkband klaut sich ihre Bühne zusammen, und der Sänger macht Wellen',
+    auftrag: {
+      id: 'f-dosen', titel: 'Dreieinhalb Dosen', start: RATHAUS, xp: 300,
+      stufen: [
+        { art: 'reden', ziel: 'Sprich mit Tilda und den Kommissaren hinter dem Rathaus', ort: RATHAUS, zeilen: [t('Hör mal, Kind.'), f('Ich hör nichts.'), t('Eben! Es ist volle Stunde. Jemand hat den Klöppel aus der Rathausglocke geschraubt.'), b('Dazu fehlen: eine Pauke aus dem Theater, sechs Lautsprecher und ein lila Bettlaken.'), w('Das Bettlaken war meins.'), b('Quer über die Dächer liegt ein Kabel, das gestern noch nicht da war. Folg ihm.')] },
+        { art: 'ringe', ziel: 'Folge dem Kabel über die Dächer', ringe: strecke([[10, -40], [30, -110], [60, -200], [105, -262]], 34) },
+        { art: 'reden', ziel: 'Hör mal genau hin', zeilen: [f('Das Kabel geht in den Hof hinterm bunten Haus. Und da macht einer Krach.'), j('Das ist Musik, Flo.'), f('Bist du sicher?'), j('Nein.')] },
+        { art: 'rauferei', ziel: 'Frag die Punks im Hof nach dem Klöppel', ort: REVIERE.hof, truppen: [['punk', 'punk'], ['punk', 'punk', 'punk']] },
+        { art: 'reden', ziel: 'Hör zu, was sie sagen', zeilen: [sagt('Punk')('Stopp, stopp! Meine Haare! Wir sind eine Band. „Dreieinhalb Dosen“.'), f('Ihr seid zu fünft.'), sagt('Punk')('Mathe war nie so unser Ding. Heute ist unser erstes Konzert!'), f('Und der Klöppel?'), sagt('Punk')('Den hat der Trommler. Der übt damit. Der ist gerade … oh. Weg.')] },
+        { art: 'jagd', wer: 'punk', ziel: 'Hol den Trommler ein', weg: strecke([[100, -262], [60, -200], [30, -150], [-20, -170], [-70, -150], [-120, -170]]), tempo: 9.2 },
+        { art: 'reden', ziel: 'Nimm ihm den Klöppel ab', zeilen: [f('Hab dich! Und das ist … eine Salami?'), sagt('Punk')('Der Klöppel ist schon auf der Bühne! Hinterm Atrium. Um acht geht’s los. Volle Lautstärke!'), j('Sechs Lautsprecher, Flo. Da wackeln in der ganzen Stadt die Fenster. Zieh die Stecker!')] },
+        { art: 'suchen', ziel: 'Zieh die drei Stecker rings um die Bühne', orte: [amBoden(60, -425), amBoden(95, -458), amBoden(125, -438)], frist: 26 },
+        { art: 'reden', ziel: 'Achtung, da kommt jemand', zeilen: [sagt('Zoff')('WER HAT DEN STROM AUSGEMACHT?!'), f('Ich.'), sagt('Zoff')('Egal! Ich bin Zoff. Ich bin auch ohne Strom laut!'), j('Seine Wellen rollen über den Boden. Spring drüber, dann ran an ihn!')] },
+        { art: 'rauferei', ziel: 'Stell Zoff vor seiner Bühne', ort: REVIERE.buehne, truppen: [['punk', 'autonom', 'punk'], ['zoff', 'punk', 'punk']] },
+        { art: 'reden', ziel: 'Setz dich kurz dazu', zeilen: [sagt('Zoff')('Zwölfmal haben wir gefragt, ob wir irgendwo spielen dürfen. Zwölfmal: Nein, zu laut.'), f('Und dann klaut ihr und werft mit Flaschen?'), sagt('Zoff')('Na ja. Wenn man das so sagt, klingt es blöd.'), f('Klingt es. Gib mir den Klöppel. Und dann fragen wir ein dreizehntes Mal.')] },
+        { art: 'hin', ziel: 'Bring den Klöppel zurück zum Rathaus, bevor es acht schlagen soll', ort: RATHAUS, nah: 6, frist: 85, traegt: 'kloeppel' },
+        { art: 'reden', ziel: 'Übergib den Klöppel', ort: RATHAUS, zeilen: [t('Da ist er ja! Verbeult. Was haben die damit gemacht?'), f('Schlagzeug gespielt. Tilda, dürfen die mal am Markt auftreten? Mit eigenen Sachen?'), t('Von drei bis vier. Danach muss ich die Uhr aufziehen, und dazu brauche ich Ruhe.'), b('Wenn alles zurückgebracht ist. Alles.'), w('Das Bettlaken können sie behalten. Steht ihnen besser als mir.'), j('Und wer spielt mit dem halben?'), w('Ich habe mal Triangel gelernt.')] },
       ],
     },
   },
