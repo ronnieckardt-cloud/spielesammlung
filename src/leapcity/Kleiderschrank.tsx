@@ -54,7 +54,7 @@ export function Kleiderschrank({ stand, probe, onProbe, onNehmen, onZu, onPlatz 
           </button>); })}
       </div>
       <div className="flex shrink-0 items-center gap-2 p-3">
-        <button type="button" onClick={onZu} className="rounded-xl bg-white/10 px-5 font-bold" style={{ minHeight: 52 }}>Fertig</button>
+        <button type="button" data-pad="zu" onClick={onZu} className="rounded-xl bg-white/10 px-5 font-bold" style={{ minHeight: 52 }}>Fertig</button>
         {da ? <button type="button" disabled={an} onClick={() => onNehmen(q)} className="min-w-0 flex-1 rounded-xl px-3 font-bold disabled:opacity-60" style={{ minHeight: 52, background: an ? 'rgba(255,255,255,.12)' : '#ffb648', color: an ? '#fff' : '#17232a' }}>{an ? 'Hat Flo an' : 'Anziehen'}</button>
           : q.fuer ? <p className="min-w-0 flex-1 rounded-xl bg-white/10 px-3 py-2 text-[15px] leading-tight">🔒 {GEWINNE[q.fuer].text}</p>
             : <button type="button" disabled={fehlt > 0} onClick={() => onNehmen(q)} className="min-w-0 flex-1 rounded-xl px-3 font-bold disabled:opacity-60" style={{ minHeight: 52, background: fehlt > 0 ? 'rgba(255,255,255,.12)' : '#ffb648', color: fehlt > 0 ? '#fff' : '#17232a' }}>{fehlt > 0 ? `Dir fehlen ${fehlt} Taler` : `Kaufen für ${q.preis} Taler`}</button>}

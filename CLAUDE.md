@@ -5119,6 +5119,11 @@ Weimar-West, im Süden Villen, Schloss Belvedere und Orangerie (+27 m).
   Vorher steckte er bis zur Brust in den Ziegeln, obwohl die Bewegung stimmte.
 - Über dem Kopf kehrt sich das Abspreizen der Arme um (`ARM_AUF`), sonst greifen beide Hände an dieselbe Stelle wie an einem Seil.
 
+- **Controller** (`pad.ts` rein, `padmenue.ts` fürs Wandern durch Menüs): drückt im Spiel dieselben Tasten wie die Tastatur, damit es nur einen Weg in
+  die Bewegung gibt. Nichts auf L3 und R3, der SteelSeries Nimbus hat keine klickbaren Sticks. Neue Knöpfe im Menü sind von selbst erreichbar;
+  `data-pad="zu"` nimmt B, `data-haupt` ist die Vorauswahl. **Am echten Nimbus und iPad nicht geprüft.**
+- **Der Stadtplan** (`kartenblatt.ts`) zoomt mit zwei Fingern und schiebt mit einem, nur ein ruhiger Tipp setzt eine Marke.
+
 ### Bestellt von Ronni und Flo, noch nicht gebaut
 
 - **Kampf und Gegner kommen wieder**, aber nur in eigenen Missionen und Vierteln. Hieb- und Stichwaffen zum Kaufen (Zeichentrick), **nie Schusswaffen,
@@ -5133,7 +5138,6 @@ Weimar-West, im Süden Villen, Schloss Belvedere und Orangerie (+27 m).
   anderen und kann ihn herausfordern: Treffpunkt im Park, dann Rennen oder Trampolin-Salti. **Die Federsohlen sind dabei aus:** klassischer
   Parkour, von Mauer zu Mauer und Wand zu Wand. Beide setzen ein paar XP und Taler, der Sieger bekommt
   sie. Dafür braucht es eine Live-Verbindung (Supabase Realtime), und der Server muss Einsatz und Ergebnis verbuchen, nie die App.
-- Steuerung mit Controller (SteelSeries Nimbus, ohne klickbare Sticks) und Anordnung fürs iPad Pro 11 Zoll.
 
 ### Flos Gesicht
 
