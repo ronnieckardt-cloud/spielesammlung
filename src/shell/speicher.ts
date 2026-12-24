@@ -208,7 +208,7 @@ export function bestenlisteLoeschen(spielId?: string): void {
     // gelöscht sind, wäre derselbe Widerspruch wie beim Fortschritt.
     localStorage.removeItem(`${PRAEFIX}${LEVELSTAND}`);
     localStorage.removeItem(`${PRAEFIX}${PALMDRIVE}`);
-    localStorage.removeItem(`${PRAEFIX}${LEAPCITY}`);
+    // LEAP CITY bleibt ausdrücklich stehen: Das sind Wochen an Fortschritt, kein Punktestand, und dort gibt es „Neues Spiel“ mit Sicherung.
     // Ebenso die noch nicht abgeschickten Runden und alles, was vom Server
     // kam — sonst tauchen die gelöschten Werte gleich wieder auf.
     localStorage.removeItem(`${PRAEFIX}${AUSGANG}`);
@@ -317,6 +317,10 @@ export function leapCityLesen(): unknown {
 export function leapCitySchreiben(stand: unknown): void {
   schreiben(LEAPCITY, stand);
 }
+
+/** Wem der Spielstand auf diesem Gerät gehört. Meldet sich jemand anderes an, werden die beiden nicht vermischt. */
+export const leapCityBesitzer = (): string | null => { const q = lesen<unknown>(`${LEAPCITY}-besitzer`, null); return typeof q === 'string' ? q : null; };
+export const leapCityBesitzerSetzen = (id: string): void => schreiben(`${LEAPCITY}-besitzer`, id);
 
 const LEVELSTAND = 'levelstand';
 

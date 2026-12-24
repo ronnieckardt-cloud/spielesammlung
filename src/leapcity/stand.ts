@@ -34,12 +34,14 @@ export const SCHWEREN: readonly { name: string; text: string; zeit: number; tale
   { name: 'Schwer', text: 'Knappe Uhr, kein Landering. Über die Hälfte mehr Taler', zeit: 0.82, taler: 1.6, ring: false },
 ];
 export type Stand = {
+  /** Kennung dieses Durchgangs, welche Durchgänge er ersetzt, und wann zuletzt gespeichert wurde (siehe `sicherung.ts`). */
+  spiel: string; ersetzt: string[]; stempel: number;
   begonnen: boolean; geschichte: number; xp: number; taler: number; schwer: Schwere; blaetter: string[]; seiten: string[]; aussichten: string[]; rennen: Record<string, number>; spruenge: Record<string, number>; kueren: Record<string, number>; proben: string[]; lava: Record<string, number>; /** Medaillen auf den sechs Parcours. */ parcours: Record<string, number>; /** Gewonnene F-L-O-H-Duelle. */ duelle: string[]; heute: Heute; /** Beste einzelne Kür. */ kuer: number; ereignisse: number; gegessen: number;
   faehig: FaehigkeitId[]; besitz: string[]; an: Garderobe; /** Seit Flos neuem Aussehen 2: Sonst käme die alte Ausstattung nie wieder in Frage. */ look: 2; zeit: number; musik: number; effekte: number; blick: number; rad: Radstand;
 };
 /** Flos Ausstattung aus der ersten Fassung. */
 const ERSTE: Garderobe = { oben: 'o-tee', hose: 'h-weit', schuh: 's-weiss', kopf: 'k-cap', ruck: 'r-ohne' };
-export const STAND_NEU: Stand = { look: 2, begonnen: false, geschichte: 0, xp: 0, taler: 0, schwer: 1, blaetter: [], seiten: [], aussichten: [], rennen: {}, spruenge: {}, kueren: {}, proben: [], lava: {}, parcours: {}, duelle: [], heute: HEUTE_LEER, kuer: 0, ereignisse: 0, gegessen: 0, faehig: [], besitz: [], an: GARDEROBE_NEU, zeit: 0.32, musik: 0.6, effekte: 0.8, blick: 1, rad: RADSTAND_NEU };
+export const STAND_NEU: Stand = { spiel: 'erstes', ersetzt: [], stempel: 0, look: 2, begonnen: false, geschichte: 0, xp: 0, taler: 0, schwer: 1, blaetter: [], seiten: [], aussichten: [], rennen: {}, spruenge: {}, kueren: {}, proben: [], lava: {}, parcours: {}, duelle: [], heute: HEUTE_LEER, kuer: 0, ereignisse: 0, gegessen: 0, faehig: [], besitz: [], an: GARDEROBE_NEU, zeit: 0.32, musik: 0.6, effekte: 0.8, blick: 1, rad: RADSTAND_NEU };
 
 // --- Was man sich verdienen kann ---
 const zaehle = (r: Record<string, number>, ab: number) => Object.values(r).filter((n) => n >= ab).length;
@@ -99,7 +101,10 @@ export function standBereinigen(roh: unknown): Stand {
   const zahl = (n: unknown, bis: number, sonst: number) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(bis, n)) : sonst);
   const liste = (l: unknown, erlaubt: readonly string[]) => (Array.isArray(l) ? erlaubt.filter((id) => l.includes(id)) : []);
   const wertung = (o: unknown, ids: readonly string[]) => Object.fromEntries(ids.flatMap((id) => { const n = (o as Record<string, unknown> | undefined)?.[id]; return typeof n === 'number' && n >= 1 && n <= 3 ? [[id, Math.floor(n)]] : []; }));
+  const kennung = (w: unknown): w is string => typeof w === 'string' && /^[a-z0-9-]{1,40}$/.test(w);
   const s: Stand = {
+    // Stände von vor den Kennungen sind alle derselbe Durchgang: So finden zwei Geräte zusammen.
+    spiel: kennung(q.spiel) ? q.spiel : 'erstes', ersetzt: Array.isArray(q.ersetzt) ? q.ersetzt.filter(kennung).slice(-40) : [], stempel: zahl(q.stempel, 1e14, 0),
     look: 2, begonnen: q.begonnen === true, geschichte: Math.floor(zahl(q.geschichte, GESCHICHTE.length, 0)), xp: Math.floor(zahl(q.xp, 1e6, 0)), taler: Math.floor(zahl(q.taler, 1e6, 0)), schwer: Math.round(zahl(q.schwer, 2, 1)) as Schwere,
     blaetter: liste(q.blaetter, BLAETTER.map((k) => k.id)), seiten: liste(q.seiten, SEITEN.map((k) => k.id)), aussichten: liste(q.aussichten, AUSSICHTEN.map((k) => k.id)), rennen: wertung(q.rennen, RENNEN.map((r) => r.id)), spruenge: wertung(q.spruenge, SPRUENGE.map((r) => r.id)), kueren: wertung(q.kueren, KUEREN.map((r) => r.id)), proben: liste(q.proben, PROBEN.map((r) => r.id)), lava: wertung(q.lava, LAVA.map((r) => r.id)), parcours: wertung(q.parcours, PARCOURS.map((w) => w.id)), duelle: liste(q.duelle, RIVALEN.map((r) => r.id)), heute: heuteLesen(q.heute), kuer: Math.floor(zahl(q.kuer, 1e6, 0)),
     ereignisse: Math.floor(zahl(q.ereignisse, 1e6, 0)), gegessen: Math.floor(zahl(q.gegessen, 1e6, 0)), faehig: liste(q.faehig, FAEHIGKEITEN.map((f) => f.id)) as FaehigkeitId[], besitz: liste(q.besitz, KLEIDER.filter((k) => k.preis).map((k) => k.id)), an: { ...GARDEROBE_NEU },

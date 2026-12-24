@@ -92,7 +92,9 @@ function alsAdresse(name: string): string {
 }
 
 /** Ein Fehler, dessen Text einem Kind etwas sagt. */
-export class ServerFehler extends Error {}
+export class ServerFehler extends Error {
+  status = 0;
+}
 
 async function anfragen(pfad: string, optionen: RequestInit & { merkmal?: string } = {}) {
   const { merkmal, ...rest } = optionen;
@@ -116,7 +118,7 @@ async function anfragen(pfad: string, optionen: RequestInit & { merkmal?: string
     } catch {
       /* Antwort war kein JSON — dann bleibt es beim Statuscode. */
     }
-    throw new ServerFehler(text);
+    throw Object.assign(new ServerFehler(text), { status: antwort.status });
   }
   return antwort.status === 204 ? null : await antwort.json();
 }
@@ -214,14 +216,16 @@ async function eigenerName(sitzung: Sitzung): Promise<string | null> {
  * nie vor einer Fehlermeldung stehen, die es nicht auflösen kann.
  */
 export async function erneuern(sitzung: Sitzung): Promise<Sitzung | null> {
+  // Nur eine echte Ablehnung heißt „verloren“. Ist bloß das Netz weg oder der Server gestört, fliegt der Fehler weiter und die Sitzung bleibt.
   try {
     const roh = (await anfragen('/auth/v1/token?grant_type=refresh_token', {
       method: 'POST',
       body: JSON.stringify({ refresh_token: sitzung.erneuerungsmerkmal }),
     })) as Record<string, unknown>;
     return alsSitzung(roh, sitzung.name);
-  } catch {
-    return null;
+  } catch (e) {
+    if (e instanceof ServerFehler && (e.status === 400 || e.status === 401 || e.status === 403)) return null;
+    throw e;
   }
 }
 
@@ -394,4 +398,30 @@ export async function gesamtwertungHolen(sitzung: Sitzung): Promise<Gesamteintra
     siege: z.siege,
     ich: z.spieler === sitzung.benutzerId,
   }));
+}
+
+// ---------------------------------------------------------------------
+// Spielstände
+// ---------------------------------------------------------------------
+
+export type Serverstand = { gesichert: boolean; stand: unknown; fassung: number };
+
+/** Holt den Stand, der im Konto liegt, oder `null`, wenn es noch keinen gibt. */
+export async function spielstandHolen(sitzung: Sitzung, spiel: string): Promise<Serverstand | null> {
+  const q = (await anfragen(`/rest/v1/spiel_spielstand?spieler=eq.${sitzung.benutzerId}&spiel=eq.${spiel}&select=stand,fassung`, { merkmal: sitzung.zugriffsmerkmal })) as { stand: unknown; fassung: number }[];
+  return q[0] ? { gesichert: true, ...q[0] } : null;
+}
+
+/**
+ * Sichert nur, wenn wir den Stand kennen, der im Konto liegt (`fassung`). Sonst kommt der von dort zurück, und die App führt beide zusammen:
+ * So überschreibt ein altes Gerät nie ein neueres. `vorher` legt den bisherigen auf jeden Fall in den Verlauf.
+ */
+export async function spielstandSichern(sitzung: Sitzung, spiel: string, stand: unknown, fassung: number | null, vorher: boolean): Promise<Serverstand> {
+  const q = (await anfragen('/rest/v1/rpc/spiel_spielstand_sichern', { method: 'POST', merkmal: sitzung.zugriffsmerkmal, keepalive: true, body: JSON.stringify({ p_spiel: spiel, p_stand: stand, p_fassung: fassung, p_vorher: vorher }) })) as Serverstand[];
+  if (!q[0]) throw new ServerFehler('Keine Antwort');
+  return q[0];
+}
+
+export async function spielstandVerlauf(sitzung: Sitzung, spiel: string): Promise<{ stand: unknown; gesichert_am: string }[]> {
+  return (await anfragen(`/rest/v1/spiel_spielstand_verlauf?spieler=eq.${sitzung.benutzerId}&spiel=eq.${spiel}&select=stand,gesichert_am&order=gesichert_am.desc&limit=30`, { merkmal: sitzung.zugriffsmerkmal })) as { stand: unknown; gesichert_am: string }[];
 }

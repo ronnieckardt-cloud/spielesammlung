@@ -48,6 +48,8 @@ export default defineConfig({
   server: { port: 5180, strictPort: true },
   build: {
     rollupOptions: {
+      // Zwei Startseiten: die Sammlung und LEAP CITY für sich allein.
+      input: { index: 'index.html', leapcity: 'leapcity/index.html' },
       output: {
         /**
          * three.js bekommt einen eigenen Brocken mit sprechendem Namen.
