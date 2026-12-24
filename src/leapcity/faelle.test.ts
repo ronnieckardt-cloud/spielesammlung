@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { GESCHICHTE, ausDerBande, auftragTakt, laufAnfang, zurFlucht, type Lauf } from './auftrag';
+import { GESCHICHTE, LAUSCHT, ausDerBande, auftragTakt, laufAnfang, zurFlucht, type Lauf } from './auftrag';
 import { heldAmStart } from './bewegung';
 import { BOLZPLATZ, DINGE, baeumeNah, dingeNah } from './dinge';
 import { EXTRAS } from './extras';
-import { FAELLE, REVIERE } from './faelle';
+import { FAELLE, LAUSCHER, REVIERE } from './faelle';
 import { WERTE, kampfTakt, offen } from './gauner';
 import { steckbrief } from './personen';
 import { bodenHoehe, nahe } from './stadt';
@@ -28,7 +28,7 @@ describe('Fälle der Kommissare', () => {
       let [n, fertig] = [0, false];
       for (; n < 60000 && !fertig; n++) {
         const s = l.a.stufen[l.stufe]!;
-        if (s.art === 'hin' || s.art === 'rauferei') { if (!l.aktiv) h = platz(s.ort); }
+        if (s.art === 'hin' || s.art === 'rauferei' || s.art === 'schleichen') { if (!l.aktiv) h = platz(s.ort); }
         else if (s.art === 'suchen') h = platz(s.orte.find((_, i) => !l.erledigt.includes(i))!);
         else if (s.art === 'ringe') { const q = s.ringe[l.zahl]!; h = platz({ ...q, y: q.y - 1 }); }
         else if (s.art === 'jagd') { const d = l.drohne ?? s.weg[0]!; h = platz({ x: d.x, y: d.y, z: d.z }); }
@@ -59,6 +59,39 @@ describe('Fälle der Kommissare', () => {
     expect(standBereinigen({ ...STAND_NEU, waffe: 'degen' }).waffe).toBe('faust');
     const v = verschmelzen({ ...a, stempel: 2 }, { ...STAND_NEU, begonnen: true, waffen: ['stab'], stempel: 1 });
     expect(v.faelle).toEqual(['f-kunstraub']); expect([...v.waffen].sort()).toEqual(['pfanne', 'stab']);
+  });
+});
+describe('Schleichen', () => {
+  const s = FAELLE.find((q) => q.id === 'f-psst')!.auftrag.stufen.find((q) => q.art === 'schleichen')!;
+  if (s.art !== 'schleichen') throw new Error('fehlt');
+  const a = { ...FAELLE[0]!.auftrag, stufen: [s, s] };
+  /** Geht mit festem Tempo über die Wegpunkte bis zur Kiste. */
+  const gang = (tempo: number, punkte: readonly (readonly [number, number])[], dt = 1 / 60) => {
+    let l = laufAnfang(a); let h = platz(s.von); let laut = 0;
+    for (const [x, z] of [...punkte, [s.ort.x, s.ort.z] as const]) for (let i = 0; i < 9000; i++) {
+      const d = Math.hypot(x - h.x, z - h.z); if (d < 0.3) break;
+      const [vx, vz] = [((x - h.x) / d) * tempo, ((z - h.z) / d) * tempo];
+      h = { ...h, vx, vz, x: h.x + vx * dt, z: h.z + vz * dt }; h.y = bodenHoehe(h.x, h.z, h.y + 0.6);
+      expect(nahe(h.x, h.z, 0.3), `Haus im Weg bei ${h.x.toFixed(0)}, ${h.z.toFixed(0)}`).toHaveLength(0);
+      const q = auftragTakt(l, h, {}, dt); l = q.l; laut = Math.max(laut, l.d ?? 0);
+      if (q.meldung) return { m: q.meldung, laut };
+    }
+    return { m: null, laut };
+  };
+  it('gelingt, wer langsam geht, und nicht dem, der rennt', () => {
+    expect(gang(3.8, [])).toEqual({ m: 'weiter', laut: 0 });
+    for (const dt of [1 / 30, 1 / 60, 1 / 120]) expect(gang(10, [], dt).m).toBe('gescheitert');
+    expect(gang(6, []).m).toBe('gescheitert');
+  });
+  it('fängt außer Hörweite an, und keiner steht im Weg oder in einer Wand', () => {
+    for (const o of LAUSCHER) { expect(Math.hypot(o.x - s.von.x, o.z - s.von.z)).toBeGreaterThan(LAUSCHT + 3); expect(Math.hypot(o.x - s.ort.x, o.z - s.ort.z)).toBeGreaterThan(8); expect(nahe(o.x, o.z, 0.5)).toHaveLength(0); expect(dingeNah(o.x, o.z, 0.5)).toHaveLength(0); expect(baeumeNah(o.x, o.z, 1)).toHaveLength(0); }
+    expect(nahe(s.ort.x, s.ort.z, 0.6)).toHaveLength(0); expect(dingeNah(s.ort.x, s.ort.z, 0.6)).toHaveLength(0);
+  });
+  it('vergisst Lärm, wenn man stehen bleibt, und hört eine harte Landung', () => {
+    const da = platz({ x: LAUSCHER[0]!.x + 4, y: LAUSCHER[0]!.y, z: LAUSCHER[0]!.z });
+    let l = auftragTakt({ ...laufAnfang(a), d: 0.8 }, da, {}, 0.5).l; expect(l.d!).toBeLessThan(0.8);
+    l = auftragTakt(laufAnfang(a), { ...da, modus: 'luft' }, {}, 0.016).l; expect(l.d).toBe(0);
+    expect(auftragTakt(l, da, {}, 0.016).l.d!).toBeGreaterThan(0.2);
   });
 });
 describe('Bolzplatz und Bühne', () => {

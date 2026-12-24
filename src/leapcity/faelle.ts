@@ -2,6 +2,7 @@ import { sagt, type Auftrag } from './auftrag';
 import { amBoden, aufDach, dachNahe, strecke, type Ort } from './orte';
 import { WACHE, WACHE_FRAUENPLAN } from './personen';
 import { BOLZPLATZ, first } from './dinge';
+import { TRESEN } from './hausmission';
 import { haus } from './stadt';
 
 /**
@@ -14,9 +15,15 @@ const dach = (x: number, z: number, mind = 90) => aufDach(dachNahe(x, z, mind));
 const oben = (name: string, dx = 0, dz = 0): Ort => { const h = haus(name); return { x: h.x + dx, y: first(h), z: h.z + dz }; };
 const [m, t] = [sagt('Mika'), sagt('Tilda')];
 const grill = amBoden(-638, -230);
+const [aa, ps, sch] = [sagt('Anna Amalia'), sagt('Psst'), sagt('Kapuze')];
+const BUECHER = amBoden(92, 36);
 const RATHAUS = amBoden(-50, -35);
-/** Wo die Banden stehen: am Herderplatz, viermal in Weimar-West, zweimal an der Gerberstraße, hinter dem Atrium und vor der geklauten Bühne. */
-export const REVIERE = { herder: amBoden(-74, -188), west: amBoden(-660, -184), block: amBoden(-691, -369), gerber: amBoden(123, -323), atrium: amBoden(-45, -425), bolzplatz: amBoden(BOLZPLATZ.x, BOLZPLATZ.z), hinterhof: amBoden(-642, -420), hof: amBoden(130, -285), buehne: amBoden(92, -431) } as const;
+/** Wo die Banden stehen: am Herderplatz, viermal in Weimar-West, zweimal an der Gerberstraße, hinter dem Atrium, vor der geklauten Bühne, im Park und vor der Orangerie. */
+export const REVIERE = { herder: amBoden(-74, -188), west: amBoden(-660, -184), block: amBoden(-691, -369), gerber: amBoden(123, -323), atrium: amBoden(-45, -425), bolzplatz: amBoden(BOLZPLATZ.x, BOLZPLATZ.z), hinterhof: amBoden(-642, -420), hof: amBoden(130, -285), buehne: amBoden(92, -431), park: amBoden(142, 162), orangerie: amBoden(-4, 724) } as const;
+
+/** Rings um die Orangerie: Hier fängt das Schleichen an, und da stehen die, die lauschen. */
+const SCHLEICHWEG = amBoden(-4, 752);
+export const LAUSCHER: readonly Ort[] = [amBoden(-12, 728), amBoden(5, 718), amBoden(-11, 705), amBoden(6, 697)];
 
 export const FAELLE: readonly Fall[] = [
   {
@@ -49,7 +56,7 @@ export const FAELLE: readonly Fall[] = [
         { art: 'hin', ziel: 'Geh in die Gerberstraße', ort: REVIERE.gerber, nah: 24 },
         { art: 'rauferei', ziel: 'Frag nett. Und spring, wenn Flaschen fliegen', ort: REVIERE.gerber, truppen: [['punk', 'punk'], ['punk', 'autonom', 'punk']] },
         { art: 'reden', ziel: 'Hör zu, was sie sagen', zeilen: [sagt('Punk')('Is ja gut! Wir wollten ihr nur eine Frisur verpassen. Einen Iro. Stand ihr!'), f('Und wo ist sie jetzt?'), sagt('Punk')('Geklaut! Von so Leuten ganz in Schwarz. Die reden nie. Voll unheimlich.'), j('Da rennt einer! Auf dem Dach, mit etwas Großem unterm Arm!')] },
-        { art: 'jagd', wer: 'autonom', ziel: 'Hol den Schwarzen auf dem Dach ein', weg: strecke([[110, -270], [60, -230], [20, -170], [-40, -150], [-100, -170], [-180, -120]]), tempo: 9.4 },
+        { art: 'jagd', wer: 'autonom', ziel: 'Hol den mit der Kapuze auf dem Dach ein', weg: strecke([[110, -270], [60, -230], [20, -170], [-40, -150], [-100, -170], [-180, -120]]), tempo: 9.4 },
         { art: 'reden', ziel: 'Schau nach, was er verloren hat', zeilen: [f('Mist, das war nur sein Rucksack. Aber hier steckt ein Zettel: „Übergabe hinterm Atrium. Nicht reden.“'), j('Das Atrium ist das große Einkaufshaus im Norden. Los!')] },
         { art: 'hin', ziel: 'Schleich dich hinter das Atrium', ort: REVIERE.atrium, nah: 24 },
         { art: 'rauferei', ziel: 'Stör die Übergabe', ort: REVIERE.atrium, truppen: [['autonom', 'autonom', 'autonom'], ['autonom', 'glatze', 'hund', 'autonom'], ['glatze', 'autonom', 'punk', 'autonom']] },
@@ -98,6 +105,28 @@ export const FAELLE: readonly Fall[] = [
         { art: 'reden', ziel: 'Setz dich kurz dazu', zeilen: [sagt('Zoff')('Zwölfmal haben wir gefragt, ob wir irgendwo spielen dürfen. Zwölfmal: Nein, zu laut.'), f('Und dann klaut ihr und werft mit Flaschen?'), sagt('Zoff')('Na ja. Wenn man das so sagt, klingt es blöd.'), f('Klingt es. Gib mir den Klöppel. Und dann fragen wir ein dreizehntes Mal.')] },
         { art: 'hin', ziel: 'Bring den Klöppel zurück zum Rathaus, bevor es acht schlagen soll', ort: RATHAUS, nah: 6, frist: 85, traegt: 'kloeppel' },
         { art: 'reden', ziel: 'Übergib den Klöppel', ort: RATHAUS, zeilen: [t('Da ist er ja! Verbeult. Was haben die damit gemacht?'), f('Schlagzeug gespielt. Tilda, dürfen die mal am Markt auftreten? Mit eigenen Sachen?'), t('Von drei bis vier. Danach muss ich die Uhr aufziehen, und dazu brauche ich Ruhe.'), b('Wenn alles zurückgebracht ist. Alles.'), w('Das Bettlaken können sie behalten. Steht ihnen besser als mir.'), j('Und wer spielt mit dem halben?'), w('Ich habe mal Triangel gelernt.')] },
+      ],
+    },
+  },
+  {
+    id: 'f-psst', name: 'Über allen Gipfeln', text: 'Goethes leisestes Gedicht ist weg. Rätselzettel, Schleichen und ein Dieb, dem alles zu laut ist',
+    auftrag: {
+      id: 'f-psst', titel: 'Über allen Gipfeln', start: BUECHER, xp: 320,
+      stufen: [
+        { art: 'reden', ziel: 'Sprich mit den Kommissaren vor der Bibliothek', ort: BUECHER, zeilen: [b('Leise, Flo. Aus der Bibliothek fehlt eine Mappe. Darin liegt eine alte Abschrift von Goethes berühmtestem Gedicht.'), f('Ist das so lang wie der Zauberlehrling?'), w('Acht Zeilen. Eine davon hat nur zwei Wörter.'), b('Und nicht nur das. In der ganzen Stadt fehlen Fahrradklingeln, Wecker und Rosis Kochlöffel.'), w('Alles, was Krach macht. Meine Trillerpfeife auch.'), b('Der Dieb hat Zettel verloren, als er über die Dächer ist. Such sie.')] },
+        { art: 'suchen', ziel: 'Such die drei Zettel auf den Dächern', orte: [dach(60, 10), dach(30, 70), dach(80, 100)] },
+        { art: 'reden', ziel: 'Lies die Zettel', zeilen: [f('Auf dem ersten steht: „Über allen Gipfeln ist Ruh.“ Auf dem zweiten: „Zu laut!!!“ Mit drei Ausrufezeichen.'), f('Und auf dem dritten: „Treffen im Park. Mund halten.“'), j('Da stehen wirklich welche. Ganz in Schwarz. Sie spielen Karten, aber keiner sagt ein Wort.')] },
+        { art: 'rauferei', ziel: 'Stör die stille Runde im Park', ort: REVIERE.park, truppen: [['autonom', 'autonom'], ['autonom', 'autonom', 'hund', 'autonom']] },
+        { art: 'reden', ziel: 'Frag, wo die Mappe ist', zeilen: [f('Wo ist die Mappe?'), sch('…'), f('Du darfst ruhig reden.'), sch('… (Er schreibt etwas auf einen Zettel.)'), f('„In allen Wipfeln spürest du kaum einen Hauch.“ Toll. Noch ein Rätsel.'), j('Wipfel sind die Spitzen von Bäumen. Und im Süden steht ein Haus, das nach Bäumen heißt. Nach ziemlich hohen!')] },
+        { art: 'hin', ziel: '„In allen Wipfeln …“ Welches Haus heißt nach hohen Bäumen?', ort: oben('Haus Hohe Pappeln'), nah: 8, raet: 45 },
+        { art: 'reden', ziel: 'Schau dich vom Dach aus um', zeilen: [f('Haus Hohe Pappeln! Und hier klebt der nächste Zettel: „Die Vögelein schweigen im Walde.“'), j('Hör mal. Hier singt wirklich kein Vogel.'), f('Weil im Süden einer mit Ohrenschützern steht und sie verscheucht. Hinter Schloss Belvedere, bei den Orangenbäumen.'), j('Die Orangerie! Da stehen Wachen, und die lauschen. Du musst schleichen. Langsam gehen, nicht rennen. Oder du nimmst die Dächer.')] },
+        { art: 'hin', ziel: 'Auf zur Orangerie von Belvedere', ort: SCHLEICHWEG, nah: 7 },
+        { art: 'schleichen', ziel: 'Schleich dich zur Kiste in der Orangerie', von: SCHLEICHWEG, ort: amBoden(-2, 686), nah: 2.6, lauscher: LAUSCHER },
+        { art: 'reden', ziel: 'Mach die Kiste auf', zeilen: [f('Geschafft. So. Ganz leise den Deckel auf …'), f('Klingeln. Hunderte Fahrradklingeln. Und ganz unten die Mappe.'), j('Flo. Nicht. Anstoßen.'), f('KLING!'), ps('Wer … macht … hier … KRACH?'), j('Er flüstert sogar, wenn er schreit! Pass auf: Er verschwindet in einer Wolke und steht plötzlich neben dir. Spring sofort weg!')] },
+        { art: 'rauferei', ziel: 'Stell Psst vor der Orangerie', ort: REVIERE.orangerie, truppen: [['autonom', 'autonom', 'autonom'], ['psst', 'autonom', 'autonom']] },
+        { art: 'reden', ziel: 'Hör zu, was er flüstert', zeilen: [ps('Ich wollte doch nur, dass es einmal still ist.'), f('Und deshalb klaust du der ganzen Stadt die Klingeln?'), ps('Ich wohne über einer Punkband.'), f('… Oh.'), ps('Dreieinhalb Dosen. Jede Nacht. Dann las ich das Gedicht: Über allen Gipfeln ist Ruh. Und ich dachte: Da will ich hin.'), f('Ich kenne einen Ort, da ist es immer still. Aber die Mappe kommt mit, und die Klingeln gehen zurück. Alle.')] },
+        { art: 'hin', ziel: 'Bring die Mappe in den Saal der Bibliothek', ort: TRESEN, nah: 3.5, traegt: 'mappe' },
+        { art: 'reden', ziel: 'Übergib die Mappe', ort: TRESEN, zeilen: [aa('Da ist sie ja! Goethe schrieb das Gedicht 1780 mit Bleistift an die Wand einer Holzhütte, auf einem Berg bei Ilmenau.'), f('An die Wand? Hat er Ärger bekommen?'), aa('Er war Minister. Da traut sich keiner. Hör zu, so geht es aus:'), aa('„Die Vögelein schweigen im Walde. Warte nur, balde ruhest du auch.“'), f('Das ist schön. Und wirklich leise.'), aa('Der Herr mit den Ohrenschützern hat gefragt, ob er hier Bücher sortieren darf. Unter Aufsicht. Er war glücklich.'), w('(flüstert) Bekomme ich jetzt meine Trillerpfeife wieder?'), aa('Psst!')] },
       ],
     },
   },

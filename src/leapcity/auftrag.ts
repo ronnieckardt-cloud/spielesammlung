@@ -21,8 +21,8 @@ import { kuerSterne } from './tricks';
  * einzige dunkle Nacht schenken. Doch die Zeitschalter, die sie rief, wird sie nun nicht los. In der Geschichte wird nie gekämpft: Flo
  * klettert, springt und ist schneller da. Gerauft wird nur in den Fällen der Kommissarin (`faelle.ts`).
  */
-export type Bande = 'Gangster' | 'Punk' | 'Glatze' | 'Chef' | 'Zoff';
-const BANDE: readonly string[] = ['Gangster', 'Punk', 'Glatze', 'Chef', 'Zoff'] satisfies Bande[];
+export type Bande = 'Gangster' | 'Punk' | 'Glatze' | 'Chef' | 'Zoff' | 'Psst' | 'Kapuze';
+const BANDE: readonly string[] = ['Gangster', 'Punk', 'Glatze', 'Chef', 'Zoff', 'Psst', 'Kapuze'] satisfies Bande[];
 export const ausDerBande = (w: string): w is Bande => BANDE.includes(w);
 export type Wer = 'Flo' | 'Juno' | /** Jemand aus der Bande, der gerade hingesetzt wurde. */ Bande | PersonId;
 export type Zeile = { wer: Wer; text: string };
@@ -30,7 +30,7 @@ export type Lernen = 'laufen' | 'springen' | 'gross' | 'luftsprung' | 'wand' | '
 export type Stufe =
   | { art: 'reden'; ziel: string; ort?: Ort; zeilen: Zeile[]; wahl?: { text: string; antwort: Zeile }[] }
   | { art: 'lernen'; ziel: string; tipp: string; was: Lernen; anzahl: number; orte?: Ort[] }
-  | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; /** Ein Rätsel: So viele Sekunden lang zeigt kein Licht, wo es hingeht. */ raet?: number; traegt?: 'eis' | 'wurst' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' }
+  | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; /** Ein Rätsel: So viele Sekunden lang zeigt kein Licht, wo es hingeht. */ raet?: number; traegt?: 'eis' | 'wurst' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | 'mappe' }
   | { art: 'ringe'; ziel: string; ringe: Ort[]; frist?: number }
   | { art: 'suchen'; ziel: string; orte: Ort[]; /** Läuft ab dem ersten Fund. */ frist?: number }
   | { art: 'jagd'; ziel: string; weg: Ort[]; tempo: number; /** Wer flüchtet. Ohne Angabe ist es Veras Drohne. */ wer?: GanoveId }
@@ -45,6 +45,8 @@ export type Stufe =
   | { art: 'duell'; ziel: string; rivale: Rivale }
   | { art: 'zuruf'; ziel: string; zuruf: Zuruf }
   /** Eine Rauferei: Truppe um Truppe, bis keiner mehr steht. */
+  /** Schleichen: Wer in der Nähe eines Lauschers rennt oder hart landet, macht Lärm. Ist das Maß voll, geht es bei `von` weiter. */
+  | { art: 'schleichen'; ziel: string; von: Ort; ort: Ort; nah: number; lauscher: readonly Ort[] }
   | { art: 'rauferei'; ziel: string; ort: Ort; truppen: readonly (readonly GegnerArt[])[] };
 export type Auftrag = { id: string; titel: string; start: Ort; xp: number; stufen: Stufe[]; danach?: Zeile[] };
 
@@ -213,6 +215,9 @@ function naechste(l: Lauf): { l: Lauf; meldung: Meldung } {
   const letzte = l.stufe + 1 >= l.a.stufen.length;
   return { l: { ...laufAnfang(l.a), stufe: l.stufe + 1, /* Wer hingesetzt wurde, bleibt sitzen, bis die Polizei da war. */ kampf: l.kampf && offen(l.kampf) === 0 ? l.kampf : null }, meldung: letzte ? 'geschafft' : 'weiter' };
 }
+/** So weit hört ein Lauscher, und bis zu diesem Tempo hört er nichts. */
+export const LAUSCHT = 13;
+export const LEISE = 4.4;
 /** Von vorn an der laufenden Stufe: Scheitern kostet nichts als Zeit. */
 export const nochmal = (l: Lauf): Lauf => ({ ...laufAnfang(l.a), stufe: l.stufe });
 
@@ -232,6 +237,21 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
       return l.zahl >= s.anzahl ? naechste(l) : { l, meldung: null };
     }
     case 'hin': return weit(h, s.ort) < s.nah ? naechste(l) : { l, meldung: null };
+    case 'schleichen': {
+      if (weit(h, s.ort) < s.nah) return naechste(l);
+      const naehe = Math.max(0, ...s.lauscher.map((o) => 1 - weit(h, o) / LAUSCHT));
+      const luft = h.modus === 'luft';
+      const laut = h.modus === 'boden' ? Math.max(0, Math.hypot(h.vx, h.vz) - LEISE) / 5 : 0;
+      let d = l.d ?? 0;
+      if (l.fliegt && h.modus === 'boden') d += 0.45 * naehe;
+      l.fliegt = luft;
+      // Direkt vor der Nase hört einen jeder atmen.
+      const drauf = s.lauscher.some((o) => weit(h, o) < 1.8) ? 1.6 : 0;
+      const mehr = laut * naehe * 2.6 + drauf;
+      d = mehr > 0.02 ? d + (mehr / langsam) * dt : Math.max(0, d - 0.3 * dt);
+      l.d = d;
+      return d >= 1 ? { l: nochmal(l), meldung: 'gescheitert' } : { l, meldung: null };
+    }
     case 'ringe': {
       const r = s.ringe[l.zahl]!;
       if (Math.hypot(h.x - r.x, h.z - r.z) > 5 || Math.abs(h.y + 1 - r.y) > 6) return { l, meldung: null };
@@ -401,6 +421,7 @@ export function zielOrte(l: Lauf): Ort[] {
   const s = l.a.stufen[l.stufe];
   if (!s) return [];
   switch (s.art) {
+    case 'schleichen': return [s.ort];
     case 'hin': return s.raet && l.uhr < s.raet ? [] : [s.ort];
     case 'reden': return s.ort ? [s.ort] : [];
     case 'ringe': return s.ringe.slice(l.zahl, l.zahl + 1);
@@ -435,6 +456,7 @@ export function auftritteVon(l: Lauf | null, naechster: Auftrag | null, uhr: num
   const sd = l?.a.stufen[l.stufe];
   if (sd?.art === 'duell') { const q = rivaleBild(l!.duell ?? DUELL_NEU); const o = sd.rivale.ort; return [{ id: sd.rivale.wer, ort: { x: o.x, y: o.y + q.hoch, z: o.z }, redet: false, ablauf: q.ablauf, dreh: { um: q.achse, w: q.dreh } }]; }
   if (sd?.art === 'jagd' && sd.wer) { const d = l!.drohne; const w = d ?? sd.weg[0]!; const n = zurFlucht(sd.weg, d?.s ?? 0); return [{ id: sd.wer, nr: 0, ort: { x: w.x, y: n.y, z: w.z }, redet: false, ablauf: !l!.aktiv ? 'winkt' : n.luft ? 'fliegt' : 'rennt', ...(l!.aktiv ? { blick: n.blick } : {}), tempo: 1.6 }]; }
+  if (sd?.art === 'schleichen') return sd.lauscher.map((ort, nr) => ({ id: 'autonom', nr, ort, redet: false, ablauf: 'schaut' }));
   const wartet: Auftreten[] = frei && !l ? RIVALEN.filter((q) => Math.hypot(q.ort.x - frei.x, q.ort.z - frei.z) < 60).map((q) => ({ id: q.wer, ort: q.ort, redet: false, ablauf: Math.hypot(q.ort.x - frei.x, q.ort.z - frei.z) < 7 ? 'winkt' : 'schaut' })) : [];
   const wache = frei && !l ? [WACHE, WACHE_FRAUENPLAN].find((o) => Math.hypot(o.x - frei.x, o.z - frei.z) < 70) : undefined;
   if (wache) for (const [i, id] of (['Brandt', 'Wieland'] as const).entries()) wartet.push({ id, ort: { x: wache.x - i * 1.1, y: wache.y, z: wache.z - i * 0.5 }, redet: false, ablauf: i ? 'schaut' : 'steht' });

@@ -12,7 +12,7 @@ import { bodenHoehe, hinaus, nahe, randHoehe } from './stadt';
  */
 /** `chef` rennt los wie ein Stier, `zoff` schickt mit der Gitarre Schallwellen über den Boden. */
 export type GegnerArt = GanoveId | 'hund' | 'chef' | 'zoff';
-export const ANFUEHRER: Readonly<Partial<Record<GegnerArt, string>>> = { chef: 'Der Chef', zoff: 'Zoff' };
+export const ANFUEHRER: Readonly<Partial<Record<GegnerArt, string>>> = { chef: 'Der Chef', zoff: 'Zoff', psst: 'Psst' };
 export type Welle = { x: number; y: number; z: number; r: number; traf: boolean };
 export type Zustand = 'wartet' | 'kommt' | 'ansage' | 'schlag' | 'erholt' | 'taumelt' | 'sitzt' | 'weg';
 export type Gegner = { nr: number; art: GegnerArt; farbe: number; x: number; y: number; z: number; vx: number; vz: number; blick: number; leben: number; zustand: Zustand; uhr: number; pause: number; /** Wohin der Hund springt oder der Schlag zeigt, festgelegt bei der Ansage. */ zielt: number; /** So viele Treffer in Folge werfen ihn noch aus der Bahn. Danach beißt er die Zähne zusammen und holt aus: Nur draufhauen reicht nicht. */ wankt: number };
@@ -36,6 +36,8 @@ export const WERTE: Readonly<Record<GegnerArt, Wert>> = {
   chef: { leben: 20, tempo: 3.2, reich: 7.6, ansage: 1.05, pause: 1.7, punkte: 90 },
   // Zoff bleibt auf Abstand. Seine Wellen rollen über den Boden: Man muss darüberspringen.
   zoff: { leben: 15, tempo: 3.8, reich: 6.4, ansage: 0.95, pause: 1.9, punkte: 90 },
+  // Psst verschwindet in einer Wolke und taucht neben einem wieder auf. Wer wegspringt, lässt ihn ins Leere greifen.
+  psst: { leben: 15, tempo: 4.2, reich: 2, ansage: 0.95, pause: 1.8, punkte: 90 },
   hund: { leben: 1, tempo: 7, reich: 4.2, ansage: 0.75, pause: 2, punkte: 15 },
 };
 /** Aus dem Laden: lauter Dinge, mit denen man im Zeichentrick haut und stupst. */
@@ -56,7 +58,9 @@ const MAX_AUSHOLEND = 2;
 export const WELLE = { tempo: 8.5, weit: 10, hoch: 0.5 } as const;
 /** Der Anlauf des Chefs: wie lange und wie viel schneller als sein Gang. Danach ist er so lange benommen. */
 const ANSTURM = { dauer: 0.75, mal: 4.4, benommen: 1.6 } as const;
-const standfest = (a: GegnerArt) => (a === 'glatze' || a === 'chef' || a === 'zoff' ? 1 : 2);
+/** Psst taucht so weit neben Flo auf, schräg hinter der Schulter: nah genug zum Greifen, und trotzdem im Bild. */
+const NEBEN = { weit: 1.5, winkel: 1.9, benommen: 1.5 } as const;
+const standfest = (a: GegnerArt) => (a === 'psst' || a === 'glatze' || a === 'chef' || a === 'zoff' ? 1 : 2);
 
 export const kampfAnfang = (herzen = 5): Kampf => ({ leute: [], flaschen: [], wellen: [], herzen, voll: herzen, folge: 0, folgeUhr: 0, schlag: 0, griff: 0, schutz: 1, konter: 0, lupe: 0, duckt: 0, naechste: 1 });
 export const steht = (g: Gegner) => g.zustand !== 'sitzt' && g.zustand !== 'weg';
@@ -82,7 +86,7 @@ function frei(x: number, z: number, y: number): { x: number; z: number } {
   return q;
 }
 
-export type Ereignis = { was: 'treffer' | 'konter' | 'ansage' | 'aua' | 'genug' | 'verscheucht' | 'daneben' | 'wurf' | 'klirr' | 'ausgewichen' | 'aufgegeben' | 'welle' | 'benommen'; x: number; y: number; z: number; kraft?: number; art?: GegnerArt };
+export type Ereignis = { was: 'treffer' | 'konter' | 'ansage' | 'aua' | 'genug' | 'verscheucht' | 'daneben' | 'wurf' | 'klirr' | 'ausgewichen' | 'aufgegeben' | 'welle' | 'benommen' | 'wolke'; x: number; y: number; z: number; kraft?: number; art?: GegnerArt };
 export type Eingabe = { /** In diesem Bild gedrückt. */ schlag: boolean; /** In diesem Bild abgesprungen. */ sprung: boolean; waffe: WaffeId; /** Schwierigkeit 0 bis 2. */ schwer: number };
 type Flo = { x: number; y: number; z: number; vx: number; vy: number; vz: number; blick: number; modus: string };
 
@@ -162,6 +166,18 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
     if (k.herzen === 0) melde('aufgegeben', h);
   };
 
+  /** Weg und wieder da: Er taucht dort auf, wo Platz ist, abwechselnd links und rechts. */
+  const verschwinden = (g: Gegner) => {
+    const seite = g.wankt + Math.round(g.leben) + g.nr;
+    for (let i = 0; i < 4; i++) {
+      const a = h.blick + ((seite + i) % 2 ? 1 : -1) * (NEBEN.winkel + (i > 1 ? 0.8 : 0));
+      const p = frei(h.x + Math.cos(a) * NEBEN.weit, h.z + Math.sin(a) * NEBEN.weit, g.y);
+      const y = bodenHoehe(p.x, p.z, g.y + 0.6);
+      if (Math.abs(y - g.y) > 1 || Math.hypot(p.x - h.x, p.z - h.z) > NEBEN.weit + 0.6) continue;
+      melde('wolke', g); g.x = p.x; g.z = p.z; g.y = y; g.vx = g.vz = 0; g.zielt = Math.atan2(h.z - g.z, h.x - g.x); g.blick = g.zielt; melde('wolke', g);
+      return;
+    }
+  };
   // --- Die anderen ---
   let holen = k.leute.filter((g) => g.zustand === 'ansage').length;
   for (const g of k.leute) {
@@ -179,14 +195,14 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
       switch (g.zustand) {
         case 'wartet': if (d < 16 || g.uhr > 6) { g.zustand = 'kommt'; g.uhr = 0; } break;
         case 'kommt': {
-          const soll = g.art === 'punk' ? 8 : g.art === 'chef' ? 7 : g.art === 'zoff' ? 5.8 : g.art === 'hund' ? 3.4 : w.reich * 0.78;
+          const soll = g.art === 'punk' ? 8 : g.art === 'chef' ? 7 : g.art === 'zoff' ? 5.8 : g.art === 'psst' ? 5 : g.art === 'hund' ? 3.4 : w.reich * 0.78;
           // Wer nicht dran ist, umkreist Flo auf Abstand, statt sich dazuzudrängen.
           const dran = g.pause === 0 && holen < MAX_AUSHOLEND;
           const abstand = dran ? soll : Math.max(soll, 3.4);
           const zug = Math.max(-1, Math.min(1, (d - abstand) * 1.4));
           const quer = dran ? 0 : (g.nr % 2 ? 0.45 : -0.45);
           wx = (dx / d) * zug - (dz / d) * quer; wz = (dz / d) * zug + (dx / d) * quer;
-          if (dran && d < soll + 0.45 && h.y - g.y < 2.2 && g.y - h.y < 2.2) { g.zustand = 'ansage'; g.uhr = 0; g.zielt = zu; holen += 1; melde('ansage', g); }
+          if (dran && d < soll + 0.45 && h.y - g.y < 2.2 && g.y - h.y < 2.2) { g.zustand = 'ansage'; g.uhr = 0; g.zielt = zu; holen += 1; if (g.art === 'psst') verschwinden(g); melde('ansage', g); }
           break;
         }
         case 'ansage':
@@ -204,6 +220,8 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
           const reich = g.art === 'hund' ? 0.95 : g.art === 'chef' ? 1.15 : w.reich;
           if (g.art !== 'punk' && g.art !== 'zoff' && d < reich && h.y - g.y < 1.05 && g.y - h.y < 1.6 && Math.abs(winkel(zu - g.zielt)) < 1.05) verletzt(g);
           if (g.art === 'chef' && g.uhr > lang) { g.zustand = 'taumelt'; g.uhr = -ANSTURM.benommen; g.wankt = 1; g.pause = w.pause * zeit; g.vx *= 0.3; g.vz *= 0.3; melde('benommen', g); break; }
+          // Nur wer ins Leere greift, zählt danach Sterne: Nach einem Treffer läuft bei Flo noch der lange Schutz.
+          if (g.art === 'psst' && g.uhr > lang && k.schutz < 0.9) { g.zustand = 'taumelt'; g.uhr = -NEBEN.benommen; g.wankt = 1; g.pause = w.pause * zeit; melde('benommen', g); break; }
           if (g.uhr > lang) { g.zustand = 'erholt'; g.uhr = 0; g.wankt = standfest(g.art); g.pause = w.pause * (0.8 + ((g.nr * 37) % 10) / 22) * zeit; }
           break;
         }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WAFFEN, WERTE, kampfAnfang, kampfTakt, offen, truppe, type Eingabe, type Ereignis, type GegnerArt, type Kampf, type WaffeId } from './gauner';
+import { nahe } from './stadt';
 
 /** Freie Fläche auf dem Markt. */
 const ORT = { x: 14, y: 0, z: 24 };
@@ -33,7 +34,7 @@ describe('Raufereien', () => {
     for (const art of ['gangster', 'glatze', 'autonom', 'punk', 'hund'] as const) { const q = kampf([art, art, art], { reaktion: 0.3 }); expect(q.gewonnen, `${art} nach ${q.t.toFixed(0)} s, ${q.k.herzen} Herzen`).toBe(true); expect(q.t).toBeLessThan(60); }
   });
   it('macht jeden Anführer schwer, aber schaffbar — und nur für den, der springt', () => {
-    for (const art of ['chef', 'zoff'] as const) {
+    for (const art of ['chef', 'zoff', 'psst'] as const) {
       const [klug, stur] = [true, false].map((weicht) => kampf([art], { reaktion: 0.3, weicht }));
       expect(klug!.gewonnen, `${art}: ${klug!.k.herzen} Herzen nach ${klug!.t.toFixed(0)} s`).toBe(true);
       expect(klug!.t).toBeGreaterThan(5); expect(klug!.t).toBeLessThan(60);
@@ -44,6 +45,13 @@ describe('Raufereien', () => {
   it('lässt eine Schallwelle nur am Boden treffen, und jede nur einmal', () => {
     const lauf = (y: number) => { let k: Kampf = { ...kampfAnfang(), schutz: 0, wellen: [{ x: 14, y: 0, z: 27, r: 0.5, traf: false }] }; const h = { ...flo(), y, modus: y ? 'luft' : 'boden' }; for (let i = 0; i < 120; i++) k = kampfTakt(k, h, NICHTS, 1 / 60).k; return k; };
     expect(lauf(0).herzen).toBe(4); expect(lauf(1).herzen).toBe(5); expect(lauf(0).wellen).toHaveLength(0);
+  });
+  it('lässt Psst neben Flo auftauchen, nie in einer Wand, und danebengreifen, wenn man wegspringt', () => {
+    let k = truppe(kampfAnfang(), ['psst'], ORT, flo()); let h = flo(); let [auf, ab] = [0, 0];
+    for (let i = 0; i < 1500; i++) { const q = kampfTakt(k, h, NICHTS, 1 / 60); const g = q.k.leute[0]!; if (q.ereignisse.some((e) => e.was === 'wolke')) { auf++; expect(Math.hypot(g.x - h.x, g.z - h.z)).toBeLessThan(2.2); expect(nahe(g.x, g.z, 0.2)).toHaveLength(0); } if (q.ereignisse.some((e) => e.was === 'benommen')) ab++; k = q.k; h = g.zustand === 'ansage' && g.uhr > 0.6 ? { ...h, x: g.x + 5, z: g.z + 1 } : h; if (i % 300 === 0) h = flo(); }
+    // Wer stehen bleibt, wird erwischt, und dann ist er nicht benommen.
+    let q2 = truppe(kampfAnfang(), ['psst'], ORT, flo()); for (let i = 0; i < 900 && q2.herzen === 5; i++) q2 = kampfTakt(q2, flo(), NICHTS, 1 / 60).k; expect(q2.herzen).toBe(4); for (let i = 0; i < 20; i++) { const q = kampfTakt(q2, flo(), NICHTS, 1 / 60); expect(q.ereignisse.some((e) => e.was === 'benommen')).toBe(false); q2 = q.k; }
+    expect(auf).toBeGreaterThan(2); expect(ab).toBeGreaterThan(2); expect(k.herzen).toBe(5);
   });
   it('macht den Chef benommen, wenn er ins Leere rennt', () => {
     let k = truppe(kampfAnfang(), ['chef'], ORT, flo()); let h = flo(); let [ab, lang] = [false, 0];

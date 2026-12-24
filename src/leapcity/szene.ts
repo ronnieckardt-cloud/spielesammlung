@@ -29,11 +29,11 @@ export { leuteBestellen } from './leute3d';
 export type Bild = {
   held: Held; zusatz: Zusatz; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number; /** Schnee liegt, die Lichter hängen. */ winter: boolean;
   lauf: Lauf | null; /** Der nächste Teil der Geschichte: Wer ihn erzählt, steht schon da. */ naechster: Auftrag | null; ziele: Ort[]; /** Blätter und Seiten, die schon gefunden sind. */ gefunden: ReadonlySet<string>; talerWeg: ReadonlySet<number>;
-  /** Wer gerade etwas sagt. */ spricht: string | null; waffe: WaffeId; gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number; /** Beim Aussuchen der Kappe rückt das Gesicht heran. */ kopf?: boolean } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | null;
+  /** Wer gerade etwas sagt. */ spricht: string | null; waffe: WaffeId; gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number; /** Beim Aussuchen der Kappe rückt das Gesicht heran. */ kopf?: boolean } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | 'mappe' | null;
 };
 /** Was ein Gegner gerade tut, als Haltung. */
 /** Was so groß ist, dass Flo es mit beiden Händen vor sich trägt. */
-const zweihaendig = (q: string | null) => !!q && ['paket', 'bild', 'kopf', 'pokal', 'kloeppel'].includes(q);
+const zweihaendig = (q: string | null) => !!q && ['paket', 'bild', 'kopf', 'pokal', 'kloeppel', 'mappe'].includes(q);
 function ganoveStellen(g: Gegner, uhr: number): Auftritt {
   const v = Math.hypot(g.vx, g.vz);
   const grund = { id: g.art === 'chef' ? 'glatze' : g.art === 'zoff' ? 'punk' : g.art, nr: g.art === 'chef' ? 2 : g.art === 'zoff' ? 1 : g.farbe, groesse: g.art === 'chef' ? 1.17 : g.art === 'zoff' ? 1.06 : 1, redet: false, ort: { x: g.x, y: g.y, z: g.z }, blick: g.blick };
@@ -167,10 +167,20 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     pokal: haltbar((f) => { const g = '#e2ac34'; f.kasten(0, -0.16, 0, 0.15, 0.09, 0.15, '#3a2a20').kasten(0, -0.16, 0.077, 0.1, 0.045, 0.004, '#f2d98a').rolle(0.055, 0.03, 0.03, g, [0, -0.1, 0], [0, 0, 0], 18).rolle(0.018, 0.018, 0.09, g, [0, -0.05, 0], [0, 0, 0], 10).rein(new THREE.LatheGeometry([[0.02, 0], [0.075, 0.03], [0.105, 0.09], [0.115, 0.18], [0.122, 0.2], [0.106, 0.19], [0.095, 0.09], [0.01, 0.04]].map(([x, y]) => new THREE.Vector2(x, y)), 24), g, [0, -0.01, 0]); for (const s of [-1, 1]) f.rein(new THREE.TorusGeometry(0.055, 0.011, 7, 16, Math.PI * 1.25), g, [s * 0.115, 0.095, 0], [0, 0, s > 0 ? -1.95 : 1.2]); f.kugel(0.045, '#f4efe4', [0, 0.17, 0], [1, 1, 1], [0, 0, 0], 14); }),
     // Der Klöppel der Rathausglocke: ein Stück Eisen, so schwer, dass man beide Hände braucht.
     kloeppel: haltbar((f) => { const g = '#5b5f63'; f.rolle(0.022, 0.03, 0.52, g, [0.02, 0, 0], [0, 0, Math.PI / 2], 12).kugel(0.085, '#6d7276', [0.31, 0, 0], [1.1, 1, 1], [0, 0, 0], 18).rolle(0.03, 0.022, 0.12, g, [0.43, 0, 0], [0, 0, Math.PI / 2], 10).rein(new THREE.TorusGeometry(0.045, 0.014, 8, 18), '#8b6a3a', [-0.28, 0, 0]); }),
+    // Die Mappe mit Goethes Gedicht: rotes Leder, eine Schleife, und ein Blatt schaut heraus.
+    mappe: haltbar((f) => { f.kasten(0.02, 0.035, 0, 0.36, 0.27, 0.012, '#f1e6c8').kasten(0, 0, 0.012, 0.38, 0.28, 0.012, '#7c2a26').kasten(0, 0, -0.012, 0.38, 0.28, 0.012, '#7c2a26').kasten(0, 0, 0, 0.03, 0.286, 0.04, '#d9b45a'); for (const s of [-1, 1]) f.kugel(0.026, '#d9b45a', [s * 0.03, 0.02, 0.022], [1.2, 0.7, 0.4], [0, 0, s * 0.5], 10); }),
     // Juno aus Goethes Wohnhaus: ein Kopf aus Gips, größer als ein echter.
     kopf: haltbar((f) => { const g = '#aaa496'; f.kugel(0.17, g, [0, 0.02, 0], [0.86, 1.12, 0.95], [0, 0, 0], 22).rolle(0.075, 0.1, 0.16, g, [0, -0.2, -0.02], [0.1, 0, 0], 16).rolle(0.13, 0.14, 0.03, '#8f897b', [0, -0.285, -0.01], [0, 0, 0], 20).rein(new THREE.ConeGeometry(0.02, 0.085, 6), g, [0, 0.015, 0.163], [-0.22, 0, 0], [1, 1, 0.8]).rein(new THREE.TorusGeometry(0.15, 0.022, 7, 26, Math.PI), '#9c9687', [0, 0.075, 0.03], [-0.5, 0, 0], [1, 1, 1]); for (const s of [-1, 1]) { f.kugel(0.021, '#c4beb0', [s * 0.054, 0.045, 0.137], [1.3, 0.75, 0.5], [0, 0, 0], 10).kasten(s * 0.056, 0.078, 0.142, 0.062, 0.01, 0.02, '#8a8476', 0); for (let i = 0; i < 7; i++) f.kugel(0.042, i % 2 ? g : '#99937f', [s * (0.05 + i * 0.016), 0.17 - i * 0.045, 0.075 - i * 0.024], [1, 0.8, 1], [0, 0, 0], 10); } f.kugel(0.03, '#9c9687', [0, -0.062, 0.138], [1.25, 0.5, 0.6], [0, 0, 0], 10).kugel(0.07, g, [0, 0.07, -0.17], [1, 0.9, 0.8], [0, 0, 0], 12); }),
     paket: haltbar((f) => { f.kasten(0, 0, 0, 0.36, 0.26, 0.28, '#b98a56').kasten(0, 0, 0, 0.365, 0.265, 0.05, '#e6d3a8').kasten(0, 0, 0, 0.05, 0.268, 0.285, '#c8452e').kugel(0.035, '#c8452e', [0, 0.15, 0], [1.6, 0.8, 1], [0, 0, 0], 8); }),
   };
+
+  // Die Kiste voller geklauter Fahrradklingeln, der Deckel halb offen.
+  const klingelkiste = haltbar((f) => {
+    const [h1, h2] = ['#9a6b3e', '#6f4a2a'];
+    f.kasten(0, 0.27, 0, 1.1, 0.5, 0.7, h1); for (const s of [-1, 1]) f.kasten(s * 0.5, 0.27, 0, 0.09, 0.56, 0.76, h2);
+    f.rein(new THREE.BoxGeometry(1.12, 0.06, 0.74), h1, [0, 0.72, -0.3], [-0.95, 0, 0]);
+    for (let i = 0; i < 26; i++) { const [x, z] = [((i * 0.618) % 1) * 0.86 - 0.43, ((i * 0.381 + 0.13) % 1) * 0.5 - 0.25]; const y = 0.53 + ((i * 7) % 5) * 0.02; f.rein(new THREE.SphereGeometry(0.075, 12, 7, 0, 6.3, 0, 1.5), ['#d8dde0', '#e0b040', '#c8452e', '#3f86b8'][i % 4]!, [x, y, z], [Math.sin(i * 3) * 0.7, 0, Math.cos(i * 5) * 0.7]).kugel(0.014, '#4a4f55', [x, y + 0.078, z], [1, 1, 1], [0, 0, 0], 6); }
+  });
 
   // --- Luft: Rauch, Dampf, fallendes Laub, Brunnen ---
   const dampf = dampfBauen(szene, stadt.rauch);
@@ -322,6 +332,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     const kampf = b.lauf?.kampf ?? null;
     for (const g of kampf?.leute ?? []) if (g.art !== 'hund') auftritte.push(ganoveStellen(g, b.uhr));
     raufen.stellen(kampf, b.uhr, o.ruhig);
+    const kiste = [0, 1, 2].map((i) => b.lauf?.a.stufen[b.lauf.stufe - i]).find((q) => q?.art === 'schleichen'); klingelkiste.visible = !!kiste; if (kiste?.art === 'schleichen') { klingelkiste.position.set(kiste.ort.x, kiste.ort.y, kiste.ort.z); }
+    raufen.lauschen(st?.art === 'schleichen' ? st.lauscher : [], b.lauf?.d ?? 0);
     raufen.inDieHand(b.waffe, held.rechteHand, !!zusatz.rauf && held.wurzel.visible);
     const statisten = (globalThis as { __leapKamera?: { leute?: Auftritt[] } }).__leapKamera?.leute; if (statisten) auftritte.push(...statisten);
     katze.visible = false;
@@ -351,7 +363,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     drohne.visible = st?.art === 'jagd' && !st.wer;
     if (st?.art === 'jagd') { const d = b.lauf!.drohne ?? st.weg[0]!; k0.set(d.x, d.y, d.z); drohne.rotation.y = drohne.position.distanceTo(k0) > 0.02 ? Math.atan2(k0.x - drohne.position.x, k0.z - drohne.position.z) : drohne.rotation.y; drohne.position.copy(k0); drohne.position.y += Math.sin(b.uhr * 3) * 0.2; }
     for (const n of Object.values(inHand)) n.visible = false;
-    if (b.hand) { const n = inHand[b.hand]; n.visible = held.wurzel.visible; const [l, r] = held.haende(k0, k1); if (zweihaendig(b.hand)) n.position.copy(l).lerp(r, 0.5); else n.position.copy(r); n.position.y += b.hand === 'kopf' ? 0.2 : b.hand === 'paket' ? 0.1 : 0.05; n.rotation.y = Math.PI / 2 - h.blick; }
+    if (b.hand) { const n = inHand[b.hand]; n.visible = held.wurzel.visible; const [l, r] = held.haende(k0, k1); if (zweihaendig(b.hand)) n.position.copy(l).lerp(r, 0.5); else n.position.copy(r); n.position.y += b.hand === 'kopf' ? 0.2 : b.hand === 'paket' ? 0.1 : b.hand === 'mappe' ? -0.04 : 0.05; n.rotation.y = Math.PI / 2 - h.blick; }
 
     // --- Luft ---
     dampf.stellen(kamera.position, b.uhr, u.uHell.value * (1 - nacht * 0.75));
@@ -428,7 +440,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       if (was === 'wand') streuen(h.x, h.y + 1, h.z, 5, '#a9a196', { v: 2, hoch: 1, s: 0.07, g: 6 });
       if (was === 'wasser') streuen(h.x, -1.5, h.z, 26, '#d5eef2', { v: 5, hoch: 8, s: 0.13, g: 16 });
     },
-    funken(x: number, y: number, zz: number, art: 'kern' | 'aua' | 'taler' | 'konfetti') {
+    funken(x: number, y: number, zz: number, art: 'kern' | 'aua' | 'taler' | 'konfetti' | 'wolke') {
+      if (art === 'wolke') for (const f of ['#8d929c', '#b9bdc6', '#6b7079']) streuen(x, y, zz, 26, f, { v: 2.4, hoch: 2, s: 0.085, hell: 0.8, dauer: 0.75, g: 1 });
       if (art === 'kern') streuen(x, y, zz, 22, '#ffc45a', { v: 5, hoch: 5, s: 0.09, hell: 2, dauer: 0.9, g: 5 });
       if (art === 'taler') streuen(x, y, zz, 6, '#ffd766', { v: 2.5, hoch: 3, s: 0.05, hell: 2, dauer: 0.5, g: 6 });
       if (art === 'konfetti') for (const f of ['#ff5d4a', '#ffd23f', '#5ac8a8', '#5aa0ff']) streuen(x, y, zz, 12, f, { v: 5, hoch: 9, s: 0.08, hell: 1.2, dauer: 1.6, g: 9 });

@@ -4,6 +4,8 @@ import { Form } from './form3d';
 import type { Gegner, Kampf, WaffeId } from './gauner';
 
 /** Alles, was bei einer Rauferei dazukommt und kein Mensch ist: Hunde, Flaschen, Warnzeichen, Sterne über den Köpfen und das Ding in Flos Hand. Keine Regeln. */
+/** Gezeichnet wird der Bereich, in dem Rennen gefährlich wird, etwas enger als `LAUSCHT`. */
+const HOERT = 9.5;
 const FELL = ['#6b4a32', '#3a3431', '#a98a62'];
 
 function hundBauen(farbe: string) {
@@ -66,6 +68,10 @@ export function raufBauen(szene: THREE.Scene) {
   const gitarre = (() => { const s = new THREE.Shape(); [[0.12, 0.05], [0.3, 0.2], [0.12, 0.17], [-0.06, 0.24], [-0.02, 0.1], [-0.3, 0.16], [-0.16, -0.02], [-0.32, -0.2], [0, -0.13], [0.24, -0.22], [0.14, -0.05]].forEach(([x, y], i) => (i ? s.lineTo(x!, y!) : s.moveTo(x!, y!))); s.closePath(); const f = new Form().rein(new THREE.ExtrudeGeometry(s, { depth: 0.045, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1 }), '#e8357f', [0, 0, -0.02]).kasten(0.42, 0, 0.012, 0.66, 0.05, 0.03, '#2a1c14').kasten(0.8, 0.015, 0.012, 0.16, 0.1, 0.028, '#17181b').kasten(-0.02, 0, 0.034, 0.06, 0.1, 0.016, '#17181b').kasten(0.09, 0, 0.034, 0.03, 0.1, 0.016, '#d8dcd8'); for (let i = 0; i < 5; i++) f.kasten(0.35, -0.018 + i * 0.009, 0.034, 0.86, 0.0025, 0.0025, '#eef2f2'); const n = new THREE.Mesh(f.fertig(), GRUND(0.35)); n.castShadow = true; n.visible = false; szene.add(n); return n; })();
   const sternForm = (() => { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.045 : 0.1; const a = (i / 10) * Math.PI * 2 + Math.PI / 2; if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(Math.cos(a) * r, Math.sin(a) * r); } return new THREE.ExtrudeGeometry(s, { depth: 0.02, bevelEnabled: false }); })();
   const sterne = new THREE.InstancedMesh(sternForm, new THREE.MeshBasicMaterial({ color: '#ffd23f', toneMapped: false }), 36); sterne.count = 0; sterne.frustumCulled = false; szene.add(sterne);
+  // So weit hört ein Lauscher: ein gestrichelter Kreis. Er wird kräftiger, je lauter es gerade ist.
+  const hoerStoff = new THREE.MeshBasicMaterial({ color: '#8fe3ff', transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false });
+  const hoerForm = (() => { const f = new Form(); for (let i = 0; i < 30; i++) f.rein(new THREE.RingGeometry(HOERT - 0.16, HOERT, 3, 1, (i / 30) * Math.PI * 2, 0.12).rotateX(-Math.PI / 2), '#ffffff', [0, 0, 0]); return f.fertig(); })();
+  const hoert = Array.from({ length: 6 }, () => { const n = new THREE.Mesh(hoerForm, hoerStoff); n.visible = false; szene.add(n); return n; });
   const waffen = new Map<WaffeId, THREE.Mesh>();
   let [ding, dingId] = [null as THREE.Mesh | null, 'faust' as WaffeId];
   const hilf = new THREE.Object3D();
@@ -87,6 +93,7 @@ export function raufBauen(szene: THREE.Scene) {
       }
       sterne.count = ns; if (ns) sterne.instanceMatrix.needsUpdate = true;
     },
+    lauschen(leute: readonly { x: number; y: number; z: number }[], laut: number) { hoert.forEach((n, i) => { const o = leute[i]; n.visible = !!o; if (o) n.position.set(o.x, o.y + 0.09, o.z); }); hoerStoff.opacity = 0.32 + Math.min(1, laut) * 0.55; },
     /** Steckt das Ding in Flos Hand, solange gerauft wird. */
     inDieHand(id: WaffeId, hand: THREE.Object3D, da: boolean) {
       if (id !== dingId) { ding?.removeFromParent(); dingId = id; if (!waffen.has(id)) { const n = waffeBauen(id); if (n) waffen.set(id, n); } ding = waffen.get(id) ?? null; }
