@@ -5138,23 +5138,31 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 
 ### Häuser von innen
 
-Zwei Häuser sind begehbar, nach Fotos und Grundriss gebaut, rund anderthalbmal so groß wie das Vorbild: der **Rokokosaal** der Anna Amalia Bibliothek (`i-saal`)
-und **Goethes Wohnhaus** mit zwölf Zimmern (`i-goethe`). Je Haus eine Aufgabe (`hausmission.ts`) und sechs leuchtende Fundstücke mit einem wahren Satz (`SCHAETZE`).
+Sieben Häuser sind begehbar, nach Fotos und Grundrissen gebaut, rund anderthalbmal so groß wie das Vorbild: Rokokosaal der Anna Amalia Bibliothek, Goethes Wohnhaus, **Stadtschloss,
+Rathaus mit Uhrturm, Atrium, Goethes Gartenhaus, Schillers Wohnhaus**. Je Haus eine Aufgabe (`hausmission.ts`) und sechs leuchtende Fundstücke mit einem wahren Satz (`SCHAETZE`).
 
 | Datei | Zweck |
 |---|---|
-| `raeume.ts` | Grundriss, Türen, Möbel, Fundstücke — rein, Test läuft jedes Zimmer ab |
-| `innen3d.ts`, `innenbau.ts`, `moebel3d.ts` | Wände, Regale, Abgüsse, Möbel |
-| `innenstoff.ts`, `gemaelde.ts` | ein Werkstoff mit 24 Mustern, alle Bilder in einer Fläche, selbst gemalt |
+| `bauplaene.ts` | die fünf neuen Häuser als Daten: Zimmer, Türen, Fenster, Treppen, Möbel. `mauern` macht daraus die festen Körper — rein |
+| `raeume.ts` | alle sieben zusammen, Haustüren, Fundstücke, Rolltreppe — rein, Test läuft jedes Zimmer ab |
+| `haeuser3d.ts`, `hausrat3d.ts`, `schilder.ts` | Wände und Decken nach `KLEID`, rund 65 Möbel, Schilder, Wappen, Schaufenster (eigene Ladennamen) |
+| `innen3d.ts`, `innenbau.ts`, `innenteile.ts`, `moebel3d.ts` | Saal und Goethehaus, Abgüsse, gemeinsame Teile |
+| `innenstoff.ts`, `gemaelde.ts` | ein Werkstoff mit 40 Mustern, alle Bilder in einer Fläche, selbst gemalt |
 
-- Die Räume liegen in derselben Welt weit im Osten (`x > 900`). Bewegung, Klettern und Kamera gelten unverändert; Regale und Decken sind eben „Häuser“.
+- Die Räume liegen in derselben Welt weit im Osten (`x > 900`), je Haus 400 m weiter südlich. Bewegung, Klettern und Kamera gelten unverändert; Regale und Decken sind eben „Häuser“.
+- **Ein neues Haus ist ein neuer Plan in `PLAENE`** plus ein `KLEID` je Zimmer. In `stueck` ist `w` die Seite, zu der ein Möbel schaut, die Breite liegt quer dazu.
+  Treppen müssen genau an der Kante des Podests enden, sonst stößt Flo mit den Knien an.
 - **Außenwände und Decken sind dick** (Mauerwerk bis y = 40). An dünnen Wänden schob die Auflösung den blinden Zufallsläufer nach draußen.
-- Fensterlicht rechnet der Werkstoff je Zimmer selbst (`uLo`, `uLn`). Keine Lampe dazunehmen: Die Zahl der Lampen zu ändern übersetzt alle Werkstoffe neu.
-- Es steht immer nur ein Haus. Gebaut wird es hinter der schwarzen Blende, rund 350.000 Dreiecke; die Stadt wird solange nicht gezeichnet.
+- Fensterlicht rechnet der Werkstoff je Zimmer selbst (`uLo`, `uLn`). Keine Lampe dazunehmen: Die Zahl der Lampen zu ändern übersetzt alle Werkstoffe neu. `haeuser.test.ts` verlangt
+  für jedes Zimmer Licht bei Tag und Nacht, höchstens 48 Quellen je Haus, und dass jedes Möbel im Grundriss auch eine Form hat. Ein Name ohne Form war sonst unsichtbar, man stieß aber dagegen.
+- **Das Bild macht Wandfarben dunkler und satter** als im Code. Tapeten und Gartenhaus gehen deshalb durch `hell`.
+- Es steht immer nur ein Haus. Gebaut wird es hinter der schwarzen Blende, 80.000 bis 380.000 Dreiecke; die Stadt wird solange nicht gezeichnet.
 - `durchDieTuer` schickt Pfeil, Licht und Karte erst zur Tür. Ziele in Häusern nie direkt anzeigen.
 - Rätsel sind `hin` mit `raet`: So viele Sekunden zeigt nichts, wo es hingeht.
+- Im Museum gibt es Filzpantoffeln (`PANTOFFELN`), im Rathaus und im Atrium darf man richtig springen: Zahnräder auf den Turmbalken, Würfel bis unters Glasdach.
+- **Das Atrium steht in der Halle des früheren Gauforums.** Ein Fundstück sagt das sachlich, es ist keine Kulisse für Witze.
 - Kunst nur, was gemeinfrei ist, und immer selbst gemalt. Statuen sind bekleidet.
-- Prüfhaken: `__leapStart = { held: { x: 1190, y: 0, z: 0 } }` (Saal), `{ x: 1190, y: 2.4, z: 396.5 }` (Junozimmer), `lauf: 'i-goethe'`.
+- Prüfhaken: `__leapStart = { held: { x: 1200, y: 5, z: 800 } }` (Schloss, Obergeschoss), `lauf: 'i-schloss'`. Hausmitten liegen bei (1200, 400 · Nummer).
 - Dabei gefunden: **Wer schnell auf ein Dach fiel, wurde seitlich hinuntergeschoben** (549 von 789 Fällen). `ausHaeusern` lässt jetzt in Ruhe, wer eben noch darüber war.
 
 ### Der Vorspann
@@ -5187,7 +5195,7 @@ nirgends eine Kopie. Seitdem liegt der Stand an drei Orten (`halter.ts`): kleine
   Gerberstraße (werfen Flaschen), Autonome in Schwarz, Gangster aus Weimar-West (Trainingsanzug, Bauchtasche, Kette, Messer). Man erkennt sie an
   Kleidung und Haltung, **nie an Hautfarbe oder Herkunft**: Jede Gruppe ist gemischt. Auch der Hund wird nur vertrieben, nie verletzt.
 - **Mehr für die Taler:** Ketten, mehr Kleidung, Teile fürs Rad, Kombos zum Freischalten (etwa Kickflip), Kräfte auf Zeit.
-- **Weitere Häuser von innen**, nach und nach je eins mit einer Mission darin: Schloss, Rathaus, Langer Jakob, Gerberstraße …
+- **Weitere Häuser von innen**, nach und nach je eins mit einer Mission darin: Langer Jakob, Gerberstraße, Theater …
 - Missionen: Goethes Statue zurückholen, Handschrift aus dem Schloss in die Bibliothek.
 - **Freunde treffen:** Bekannte sollen mit dem vorhandenen Konto (Spielname, Passwort, Code) mitspielen. Wer gleichzeitig in LEAP CITY ist, sieht den
   anderen und kann ihn herausfordern: Treffpunkt im Park, dann Rennen oder Trampolin-Salti. **Die Federsohlen sind dabei aus:** klassischer

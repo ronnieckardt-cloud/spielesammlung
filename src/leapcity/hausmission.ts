@@ -1,15 +1,25 @@
 import type { Auftrag, Zeile } from './auftrag';
 import { amBoden, type Ort } from './orte';
+import { ATRIUM, ETAGE, OBEN_GH, SCHLOSS, TURM, WUERFEL } from './bauplaene';
 import { HAUSNAME, STOCK, SAAL, imRaum, tuer, type RaumId } from './raeume';
 
 /** Je Haus eine Aufgabe, die nur dort geht — rein. Die Rätsel sind mit dem zu lösen, was im Zimmer steht. */
 export type Hausmission = { id: string; raum: RaumId; name: string; text: string; /** Hier fängt sie an, drinnen. */ ort: Ort; auftrag: Auftrag };
 const sagt = (wer: Zeile['wer']) => (text: string): Zeile => ({ wer, text });
-const [f, a, g] = [sagt('Flo'), sagt('Anna Amalia'), sagt('Goethe')];
+const [f, a, g, li, ti, el, sch] = [sagt('Flo'), sagt('Anna Amalia'), sagt('Goethe'), sagt('Liszt'), sagt('Tilda'), sagt('Elli'), sagt('Schiller')];
 const saal = (x: number, z: number, oben = false): Ort => imRaum('saal', x, oben ? SAAL.empore : 0, z);
 const haus = (x: number, z: number): Ort => imRaum('goethe', x, STOCK, z);
 export const TRESEN = saal(-14.6, 6);
 const TISCH = haus(-2.6, -3.3);
+const ort = (r: RaumId) => (x: number, y: number, z: number): Ort => imRaum(r, x, y, z);
+const [sl, rh, at, gh, sw] = [ort('schloss'), ort('rathaus'), ort('atrium'), ort('garten'), ort('schiller')];
+const BALL = sl(0, SCHLOSS.stock, -22);
+const [TURMFUSS, UHR] = [rh(0.6, TURM.unten, 12.4), rh(1.4, TURM.ebenen[3], 17.5)];
+const INFO = at(-18.4, 0, 3);
+const PULT = gh(-8.2, OBEN_GH, -4.4);
+const TELL = sw(-9.6, ETAGE * 2, -2.6);
+/** Auf einem Würfel im Lichthof. */
+const auf = (i: number): Ort => { const [x, z, y] = WUERFEL[i]!; return at(x, y, z); };
 export const HAUSMISSIONEN: readonly Hausmission[] = [
   {
     id: 'i-saal', raum: 'saal', name: 'Vier lose Blätter', text: 'Ein Windstoß im Rokokosaal', ort: TRESEN,
@@ -35,6 +45,75 @@ export const HAUSMISSIONEN: readonly Hausmission[] = [
         { art: 'hin', ziel: '„An mir schreibt man, ohne zu sitzen. Du findest mich hinten, wo es still ist.“', ort: haus(11.8, 15), nah: 1.7, raet: 45 },
         { art: 'hin', ziel: 'Auf dem Stehpult lag ein Gedicht. Bring es in den Gelben Saal, bevor die Tinte trocknet!', ort: TISCH, nah: 3, frist: 24, traegt: 'paket' },
         { art: 'reden', ziel: 'Gib Goethe das Gedicht', ort: TISCH, zeilen: [g('Noch feucht! Alle Rätsel gelöst, und keinen Sockel umgerannt.'), f('Knapp war es bei dem Herrn mit den Locken.'), g('Vorn im Haus stehen die schönen Sachen für die Gäste. Geschrieben wurde hinten, in dem kleinen Zimmer mit dem einfachen Tisch.'), f('Das merk ich mir für die Hausaufgaben.')] },
+      ],
+    },
+  },
+  {
+    id: 'i-schloss', raum: 'schloss', name: 'Gleich kommen die Gäste', text: 'Ein Ball im Großen Saal', ort: BALL,
+    auftrag: {
+      id: 'i-schloss', titel: 'Gleich kommen die Gäste', start: BALL, xp: 190, stufen: [
+        { art: 'reden', ziel: 'Sprich mit Liszt im Großen Saal', ort: BALL, zeilen: [li('Da bist du ja! In fünf Minuten ist hier Ball, und es brennt nicht eine einzige Kerze.'), f('Dafür haben Sie doch bestimmt Personal.'), li('Das steht im Stau. Unten im Saal vier Leuchter, oben auf der Galerie noch einmal vier.'), f('Und wie komme ich da hoch?'), li('Hinten ist die Dienertreppe. Oder du nimmst eine Säule. Aber das hast du nicht von mir.')] },
+        { art: 'ringe', ziel: 'Zünde die acht Leuchter an, erst unten, dann auf der Galerie', frist: 75, ringe: [sl(7, SCHLOSS.stock, -14.5), sl(-7, SCHLOSS.stock, -14.5), sl(-7, SCHLOSS.stock, -33), sl(7, SCHLOSS.stock, -33), sl(-10.8, SCHLOSS.galerie, -36.4), sl(-11.4, SCHLOSS.galerie, -13), sl(11.4, SCHLOSS.galerie, -11.6), sl(11.4, SCHLOSS.galerie, -36.2)] },
+        { art: 'reden', ziel: 'Sprich mit Liszt', ort: BALL, zeilen: [li('Welch ein Glanz! Jetzt fehlt nur noch meine Einladungsliste. Ich habe sie versteckt, damit sie niemand verliert.'), f('Wo denn?'), li('Das … habe ich mir als Rätsel gemerkt. Drei Stück. Du bist doch gut in Rätseln?')] },
+        { art: 'hin', ziel: '„Ich brülle nie, und trotzdem ist mir innen heiß. Wir sind zu zweit im Saal.“', ort: sl(11.2, SCHLOSS.stock, -34.8), nah: 2, raet: 40 },
+        { art: 'hin', ziel: '„In mir ist alles doppelt, sogar du. Und vor den Fenstern fließt die Ilm.“', ort: sl(16.4, SCHLOSS.stock, -26.2), nah: 3, raet: 40 },
+        { art: 'hin', ziel: '„Ich bin ein Gott und trage Flügel an den Schuhen. Die Treppe habe ich immer im Blick.“', ort: sl(12.2, SCHLOSS.stock, 8), nah: 1.9, raet: 45 },
+        { art: 'hin', ziel: 'Da ist die Liste! Bring sie Liszt, die Kutschen rollen schon in den Hof', ort: BALL, nah: 3, frist: 26, traegt: 'paket' },
+        { art: 'reden', ziel: 'Gib Liszt die Liste', ort: BALL, zeilen: [li('Bei Merkur! Natürlich. Dem Boten der Götter.'), f('Flügel an den Schuhen. So was Ähnliches hab ich auch.'), li('Dann eröffnest du mit mir den Ball. Einmal auf der Galerie herum, bitte, und zwar im Takt!')] },
+      ],
+    },
+  },
+  {
+    id: 'i-rathaus', raum: 'rathaus', name: 'Die Uhr steht still', text: 'Hinauf in den Uhrturm', ort: TURMFUSS,
+    auftrag: {
+      id: 'i-rathaus', titel: 'Die Uhr steht still', start: TURMFUSS, xp: 210, stufen: [
+        { art: 'reden', ziel: 'Sprich mit Tilda unten im Turm', ort: TURMFUSS, zeilen: [ti('Hörst du das?'), f('Ich höre nichts.'), ti('Eben! Die Rathausuhr steht. Drei Zahnräder sind herausgesprungen und den ganzen Turm hinuntergehüpft.'), f('Und die liegen jetzt …'), ti('… irgendwo auf den Balken. Mit der Leiter komme ich da nicht hin. Mit deinen Schuhen vielleicht schon.')] },
+        { art: 'suchen', ziel: 'Finde die drei Zahnräder auf den Podesten und Balken', orte: [rh(1.6, 7.3, 13.4), rh(-1.4, 16.1, 13.4), rh(-3.6, TURM.ebenen[1], 18.1)] },
+        { art: 'hin', ziel: 'Bring die Zahnräder hinauf in die Uhrkammer', ort: UHR, nah: 2.4, frist: 45 },
+        { art: 'reden', ziel: 'Sprich mit Tilda in der Uhrkammer', ort: UHR, zeilen: [ti('Alle drei, und kein Zahn ist krumm. Moment … Das hier, das hier, und das kleine zuletzt.'), f('Es tickt!'), ti('Fast. Oben muss noch jemand das Glockenspiel lösen. Einmal um den Glockenstuhl herum, aber schnell, gleich schlägt es voll!')] },
+        { art: 'ringe', ziel: 'Löse die drei Sperren am Glockenspiel', frist: 40, ringe: [rh(-0.6, TURM.ebenen[4], 10.4), rh(4, TURM.ebenen[4], 14.4), rh(0, TURM.ebenen[4], 18)] },
+        { art: 'reden', ziel: 'Sprich mit Tilda in der Uhrkammer', ort: UHR, zeilen: [ti('Da! Hörst du sie? 35 Glocken, alle aus Porzellan. Wie Teetassen, nur größer.'), f('Und die gehen nicht kaputt?'), ti('Nur wenn es friert, da lassen wir sie schlafen. Danke, Flo. Jetzt weiß die ganze Stadt wieder, wann Mittag ist.')] },
+      ],
+    },
+  },
+  {
+    id: 'i-atrium', raum: 'atrium', name: 'Ballonalarm', text: 'Vom Brunnen bis unters Glasdach', ort: INFO,
+    auftrag: {
+      id: 'i-atrium', titel: 'Ballonalarm', start: INFO, xp: 200, stufen: [
+        { art: 'reden', ziel: 'Sprich mit Elli an der Infosäule', ort: INFO, zeilen: [el('Flo! Heute ist hier Kinderfest, und mir sind die Ballons davongeflogen. Alle sechs!'), f('Wohin?'), el('Na, nach oben. Zwei hängen an den bunten Würfeln, die anderen auf den Ebenen.'), f('Darf man auf die Würfel drauf?'), el('Heute schon. Dafür hängen sie da.')] },
+        { art: 'suchen', ziel: 'Fang die sechs Ballons ein', orte: [auf(0), at(0, ATRIUM.ebenen[1], -2), auf(3), at(25.6, ATRIUM.ebenen[1], 5), at(-26, ATRIUM.ebenen[2], -4), at(0, ATRIUM.ebenen[2], 3)] },
+        { art: 'reden', ziel: 'Bring Elli die Ballons', ort: INFO, zeilen: [el('Alle da! Und jetzt das Beste. Ganz oben unterm Dach hängt eine Kiste voll Konfetti, und die Leine klemmt.'), f('Ganz oben heißt …'), el('Rolltreppe, Würfel, Würfel, Steg. Um Punkt drei soll es regnen, also beeil dich!')] },
+        { art: 'ringe', ziel: 'Von Würfel zu Würfel bis auf den Steg unterm Dach', frist: 85, ringe: [at(0, ATRIUM.ebenen[1], 0), at(0, ATRIUM.ebenen[2], 0), auf(6), auf(7), at(-7.6, 15.9, 0), at(18, 15.9, 0)] },
+        { art: 'hin', ziel: 'Schnell wieder hinunter zu Elli, das Konfetti fällt schon', ort: INFO, nah: 3, frist: 40 },
+        { art: 'reden', ziel: 'Sprich mit Elli', ort: INFO, zeilen: [el('Hast du das gesehen? Der ganze Lichthof war bunt!'), f('Ich hab es noch in der Kappe.'), el('Das bleibt drin. Wer hier unterm Dach war, darf das.')] },
+      ],
+    },
+  },
+  {
+    id: 'i-garten', raum: 'garten', name: 'Schokolade für den Dichter', text: 'Rätsel und ein heißer Becher', ort: PULT,
+    auftrag: {
+      id: 'i-garten', titel: 'Schokolade für den Dichter', start: PULT, xp: 170, stufen: [
+        { art: 'reden', ziel: 'Sprich mit Goethe oben im Arbeitszimmer', ort: PULT, zeilen: [g('Ah, Besuch im Grünen! Hier draußen spielen wir die Jahre, als er noch jung war.'), f('Ist das klein hier.'), g('Klein und still. Er hat hier gewohnt, bevor das große Haus kam. Zwei Rätsel, dann gibt es etwas Heißes.')] },
+        { art: 'hin', ziel: '„Man sitzt auf mir wie auf einem Pferd, doch ich bringe dich nur bis zum nächsten Satz.“', ort: gh(-5.4, OBEN_GH, -5), nah: 1.5, raet: 35 },
+        { art: 'hin', ziel: '„Ich werde zusammengeklappt und fahre mit in der Kutsche. Abends legst du dich auf mich.“', ort: gh(8.5, OBEN_GH, -4.6), nah: 1.8, raet: 35 },
+        { art: 'reden', ziel: 'Sprich mit Goethe', ort: PULT, zeilen: [g('Beide richtig! Jetzt die Schokolade. Milch, Zucker, Zimt und Kakao. Es ist alles unten im Haus.'), f('Einkaufen ohne Rausgehen. Mach ich.')] },
+        { art: 'suchen', ziel: 'Hol unten Milch, Zucker, Zimt und Kakao', orte: [gh(-9.4, 0, 5), gh(-4.4, 0, -2), gh(8.8, 0, -5.8), gh(-2.6, 0, 6.2)] },
+        { art: 'hin', ziel: 'Alles in den Topf auf dem Herd', ort: gh(-8.4, 0, -1.8), nah: 1.4 },
+        { art: 'hin', ziel: 'Bring den heißen Becher hinauf, ohne dass er kalt wird', ort: PULT, nah: 2.2, frist: 24, traegt: 'eis' },
+        { art: 'reden', ziel: 'Gib Goethe den Becher', ort: PULT, zeilen: [g('Sie dampft noch! So ließ er sie seinen Gästen servieren, unten im Erdsälchen.'), f('Und ich?'), g('Der zweite Becher ist deiner. Setz dich ans Fenster und schau in den Park. Dann weißt du, warum er so gern hier war.')] },
+      ],
+    },
+  },
+  {
+    id: 'i-schiller', raum: 'schiller', name: 'Faule Äpfel', text: 'Eine Nacht bei Schiller unterm Dach', ort: TELL,
+    auftrag: {
+      id: 'i-schiller', titel: 'Faule Äpfel', start: TELL, xp: 200, stufen: [
+        { art: 'reden', ziel: 'Sprich mit Schiller in seinem Arbeitszimmer unterm Dach', ort: TELL, zeilen: [sch('Leise, die Kinder schlafen! Und mir fehlt der letzte Satz.'), f('Woran liegt es?'), sch('An den Äpfeln. In meiner Schublade liegen immer ein paar alte, der Geruch weckt mich auf. Heute hat jemand aufgeräumt.'), f('Sie wollen faule Äpfel zurück?'), sch('Fünf Stück. Sie sind im ganzen Haus verteilt, über alle drei Stockwerke.')] },
+        { art: 'suchen', ziel: 'Finde die fünf faulen Äpfel im ganzen Haus', orte: [sw(-11, 0, 2.7), sw(-3.4, 0, -5.6), sw(9.8, ETAGE, 0.4), sw(-10.4, ETAGE, 4), sw(0.4, ETAGE * 2, 3.6)] },
+        { art: 'reden', ziel: 'Bring Schiller die Äpfel', ort: TELL, zeilen: [sch('Ah! Dieser Duft!'), f('Puh …'), sch('Da ist er, der Satz! Schnell, zu Goethe damit, an den Frauenplan. Er wartet seit gestern auf den Schluss.')] },
+        { art: 'hin', ziel: 'Bring den Brief zu Goethes Haus am Frauenplan', ort: amBoden(-49.4, 210.6), nah: 5, frist: 60, traegt: 'paket' },
+        { art: 'hin', ziel: 'Goethe hat gleich geantwortet. Zurück zu Schiller, bevor die Kerze ausgeht', ort: TELL, nah: 3, frist: 85, traegt: 'paket' },
+        { art: 'reden', ziel: 'Gib Schiller die Antwort', ort: TELL, zeilen: [sch('Was schreibt er? „Vortrefflich! Aber lüfte einmal.“'), f('Da hat er recht.'), sch('Freunde dürfen das. Ohne ihn hätte ich halb so viel fertig bekommen. Er sagt, umgekehrt auch.')] },
       ],
     },
   },
