@@ -17,6 +17,7 @@ import { Unternavigation, type NavZiel } from './shell/Unternavigation';
 import { AbenteuerSeite } from './abenteuer/AbenteuerSeite';
 import { KuestenstadtSeite } from './kuestenstadt/KuestenstadtSeite';
 import { einstellungenLesen, einstellungenSchreiben } from './shell/speicher';
+import { beschaeftigtMelden } from './shell/aktualisierung';
 import { abgleichen, duelleHolen, kontoBeobachten, kontoLaden } from './shell/konto';
 import type { Duell, Konto } from './shell/konto';
 
@@ -193,6 +194,9 @@ export default function App() {
     sfxEinstellen({ an: einstellungen.sound });
     document.documentElement.classList.toggle('ruhig', einstellungen.reducedMotion);
   }, [einstellungen]);
+
+  // Eine neue Fassung lädt sich nur, wenn gerade niemand spielt oder tippt.
+  useEffect(() => { beschaeftigtMelden('huelle', ['spiel', 'duell', 'abenteuer', 'palmdrive', 'leapcity', 'konto', 'avatar'].includes(ansicht.art)); }, [ansicht.art]);
 
   const spiel = ansicht.art === 'spiel' ? spielFinden(ansicht.id) : undefined;
 

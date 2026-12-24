@@ -42,15 +42,9 @@ Versionsnummer ist der einzige Auslöser, der den Speicher wirklich leert.
 Genau das ist einmal passiert (mehrere Deploys ohne Versionssprung, Florians
 iPad zeigte tagelang die alte Fassung).
 
-Selbst mit hochgezählter Version kam ein Update auf iOS-Geräten (iPad,
-iPhone) trotzdem nicht zuverlässig an — ein einfaches Neuladen half nicht
-immer, manuelles Löschen der Website-Daten war der einzige verlässliche Weg.
-Deshalb lädt sich die Seite jetzt **selbst** neu, sobald ein neuer Service
-Worker übernimmt (`main.tsx`: `controllerchange`-Listener +
-`registration.update()` bei jedem Laden und beim Zurückkommen aus dem
-Hintergrund) — kein manuelles Eingreifen mehr nötig. Der Schutz
-`hatteSchonEinenWorker` verhindert einen unnötigen Neustart beim allerersten
-Besuch (da gibt es ja noch nichts Altes zu ersetzen).
+**Nie mitten im Spiel neu laden.** Früher tat die Seite das, sobald eine neue Fassung da war, und Florian flog mitten in LEAP CITY hinaus. Jetzt
+wartet der neue Service Worker (kein `skipWaiting` beim Einrichten), bis `shell/aktualisierung.ts` weiß, dass niemand spielt oder tippt
+(`beschaeftigtMelden`). Solange bleibt der Vorrat der alten Fassung vollständig. Neue Bereiche mit eigenem Ablauf müssen sich dort anmelden.
 
 ## Die Schnittstelle
 
@@ -5123,6 +5117,20 @@ Weimar-West, im Süden Villen, Schloss Belvedere und Orangerie (+27 m).
   die Bewegung gibt. Nichts auf L3 und R3, der SteelSeries Nimbus hat keine klickbaren Sticks. Neue Knöpfe im Menü sind von selbst erreichbar;
   `data-pad="zu"` nimmt B, `data-haupt` ist die Vorauswahl. **Am echten Nimbus und iPad nicht geprüft.**
 - **Der Stadtplan** (`kartenblatt.ts`) zoomt mit zwei Fingern und schiebt mit einem, nur ein ruhiger Tipp setzt eine Marke.
+
+### Spielstand und eigener Link
+
+Florians Fortschritt war nach einem Update weg. Die Kennungen hatten sich nicht geändert, der genaue Grund ließ sich nicht mehr feststellen, und es gab
+nirgends eine Kopie. Seitdem liegt der Stand an drei Orten (`halter.ts`): kleiner Speicher, IndexedDB (`shell/tresor.ts`), Konto (`spiel_spielstand`).
+
+- **`verschmelzen` (rein, getestet) verliert nie etwas Erreichtes:** Gefundenes und Gekauftes wird vereint, Ausgegebenes kommt vom jüngeren Stand. Jedes neue Feld in
+  `Stand` gehört dort hinein.
+- Der Server nimmt einen Stand nur an, wenn das Gerät den dortigen kennt (`fassung`). Sonst führt die App beide zusammen.
+- „Neues Spiel“ trägt in `ersetzt` ein, was es ablöst. Ohne diesen Eintrag gewinnt, wo mehr geschafft ist: Ein kurzer Neuanfang auf fremdem Gerät darf nichts verdrängen.
+- Vor jedem Ersetzen wird aufgehoben. Unter „Konto → Frühere Spielstände“ kommt alles zurück. „Alle Punktestände löschen“ lässt LEAP CITY stehen.
+- Jede Kennung (Blatt, Kleid, Rad, Strecke) bleibt für immer. `standBereinigen` wirft unbekannte weg.
+- **`/leapcity` ist das Spiel für sich allein** (`leapcity/index.html`, `start.tsx`, eigenes Manifest und Symbol). Gleiche Adresse, also gleicher Speicher. Eine
+  auf dem Home-Bildschirm abgelegte App hat auf iOS trotzdem ihren eigenen: Dorthin kommt der Stand nur über das Konto.
 
 ### Bestellt von Ronni und Flo, noch nicht gebaut
 

@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { bildzeit } from '../core/bildzeit';
 import type { ReactNode } from 'react';
 import type { GameProps } from '../core/types';
-import { leapCityLesen, leapCitySchreiben } from '../shell/speicher';
+import { leapCityLesen } from '../shell/speicher';
+import { beschaeftigtMelden, neueFassungBeobachten, neueFassungDa, neueFassungLaden } from '../shell/aktualisierung';
+import { AlteStaende, KontoTafel, useKonto } from './Konto';
+import { halterBauen, type Halter, type Sicherungslage } from './halter';
+import { zurueckholen } from './sicherung';
 import { GESCHICHTE, auftragTakt, auftritteVon, ereignis, gelesen, kuerauftrag, laufAnfang, rennauftrag, sektionauftrag, sprungauftrag, zielOrte, type Auftrag, type Lauf, type Meldung, type Passiert, type Zeile } from './auftrag';
 import { KEINE, ROLLZEIT, hindernis, heldAmStart, imBild, landeOrt, takt, tempo, type Eingabe, type Held } from './bewegung';
 import { PAD_AUS, PAD_TASTEN, TASTE, padTakt } from './pad';
@@ -39,7 +43,7 @@ import { gesteAb, gestenTakt, type Geste } from './geste';
 import { GROSSE, KUER_LEER, OFFEN, RADTRICKS, TRICKS, kuerLohn, kuerSterne, kuerTakt, malVon, passt, trickAus, type Kuer, type TrickArt } from './tricks';
 
 type Szene = Awaited<ReturnType<typeof szeneBauen>>;
-type Tafel = null | 'pause' | 'karte' | 'koennen' | 'kleider' | 'fundbuch' | 'optionen' | 'mitwirkende' | 'neu' | 'schwere' | 'garage' | 'gaestebuch' | 'bus';
+type Tafel = null | 'pause' | 'karte' | 'koennen' | 'kleider' | 'fundbuch' | 'optionen' | 'mitwirkende' | 'neu' | 'schwere' | 'garage' | 'gaestebuch' | 'bus' | 'konto' | 'staende';
 type Haken = { __leapStart?: { held?: Partial<Held>; tag?: number; regen?: number; gier?: number; nick?: number; halt?: number; spiel?: boolean; lauf?: string; stufe?: number; stand?: Partial<Stand>; stick?: [number, number]; knopf?: boolean; ueber?: boolean; kopf?: boolean; trick?: { art: TrickArt; t: number; seite: number }; tafel?: Tafel; uhr?: number; ereignis?: number; dunkel?: number; winter?: boolean; hand?: Bissen['art']; rad?: boolean; hoch?: boolean; korb?: Ort }; __leapStand?: () => unknown; __leapSetze?: (q: NonNullable<Haken['__leapStart']>) => void };
 const G = globalThis as Haken;
 const TAG_LANG = 1200;
@@ -89,7 +93,7 @@ const Muenze = ({ className }: { className?: string }) => <svg viewBox="0 0 24 2
  * LEAP CITY: verbindet die reine Spiellogik mit Szene, Klang und Fingern. Während des Laufens zeichnet React nicht mit; die
  * Anzeige wird achtmal je Sekunde erneuert, und nur, wenn sich etwas geändert hat.
  */
-export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: GameProps['settings']; onZurueck: () => void }) {
+export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: GameProps['settings']; /** Fehlt auf der eigenen Seite von LEAP CITY: Dort gibt es kein Drumherum, in das man zurückginge. */ onZurueck?: () => void }) {
   const leinwand = useRef<HTMLCanvasElement>(null);
   const huelle = useRef<HTMLDivElement>(null);
   /** Sobald ein Controller mitspielt, stehen seine Buchstaben an den Knöpfen. */
@@ -126,7 +130,21 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   spieltRef.current = spielt;
   tafelRef.current = tafel;
 
-  const setStand = useCallback((s: Stand) => { standRef.current = s; setStandBild(s); leapCitySchreiben(s); }, []);
+  const halter = useRef<Halter | null>(null);
+  const [lage, setLage] = useState<Sicherungslage>('ohne');
+  const [neueFassung, setNeueFassung] = useState(neueFassungDa);
+  const konto = useKonto();
+  const setStand = useCallback((s: Stand) => { const n = halter.current?.speichern(s) ?? s; standRef.current = n; setStandBild(n); }, []);
+  // Der Halter steht vor allem anderen: Er holt den Stand aus Kopie und Konto, noch während die Stadt lädt.
+  useEffect(() => {
+    const h = halterBauen(() => standRef.current, (s) => { standRef.current = s; setStandBild(s); setProbe(s.an); setRadprobe({ rad: s.rad.modell, lack: s.rad.lack, helm: s.rad.helm }); r.gefunden = new Set([...s.blaetter, ...s.seiten, ...s.rad.kappen]); r.heute = s.heute; }, setLage);
+    halter.current = h;
+    // Mit gestelltem Spielstand (nur für Bildschirmfotos) bleibt alles, wie es ist.
+    if (!G.__leapStart?.stand) void h.start();
+    const ab = neueFassungBeobachten(setNeueFassung);
+    return () => { ab(); h.ende(); if (halter.current === h) halter.current = null; };
+  }, [r]);
+  useEffect(() => { beschaeftigtMelden('leapcity', true); return () => beschaeftigtMelden('leapcity', false); }, []);
   const melden = useCallback((text: string, klein?: string, gross?: boolean) => { const nr = ++r.meldNr; setMeld({ nr, text, ...(klein ? { klein } : {}), ...(gross ? { gross } : {}) }); window.setTimeout(() => setMeld((m) => (m?.nr === nr ? null : m)), Math.max(gross ? 3800 : 2300, 900 + (klein?.length ?? 0) * 58)); }, [r]);
   const ton = useCallback((n: Parameters<Klang['an']>[0], k = 0) => klang.current?.an(n, k), []);
   /** Erfahrung, Taler (nach Schwierigkeit) und was sich sonst im Stand ändert. */
@@ -169,9 +187,9 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     klang.current ??= klangBauen();
     klang.current?.wecken();
     const alt = standRef.current;
-    const s: Stand = neu ? { ...STAND_NEU, begonnen: true, schwer: schwer ?? 1, musik: alt.musik, effekte: alt.effekte, blick: alt.blick } : alt;
+    const s: Stand = neu ? { ...STAND_NEU, spiel: `s${Date.now().toString(36)}`, ersetzt: alt.begonnen ? [...alt.ersetzt, alt.spiel].slice(-40) : [], begonnen: true, schwer: schwer ?? 1, musik: alt.musik, effekte: alt.effekte, blick: alt.blick } : alt;
     klang.current?.laut(einstellungen.sound ? s.musik : 0, einstellungen.sound ? s.effekte : 0);
-    if (neu) { setStand(s); r.gefunden = new Set(); }
+    if (neu) { if (alt.begonnen) halter.current?.vorErsetzen(); setStand(s); r.gefunden = new Set(); }
     const g = kapitel(s, aufRad);
     // Das allererste Mal auf dem Rad steht Flo gleich vor Tilda.
     const gleich = aufRad && s.rad.kapitel === 0;
@@ -753,7 +771,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
 
     const ab = (e: KeyboardEvent) => { if (e.code === 'Space') e.preventDefault(); if (e.code === 'Escape') { if (spieltRef.current) setTafel((q) => (q ? null : 'pause')); return; } r.tasten.add(e.code); };
     const auf = (e: KeyboardEvent) => r.tasten.delete(e.code);
-    const sicht = () => { klang.current?.ruhe(document.hidden); if (document.hidden) { r.tasten.clear(); r.knopf = r.hoch = false; if (spieltRef.current) leapCitySchreiben({ ...standRef.current, heute: r.heute }); r.stick.id = r.blick.id = r.knopfId = r.hochId = -1; r.stick.x = r.stick.y = 0; } };
+    const sicht = () => { klang.current?.ruhe(document.hidden); if (document.hidden) { r.tasten.clear(); r.knopf = r.hoch = false; if (spieltRef.current) setStand({ ...standRef.current, heute: r.heute }); halter.current?.sofort(); r.stick.id = r.blick.id = r.knopfId = r.hochId = -1; r.stick.x = r.stick.y = 0; } };
     window.addEventListener('keydown', ab); window.addEventListener('keyup', auf); document.addEventListener('visibilitychange', sicht);
     // Für Bildschirmfotos: springt ohne neues Laden in eine andere Lage.
     if (start) G.__leapSetze = (q) => { Object.assign(start, { halt: undefined, stick: undefined, knopf: undefined, ueber: undefined, trick: undefined, dunkel: undefined, hand: undefined, hoch: undefined, korb: undefined }, q); r.aufzug = null; if (q.stand) setStand(standBereinigen({ ...standRef.current, ...q.stand })); if (q.held) r.held = heldAmStart({ y: 0, modus: 'boden', ...q.held }); { const w = q.rad ?? /^[klmtv]\d|^[klmtvqz]-/.test(q.lauf ?? ''); if (w || r.held.rad || q.rad === false) { const alt = r.held; umsteigen(w); r.held = { ...r.held, ...(q.held ?? {}), y: alt.y, ...(w ? { rad: { ...neuesRad(radnummer(standRef.current)), ...(q.held?.rad ?? {}) } } : {}) }; } } r.gier = q.gier ?? r.gier; r.nick = q.nick ?? r.nick; r.tag = q.tag ?? r.tag; r.regen = q.regen ?? 0; r.schau = q.gier !== undefined ? -1e9 : 9; r.zeit = 0; r.rolleAb = r.ueberAb = -9; r.lauf = null; if (q.lauf) { const a = [...GESCHICHTE, ...RADGESCHICHTE, ...[...SEKTIONEN, ...LINIEN].map(sektionauftrag), ...RADRENNEN.map(radrennauftrag), ...RADSHOWS.map(showauftrag), ...EXTRAS.map((g) => g.auftrag())].find((g) => g.id === q.lauf) ?? sprungauftrag(SPRUENGE.find((g) => g.id === q.lauf)!); beginnen(a); if (q.tag !== undefined) r.tag = q.tag; r.lauf = { ...laufAnfang(a), stufe: q.stufe ?? 0 }; if (q.held) { r.aufzug = null; r.held = { ...r.held, ...q.held, ...(r.held.rad ? { rad: { ...r.held.rad, ...(q.held.rad ?? {}) } } : {}) }; r.gier = q.gier ?? r.gier; } } if (q.ereignis !== undefined) { const a = ereignis(q.ereignis, r.held); beginnen(a); } if (q.tafel !== undefined) setTafel(q.tafel); };
@@ -911,7 +929,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     </label>
   );
   const schwerewahl = (an: Schwere | null, nehmenDas: (n: Schwere) => void) => SCHWEREN.map((q, i) => <button key={q.name} type="button" onClick={() => nehmenDas(i as Schwere)} aria-pressed={an === i} className="w-full rounded-xl p-3 text-left" style={{ background: an === i ? 'rgba(255,182,72,.22)' : 'rgba(255,255,255,.08)', outline: an === i ? '3px solid #ffb648' : 'none' }}><span className="block text-lg font-bold">{an === i ? '✓ ' : ''}{q.name}</span><span className="block text-white/80">{q.text}</span></button>);
-  const TITEL: Record<Exclude<Tafel, null>, string> = { pause: 'Pause', karte: 'Stadtplan', koennen: 'Fähigkeiten', kleider: '', fundbuch: 'Fundbuch', optionen: 'Optionen', mitwirkende: 'Über das Spiel', neu: 'Neues Spiel', schwere: 'Wie schwer?', garage: '', gaestebuch: 'Tildas Gästebuch', bus: 'Wohin?' };
+  const TITEL: Record<Exclude<Tafel, null>, string> = { pause: 'Pause', karte: 'Stadtplan', koennen: 'Fähigkeiten', kleider: '', fundbuch: 'Fundbuch', optionen: 'Optionen', mitwirkende: 'Über das Spiel', neu: 'Neues Spiel', schwere: 'Wie schwer?', garage: '', gaestebuch: 'Tildas Gästebuch', bus: 'Wohin?', konto: 'Konto', staende: 'Frühere Spielstände' };
   const zurueck = () => { ton('knopf'); setTafel(spielt && tafel !== 'pause' && tafel !== 'karte' && tafel !== 'bus' ? 'pause' : null); setNeuMitRad(false); };
   const taste = (b: string) => mitPad && <span className="pointer-events-none absolute -right-1 -top-1 grid size-6 place-items-center rounded-full text-[13px] font-black leading-none" style={{ background: '#fff', color: '#14222a' }} aria-hidden="true">{b}</span>;
   const karte = (zeile: Zeile, fuss: ReactNode) => { const w = wer(zeile.wer); return (
@@ -926,7 +944,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       <canvas ref={leinwand} className="absolute inset-0 h-full w-full" aria-label="LEAP CITY" />
       {bereit !== 'da' && (
         <div className="absolute inset-0 grid place-items-center p-8 text-center text-white" style={{ background: 'linear-gradient(180deg,#27516b,#d98f4a)' }}>
-          {bereit === 'laden' ? <div className="w-full max-w-xs"><p className="text-5xl font-black" style={{ letterSpacing: '-.04em' }}>LEAP CITY</p><p className="mt-4 text-lg" role="status">{gebaut < 0.15 ? 'Flo zieht sich an …' : gebaut < 0.65 ? 'Weimar wird gebaut …' : 'Die Leute kommen aus den Häusern …'}</p><div className="mt-4 h-2.5 overflow-hidden rounded-full bg-black/25"><div className="h-full rounded-full bg-white" style={{ width: `${8 + gebaut * 92}%`, transition: 'width .3s' }} /></div></div> : <div><p className="mb-4 text-lg">Die 3-D-Stadt lässt sich hier nicht starten.</p><Knopf onClick={onZurueck}>Zurück</Knopf></div>}
+          {bereit === 'laden' ? <div className="w-full max-w-xs"><p className="text-5xl font-black" style={{ letterSpacing: '-.04em' }}>LEAP CITY</p><p className="mt-4 text-lg" role="status">{gebaut < 0.15 ? 'Flo zieht sich an …' : gebaut < 0.65 ? 'Weimar wird gebaut …' : 'Die Leute kommen aus den Häusern …'}</p><div className="mt-4 h-2.5 overflow-hidden rounded-full bg-black/25"><div className="h-full rounded-full bg-white" style={{ width: `${8 + gebaut * 92}%`, transition: 'width .3s' }} /></div></div> : <div><p className="mb-4 text-lg">Die 3-D-Stadt lässt sich hier nicht starten.</p><Knopf onClick={onZurueck ?? (() => window.location.reload())}>{onZurueck ? 'Zurück' : 'Noch einmal versuchen'}</Knopf></div>}
         </div>
       )}
 
@@ -943,8 +961,12 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
                 {mit ? <Radzeichen className="size-9 shrink-0" /> : <Schuhzeichen className="size-9 shrink-0" />}
                 <span className="min-w-0"><span className="block text-xl font-black leading-tight">{mit ? 'Trial-Rad' : 'Parkour'}</span><span className="block truncate text-sm font-semibold opacity-80">{!stand.begonnen || (mit && nr === 0) ? (mit ? 'Neu: aufs Rad' : 'Über die Dächer') : g ? `Kapitel ${nr + 1}: ${g.titel}` : 'Freies Weimar'}</span></span>
               </button>); })}
-            <div className="grid grid-cols-2 gap-2.5"><Knopf onClick={umkleiden}>Klamotten</Knopf><Knopf onClick={werkstatt}>Werkstatt</Knopf><Knopf onClick={() => setTafel('optionen')}>Optionen</Knopf><Knopf onClick={onZurueck}>Verlassen</Knopf></div>
+            <div className="grid grid-cols-2 gap-2.5"><Knopf onClick={umkleiden}>Klamotten</Knopf><Knopf onClick={werkstatt}>Werkstatt</Knopf><Knopf onClick={() => setTafel('optionen')}>Optionen</Knopf><Knopf onClick={() => setTafel('konto')}>{konto ? 'Konto ✓' : 'Konto'}</Knopf></div>
+            {neueFassung && <Knopf stark onClick={neueFassungLaden}>Neue Fassung laden</Knopf>}
+            {!konto && stand.begonnen && <p className="text-sm font-semibold text-white" style={{ textShadow: '0 1px 6px rgba(0,0,0,.9)' }}>Dein Spielstand liegt nur auf diesem Gerät. Mit Konto ist er sicher.</p>}
+            <div className="flex gap-6">
             {stand.begonnen && <button type="button" className="self-start px-1 text-base font-semibold text-white underline" style={{ minHeight: 44, textShadow: '0 1px 8px rgba(0,0,0,.8)' }} onClick={() => setTafel('neu')}>Neues Spiel</button>}
+            {onZurueck && <button type="button" data-pad="zu" className="px-1 text-base font-semibold text-white underline" style={{ minHeight: 44, textShadow: '0 1px 8px rgba(0,0,0,.8)' }} onClick={onZurueck}>Zur Sammlung</button>}</div>
           </div>
         </div>
       )}
@@ -1078,7 +1100,9 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
             </>}
             {tafel === 'optionen' && <section className="rounded-xl bg-white/[.07] p-3"><h3 className="text-lg font-black">Controller</h3><p className="mt-1 text-[15px] leading-relaxed text-white/85">{mitPad ? 'Verbunden. ' : 'Verbinde ihn in den Bluetooth-Einstellungen und drück hier eine Taste. '}<b>A</b> springen · <b>X</b> drüber, Trick, Wheelie · <b>B</b> Rolle, loslassen · <b>Y</b> annehmen und reden · linker Stick laufen · rechter Stick umsehen · Kreuz hoch: Stadtplan, runter: Rad oder zu Fuß · Menü: Pause</p></section>}
             {tafel === 'mitwirkende' && <><p className="leading-relaxed">LEAP CITY ist ein eigenes Spiel der Spielesammlung, nach einer Idee von Ronni. Das Weimar darin ist frei nachempfunden: Straßen und Häuser sind zusammengerückt, damit man von Dach zu Dach springen kann.</p><p className="leading-relaxed">Goethe, Schiller, Anna Amalia und Liszt treten als Darsteller auf. Die Musik ist auf deinem Gerät gerechnet und baut auf Stücken von Johann Sebastian Bach und Ludwig van Beethoven auf. Die Verse stammen aus Goethes „Zauberlehrling“.</p><p className="text-white/80">3-D-Bibliothek: three.js</p></>}
-            {tafel === 'neu' && <><p>Dein bisheriger Spielstand wird überschrieben: Kapitel {Math.min(GESCHICHTE.length, stand.geschichte + 1)}, Stufe {stufe(stand.xp).stufe}, {stand.taler} Taler, {stand.blaetter.length} Blätter, alle Klamotten und Räder.</p><Knopf onClick={() => setTafel(null)}>Doch nicht</Knopf><Knopf stark onClick={() => setTafel('schwere')}>Neu beginnen</Knopf></>}
+            {tafel === 'konto' && <KontoTafel lage={lage} stand={stand} onAlte={() => setTafel('staende')} />}
+            {tafel === 'staende' && <AlteStaende halter={halter.current} onHolen={(alt) => { halter.current?.vorErsetzen(); const jetzt = standRef.current; const n = zurueckholen(alt, jetzt, `s${Date.now().toString(36)}`, Date.now()); setStand(n); r.gefunden = new Set([...n.blaetter, ...n.seiten, ...n.rad.kappen]); r.heute = n.heute; setProbe(n.an); setRadprobe({ rad: n.rad.modell, lack: n.rad.lack, helm: n.rad.helm }); ton('geschafft'); setTafel(null); melden('Spielstand ist zurück', `Stufe ${stufe(n.xp).stufe}`); }} />}
+            {tafel === 'neu' && <><p>Es geht ganz von vorn los. Dein bisheriger Spielstand wird aufgehoben, du findest ihn unter „Konto“ bei den früheren Spielständen: Kapitel {Math.min(GESCHICHTE.length, stand.geschichte + 1)}, Stufe {stufe(stand.xp).stufe}, {stand.taler} Taler, {stand.blaetter.length} Blätter, alle Klamotten und Räder.</p><Knopf onClick={() => setTafel(null)}>Doch nicht</Knopf><Knopf stark onClick={() => setTafel('schwere')}>Neu beginnen</Knopf></>}
             {tafel === 'schwere' && <><p className="text-white/80">Du kannst das später in den Optionen ändern.</p>{schwerewahl(null, (n) => losgehen(true, n, neuMitRad))}</>}
           </div>
         </div>

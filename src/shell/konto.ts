@@ -60,13 +60,21 @@ function uebernehmen(neu: GespeicherteSitzung | null): void {
  * wird still abgemeldet und die **lokalen Daten bleiben unangetastet** —
  * ein Kind soll nie vor einer Meldung stehen, die es nicht auflösen kann.
  */
+let erneuerung: Promise<GespeicherteSitzung | null> | null = null;
 async function gueltigeSitzung(): Promise<GespeicherteSitzung | null> {
   if (!sitzung) return null;
   if (sitzung.laeuftAb > Date.now()) return sitzung;
 
-  const erneuert = await server.erneuern(sitzung);
-  uebernehmen(erneuert);
-  return erneuert;
+  // Zwei gleichzeitige Erneuerungen würden sich gegenseitig ungültig machen: Der Server nimmt jedes Merkmal nur einmal.
+  erneuerung ??= server.erneuern(sitzung).finally(() => { erneuerung = null; });
+  try {
+    const erneuert = await erneuerung;
+    if (erneuert !== sitzung) uebernehmen(erneuert);
+    return erneuert;
+  } catch {
+    // Kein Netz oder Server gestört: angemeldet bleiben, später wieder.
+    return null;
+  }
 }
 
 /**
@@ -274,3 +282,14 @@ export async function bestenlistenHolen(): Promise<Bestenlisten | null> {
     return null;
   }
 }
+
+// ---------------------------------------------------------------------
+// Spielstände im Konto
+// ---------------------------------------------------------------------
+
+export const kontoJetzt = (): Konto | null => (sitzung ? { name: sitzung.name, benutzerId: sitzung.benutzerId } : null);
+/** Wirft, wenn das Netz fehlt: Wer das ruft, muss „noch nicht gesichert“ von „es gibt keinen“ unterscheiden können. */
+async function sitzungOderFehler(): Promise<GespeicherteSitzung> { const q = await gueltigeSitzung(); if (!q) throw new Error('Nicht erreichbar'); return q; }
+export const spielstandHolen = async (spiel: string) => server.spielstandHolen(await sitzungOderFehler(), spiel);
+export const spielstandSichern = async (spiel: string, stand: unknown, fassung: number | null, vorher = false) => server.spielstandSichern(await sitzungOderFehler(), spiel, stand, fassung, vorher);
+export const spielstandVerlauf = async (spiel: string) => server.spielstandVerlauf(await sitzungOderFehler(), spiel);

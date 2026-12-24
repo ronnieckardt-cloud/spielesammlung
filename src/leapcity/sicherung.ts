@@ -1,0 +1,36 @@
+import type { Stand } from './stand';
+
+/**
+ * Zwei Spielstände zusammenführen — rein, getestet. Zwei Geräte, zwei Fenster oder ein Update mitten im Spiel: Erreichtes geht dabei nie verloren.
+ * Was man einmal gefunden, geschafft oder gekauft hat, bleibt. Was man ausgibt oder einstellt, kommt vom jüngeren Stand.
+ */
+const alle = <T>(a: readonly T[], b: readonly T[]): T[] => [...new Set([...a, ...b])];
+const beste = (a: Record<string, number>, b: Record<string, number>): Record<string, number> => { const q = { ...a }; for (const [k, n] of Object.entries(b)) q[k] = Math.max(q[k] ?? 0, n); return q; };
+/** Zweimal dasselbe Spiel? Ein neu begonnenes bekommt eine eigene Kennung. */
+export function verschmelzen(a: Stand, b: Stand): Stand {
+  if (!b.begonnen) return a;
+  if (!a.begonnen) return b;
+  if (a.spiel !== b.spiel) {
+    // „Neues Spiel“ war Absicht und ersetzt das alte. Sonst zählt, wo mehr geschafft ist: Wer auf einem fremden Gerät kurz neu anfängt und sich dann anmeldet, darf nichts verlieren.
+    if (a.ersetzt.includes(b.spiel)) return a;
+    if (b.ersetzt.includes(a.spiel)) return b;
+    return b.xp > a.xp ? b : a;
+  }
+  const j = b.stempel > a.stempel ? b : a;
+  return {
+    ...j, ersetzt: alle(a.ersetzt, b.ersetzt), geschichte: Math.max(a.geschichte, b.geschichte), xp: Math.max(a.xp, b.xp), kuer: Math.max(a.kuer, b.kuer), ereignisse: Math.max(a.ereignisse, b.ereignisse), gegessen: Math.max(a.gegessen, b.gegessen),
+    blaetter: alle(a.blaetter, b.blaetter), seiten: alle(a.seiten, b.seiten), aussichten: alle(a.aussichten, b.aussichten), proben: alle(a.proben, b.proben), duelle: alle(a.duelle, b.duelle), besitz: alle(a.besitz, b.besitz), faehig: alle(j.faehig, j === a ? b.faehig : a.faehig),
+    rennen: beste(a.rennen, b.rennen), spruenge: beste(a.spruenge, b.spruenge), kueren: beste(a.kueren, b.kueren), lava: beste(a.lava, b.lava), parcours: beste(a.parcours, b.parcours),
+    rad: {
+      ...j.rad, kapitel: Math.max(a.rad.kapitel, b.rad.kapitel), show: Math.max(a.rad.show, b.rad.show), sektionen: beste(a.rad.sektionen, b.rad.sektionen), linien: beste(a.rad.linien, b.rad.linien), rennen: beste(a.rad.rennen, b.rad.rennen), shows: beste(a.rad.shows, b.rad.shows), zurufe: beste(a.rad.zurufe, b.rad.zurufe),
+      proben: alle(a.rad.proben, b.rad.proben), kappen: alle(a.rad.kappen, b.rad.kappen), besitz: alle(a.rad.besitz, b.rad.besitz),
+    },
+  };
+}
+/** Ein alter Stand kommt zurück und ersetzt ausdrücklich den jetzigen. */
+export const zurueckholen = (alt: Stand, jetzt: Stand, spiel: string, stempel: number): Stand => ({ ...alt, spiel, stempel, ersetzt: alle(alle(alt.ersetzt, jetzt.ersetzt), [alt.spiel, jetzt.spiel]).slice(-40), musik: jetzt.musik, effekte: jetzt.effekte, blick: jetzt.blick });
+/** Was auf dem Gerät als Kopie liegt: vor einem neuen Spiel immer, sonst wenn etwas dazugekommen ist und die letzte Kopie alt genug ist. */
+export type Kopie = { am: number; stand: unknown };
+export const KOPIEN = 12;
+export const kopieFaellig = (letzte: Kopie | undefined, jetzt: number, xpAlt: number, xp: number): boolean => !letzte || (xp !== xpAlt && jetzt - letzte.am > 20 * 60000);
+export const kopieDazu = (kopien: readonly Kopie[], neu: Kopie): Kopie[] => [neu, ...kopien].slice(0, KOPIEN);

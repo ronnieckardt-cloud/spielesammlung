@@ -10,8 +10,8 @@
  * Beim Veröffentlichen einer neuen Fassung die Zahl in SPEICHER erhöhen.
  */
 
-const SPEICHER = 'flow-games-v126';
-const GRUNDGERUEST = ['/', '/index.html', '/manifest.webmanifest'];
+const SPEICHER = 'flow-games-v127';
+const GRUNDGERUEST = ['/', '/index.html', '/manifest.webmanifest', '/leapcity/index.html', '/leapcity.webmanifest'];
 
 /**
  * Beim Einrichten **alles** holen, was der Bau erzeugt hat.
@@ -48,7 +48,12 @@ async function vorratFuellen() {
 }
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(vorratFuellen().then(() => self.skipWaiting()));
+  // Absichtlich **ohne** skipWaiting: Die neue Fassung wartet, bis die Seite meldet, dass niemand spielt (siehe shell/aktualisierung.ts).
+  e.waitUntil(vorratFuellen());
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data === 'uebernehmen') self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
@@ -69,20 +74,27 @@ self.addEventListener('fetch', (e) => {
   const adresse = new URL(anfrage.url);
   if (adresse.origin !== self.location.origin) return;
 
+  // Filme holt der Browser stückweise. Das kann der Vorrat nicht beantworten, iOS spielte sie sonst gar nicht ab.
+  if (adresse.pathname.endsWith('.mp4')) return;
+
   // Seitenaufruf der SPA selbst: neue Fassung bevorzugen, ohne Netz die
   // gespeicherte nehmen. Nur echte SPA-Adressen laufen hier durch — welche
   // Ansicht gerade dran ist, steht ohnehin hinter dem Rautezeichen, das
   // bekommt der Server nie zu sehen, jede SPA-Navigation sieht für ihn
   // gleich aus.
   if (anfrage.mode === 'navigate') {
+    // LEAP CITY hat eine eigene Startseite. Beide dürfen sich im Vorrat nicht gegenseitig überschreiben.
+    const seite = adresse.pathname.startsWith('/leapcity') ? '/leapcity/index.html' : '/index.html';
     e.respondWith(
       fetch(anfrage)
         .then((antwort) => {
-          const kopie = antwort.clone();
-          caches.open(SPEICHER).then((speicher) => speicher.put('/index.html', kopie));
+          if (antwort.ok) {
+            const kopie = antwort.clone();
+            caches.open(SPEICHER).then((speicher) => speicher.put(seite, kopie));
+          }
           return antwort;
         })
-        .catch(() => caches.match('/index.html').then((treffer) => treffer || Response.error())),
+        .catch(() => caches.match(seite).then((treffer) => treffer || Response.error())),
     );
     return;
   }
