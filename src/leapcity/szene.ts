@@ -40,11 +40,11 @@ function ganoveStellen(g: Gegner, uhr: number): Auftritt {
   switch (g.zustand) {
     case 'wartet': return { ...grund, ablauf: 'droht' };
     case 'ansage': return { ...grund, ablauf: 'holtaus', bild: Math.min(15, (g.uhr / RAUFWERTE[g.art].ansage) * 16) };
-    case 'schlag': if (g.art === 'chef') return { ...grund, ablauf: 'rennt', bild: uhr * v * 5 }; return { ...grund, ablauf: 'haut', bild: Math.min(7, (g.uhr / 0.2) * 7) };
+    case 'schlag': if (g.art === 'chef') return { ...grund, ablauf: 'rennt', bild: uhr * v * 8 }; return { ...grund, ablauf: 'haut', bild: Math.min(7, (g.uhr / 0.2) * 7) };
     case 'erholt': return { ...grund, ablauf: g.uhr < 0.2 ? 'haut' : 'rauft', ...(g.uhr < 0.2 ? { bild: 7 } : {}) };
     case 'taumelt': return { ...grund, ablauf: 'wankt', bild: g.uhr < 0 ? 5 + Math.sin(uhr * 7) * 3 : Math.min(15, (g.uhr / 0.45) * 16) };
     case 'sitzt': return { ...grund, ablauf: 'hockt' };
-    default: return v > 2.4 ? { ...grund, ablauf: 'rennt', bild: uhr * v * 7 + g.nr * 5 } : { ...grund, ablauf: 'rauft' };
+    default: return v > 2.4 ? { ...grund, ablauf: 'rennt', bild: uhr * v * 10 + g.nr * 5 } : { ...grund, ablauf: 'rauft' };
   }
 }
 /** Welches Rad gerade dasteht. */

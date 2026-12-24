@@ -11,8 +11,11 @@ import { M } from './ding3d';
 import { Form } from './form3d';
 
 /** Setzt Leute, Wagen und Berühmtheiten in die Stadt und lässt sie auf Flo reagieren. */
-const ABLAUF: Record<Haltung, AblaufName> = { geht: 'geht', steht: 'steht', redet: 'redet', schaut: 'schaut', sitzt: 'sitzt' };
-const BERUF: Partial<Record<PersonId, AblaufName>> = { Rosi: 'grillt', Liszt: 'spielt', Elli: 'steht', Mika: 'handy', 'Anna Amalia': 'steht' };
+const ABLAUF: Record<Haltung, AblaufName> = { geht: 'gehtEcht', steht: 'stehtEcht', redet: 'redet', schaut: 'schaut', sitzt: 'sitzt' };
+/** Jeder geht und steht auf seine Art; wer es eilig hat, geht flott. */
+const GAENGE = ['gehtEcht', 'gehtTaschen', 'gehtWeit', 'gehtLocker', 'gehtHandy', 'gehtStolz', 'gehtLocker'] as const satisfies readonly AblaufName[];
+const STAENDE = ['stehtEcht', 'stehtTaschen', 'stehtArme', 'stehtHandy', 'stehtEcht'] as const satisfies readonly AblaufName[];
+const BERUF: Partial<Record<PersonId, AblaufName>> = { Rosi: 'grillt', Liszt: 'spielt', Elli: 'stehtEcht', Mika: 'handy', 'Anna Amalia': 'stehtEcht' };
 type Ort = { x: number; y: number; z: number };
 /** Wer gerade eine Szene spielt: steht dort, wo die Geschichte ihn braucht. */
 export type Auftritt = { id: string; ort: Ort; redet: boolean; nr?: number; ablauf?: AblaufName; blick?: number; /** Fester Stand im Ablauf statt laufender Uhr: für einen einzelnen Schlag. */ bild?: number; tempo?: number; /** Dreht die ganze Figur um die Hüfte. */ dreh?: { um: 'x' | 'y' | 'schraeg'; w: number } };
@@ -38,7 +41,9 @@ export function lebenBauen(szene: THREE.Scene, u: Uni, dingStoff: THREE.Material
         const d = sicht(m.x, m.z, 7);
         if (d < 0) continue;
         const t = EINWOHNER[(m.nr * 7 + (m.nr >> 3)) % EINWOHNER.length]!;
-        let a: AblaufName = ABLAUF[m.haltung];
+        // Wer am Stock geht, braucht seine Hände, und ein Kleid macht keine Riesenschritte.
+        const stock = t.id === 'opa' || t.id === 'oma';
+        let a: AblaufName = m.haltung === 'geht' ? (stock || t.id === 'kleid' ? 'gehtEcht' : m.tempo > 1.36 ? 'gehtFlott' : GAENGE[m.nr % GAENGE.length]!) : m.haltung === 'steht' ? (stock ? 'stehtEcht' : STAENDE[m.nr % STAENDE.length]!) : ABLAUF[m.haltung];
         let wohin = m.blick;
         const dh = Math.hypot(m.x - h.x, m.z - h.z);
         // Wer steht, schaut dem Springer nach; einige reißen die Arme hoch, andere filmen.
@@ -46,7 +51,7 @@ export function lebenBauen(szene: THREE.Scene, u: Uni, dingStoff: THREE.Material
         else if (m.haltung === 'schaut' && m.nr % 3 === 0) a = 'handy';
         else if (m.haltung === 'geht' && jubel > 1 && dh < 14 && m.nr % 2) { a = 'jubelt'; wohin = Math.atan2(h.z - m.z, h.x - m.x); }
         // Ein Schritt ist so lang wie der Weg: Kein Fuß rutscht.
-        const bild = a === 'geht' ? (uhr + m.nr * 3.1) * m.tempo * leute.ab.geht.takt / t.groesse : zeit(a, uhr, m.nr);
+        const bild = m.haltung === 'geht' && a !== 'jubelt' ? (uhr + m.nr * 3.1) * m.tempo * leute.ab[a].takt / t.groesse : zeit(a, uhr, m.nr);
         leute.setzen(t.id, m.x, m.y, m.z, wohin, a, bild, m.nr, d, 0.96 + (m.nr % 5) * 0.02);
       }
       TISCHE.forEach((s, i) => { if (Math.abs(s.x - h.x) > 80 || Math.abs(s.z - h.z) > 80 || (i * 7) % 10 > voll * 7) return; const d = sicht(s.x, s.z, 6); if (d < 0) return; const t = EINWOHNER[(i * 3 + 1) % EINWOHNER.length]!; const g = 0.96; leute.setzen(t.kopf ? 'student' : t.id, s.x, s.y + (s.hoch - 0.46 * t.groesse * g), s.z, s.blick, 'sitzt', zeit('sitzt', uhr, i), i * 5, d, g); });
@@ -58,11 +63,11 @@ export function lebenBauen(szene: THREE.Scene, u: Uni, dingStoff: THREE.Material
         if (d < 0 || d > 120) continue;
         const dh = Math.hypot(o.x - h.x, o.z - h.z);
         const nahe = dh < 5 && Math.abs(h.y - o.y) < 2.5;
-        const a: AblaufName = o.geht && !nahe ? 'geht' : nahe ? 'redet' : BERUF[p.id] ?? 'steht';
+        const a: AblaufName = o.geht && !nahe ? 'gehtEcht' : nahe ? 'redet' : BERUF[p.id] ?? 'stehtEcht';
         const t = DARSTELLER[p.id];
-        leute.setzen(p.id, o.x, o.y, o.z, nahe ? Math.atan2(h.z - o.z, h.x - o.x) : o.blick, a, a === 'geht' ? (uhr * (p.tempo ?? 1) * leute.ab.geht.takt) / t.groesse : zeit(a, uhr, 1), 0, d);
+        leute.setzen(p.id, o.x, o.y, o.z, nahe ? Math.atan2(h.z - o.z, h.x - o.x) : o.blick, a, a === 'gehtEcht' ? (uhr * (p.tempo ?? 1) * leute.ab.gehtEcht.takt) / t.groesse : zeit(a, uhr, 1), 0, d);
       }
-      for (const a of auftritte) { const d = Math.hypot(a.ort.x - k.x, a.ort.z - k.z); const ab = a.ablauf ?? (a.redet ? 'redet' : 'steht'); leute.setzen(a.id, a.ort.x, a.ort.y, a.ort.z, a.blick ?? Math.atan2(h.z - a.ort.z, h.x - a.ort.x), ab, a.bild ?? zeit(ab, uhr * (a.tempo ?? 1), a.nr ?? 0), a.nr ?? 0, d, 1, a.dreh); }
+      for (const a of auftritte) { const d = Math.hypot(a.ort.x - k.x, a.ort.z - k.z); const ab = a.ablauf ?? (a.redet ? 'redet' : 'stehtEcht'); leute.setzen(a.id, a.ort.x, a.ort.y, a.ort.z, a.blick ?? Math.atan2(h.z - a.ort.z, h.x - a.ort.x), ab, a.bild ?? zeit(ab, uhr * (a.tempo ?? 1), a.nr ?? 0), a.nr ?? 0, d, 1, a.dreh); }
       leute.fertig();
     },
     aufraeumen() { leute.aufraeumen(); wagen.aufraeumen(); },
