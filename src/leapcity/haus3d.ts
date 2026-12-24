@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HAEUSER, richtung, welt, type Art, type Ebene, type Haus } from './stadt';
+import { HAEUSER, richtung, ueberstand, welt, type Art, type Ebene, type Haus } from './stadt';
 import { KARTENUV } from './boden3d';
 import { einbauen, mitSonne, type Uni } from './stoffe3d';
 
@@ -86,7 +86,7 @@ function hausBauen(N: Netz, h: Haus) {
     for (const s of [-1, 1]) { quader(-B - 0.06, B + 0.06, h.h - 0.3, h.h + 0.16, s * Q - 0.14, s * Q + 0.14, T.stein); quader(s * B - 0.14, s * B + 0.14, h.h - 0.3, h.h + 0.16, -Q, Q, T.stein); }
     return;
   }
-  const [ux, uz] = h.art === 'turm' && h.dach !== 'spitz' ? [0.3, 0.3] : allein ? [0.48, 0.48] : h.dach === 'giebel' ? [0.08, 0.34] : [0.08, 0.46];
+  const [ux, uz] = ueberstand(h);
   const [X, Z] = [B + ux, Q + uz];
   h.ebenen.forEach((e, i) => {
     let v: P2[] = [[-X, -Z], [X, -Z], [X, Z], [-X, Z]];

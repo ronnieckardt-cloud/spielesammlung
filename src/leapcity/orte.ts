@@ -1,6 +1,6 @@
 import { rng } from '../core/rng';
 import { BUDENORTE, DAECHER as ALLE_DAECHER, SEILE, STANGEN, dingeNah, first, seilPunkt, turm } from './dinge';
-import { PLAETZE, STRASSEN, altstadt, bodenHoehe, grund, haus, nahe, type Haus, type Ort2 } from './stadt';
+import { PLAETZE, PLAETZE_ALT, PLAETZE_NEU, STRASSEN, altstadt, bodenHoehe, grund, haus, nahe, type Haus, type Ort2 } from './stadt';
 
 /** Feste Orte der Stadt: Ginkgoblätter, verlorene Seiten, Aussichten, Rennstrecken, Buden. Alles aus dem Grundriss abgeleitet. */
 export type Ort = { x: number; y: number; z: number };
@@ -96,7 +96,7 @@ export function dachNahe(x: number, zz: number, mind = 80, ab = 0): Haus {
 export const HAUS = haus;
 
 /** Wo in der Stadt etwas passieren kann: auf Plätzen und mitten in den Gassen. */
-export const SZENEN: readonly Ort[] = [...PLAETZE.map((p) => amBoden(p.x + (p.name === 'Herderplatz' ? 18 : 6), p.z + (p.name === 'Herderplatz' ? 24 : 7))), ...STRASSEN.filter((s) => s.art === 'pflaster' && s.b > 6.5).map((s) => { const i = Math.floor((s.p.length - 1) / 2); const [a, b] = [s.p[i]!, s.p[i + 1]!]; return amBoden((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); })].filter((o) => nahe(o.x, o.z, 1).length === 0 && dingeNah(o.x, o.z, 0.8).length === 0);
+export const SZENEN: readonly Ort[] = [...PLAETZE_ALT.map((p) => amBoden(p.x + (p.name === 'Herderplatz' ? 18 : 6), p.z + (p.name === 'Herderplatz' ? 24 : 7))), ...STRASSEN.filter((s) => s.art === 'pflaster' && s.b > 6.5).map((s) => { const i = Math.floor((s.p.length - 1) / 2); const [a, b] = [s.p[i]!, s.p[i + 1]!]; return amBoden((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }), ...PLAETZE_NEU.map((p) => amBoden(p.x + 6, p.z + 7))].filter((o) => nahe(o.x, o.z, 1).length === 0 && dingeNah(o.x, o.z, 0.8).length === 0);
 
 /** Taler auf Firsten, immer ein paar hintereinander. Sie kommen bei jedem Spielstart wieder. */
 export const TALER: readonly Ort[] = (() => {

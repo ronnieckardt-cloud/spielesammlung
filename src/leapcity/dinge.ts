@@ -1,7 +1,7 @@
 import { rng } from '../core/rng';
 import { parcoursRecks, parcoursTeile } from './parkour';
 import { LINIENHAEUSER, radTeile } from './radbau';
-import { HAEUSER, ILM, KARTE, PLAETZE, PLAETZE_ALT, PLAETZE_NEU, STRASSEN, STRASSEN_ALT, STRASSEN_NEU, VORPLATZ, abstand, altstadt, teichBei, zumRand, type Platz, type Strasse, bodenHoehe, dachHoehe, einsortieren, grund, haus, nahe, richtung, strahl, trifft, welt, type Haus, type Kasten, bahnRand } from './stadt';
+import { HAEUSER, ILM, KARTE, PLAETZE, PLAETZE_ALT, PLAETZE_NEU, STRASSEN, STRASSEN_ALT, STRASSEN_NEU, VORPLATZ, abstand, altstadt, teichBei, zumRand, type Platz, type Strasse, bodenHoehe, dachHoehe, einsortieren, grund, haus, nahe, randHoehe, richtung, strahl, trifft, welt, type Haus, type Kasten, bahnRand } from './stadt';
 
 /**
  * Alles, worüber man springt, woran man schwingt und was einen hochwirft — rein. Bild und Bewegung lesen dieselbe Liste: Was man
@@ -17,8 +17,8 @@ export function obenAuf(d: Ding, x: number, z: number): number { return d.art !=
 /** Buden zum Einkehren. Wer verkauft, steht hier; der Tresen steht einen Schritt davor. */
 export const BUDENORTE = [{ id: 'b-wurst', art: 'wurst', x: 17, z: 16, blick: -2.3 }, { id: 'b-eis', art: 'eis', x: -126, z: 72.5, blick: -1.7 }, { id: 'b-wurst2', art: 'wurst', x: -248, z: -10, blick: 2.8 }, { id: 'b-eis2', art: 'eis', x: 112, z: 108, blick: 0.4 }, { id: 'b-laden', art: 'laden', x: -20, z: 8, blick: 0.2 },
   // In Weimar steht an jeder Ecke ein Rost: Bahnhof, Einkaufszentrum, Hallenpark, Freibad, Weimar-West, Belvedere
-  { id: 'b-wurst3', art: 'wurst', x: -270, z: -166, blick: 2.4 }, { id: 'b-wurst4', art: 'wurst', x: -224, z: -619, blick: 2.5 }, { id: 'b-wurst5', art: 'wurst', x: 6, z: -350, blick: 0.5 }, { id: 'b-wurst6', art: 'wurst', x: -636, z: -228, blick: -2.4 }, { id: 'b-wurst7', art: 'wurst', x: -444, z: -178, blick: 2.7 }, { id: 'b-wurst8', art: 'wurst', x: 87, z: 655, blick: 0.6 }, { id: 'b-wurst9', art: 'wurst', x: -52, z: 180, blick: 0.6 }, { id: 'b-wurst10', art: 'wurst', x: -46, z: -140, blick: 2.6 },
-  { id: 'b-eis3', art: 'eis', x: 24, z: 688, blick: 2.6 }, { id: 'b-werk', art: 'werk', x: -2, z: -272, blick: 1.9 }] as const;
+  { id: 'b-wurst3', art: 'wurst', x: -272, z: -128, blick: -2.1 }, { id: 'b-wurst4', art: 'wurst', x: -224, z: -619, blick: 2.5 }, { id: 'b-wurst5', art: 'wurst', x: 6, z: -350, blick: 0.5 }, { id: 'b-wurst6', art: 'wurst', x: -636, z: -228, blick: -2.4 }, { id: 'b-wurst7', art: 'wurst', x: -444, z: -178, blick: 2.7 }, { id: 'b-wurst8', art: 'wurst', x: 87, z: 655, blick: 0.6 }, { id: 'b-wurst9', art: 'wurst', x: -61, z: 186, blick: 0.2 }, { id: 'b-wurst10', art: 'wurst', x: -46, z: -140, blick: 2.6 },
+  { id: 'b-eis3', art: 'eis', x: 24, z: 688, blick: 2.6 }] as const;
 
 export type Baum = { x: number; y: number; z: number; /** Kronenhalbmesser. */ r: number; /** Höhe der Kronenmitte über dem Boden. */ h: number; art: 0 | 1 | 2 | 3; nr: number };
 /** Stange an einer Hauswand: Ausleger eines Zunftschilds oder Fahnenmast. Man schwingt quer dazu, also die Straße entlang. */
@@ -94,12 +94,14 @@ function baeume(): Baum[] {
 }
 export const BAEUME: readonly Baum[] = baeume();
 
+/** Farbnummer der Streifenwagen. */
+export const STREIFE = 40;
 type Zufall = ReturnType<typeof rng>;
-/** Haltestellen der Stadtbusse. Wer an einer steht, kann zu jeder anderen fahren, an der er schon einmal war. */
+/** Haltestellen der Stadtbusse. Wer an einer steht, kann zu jeder anderen fahren, umsonst: Die Karte ist groß. */
 export type Halt = { id: string; name: string; x: number; z: number; w: number };
 export const HALTESTELLEN: readonly Halt[] = [
-  { id: 'h-goethe', name: 'Goetheplatz', x: -262, z: -140, w: -1.9 }, { id: 'h-bahn', name: 'Hauptbahnhof', x: -259, z: -617, w: 0.75 }, { id: 'h-west', name: 'Weimar-West', x: -617, z: -221, w: -2.2 }, { id: 'h-bad', name: 'Schwanseebad', x: -468, z: -148.4, w: 0.32 },
-  { id: 'h-wieland', name: 'Wielandplatz', x: -149, z: 205, w: 1.57 }, { id: 'h-villen', name: 'Berkaer Straße', x: -169, z: 470, w: -1.62 }, { id: 'h-belvedere', name: 'Schloss Belvedere', x: 114, z: 648, w: 2.5 },
+  { id: 'h-goethe', name: 'Goetheplatz', x: -262, z: -140, w: -1.9 }, { id: 'h-bahn', name: 'Hauptbahnhof', x: -260, z: -620, w: 0.75 }, { id: 'h-west', name: 'Weimar-West', x: -617, z: -221, w: -2.2 }, { id: 'h-bad', name: 'Schwanseebad', x: -468, z: -148.4, w: 0.32 },
+  { id: 'h-wieland', name: 'Wielandplatz', x: -139, z: 198, w: 1.57 }, { id: 'h-villen', name: 'Berkaer Straße', x: -169, z: 470, w: -1.62 }, { id: 'h-belvedere', name: 'Schloss Belvedere', x: 114, z: 648, w: 2.5 },
 ];
 function bauen(): { dinge: Ding[]; stangen: Stange[] } {
   const l: Ding[] = [];
@@ -110,6 +112,7 @@ function bauen(): { dinge: Ding[]; stangen: Stange[] } {
   const stellen = (art: DingArt, x: number, z: number, w: number, o: Parameters<typeof legen>[5] = {}, luft = 0.9) => {
     const [b, t] = [o.b ?? MASS[art][0], o.t ?? MASS[art][1]];
     const k = { x, z, b, t, c: Math.cos(w), s: Math.sin(w) };
+    if (art !== 'laterne' && zumRand(x, z) < 2) return null;
     if (art !== 'auto' && bahnRand(x, z) < Math.min(1.6, Math.hypot(b, t) / 2)) return null;
     if (nahe(x, z, Math.hypot(b, t) / 2 + 0.2).some((h) => trifft(h, k, 0.05)) || boden.some((d) => trifft(d, k, luft)) || BAEUME.some((q) => Math.hypot(q.x - x, q.z - z) < Math.hypot(b, t) / 2 + 0.5)) return null;
     const y = art === 'schirm' ? 2.35 : art === 'stand' ? 2.45 : 0;
@@ -210,6 +213,8 @@ function bauen(): { dinge: Ding[]; stangen: Stange[] } {
   // Bahnhof: zwei Züge am Bahnsteig, Wartehäuschen der Buslinien
   for (const [zz, ab, zahl, ton] of [[-713.5, -300, 5, 0], [-727, -262, 4, 1]] as const) for (let i = 0; i < zahl; i++) stellen('wagon', ab + i * 19.8, zz, 0, { ton: ton * 10 + (i === 0 ? 1 : i === zahl - 1 ? 2 : 0) }, 0.1);
   for (const q of HALTESTELLEN) stellen('wartehaus', q.x, q.z, q.w, {}, 0.2);
+  // Streifenwagen vor der Wache
+  { const wache = HAEUSER.find((h) => h.name === 'Polizei')!; for (const s of [-13, -7.5, 8]) { const [x, zz] = welt(wache, s, wache.t / 2 + 4); stellen('auto', x, zz, Math.atan2(wache.s, wache.c) + (s > 0 ? 0 : Math.PI), { ton: STREIFE }, 0.2); } }
   // Freibad: Startblöcke, Liegen und der Sprungturm
   stellen('podest', -441.5, -212, Math.PI / 2, { b: 3.4, t: 3.2, h: 5, ton: 2 }); for (let i = 0; i < 7; i++) stellen('bank', -492 + i * 7.4, -228.5, 0); for (let i = 0; i < 4; i++) stellen('schirm', -488 + i * 11, -232, 0, { ton: i });
   // Felder vor der Stadt: Strohballen zum Draufspringen
@@ -222,6 +227,8 @@ function bauen(): { dinge: Ding[]; stangen: Stange[] } {
 }
 const alles = bauen();
 export const DINGE: readonly Ding[] = alles.dinge;
+/** Wo man auf den Bus wartet und aussteigt: vor dem Häuschen. */
+export const haltOrt = (q: Halt): { x: number; y: number; z: number; blick: number } => { const [x, z] = welt({ x: q.x, z: q.z, b: 0, t: 0, c: Math.cos(q.w), s: Math.sin(q.w) }, 0, 2.3); return { x, y: grund(x, z), z, blick: q.w + Math.PI / 2 }; };
 export const STANGEN: readonly Stange[] = alles.stangen;
 /** Sitzplätze an Cafétischen und auf Bänken. */
 export type Sitz = { x: number; y: number; z: number; blick: number; /** Höhe der Sitzfläche über dem Boden. */ hoch: number };
@@ -237,34 +244,22 @@ export const stangenNah = einsortieren(STANGEN.map((q) => ({ x: q.x + (q.ax * q.
 
 /** Wimpelketten: straffe Seile von einem hohen Dach auf ein tieferes. Daran rutscht man hinunter. */
 export type Seil = { nr: number; ax: number; ay: number; az: number; bx: number; by: number; bz: number; lang: number };
+/**
+ * Die Leinen der alten Stadt, einmal gespannt und dann festgehalten: Anfang und Ende in Metern. Lava-Ketten, Küren und Sprungproben
+ * sind um sie herum geeicht. Würden sie neu gewürfelt, sobald irgendwo ein Haus dazukommt, wäre davon jedes Mal etwas kaputt.
+ */
+const LEINEN: readonly (readonly [number, number, number, number, number, number])[] = [[-90.7825539, 65.1, -164.4502413, -41.0632996, 21.7652175, -267.3983196], [136.2641243, 47.1, -112.8811838, 105.3935456, 22.1124556, -222.2048247], [-44.4356003, 36.1, -8.7545363, -101.4649526, 19.8785783, 23.3818849], [-318.6966379, 26.6, -118.3974562, -252.2109562, 21.5198224, -205.5050744], [-136.9939102, 35.1, -333.9222006, -262.1121754, 21.967376, -314.2138977], [-340.5898253, 31.5, 0.2859313, -242.6218175, 18.3160633, 68.579077], [126.5038849, 28.1, 70.4377925, 52.7173912, 19.3035619, 61.1857603], [-215.5405945, 24.1, -275.8026512, -96.0317693, 20.1644777, -224.4647304], [-205.6602122, 23.5, -326.6331973, -125.130899, 20.1763183, -239.7013845], [-91.4546734, 65.1, -164.2080195, -197.5478656, 21.7596841, -212.7471555], [135.9081957, 47.1, -112.4901582, 64.6091374, 18.5759503, -125.5607949], [-43.8247199, 36.1, -8.5317299, -9.967285, 16.6689859, 81.9202016], [-319.4717753, 26.6, -118.1656142, -380.7468694, 21.8601479, -139.6759087], [-136.0209677, 35.1, -333.856724, -58.196193, 20.5298353, -310.579744], [-340.5112083, 31.5, -0.1052745, -236.2703498, 18.9432695, -22.556364], [126.6521695, 28.1, 70.1408149, 73.8410258, 21.8783855, 15.6057016], [-215.5129493, 24.1, -276.113056, -124.5791832, 20.6815438, -297.2209294], [-206.2977294, 23.5, -326.5983071, -248.8102511, 19.7088341, -269.2409178], [-16.0762915, 21.2418376, 129.2741561, 64.9927272, 14.5320527, 132.7569669], [-57.3434959, 21.4067674, 371.5644573, -143.3136125, 17.7725916, 382.8219013], [-33.8577455, 20.7004724, -110.713747, 0.2252755, 15.6792732, -141.4063989], [374.9079159, 20.9392705, 350.4418056, 349.6851253, 16.5453135, 304.8460595], [-101.4529157, 18.5137902, 90.2160643, -114.5271338, 15.094072, 158.1358883], [-118.8207192, 19.9270362, 63.8611935, -103.3902598, 15.4305493, 136.8833327], [13.9656611, 22.1594043, -35.5553029, 59.7571462, 15.3559617, -103.4225174], [-139.8798237, 21.1952485, -158.6400388, -200.2478397, 17.1067802, -133.4538268], [-168.7021867, 22.3236446, -154.5929551, -101.8748385, 15.5698552, -100.7260137], [-175.5105765, 20.3557725, -255.0890619, -175.5527002, 17.0293586, -314.6659024], [-8.8062754, 21.5813595, -46.5570277, 27.7743631, 17.6671057, -124.7739646], [-8.3169229, 22.5180934, -262.4095116, -23.4523103, 16.3169094, -303.8079177], [-62.6254416, 22.8488227, -271.0174163, 8.0742519, 19.0686179, -312.2978358], [-28.0588977, 20.8958293, -173.8377277, 40.5890907, 15.0841356, -141.9458437], [70.5260799, 22.8930324, -80.0937246, 52.3693685, 15.4947001, -134.4265613], [-82.569601, 20.6045622, 1.5007014, -102.2695235, 17.1566874, -60.0164293], [38.812154, 20.9141798, -250.1068339, 22.7675235, 16.6696869, -315.2266792], [-60.9956439, 21.2243113, 172.4139965, -102.8791934, 17.6863373, 177.4841827], [-53.0512857, 20.773228, 53.6494725, -87.0486441, 15.589252, 106.3687317], [-4.2780593, 22.4240714, 61.45246, -14.4695981, 17.4866411, 107.8005404]];
 function spannen(): Seil[] {
-  const z = rng('seile');
-  const erg: Seil[] = [];
-  const voll = new Set<number>();
-  const spitze = (h: Haus) => ({ h, x: h.x, z: h.z, y: first(h) });
-  const alleS = DAECHER.filter((h) => h.b * h.t > 70 && !h.name && altstadt(h.x, h.z)).map(spitze);
-  const kopf = ['Herderkirche', 'Schlossturm', 'Rathausturm', 'Kasseturm', 'Jakobskirche', 'Nationaltheater', 'Bücherturm', 'Bauhaus-Museum', 'Neues Museum'].flatMap((n) => { const t = HAEUSER.filter((h) => h.name === n).reduce((a, b) => (b.hoch > a.hoch ? b : a)); return [spitze(t)]; });
-  for (const a of [...kopf, ...kopf, ...z.mischen(alleS)]) {
-    const turm = kopf.includes(a);
-    if ((!turm && voll.has(a.h.nr)) || erg.length >= 38) continue;
-    const ziele = alleS.filter((b) => !voll.has(b.h.nr) && a.y - b.y > 3 && a.y - b.y < (turm ? 50 : 14) && Math.hypot(a.x - b.x, a.z - b.z) > (turm ? 60 : 34) && Math.hypot(a.x - b.x, a.z - b.z) < (turm ? 135 : 90));
-    for (const b of z.mischen(ziele).slice(0, 14)) {
-      const g = Math.hypot(b.x - a.x, b.z - a.z);
-      const [dx, dz] = [(b.x - a.x) / g, (b.z - a.z) / g];
-      const [ax, az, bx, bz] = [a.x + dx * 0.5, a.z + dz * 0.5, b.x - dx * 0.6, b.z - dz * 0.6];
-      const [ay, by] = [a.y + 3.1, b.y + 2.8];
-      const lang = Math.hypot(bx - ax, by - ay, bz - az);
-      const e = [(bx - ax) / lang, (by - ay) / lang, (bz - az) / lang] as const;
-      const [sx, sz] = [-e[2] * 0.9, e[0] * 0.9];
-      // Weder Seil noch Beine dürfen unterwegs an ein Dach stoßen.
-      if ([0.1, 2.25].some((t) => [-1, 0, 1].some((s) => strahl(ax + dx * 2 + sx * s, ay - t + e[1] * 2, az + dz * 2 + sz * s, e[0], e[1], e[2], lang - 5) !== null))) continue;
-      if (baumDazwischen(ax, ay, az, e, lang)) continue;
-      erg.push({ nr: erg.length, ax, ay, az, bx, by, bz, lang });
-      voll.add(a.h.nr); voll.add(b.h.nr);
-      break;
-    }
-  }
-  return erg;
+  return LEINEN.flatMap(([ax, ay, az, bx, by, bz]) => {
+    const g = Math.hypot(bx - ax, bz - az);
+    const lang = Math.hypot(bx - ax, by - ay, bz - az);
+    const [dx, dz] = [(bx - ax) / g, (bz - az) / g];
+    const e = [(bx - ax) / lang, (by - ay) / lang, (bz - az) / lang] as const;
+    // Wo ein Neubau dazwischensteht oder ein Endhaus weg ist, hängt keine Leine mehr.
+    const fest = [[ax - dx * 0.5, az - dz * 0.5, ay - 3.1], [bx + dx * 0.6, bz + dz * 0.6, by - 2.8]].every(([x, z, y]) => nahe(x!, z!, 0).some((h) => Math.abs(randHoehe(h, x!, z!) - y!) < 1));
+    if (!fest || [0.1, 2.25].some((t) => strahl(ax + dx * 2, ay - t + e[1] * 2, az + dz * 2, e[0], e[1], e[2], lang - 5) !== null)) return [];
+    return [{ ax, ay, az, bx, by, bz, lang }];
+  }).map((s, nr) => ({ ...s, nr }));
 }
 function baumDazwischen(x: number, y: number, z: number, e: readonly [number, number, number], lang: number) { for (let t = 4; t < lang - 4; t += 4) { const p = [x + e[0] * t, y + e[1] * t - 1.5, z + e[2] * t] as const; if (baeumeNah(p[0], p[2], 0).some((b) => p[1] < b.y + b.h + b.r)) return true; } return false; }
 /** Lange Leinen in den neuen Vierteln. Vom Langen Jakob geht es weiter hinunter als irgendwo sonst. */

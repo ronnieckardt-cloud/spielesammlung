@@ -5050,7 +5050,7 @@ getestet: `raum.ts` (Grundrisse, Besetzung), `kraefte.ts`, `logik.ts`, `bot.ts`.
 ## LEAP CITY — Parkour durch Weimar (`src/leapcity/`)
 
 Offene Stadt in 3-D: Flo überwindet Mauern, klettert Hauswände hoch, zieht sich an Dachkanten und springt mit Federsohlen von First zu First, oder er fährt Trial-Rad. Eigener Bereich (`#/leapcity`), **kein**
-`GameApi`-Spiel. Zehn Kapitel, 50 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, 6 Parcours, 20 Trickproben, 8 Lavaketten, 4 Duelle F-L-O-H, Rennen, kleine Ereignisse, drei Aufgaben je Tag, 250 Taler, Kleiderschrank.
+`GameApi`-Spiel. Zehn Kapitel, 70 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, 6 Parcours, 20 Trickproben, 8 Lavaketten, 4 Duelle F-L-O-H, Rennen, kleine Ereignisse, drei Aufgaben je Tag, 250 Taler, Kleiderschrank.
 
 **Weimar ist frei nachempfunden**, zusammengerückt und nicht maßstäblich, damit man von Dach zu Dach kommt. Goethe, Schiller, Anna Amalia
 und Liszt sind ausdrücklich **Darsteller**. Zitate sind gemeinfrei. Echte Marken gibt es nicht: Ronni nannte Fahrrad- und Schuhmarken,
@@ -5075,7 +5075,7 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 - **Körper sind aus Abstandsfeldern modelliert**, nicht aus Kugeln gesteckt; nur so gehen Schulter, Achsel und Stoff ineinander über. `Haufen`,
   Netze und Denkmäler füllen gleich die Felder der Grafikkarte. Aufbau der Stadt rund 3 s statt 8.
 - **Kein Kampf.** Ronni: „eher klettern, hüpfen, springen über Mauern … kicken und schlagen und stampfen müsste da eigentlich nicht rein.“ Roboter, Schläge, Stampfer und
-  Herzen sind weg und kommen nicht wieder. Niemand wird angefahren.
+  Herzen sind aus Parkour und Trial weg (Gegner kommen eigens wieder, siehe unten). Niemand wird angefahren.
 - **Parkour ist eine Wahl, kein Automatismus:** Von allein steigt Flo nur irgendwie über etwas und verliert Tempo, auf Breites steigt er hinauf. **ÜBER** (bis 0,55 s zu früh erlaubt) nimmt
   es im Stil und macht schneller. Welcher Griff, entscheidet `ueberwinden`: Hürde, Katzensprung, Flanke, Lazy, Dash, ab 1,75 m ein Klimmzug.
 - An der Wand trägt der Anlauf ein Stück, dann geht es Griff für Griff zur Kante. Dort hängt er: Stick zur Wand zieht hoch, zur Seite hangelt, RUNTER lässt los.
@@ -5100,6 +5100,40 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 - **Nicht geprüft:** Bildrate auf einem echten iPad. Auf Stufe 0 je nach Platz 450.000 bis 950.000 Dreiecke, 200 Aufrufe, etwa 8 ms Rechnung je Bild.
 - Prüfhaken: `__leapStart = { spiel, held, lauf, stufe, trick, ueber, stick, tag, regen, uhr, stand, tafel … }`, `__leapSetze(q)`, `__leapStand()`, `__leapQualitaet`,
   `__leapInfo = {}`, `__leapNah`.
+
+### Die große Karte
+
+1.200 × 1.600 Meter (`KARTE`): im Norden Langer Jakob, Atrium, Carl-August-Allee und Bahnhof (+23 m), im Westen Hallenpark, Polizei, Schwanseebad und
+Weimar-West, im Süden Villen, Schloss Belvedere und Orangerie (+27 m).
+
+- **Die alte Stadt behält Hausnummern, Höhen und Lage.** Geschichte, Lava, Küren und Sprungproben hängen daran. Neues kommt ans Ende der Listen
+  (`STRASSEN_NEU`, `PLAETZE_NEU`, `viertel()`), neue Dinge haben ihren eigenen Zufall (`rng('dinge-neu')`).
+- **Die alten Leinen stehen fest im Code** (`LEINEN`). Neu gewürfelt verschoben sie sich mit jedem Neubau, und fünf Prüfungen fielen um.
+- Szenen und Ereignisse: alte Plätze zuerst in `SZENEN`, die Tests zählen ab.
+- Straßen, die die Karte verlassen, enden im Tunnel (`tunnelBauen`). Hinter Brücken braucht das tiefere Ufer einen Damm (`DAEMME`).
+- **Buchenwald ist von den Dächern aus zu sehen und bleibt ein stiller Ort:** nur ein kurzer Text, keine Aufgabe, keine Punkte.
+- Zwischen den `HALTESTELLEN` fährt der Bus umsonst. Ein Test verlangt an jeder das Häuschen und einen freien Ausstieg.
+- Modelle dafür liegen in `neu3d.ts`. Eine neue `DingArt` ohne Modell ist unsichtbar, aber man stößt dagegen.
+
+- **`figurlage.ts` trennt, wo Flo rechnet und wo man ihn sieht.** Er hängt außen an der Regenrinne und klettert auf steilen Dächern bäuchlings.
+  Vorher steckte er bis zur Brust in den Ziegeln, obwohl die Bewegung stimmte.
+- Über dem Kopf kehrt sich das Abspreizen der Arme um (`ARM_AUF`), sonst greifen beide Hände an dieselbe Stelle wie an einem Seil.
+
+### Bestellt von Ronni und Flo, noch nicht gebaut
+
+- **Kampf und Gegner kommen wieder**, aber nur in eigenen Missionen und Vierteln. Hieb- und Stichwaffen zum Kaufen (Zeichentrick), **nie Schusswaffen,
+  nie Blut**. Besiegte setzen sich hin, die Polizei sammelt sie ein. Der geplante Faden-Modus ist gestrichen: Springen und Hangeln reicht.
+- **Gegner:** Skinheads (Glatze, Bomberjacke, Stiefel, ab und zu ein bulliger Hund, der angreift; **keine** verbotenen Zeichen), Punks aus der
+  Gerberstraße (werfen Flaschen), Autonome in Schwarz, Gangster aus Weimar-West (Trainingsanzug, Bauchtasche, Kette, Messer). Man erkennt sie an
+  Kleidung und Haltung, **nie an Hautfarbe oder Herkunft**: Jede Gruppe ist gemischt. Auch der Hund wird nur vertrieben, nie verletzt.
+- **Mehr für die Taler:** Ketten, mehr Kleidung, Teile fürs Rad, Kombos zum Freischalten (etwa Kickflip), Kräfte auf Zeit.
+- **Häuser von innen**, nach und nach je eins mit einer Mission darin: Atrium, Langer Jakob, Gerberstraße, Schloss, Rathaus …
+- Missionen: Kunstraub mit Verfolgungsjagd nach Weimar-West, Goethes Statue zurückholen, Handschrift aus dem Schloss in die Bibliothek.
+- **Freunde treffen:** Bekannte sollen mit dem vorhandenen Konto (Spielname, Passwort, Code) mitspielen. Wer gleichzeitig in LEAP CITY ist, sieht den
+  anderen und kann ihn herausfordern: Treffpunkt im Park, dann Rennen oder Trampolin-Salti. **Die Federsohlen sind dabei aus:** klassischer
+  Parkour, von Mauer zu Mauer und Wand zu Wand. Beide setzen ein paar XP und Taler, der Sieger bekommt
+  sie. Dafür braucht es eine Live-Verbindung (Supabase Realtime), und der Server muss Einsatz und Ergebnis verbuchen, nie die App.
+- Steuerung mit Controller (SteelSeries Nimbus, ohne klickbare Sticks) und Anordnung fürs iPad Pro 11 Zoll.
 
 ### Flos Gesicht
 

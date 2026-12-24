@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as Zeiger } from 'react';
+import { GANZ, HOCH, NAH, schieben, umOrt, zoomen } from './kartenblatt';
 import type { Ort } from './orte';
 import { HAEUSER, ILM, KARTE, PLAETZE, STRASSEN, TEICHE } from './stadt';
 
@@ -9,12 +10,6 @@ const ZEICHEN: Record<Exclude<Zeichen['art'], 'held'>, [string, string, number]>
 };
 const klein = (a: Zeichen['art']) => a === 'blatt' || a === 'kappe';
 const N = 1080;
-/** Ausschnitt der Karte: linke obere Ecke und Breite in Metern. Beide Ansichten sind drei zu vier, wie ganz Weimar. */
-type Blatt = { x0: number; z0: number; b: number };
-const HOCH = 4 / 3;
-const GANZ: Blatt = { x0: KARTE.x0, z0: KARTE.z0, b: KARTE.x1 - KARTE.x0 };
-const UMKREIS = 520;
-const ausschnitt = (x: number, z: number): Blatt => ({ b: UMKREIS, x0: Math.max(KARTE.x0, Math.min(KARTE.x1 - UMKREIS, x - UMKREIS / 2)), z0: Math.max(KARTE.z0, Math.min(KARTE.z1 - UMKREIS * HOCH, z - (UMKREIS * HOCH) / 2)) });
 const ORTE: readonly (readonly [string, number, number, /** Steht nur auf dem nahen Blatt. */ boolean])[] = [
   ['ILM', 226, 288, true], ['PARK', 152, 210, false], ['SCHLOSS', 110, -122, false], ['MARKT', 0, 27, false], ['HERDERPLATZ', -62, -196, true], ['THEATERPLATZ', -262, 46, false], ['FRAUENPLAN', -36, 222, false], ['SCHILLERSTRASSE', -118, 98, true], ['MUSEUM', -236, -236, true],
   ['BAHNHOF', -240, -692, false], ['ATRIUM', 22, -424, false], ['LANGER JAKOB', 52, -262, false], ['HALLENPARK', -354, -276, true], ['FREIBAD', -470, -236, false], ['POLIZEI', -334, -398, false], ['WEIMAR-WEST', -654, -262, false], ['VILLENVIERTEL', -52, 462, false], ['BELVEDERE', 102, 742, false], ['ORANGERIE', -4, 736, true], ['UNIVERSITÄT', 46, 348, true], ['GERBERSTRASSE', 104, -300, true],
@@ -24,15 +19,40 @@ const ORTE: readonly (readonly [string, number, number, /** Steht nur auf dem na
 export function Karte({ zeichen, blick, rad, onMarke }: { zeichen: Zeichen[]; blick: number; rad: boolean; onMarke: (o: Ort | null) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const hat = zeichen.some((z) => z.art === 'marke');
-  const [ganz, setGanz] = useState(false);
   const held = zeichen.find((z) => z.art === 'held');
-  const v = ganz || !held ? GANZ : ausschnitt(held.x, held.z);
+  const [v, setV] = useState(() => (held ? umOrt(held.x, held.z) : GANZ));
+  /** Von weit weg fallen kleine Zeichen und Nebenorte weg, sonst liegt alles übereinander. */
+  const ganz = v.b > 820;
+  const amZiel = !!held && Math.abs(v.b - umOrt(held.x, held.z).b) < 1 && Math.hypot(v.x0 - umOrt(held.x, held.z).x0, v.z0 - umOrt(held.x, held.z).z0) < 1;
+  // Ein Finger schiebt, zwei Finger ziehen den Plan größer oder kleiner. Nur ein ruhiger Tipp setzt die Marke.
+  const finger = useRef(new Map<number, { x: number; y: number }>());
+  const gezogen = useRef(0);
+  const runter = (e: Zeiger<HTMLCanvasElement>) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); if (finger.current.size === 0) gezogen.current = 0; finger.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (finger.current.size > 1) gezogen.current = 99; };
+  const bewegt = (e: Zeiger<HTMLCanvasElement>) => {
+    const alt = finger.current.get(e.pointerId);
+    if (!alt) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const neu = { x: e.clientX, y: e.clientY };
+    finger.current.set(e.pointerId, neu);
+    const anderer = [...finger.current].find(([id]) => id !== e.pointerId)?.[1];
+    if (!anderer) { gezogen.current += Math.hypot(neu.x - alt.x, neu.y - alt.y); if (gezogen.current > 8) setV((q) => schieben(q, (neu.x - alt.x) / r.width, (neu.y - alt.y) / r.height)); return; }
+    const weit = (a: { x: number; y: number }) => Math.max(20, Math.hypot(a.x - anderer.x, a.y - anderer.y));
+    const mal = weit(neu) / weit(alt);
+    const [mx, my] = [((neu.x + anderer.x) / 2 - r.left) / r.width, ((neu.y + anderer.y) / 2 - r.top) / r.height];
+    setV((q) => zoomen(schieben(q, (neu.x - alt.x) / 2 / r.width, (neu.y - alt.y) / 2 / r.height), mal, mx, my));
+  };
+  const hoch = (e: Zeiger<HTMLCanvasElement>) => {
+    const da = finger.current.delete(e.pointerId);
+    if (!da || e.type !== 'pointerup' || finger.current.size || gezogen.current > 8) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    onMarke({ x: v.x0 + ((e.clientX - r.left) / r.width) * v.b, y: 0, z: v.z0 + ((e.clientY - r.top) / r.height) * v.b * HOCH });
+  };
   useEffect(() => {
     const c = ref.current;
     const g = c?.getContext('2d');
     if (!c || !g) return;
     const NZ = Math.round(N * HOCH);
-    c.width = N; c.height = NZ;
+    if (c.width !== N || c.height !== NZ) { c.width = N; c.height = NZ; }
     const k = N / v.b;
     const px = (x: number) => (x - v.x0) * k;
     const pz = (z: number) => (z - v.z0) * k;
@@ -75,11 +95,18 @@ export function Karte({ zeichen, blick, rad, onMarke }: { zeichen: Zeichen[]; bl
   }, [zeichen, blick, ganz, v.x0, v.z0, v.b]);
   return (
     <div className="flex w-full flex-col items-center gap-2">
-      <canvas ref={ref} role="img" aria-label="Stadtplan von Weimar" className="w-full rounded-2xl" style={{ aspectRatio: '3 / 4', maxWidth: 'min(100%, 46dvh)' }}
-        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMarke({ x: v.x0 + ((e.clientX - r.left) / r.width) * v.b, y: 0, z: v.z0 + ((e.clientY - r.top) / r.height) * v.b * HOCH }); }} />
-      <button type="button" className="rounded-full px-5 text-base font-bold" style={{ minHeight: 44, background: '#ffb648', color: '#17232a', touchAction: 'manipulation' }} aria-pressed={ganz} onClick={() => setGanz((g) => !g)}>{ganz ? 'Wo bin ich?' : 'Ganz Weimar'}</button>
-      <p className="text-center text-sm text-white/80">{rad ? '★ Geschichte · T Trial-Sektion · ⌂ Dachlinie · ◎ Rennen · ↻ Show · ✓ Trickprobe · ☎ Tilda ruft · W Wurst · E Eis · H Bus · gelbe Punkte: Ventilkappen' : '★ Geschichte · ◎ Rennen · ⤴ Sprungprobe · ↻ Kür · ⊓ Parcours · ✓ Trickprobe · ≈ Lava · F Duell F-L-O-H · ▲ Aussicht · ! Ereignis · W Wurst · E Eis · K Klamotten · V Fadenwerkstatt · H Bus'}</p>
-      {hat ? <button type="button" className="text-sm text-white underline" style={{ minHeight: 44 }} onClick={() => onMarke(null)}>Eigene Marke entfernen</button> : <p className="text-center text-sm text-white/70">Tippe auf den Plan, um eine Marke zu setzen.</p>}
+      <div className="relative w-full" style={{ maxWidth: 'min(100%, 60dvh)' }}>
+        <canvas ref={ref} role="img" aria-label="Stadtplan von Weimar" className="block w-full rounded-2xl" style={{ aspectRatio: '3 / 4', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}
+          onPointerDown={runter} onPointerMove={bewegt} onPointerUp={hoch} onPointerCancel={hoch} onContextMenu={(e) => e.preventDefault()} onWheel={(e) => { const r = e.currentTarget.getBoundingClientRect(); setV((q) => zoomen(q, Math.exp(-e.deltaY * 0.002), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)); }} />
+        <div className="absolute bottom-2 right-2 flex flex-col gap-2">
+          {([['Näher heran', '+', 1.6, v.b <= NAH + 1], ['Weiter weg', '−', 1 / 1.6, v.b >= GANZ.b - 1]] as const).map(([name, z, mal, aus]) => <button key={z} type="button" aria-label={name} disabled={aus} className="grid size-12 place-items-center rounded-xl text-3xl font-bold leading-none disabled:opacity-40" style={{ background: 'rgba(23,35,42,.88)', color: '#fff', touchAction: 'manipulation' }} onClick={() => setV((q) => zoomen(q, mal))}>{z}</button>)}
+        </div>
+      </div>
+      <div className="flex flex-wrap justify-center gap-2">
+        {([['Wo bin ich?', amZiel || !held, () => held && setV(umOrt(held.x, held.z))], ['Ganz Weimar', v.b >= GANZ.b - 1, () => setV(GANZ)]] as const).map(([name, aus, tu]) => <button key={name} type="button" disabled={aus} className="rounded-full px-5 text-base font-bold disabled:opacity-45" style={{ minHeight: 44, background: '#ffb648', color: '#17232a', touchAction: 'manipulation' }} onClick={tu}>{name}</button>)}
+      </div>
+      <p className="text-center text-sm text-white/80">{rad ? '★ Geschichte · T Trial-Sektion · ⌂ Dachlinie · ◎ Rennen · ↻ Show · ✓ Trickprobe · ☎ Tilda ruft · W Wurst · E Eis · H Bus · gelbe Punkte: Ventilkappen' : '★ Geschichte · ◎ Rennen · ⤴ Sprungprobe · ↻ Kür · ⊓ Parcours · ✓ Trickprobe · ≈ Lava · F Duell F-L-O-H · ▲ Aussicht · ! Ereignis · W Wurst · E Eis · K Klamotten · H Bus'}</p>
+      {hat ? <button type="button" className="text-sm text-white underline" style={{ minHeight: 44 }} onClick={() => onMarke(null)}>Eigene Marke entfernen</button> : <p className="text-center text-sm text-white/70">Zwei Finger zoomen, einer schiebt. Ein Tipp setzt eine Marke.</p>}
     </div>
   );
 }

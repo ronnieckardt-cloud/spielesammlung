@@ -35,7 +35,7 @@ describe('Überwinden', () => {
     for (const a of niedrig) {
       const [mit, ohne] = [lauf(a, true), lauf(a, false)];
       for (const q of [mit, ohne]) { const weit = (q.h.x - a.d.x) * a.ux + (q.h.z - a.d.z) * a.uz; expect(weit, `${a.d.art} ${a.d.nr}`).toBeGreaterThan(-0.2); }
-      expect(['kong', 'flanke', 'lazy', 'huerde', 'dash', 'satz']).toContain(mit.was[0]);
+      expect(['kong', 'flanke', 'lazy', 'huerde', 'dash', 'satz'], `${a.d.art} ${a.d.x.toFixed(1)} ${a.d.z.toFixed(1)}`).toContain(mit.was[0]);
       expect(ohne.was[0]).toBe('satz');
       if (Math.hypot(mit.h.vx, mit.h.vz) > Math.hypot(ohne.h.vx, ohne.h.vz) + 1) schneller++;
     }

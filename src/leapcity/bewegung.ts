@@ -16,7 +16,6 @@ import { WASSER, bodenHoehe, dachNeigung, grund, hinaus, imLand, imWasser, lokal
  * Schwung nach oben mit, wer auf einem Hang landet, der mit ihm fällt, landet weich und wird schneller. An Stangen schwingt
  * man als Pendel, Markisen werfen zurück, was man an Fall mitbringt, und Baumkronen bremsen.
  */
-import type { Faden } from './faden';
 import type { Rad } from './rad';
 export type P3 = { x: number; y: number; z: number };
 export type Modus = 'boden' | 'luft' | 'wand' | 'seil' | 'stange' | 'ueber' | 'kante';
@@ -71,15 +70,13 @@ export type Held = P3 & {
   gleich: boolean;
   /** Nur auf dem Trial-Rad gesetzt (`rad.ts`), dann gelten dessen Regeln. */
   rad?: Rad;
-  /** Nur als Fadenläufer gesetzt (`faden.ts`): Er schwingt, statt zweimal zu springen. */
-  faden?: Faden;
 };
 /** `x`/`z` zeigt in der Welt, wohin man will, Länge 0 bis 1. */
-export type Eingabe = { x: number; z: number; knopf: boolean; /** In der Luft: abrollen; an der Kante: loslassen. */ rolle?: boolean; /** Am Boden: das nächste Hindernis im Stil nehmen. */ ueber?: boolean; /** Im Lauf springt schon der Druck, Halten macht den Sprung länger. Ohne das lädt jeder Druck, und erst Loslassen springt. */ sofort?: boolean; /** Auch im Stand springt schon der Druck. */ immer?: boolean; /** Nur Rad: Vorderrad hoch, oder Hinterrad hoch. */ hoch?: boolean; vorn?: boolean };
+export type Eingabe = { x: number; z: number; knopf: boolean; /** In der Luft: abrollen; an der Kante: loslassen. */ rolle?: boolean; /** Am Boden: das nächste Hindernis im Stil nehmen. */ ueber?: boolean; /** Im Lauf springt schon der Druck, Halten macht den Sprung länger. Ohne das lädt jeder Druck, und erst Loslassen springt. */ sofort?: boolean; /** Nur Rad: Vorderrad hoch, oder Hinterrad hoch. */ hoch?: boolean; vorn?: boolean };
 export const KEINE: Eingabe = { x: 0, z: 0, knopf: false };
 export type Koennen = { sprung: number; luft: number; luftspruenge: number; wand: number; tempo: number; /** Schwung nach einer Überwindung im Stil, Zeit für ROLLE, Kraft an der Kante, wie lange der Fluss hält. */ stil: number; rolle: number; zug: number; fluss: number };
 export const ANFANG: Koennen = { sprung: 1, luft: 1, luftspruenge: 1, wand: 1, tempo: 1, stil: 1, rolle: 1, zug: 1, fluss: 1 };
-export type Ereignis = 'sprung' | 'gross' | 'luftsprung' | 'wandsprung' | 'perfekt' | 'landung' | 'gleiten' | 'rolle' | 'wand' | 'dach' | 'satz' | 'feder' | 'seil' | 'seilende' | 'stange' | 'schwung' | 'laub' | 'huerde' | 'kong' | 'flanke' | 'lazy' | 'dash' | 'hoch' | 'kante' | 'armsprung' | 'sauber' | 'hart' | 'praezise' | 'wasser' | 'fuss' | 'abgang' | 'stoss' | 'punkt' | 'kissen' | 'hopser' | 'pogo' | 'stoppie' | 'wandtrick' | 'faden' | 'fadenlos' | 'fadenleer' | 'glanz' | 'zug' | 'zugda' | 'ruck' | 'abflug';
+export type Ereignis = 'sprung' | 'gross' | 'luftsprung' | 'wandsprung' | 'perfekt' | 'landung' | 'gleiten' | 'rolle' | 'wand' | 'dach' | 'satz' | 'feder' | 'seil' | 'seilende' | 'stange' | 'schwung' | 'laub' | 'huerde' | 'kong' | 'flanke' | 'lazy' | 'dash' | 'hoch' | 'kante' | 'armsprung' | 'sauber' | 'hart' | 'praezise' | 'wasser' | 'fuss' | 'abgang' | 'stoss' | 'punkt' | 'kissen' | 'hopser' | 'pogo' | 'stoppie' | 'wandtrick';
 
 export const SCHRITT = 1 / 120;
 export const SCHWERE = 27;
@@ -131,7 +128,7 @@ export function steigung(x: number, z: number, y: number): [number, number] {
   return neigung(x, z, y);
 }
 
-export function ausHaeusern(h: Held): Held['wand'] {
+function ausHaeusern(h: Held): Held['wand'] {
   let wand: Held['wand'] = null;
   // Mehrmals: Aus dem einen Haus geschoben, kann man noch im nächsten stehen.
   for (let runde = 0; runde < 4; runde++) {
@@ -152,7 +149,7 @@ export function ausHaeusern(h: Held): Held['wand'] {
   return wand;
 }
 /** Schiebt aus Dingen heraus und meldet das, gegen das man lief. */
-export function ausDingen(h: Held): Ding | null {
+function ausDingen(h: Held): Ding | null {
   let traf: Ding | null = null;
   for (const k of dingeNah(h.x, h.z, RADIUS)) {
     if (h.y >= obenAuf(k, h.x, h.z) - (k.art === 'rampe' ? 0.35 : 0.05) || h.y + 1.6 <= k.y0) continue;
@@ -245,7 +242,7 @@ export function schritt(h: Held, e: Eingabe, k: Koennen, melden: Melden) {
   h.fluss = Math.max(0, h.fluss - dt * ((vh0 < 4 && h.modus === 'boden' ? 0.6 : 0.035) / k.fluss));
   if (h.modus === 'boden' && vh0 < 3 && h.dauer > 0.5) h.kette = 0;
   const gelungen = (f: number) => { h.fluss = Math.min(1, h.fluss + f); h.kette += 1; };
-  if (druck) { h.ladung = 0; h.laedt = !e.immer && (!e.sofort || h.modus !== 'boden' || vh0 < IMLAUF || will < 0.3); }
+  if (druck) { h.ladung = 0; h.laedt = !e.sofort || h.modus !== 'boden' || vh0 < IMLAUF || will < 0.3; }
   if (!e.knopf) h.schub = 0;
   // Gespannt wird auch schon in der Luft: So sitzt der nächste Sprung gleich beim Aufsetzen.
   if (e.knopf && h.ladung >= 0 && (h.modus === 'boden' || h.modus === 'luft')) h.ladung = Math.min(1, h.ladung + dt / LADEZEIT);
@@ -412,8 +409,7 @@ export function schritt(h: Held, e: Eingabe, k: Koennen, melden: Melden) {
       }
     }
     if (los) h.ladung = 0;
-    // Am roten Faden greift er weder Seil noch Stange: Das hielte ihn mitten im Schwung auf.
-    if (h.wandpause === 0 && !h.faden) {
+    if (h.wandpause === 0) {
       // Ein Seil greift man, sobald die Hände nah genug sind.
       for (const s of SEILE) {
         const [dx, dy, dz] = [s.bx - s.ax, s.by - s.ay, s.bz - s.az];
@@ -657,7 +653,7 @@ export function imBild(h: Held, uhr: Uhr): Held {
   const dreh = Math.atan2(Math.sin(h.blick - v.blick), Math.cos(h.blick - v.blick));
   return { ...h, x: v.x + (h.x - v.x) * t, y: v.y + (h.y - v.y) * t, z: v.z + (h.z - v.z) * t, blick: v.blick + dreh * t };
 }
-export const kopie = (h: Held): Held => ({ ...h, wand: h.wand ? { ...h.wand } : null, seil: h.seil ? { ...h.seil } : null, stange: h.stange ? { ...h.stange } : null, ueber: h.ueber ? { ...h.ueber } : null, kante: h.kante ? { ...h.kante } : null, ...(h.rad ? { rad: { ...h.rad } } : {}), ...(h.faden ? { faden: { ...h.faden, seil: h.faden.seil ? { ...h.faden.seil } : null, zug: h.faden.zug ? { ...h.faden.zug } : null } } : {}) });
+export const kopie = (h: Held): Held => ({ ...h, wand: h.wand ? { ...h.wand } : null, seil: h.seil ? { ...h.seil } : null, stange: h.stange ? { ...h.stange } : null, ueber: h.ueber ? { ...h.ueber } : null, kante: h.kante ? { ...h.kante } : null, ...(h.rad ? { rad: { ...h.rad } } : {}) });
 /** Ein Bild: beliebig langes `dt`, gerechnet in festen Schritten. */
 export function takt(alt: Held, e: Eingabe, k: Koennen, dtRoh: number, uhr: Uhr): { h: Held; ereignisse: { was: Ereignis; kraft: number }[] } {
   const h = kopie(alt);

@@ -247,6 +247,8 @@ export function dachHoehe(k: Haus, lx: number, lz: number): number {
   for (const e of k.ebenen) { const v = e[0] + e[1] * lx + e[2] * lz; if (v < y) y = v; }
   return y === Infinity ? k.h : y;
 }
+/** So weit steht das Dach vor der Wand, an den Seiten (±b) und vorn und hinten (±t). */
+export const ueberstand = (h: Haus): [number, number] => (h.ebenen.length === 0 ? [0.14, 0.14] : h.art === 'turm' && h.dach !== 'spitz' ? [0.3, 0.3] : h.art === 'villa' || h.art === 'schuppen' || !!h.name ? [0.48, 0.48] : h.dach === 'giebel' ? [0.08, 0.34] : [0.08, 0.46]);
 /** Steigung des Daches in der Welt: wie viele Meter es je Meter nach +x und +z hinaufgeht. */
 export function dachNeigung(k: Haus, lx: number, lz: number): [number, number] {
   let y = Infinity; let e: Ebene | null = null;

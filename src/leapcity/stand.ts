@@ -45,12 +45,12 @@ export const STAND_NEU: Stand = { look: 2, begonnen: false, geschichte: 0, xp: 0
 const zaehle = (r: Record<string, number>, ab: number) => Object.values(r).filter((n) => n >= ab).length;
 export const GEWINNE: Record<Gewinn, { text: string; frei: (s: Stand) => boolean }> = {
   kapitel2: { text: 'Schaffe „Erst mal eine Bratwurst“', frei: (s) => s.geschichte >= 2 }, kapitel5: { text: 'Schaffe „Höhenangst am Schloss“', frei: (s) => s.geschichte >= 6 }, ende: { text: 'Beende die Geschichte', frei: (s) => s.geschichte >= GESCHICHTE.length },
-  blatt15: { text: 'Finde 15 Ginkgoblätter', frei: (s) => s.blaetter.length >= 15 }, blatt30: { text: 'Finde 30 Ginkgoblätter', frei: (s) => s.blaetter.length >= 30 }, blatt50: { text: 'Finde alle 50 Ginkgoblätter', frei: (s) => s.blaetter.length >= BLAETTER.length },
+  blatt15: { text: 'Finde 15 Ginkgoblätter', frei: (s) => s.blaetter.length >= 15 }, blatt30: { text: 'Finde 30 Ginkgoblätter', frei: (s) => s.blaetter.length >= 30 }, blatt50: { text: 'Finde 50 Ginkgoblätter', frei: (s) => s.blaetter.length >= 50 },
   seiten: { text: 'Finde alle 8 Seiten', frei: (s) => s.seiten.length >= SEITEN.length }, sprung8: { text: 'Schaffe 8 Sprungproben', frei: (s) => zaehle(s.spruenge, 1) >= 8 }, sprungGold: { text: 'Drei Sterne bei 5 Sprungproben', frei: (s) => zaehle(s.spruenge, 3) >= 5 },
   parcoursGold: { text: 'Hol Gold auf 4 Parcours', frei: (s) => zaehle(s.parcours, 3) >= 4 },
   flohAlle: { text: 'Gewinne alle 4 F-L-O-H-Duelle', frei: (s) => s.duelle.length >= RIVALEN.length }, probenAlle: { text: 'Schaffe alle 12 Trickproben', frei: (s) => s.proben.length >= PROBEN.length }, lava8: { text: 'Lauf alle 8 Lavawege', frei: (s) => Object.keys(s.lava).length >= LAVA.length },
   kuer4: { text: 'Drei Sterne bei 4 Küren', frei: (s) => zaehle(s.kueren, 3) >= 4 },
-  rennGold: { text: 'Hol Gold in 3 Rennen', frei: (s) => zaehle(s.rennen, 3) >= 3 }, aussicht: { text: 'Besuche alle 6 Aussichten', frei: (s) => s.aussichten.length >= AUSSICHTEN.length },
+  rennGold: { text: 'Hol Gold in 3 Rennen', frei: (s) => zaehle(s.rennen, 3) >= 3 }, aussicht: { text: 'Besuche alle 10 Aussichten', frei: (s) => s.aussichten.length >= AUSSICHTEN.length },
 };
 export const gehoert = (s: Stand, q: Stueck) => (q.fuer ? GEWINNE[q.fuer].frei(s) : !q.preis || s.besitz.includes(q.id));
 export const kaufbar = (s: Stand, q: Stueck) => !gehoert(s, q) && !q.fuer && s.taler >= (q.preis ?? 0);

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { DINGE, SEILE, STANGEN, seilPunkt, type Ding } from './dinge';
+import { DINGE, SEILE, STREIFE, STANGEN, seilPunkt, type Ding } from './dinge';
 import { Form, ton } from './form3d';
 import { HAEUSER, welt, type Haus } from './stadt';
 import { einbauen, mitSonne, type Uni } from './stoffe3d';
 import { schildZeile } from './haus3d';
+import { neuDing, neuZierat, streife } from './neu3d';
 import { radDing, radZierat } from './raddinge3d';
 
 /**
@@ -110,6 +111,8 @@ function vorlageFuer(d: Ding): { g: THREE.BufferGeometry; farbe?: THREE.Color } 
   const h1 = d.haus >= 0 ? HAEUSER[d.haus]! : null;
   const trial = radDing(d, { ...M, einzel: EINZEL });
   if (trial) return { g: vorlage(trial.name, (f) => trial.bau(f, z)), ...(trial.farbe ? { farbe: new THREE.Color(trial.farbe) } : {}) };
+  const neu = neuDing(d.art, M, d.ton, b, t, h);
+  if (neu) return { g: vorlage(neu.name, neu.bau) };
   switch (d.art) {
     case 'kamin': { const hh = Math.round(h * 5) / 5; return { g: vorlage(`kamin${d.ton}${hh}`, (f) => { f.marke = d.ton === 2 ? M.matt : M.ziegel; f.kasten(0, hh / 2, 0, b, hh, t, ['#a35b41', '#8d4c38', '#cdbf9f'][d.ton]!); f.marke = M.stein; f.kasten(0, hh - 0.22, 0, b + 0.12, 0.1, t + 0.12, '#a89c88').kasten(0, hh - 0.02, 0, b + 0.18, 0.1, t + 0.18, '#a89c88'); f.marke = M.matt; for (const x of b > 0.9 ? [-0.24, 0.2] : [0]) { f.rolle(0.09, 0.12, 0.34, '#b7613f', [x, hh + 0.17, 0], [0, 0, 0], 9).rolle(0.12, 0.12, 0.05, '#a5553a', [x, hh + 0.32, 0], [0, 0, 0], 9).rolle(0.07, 0.07, 0.02, '#15100d', [x, hh + 0.35, 0], [0, 0, 0], 8); } }) }; }
     case 'gaube': {
@@ -154,7 +157,8 @@ function vorlageFuer(d: Ding): { g: THREE.BufferGeometry; farbe?: THREE.Color } 
     case 'sockel': return { g: vorlage(`sockel${b}${t}${h}`, (f) => { f.marke = M.stein; f.kasten(0, 0.14, 0, b + 0.9, 0.28, t + 0.9, '#8f8778').kasten(0, 0.38, 0, b + 0.45, 0.22, t + 0.45, '#9a9182').kasten(0, h * 0.5 + 0.2, 0, b * 0.86, h - 0.55, t * 0.86, '#a79d8b').kasten(0, h - 0.13, 0, b, 0.26, t, '#b0a693').kasten(0, 0.6, 0, b * 0.95, 0.24, t * 0.95, '#a0968a'); }) };
     case 'saeule': return { g: vorlage(`saeule${b.toFixed(1)}${d.ton}`, (f) => { const r = b / 2; f.marke = M.matt; f.rolle(r, r, h - 0.62, '#cfc7b4', [0, (h - 0.62) / 2 + 0.18, 0], [0, 0, 0], 22).rolle(r * 1.06, r * 1.1, 0.22, '#4d5a4e', [0, 0.11, 0], [0, 0, 0], 22).rolle(r * 1.12, r * 1.05, 0.16, '#3f5a49', [0, h - 0.4, 0], [0, 0, 0], 22); f.marke = M.metall; f.rein(new THREE.SphereGeometry(r * 1.02, 18, 8, 0, 6.3, 0, 1.6), '#4f7261', [0, h - 0.33, 0], [0, 0, 0], [1, 0.42, 1]); f.rolle(0.02, 0.05, 0.3, '#c9a24a', [0, h + 0.08, 0], [0, 0, 0], 8); f.marke = M.matt; const farben = ['#c2402f', '#e9c04a', '#1f4f74', '#efe6d2', '#2e6b52', '#e07d9b', '#1d1d22', '#d97a2b']; for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; const w = 0.7 / r / 1.6; for (const [y, hh] of [[1.02 + z() * 0.06, 1.25], [2.2 + z() * 0.05, 0.9]] as const) { const c = farben[(i * 3 + d.ton * 2 + (y > 2 ? 5 : 0)) % 8]!; const c2 = farben[(i * 5 + d.ton + 3) % 8]!; f.rein(new THREE.CylinderGeometry(r + 0.012, r + 0.012, hh, 5, 1, true, a, w), c, [0, y, 0]); f.rein(new THREE.CylinderGeometry(r + 0.016, r + 0.016, hh * 0.12, 5, 1, true, a + w * 0.12, w * 0.76), c2 === c ? '#fff6e0' : c2, [0, y + hh * 0.3, 0]); f.rein(new THREE.CylinderGeometry(r + 0.016, r + 0.016, hh * 0.3, 5, 1, true, a + w * 0.2, w * (0.3 + z() * 0.3)), c2 === c ? '#fff6e0' : c2, [0, y - hh * 0.05, 0]); for (let k = 0; k < 3; k++) f.rein(new THREE.CylinderGeometry(r + 0.016, r + 0.016, 0.03, 5, 1, true, a + w * 0.15, w * (0.4 + z() * 0.3)), '#f5eedd', [0, y - hh * (0.3 + k * 0.05), 0]); } } }) };
     case 'karren': return { g: vorlage(`karren${d.ton}`, (f) => { f.marke = M.holz; f.kasten(0, 0.72, 0, b - 0.3, 0.08, t - 0.3, '#8a6138'); for (const s of [-1, 1]) f.kasten(0, 0.9, s * (t / 2 - 0.16), b - 0.3, 0.3, 0.04, '#a1764a').kasten(s * (b / 2 - 0.17), 0.9, 0, 0.04, 0.3, t - 0.3, '#a1764a'); for (const s of [-1, 1]) { f.rein(new THREE.TorusGeometry(0.46, 0.04, 6, 20), '#6b4a2c', [0.35, 0.47, s * (t / 2 - 0.06)]); for (let i = 0; i < 5; i++) f.rein(new THREE.BoxGeometry(0.88, 0.035, 0.035), '#8a6138', [0.35, 0.47, s * (t / 2 - 0.06)], [0, 0, i * 0.628]); f.rein(new THREE.BoxGeometry(1.1, 0.05, 0.05), '#8a6138', [-b / 2 - 0.2, 0.66, s * 0.42], [0, 0, 0.2]); f.kasten(-b / 2 + 0.3, 0.34, s * 0.5, 0.06, 0.68, 0.06, '#8a6138'); } for (let i = 0; i < 4; i++) strauch(f, -1 + i * 0.64, 1.05, 0, 0.36, ['#d8425c', '#e6b23a', '#f0ead8', '#b05ac2'][(i + d.ton) % 4]!, 5); }) };
-    case 'auto': return { g: vorlage(`auto${d.nr % 3}`, (f) => autoForm(f, d.nr % 3)), farbe: new THREE.Color(LACK[d.ton % 7]) };
+    case 'auto': if (d.ton === STREIFE) return { g: vorlage('streife', (f) => { autoForm(f, 1); streife(f, M); f.marke = M.matt; for (const s of ['links', 'rechts'] as const) klotzschrift(f, 'POLIZEI', 0.05, 0.7, s === 'rechts' ? 0.917 : -0.917, 0.026, s, '#ffffff'); klotzschrift(f, 'POLIZEI', -2.24, 0.78, 0, 0.02, 'hinten', '#1f55a8'); }), farbe: new THREE.Color('#e9ebec') };
+      return { g: vorlage(`auto${d.nr % 3}`, (f) => autoForm(f, d.nr % 3)), farbe: new THREE.Color(LACK[d.ton % 7]) };
     case 'laterne': return { g: vorlage(`laterne${h.toFixed(1)}`, (f) => { f.marke = M.metall; const c = '#26302c'; f.rolle(0.1, 0.17, 0.5, c, [0, 0.25, 0], [0, 0, 0], 8).rolle(0.13, 0.13, 0.06, c, [0, 0.52, 0], [0, 0, 0], 8).rolle(0.045, 0.07, h - 1.3, c, [0, (h - 1.3) / 2 + 0.5, 0], [0, 0, 0], 8).rolle(0.08, 0.05, 0.1, c, [0, h - 0.78, 0], [0, 0, 0], 8); f.rein(new THREE.BoxGeometry(0.5, 0.03, 0.03), c, [0, h - 0.95, 0]); f.marke = M.licht; f.rolle(0.17, 0.1, 0.42, '#ffd9a0', [0, h - 0.5, 0], [0, 0, 0], 4); f.marke = M.metall; for (let i = 0; i < 4; i++) { const a = i * T; f.rein(new THREE.BoxGeometry(0.02, 0.44, 0.02), c, [Math.sin(a) * 0.14, h - 0.5, Math.cos(a) * 0.14], [Math.cos(a) * 0.17, 0, -Math.sin(a) * 0.17]); } f.rolle(0.05, 0.24, 0.17, c, [0, h - 0.2, 0], [0, 0, 0], 4).rolle(0.012, 0.03, 0.14, c, [0, h - 0.06, 0], [0, 0, 0], 6); }) };
     case 'theke': return { g: vorlage(`theke${d.ton}`, (f) => theke(f, d.ton, b, t, h)) };
     default: return null;
@@ -184,7 +188,7 @@ function theke(f: Form, art: number, b: number, t: number, h: number) {
   }
 }
 export const LACK = ['#a8392d', '#e6e2d8', '#2f5f86', '#33383d', '#5f7f5a', '#c79f45', '#8d9aa5'];
-const ZEICHENBILD: Record<string, string> = { A: '0e11111f111111', X: '11110a040a1111', I: '0e04040404040e', S: '0f10100e01011e', M: '111b1515111111', O: '0e11111111110e', N: '11191513111111' };
+const ZEICHENBILD: Record<string, string> = { A: '0e11111f111111', X: '11110a040a1111', I: '0e04040404040e', S: '0f10100e01011e', M: '111b1515111111', O: '0e11111111110e', N: '11191513111111', P: '1e11111e101010', L: '1010101010101f', Z: '1f01020408101f', E: '1f10101e10101f' };
 /** Schrift aus kleinen Klötzchen, mittig um (x, y). `seite` ist die Richtung, aus der man sie liest. */
 export function klotzschrift(f: Form, text: string, x: number, y: number, z: number, punkt: number, seite: 'links' | 'rechts' | 'vorn' | 'hinten', farbe: string) {
   const breit = text.length * 6 - 1;
@@ -250,7 +254,7 @@ export function dingeBauen(stoff: THREE.Material) {
   const fern = new Map<string, Haufen>();
   const nah = new Map<string, Haufen>();
   const h = (m: Map<string, Haufen>, x: number, zz: number) => { const k = `${Math.floor(x / S)},${Math.floor(zz / S)}`; let q = m.get(k); if (!q) m.set(k, (q = new Haufen())); return q; };
-  const WEIT = new Set(['kamin', 'gaube', 'stand', 'schirm', 'saeule', 'sockel', 'markise', 'becken', 'container', 'kissen', 'balken', 'podest', 'block']);
+  const WEIT = new Set(['kamin', 'gaube', 'stand', 'schirm', 'saeule', 'sockel', 'markise', 'becken', 'container', 'kissen', 'balken', 'podest', 'block', 'wagon']);
   for (const d of DINGE) { const v = vorlageFuer(d); if (v) h(WEIT.has(d.art) ? fern : nah, d.x, d.z).stempeln(v.g, lageVon(d, d.y0), v.farbe); }
   // Wimpelketten und ihre Pfosten
   for (const s of SEILE) {
@@ -313,6 +317,7 @@ function zierat(ziel: (x: number, z: number) => Haufen) {
   // Römisches Haus und Neues Museum: kleine Tempelfront
   const rh = HAUS1('Römisches Haus'); an(rh, (f) => { for (let i = 0; i < 4; i++) saeule(f, -rh.b / 2 + 0.9 + i * ((rh.b - 1.8) / 3), rh.t / 2 + 0.5, rh.y0 + 0.3, rh.h - rh.y0 - 0.3, 0.42, '#e4dac4'); f.marke = M.stein; for (let i = 0; i < 3; i++) f.kasten(0, rh.y0 + 0.05 + i * 0.12, rh.t / 2 + 0.6, rh.b + 0.8 - i * 0.4, 0.12, 2 - i * 0.4, '#b7ab96'); });
   const nm = HAUS1('Neues Museum', 1); an(nm, (f) => { for (let i = 0; i < 6; i++) saeule(f, -nm.b / 2 + 1 + i * ((nm.b - 2) / 5), nm.t / 2 + 0.5, 5.2, 11.4, 0.45); f.marke = M.stein; f.kasten(0, 5, nm.t / 2 + 0.5, nm.b + 0.6, 0.4, 1.5, '#c9bda5'); for (let i = 0; i < 6; i++) f.kasten(0, 0.08 + i * 0.16, nm.t / 2 + 1.8 - i * 0.3, 9 - i * 0.5, 0.16, 3 - i * 0.45, '#b7ab96'); });
+  neuZierat(M, an, (x, zz, bau) => { const f = new Form(); bau(f); if (!f.leer) ziel(x, zz).stempeln(f.fertig(), new THREE.Matrix4()); }, saeule, uhr);
   // Uhren
   const rt = HAUS1('Rathausturm'); an(rt, (f) => { for (let i = 0; i < 4; i++) { const a = i * T; uhr(f, Math.sin(a) * (rt.t / 2 + 0.02), 22.6, Math.cos(a) * (rt.t / 2 + 0.02), 1.25, a); } f.marke = M.metall; for (let i = 0; i < 9; i++) f.rolle(0.09 + (i % 3) * 0.03, 0.16 + (i % 3) * 0.04, 0.3, '#c9a24a', [-1.2 + i * 0.3, 19.6 + (i % 2) * 0.5, rt.t / 2 + 0.25], [0, 0, 0], 10); }); spitze(rt, true);
   const st = HAUS1('Schlossturm'); an(st, (f) => { for (let i = 0; i < 4; i++) { const a = i * T; uhr(f, Math.sin(a) * (st.t / 2 + 0.05), 29.4, Math.cos(a) * (st.t / 2 + 0.05), 2, a); } f.marke = M.stein; for (const y of [12, 23, 33.4]) f.kasten(0, y, 0, st.b + 0.9, 0.5, st.t + 0.9, '#d2c4a5'); f.marke = M.metall; f.rolle(1.5, 1.7, 3.6, '#7fae98', [0, st.hoch + 1, 0], [0, 0, 0], 8).rein(new THREE.SphereGeometry(1.75, 14, 8, 0, 6.3, 0, 1.6), '#8abaa3', [0, st.hoch + 2.8, 0], [0, 0, 0], [1, 1.1, 1]).rolle(0.1, 0.3, 4, '#c9a24a', [0, st.hoch + 6, 0], [0, 0, 0], 8).kugel(0.4, '#e2b64a', [0, st.hoch + 6.4, 0]); });
@@ -337,6 +342,8 @@ export function aufschriften(schilder: THREE.Texture): THREE.Mesh {
     idx.push(e, e + 1, e + 2, e, e + 2, e + 3);
   };
   setzen('Rathaus', 1, 'RATHAUS', 4.7, 5, '#5a4220'); setzen('Hotel Elefant', 0, 'HOTEL ELEFANT', 12.4, 9, '#c79a3a', 0.2); setzen('Nationaltheater', 1, 'NATIONALTHEATER', 16.05, 15, '#4a3a22', 1.6); setzen('Anna-Amalia-Bibliothek', 0, 'BIBLIOTHEK', 4.3, 5.4, '#c79a3a'); setzen('Bauhaus-Museum', 0, 'bauhaus museum', 17.6, 14, '#2a2a2c', 0.06, 4); setzen('Musikhochschule', 0, 'MUSIKHOCHSCHULE', 4.45, 7.4, '#5a4220'); setzen('Neues Museum', 1, 'NEUES MUSEUM', 16.3, 8, '#5a4220', 0.62); setzen('Weimarhalle', 0, 'WEIMARHALLE', 10.8, 9, '#3a3a3a', 2.24); setzen('Goethes Wohnhaus', 0, 'GOETHES WOHNHAUS', 3.35, 4.6, '#5a4220', 0.13, 0); setzen('Schillers Wohnhaus', 0, 'SCHILLERS HAUS', 3.4, 4, '#5a4220'); setzen('Wittumspalais', 0, 'WITTUMSPALAIS', 4.35, 5.2, '#5a4220'); setzen('Bauhaus-Universität', 0, 'BAUHAUS-UNIVERSITÄT', 4.5, 9, '#3a3a3a'); setzen('Kasseturm', 0, 'KASSETURM', 4.2, 4.6, '#5a4220');
+  const boden = (name: string, i = 0) => HAEUSER.filter((q) => q.name === name)[i]!.y0;
+  setzen('Polizei', 0, 'POLIZEI', boden('Polizei') + 4.5, 7, '#234a86'); setzen('Hauptbahnhof', 1, 'HAUPTBAHNHOF', boden('Hauptbahnhof', 1) + 11.6, 12, '#3a3226', 1.5); setzen('Atrium', 1, 'ATRIUM', boden('Atrium', 1) + 19.3, 14, '#b8322a', 0.3); setzen('Schwanseebad', 0, 'SCHWANSEEBAD', boden('Schwanseebad') + 3.6, 11, '#1f6f97'); setzen('Kaufhalle', 0, 'KAUFHALLE', boden('Kaufhalle') + 4.6, 9, '#b8322a'); setzen('Langer Jakob', 0, 'LANGER JAKOB', boden('Langer Jakob') + 4.4, 7, '#2d3b52'); setzen('Orangerie', HAEUSER.filter((q) => q.name === 'Orangerie').findIndex((q) => q.art !== 'orangerie'), 'ORANGERIE', boden('Orangerie') + 4.4, 5.5, '#6a4f24');
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx);
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3, alphaMap: schilder, alphaTest: 0.45, side: THREE.DoubleSide, envMapIntensity: 0.8 });
   const netz = new THREE.Mesh(g, m); netz.matrixAutoUpdate = false; netz.receiveShadow = true;

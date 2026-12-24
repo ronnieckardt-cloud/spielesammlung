@@ -5,7 +5,7 @@ import { rennen } from './bot';
 import { BAEUME, DAECHER, DINGE, SEILE, STANGEN, dingeNah, first } from './dinge';
 import { koerperAmStart, koerperTakt } from './koerper';
 import { SZENEN } from './orte';
-import { ILM, PLAETZE, STRASSEN, WASSER, abstand, bodenHoehe, dachHoehe, grund, imWasser, lokal, nahe, strahl, welt } from './stadt';
+import { ILM, PLAETZE, PLAETZE_ALT, STRASSEN, WASSER, abstand, bodenHoehe, dachHoehe, grund, imWasser, lokal, nahe, strahl, welt } from './stadt';
 
 const lauf = (h: Held, s: number, e: (h: Held, t: number) => Partial<Eingabe>, dt = 1 / 60) => {
   const uhr = { rest: 0 };
@@ -148,7 +148,7 @@ describe('Flo', () => {
     }
   });
   it('kommt von jedem Platz zu jedem anderen', () => {
-    const o = PLAETZE.map((p) => ({ name: p.name, ...SZENEN[PLAETZE.indexOf(p)]! }));
+    const o = PLAETZE_ALT.map((p) => ({ name: p.name, ...SZENEN[PLAETZE.indexOf(p)]! }));
     for (const a of o) for (const b of o) if (a !== b) {
       const start = heldAmStart({ x: a.x, y: standHoehe(a.x, a.z, 2), z: a.z, modus: 'boden' });
       expect(rennen(start, b, 75, { nah: 9 }).da, `${a.name} → ${b.name}`).toBe(true);

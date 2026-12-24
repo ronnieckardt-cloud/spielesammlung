@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AUGE, FLO, GELENK as G, KNOCHEN, KURZHOSE, type Leib } from './anatomie';
 import type { Held } from './bewegung';
+import { figurLage } from './figurlage';
 import type { TrickArt } from './tricks';
 import { Form } from './form3d';
 import { floAugen, floHaar, floHaut } from './flo3d';
@@ -20,6 +21,8 @@ import type { Uni } from './stoffe3d';
  * Vorn ist +z, die rechte Hand liegt bei −x. Drehung um x: Rumpf vor = plus, Arm oder Bein vor = minus.
  */
 type D3 = [number, number, number];
+/** Abspreizen eines **erhobenen** Arms: Über dem Kopf kehrt sich die Seite um, positive Werte führten die Hände wie an einem Seil zusammen. */
+const ARM_AUF = -0.3;
 const v3k = new THREE.Vector3();
 type Haltung = { rumpf: number; dreh: number; kopf: number; al: D3; ar: D3; bl: D3; br: D3; tief: number; kipp: number };
 const H = (o: Partial<Haltung>): Haltung => ({ rumpf: 0, dreh: 0, kopf: 0, al: [0, 0.14, -0.2], ar: [0, 0.14, -0.2], bl: [0, 0.05, 0.05], br: [0, 0.05, 0.05], tief: 0, kipp: 0, ...o });
@@ -174,6 +177,8 @@ export function heldBauen(a: Outfit, u: Uni | null) {
   // --- Bewegen ---
   let z = H({});
   let phase = 0;
+  /** Abstand der Figur vom gerechneten Punkt, geglättet: an der Rinne und auf steilen Dächern. */
+  const weg = new THREE.Vector3();
   let erst = true;
   let rot = false;
   const QI = new THREE.Quaternion();
@@ -243,7 +248,8 @@ export function heldBauen(a: Outfit, u: Uni | null) {
       // Der Griff liegt quer unter den Fingerwurzeln, das Handgelenk also ein Stück dahinter und darüber.
       r2.y += 0.074 * HS + 0.031 * HC; r2.z -= 0.074 * HC - 0.031 * HS; r2.x -= seit * 0.004;
       r2.applyQuaternion(rq2.copy(huefte.quaternion).invert()).sub(brust.position).applyQuaternion(rq2.copy(brust.quaternion).invert());
-      strecken(q.o, q.u, q.o.position, r2, G.oberarm, G.unterarm, v2.set(seit * 0.85, 0.35, -0.5), -1);
+      // Ellbogen nach außen und unten, vom Rad aus gesehen: In den Achsen der vorgebeugten Brust zeigten sie zum Himmel.
+      strecken(q.o, q.u, q.o.position, r2, G.oberarm, G.unterarm, v2.set(seit * 0.62, -0.62, -0.3).applyQuaternion(rq), -1);
       // Handrücken nach oben, Finger über den Griff nach vorn unten
       rq2.copy(rq).invert().multiply(q.o.quaternion).multiply(q.u.quaternion).invert();
       v1.set(0, HS, -HC); v2.set(-seit, 0, 0);
@@ -288,6 +294,8 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     let schnell = 13;
     const lad = Math.max(0, h.ladung);
     const atem = Math.sin(uhr * 2) * 0.018;
+    const lage = figurLage(h);
+    const steil = lage.steil;
     if (h.modus === 'boden') {
       phase += dt * (vh < 0.6 ? 0 : 5 + vh * 0.82);
       const g = Math.min(1, vh / 11);
@@ -312,18 +320,18 @@ export function heldBauen(a: Outfit, u: Uni | null) {
       phase += dt * (v < 0.8 ? 0 : klettert ? 1.5 + v * 1.5 : 9 + v * 0.35);
       const [s, c] = [Math.sin(phase), Math.cos(phase)];
       ziel = h.vy < -1 && vh < 4
-        ? H({ rumpf: 0.1, kopf: -0.25, tief: 0.1, al: [-2.5, 0.35, -0.6], ar: [-2.2, 0.4, -0.9], bl: [-0.95, 0.35, 1.5], br: [-0.5, 0.3, 1.1] })
+        ? H({ rumpf: 0.1, kopf: -0.25, tief: 0.1, al: [-2.5, -0.26, -0.6], ar: [-2.2, -0.26, -0.9], bl: [-0.95, 0.35, 1.5], br: [-0.5, 0.3, 1.1] })
         // Griff für Griff: Eine Hand langt hinauf, das Bein gegenüber drückt nach.
-        : klettert ? H({ rumpf: 0.08, kopf: -0.5, dreh: s * 0.16, kipp: s * 0.07, al: [-2.2 - s * 0.6, 0.3 + s * 0.06, -0.75 + s * 0.6], ar: [-2.2 + s * 0.6, 0.3 - s * 0.06, -0.75 - s * 0.6], bl: [-1.0 + s * 0.62, 0.42, 1.55 - s * 0.62], br: [-1.0 - s * 0.62, 0.42, 1.55 + s * 0.62] })
+        : klettert ? H({ rumpf: 0.08, kopf: -0.5, dreh: s * 0.16, kipp: s * 0.07, al: [-2.2 - s * 0.6, ARM_AUF, -0.75 + s * 0.6], ar: [-2.2 + s * 0.6, ARM_AUF, -0.75 - s * 0.6], bl: [-1.0 + s * 0.62, 0.42, 1.55 - s * 0.62], br: [-1.0 - s * 0.62, 0.42, 1.55 + s * 0.62] })
         : H({ rumpf: 0.22, kopf: -0.32, dreh: -s * 0.2, bl: [-0.35 - s * 0.95, 0.05, 0.8 + c * 0.75], br: [-0.35 + s * 0.95, 0.05, 0.8 - c * 0.75], al: [s * 1.05 - 0.2, 0.22, -1.35], ar: [-s * 1.05 - 0.2, 0.22, -1.35] });
     } else if (h.modus === 'kante' && h.kante) {
       schnell = 18;
       const t = h.kante.zieht;
       phase += dt * vh * 3.2;
       const s = vh > 0.5 ? Math.sin(phase) : 0;
-      if (t <= 0) { const a2 = Math.sin(uhr * 1.7) * 0.06; ziel = H({ rumpf: 0.02, kopf: -0.3, tief: -0.02, al: [-2.82 - a2 * 0.3, 0.16 + s * 0.22, -0.2], ar: [-2.82 - a2 * 0.3, 0.16 - s * 0.22, -0.2], bl: [-0.85 + a2 + s * 0.2, 0.18, 1.25], br: [-0.5 - a2 - s * 0.2, 0.2, 0.95] }); }
+      if (t <= 0) { const a2 = Math.sin(uhr * 1.7) * 0.06; ziel = H({ rumpf: 0.02, kopf: -0.3, tief: -0.02, al: [-2.82 - a2 * 0.3, -0.12 + s * 0.16, -0.2], ar: [-2.82 - a2 * 0.3, -0.12 - s * 0.16, -0.2], bl: [-0.85 + a2 + s * 0.2, 0.18, 1.25], br: [-0.5 - a2 - s * 0.2, 0.2, 0.95] }); }
       // Zug, dann stützen, dann das Knie über die Kante.
-      else if (t < 0.45) { const q = t / 0.45; ziel = H({ rumpf: 0.15 + q * 0.4, kopf: -0.2, al: [-2.8 + q * 1.7, 0.3 + q * 0.25, -0.2 - q * 1.75], ar: [-2.8 + q * 1.7, 0.3 + q * 0.25, -0.2 - q * 1.75], bl: [-0.6, 0.12, 1.1], br: [-0.2 + q * 0.3, 0.1, 0.7] }); }
+      else if (t < 0.45) { const q = t / 0.45; ziel = H({ rumpf: 0.15 + q * 0.4, kopf: -0.2, al: [-2.8 + q * 1.7, -0.12 + q * 0.67, -0.2 - q * 1.75], ar: [-2.8 + q * 1.7, -0.12 + q * 0.67, -0.2 - q * 1.75], bl: [-0.6, 0.12, 1.1], br: [-0.2 + q * 0.3, 0.1, 0.7] }); }
       else { const q = Math.min(1, (t - 0.45) / 0.55); ziel = H({ rumpf: 0.75 - q * 0.45, kopf: -0.35, al: [-0.75 + q * 0.4, 0.22, -0.55 + q * 0.3], ar: [-0.75 + q * 0.5, 0.22, -0.55 + q * 0.2], bl: [-2.0 + q * 0.7, 0.3, 2.05 - q * 0.8], br: [0.25 - q * 0.3, 0.1, 0.5 + q * 0.5] }); }
     } else if (h.modus === 'ueber' && h.ueber) {
       schnell = 30;
@@ -407,17 +415,24 @@ export function heldBauen(a: Outfit, u: Uni | null) {
       }
     }
     if (w.traegt && !['seil', 'stange', 'kante', 'wand', 'ueber'].includes(h.modus)) { ziel.al = [-1.05, 0.05, -1.25]; ziel.ar = [-1.05, 0.05, -1.25]; }
+    // Auf der steilen Mansarde klettert er bäuchlings, Hand über Hand.
+    if (steil && h.modus === 'boden') {
+      const v = Math.hypot(vh, h.vy); phase += dt * ((v < 0.5 || h.rutscht ? 0 : 1.2 + v * 0.35) - (vh < 0.6 ? 0 : 5 + vh * 0.82)); const s = Math.sin(phase);
+      ziel = H({ rumpf: 0.06, kopf: -0.5, dreh: s * 0.14, kipp: s * 0.06, al: [-2.2 - s * 0.55, ARM_AUF, -0.75 + s * 0.55], ar: [-2.2 + s * 0.55, ARM_AUF, -0.75 - s * 0.55], bl: [-0.95 + s * 0.55, 0.42, 1.5 - s * 0.55], br: [-0.95 - s * 0.55, 0.42, 1.5 + s * 0.55] });
+    }
     const g = 1 - Math.exp(-schnell * dt);
     for (const f of FELDER) z[f] = mische(z[f], ziel[f], erst ? 1 : g);
     for (const f of GLIEDER) z[f] = [0, 1, 2].map((i) => mische(z[f][i]!, ziel[f][i]!, erst ? 1 : g)) as D3;
 
     // --- Lage im Raum ---
-    wurzel.position.set(h.x, h.y, h.z);
+    weg.lerp(v2.set(lage.x - h.x, lage.y - h.y, lage.z - h.z), erst ? 1 : 1 - Math.exp(-22 * dt));
+    wurzel.position.set(h.x, h.y, h.z).add(weg);
     wurzel.scale.setScalar(GROESSE);
     v0.set(0, 1, 0);
     v1.set(Math.cos(h.blick), 0, Math.sin(h.blick));
     let ab = 0;
-    if (h.modus === 'wand' && h.wand) {
+    if (steil) { const l = Math.hypot(1, steil.st); v0.set(steil.gx / l, steil.st / l, steil.gz / l); v1.set(steil.gx, 0, steil.gz); }
+    else if (h.modus === 'wand' && h.wand) {
       const n = h.wand;
       if (h.vy < -1 && vh < 4) v1.set(-n.nx, 0, -n.nz);
       else if (h.dauer > 0.5 && vh < 3.5 && h.vy < 7.5) v1.set(-n.nx, 0, -n.nz);
@@ -447,9 +462,9 @@ export function heldBauen(a: Outfit, u: Uni | null) {
       else if (art === 'voll' || art === 'doppel') huefte.quaternion.setFromAxisAngle(art === 'voll' ? v2.set(0, -seite, 0) : v2.set(1, 0, 0), e * 2);
       else huefte.quaternion.setFromAxisAngle(art === 'schraube' ? v2.set(0, -seite, 0) : art === 'cork' ? v2.set(0.8, -0.75 * seite, 0.35 * seite).normalize() : v2.set(art === 'rueck' || art === 'strecke' ? -1 : 1, 0, 0), e);
     }
-    huefte.position.set(0, 0.965 - z.tief - ab, (h.modus === 'wand' && (h.vy < -1 || h.dauer > 0.5)) || (h.modus === 'kante' && h.kante!.zieht <= 0) ? 0.12 : 0);
+    huefte.position.set(0, 0.965 - z.tief - ab, (h.modus === 'wand' && (h.vy < -1 || h.dauer > 0.5)) || (h.modus === 'kante' && h.kante!.zieht <= 0) || (steil && h.modus === 'boden') ? 0.12 : 0);
     // Der tiefere Fuß steht wirklich auf dem Boden: Die Hüfte richtet sich nach den Beinen, nicht umgekehrt.
-    if (h.modus === 'boden' && um === 0 && !h.rutscht) {
+    if (h.modus === 'boden' && um === 0 && !h.rutscht && !steil) {
       const unten = ([z.bl, z.br] as const).map((b, i) => { const [k1, k2] = [b[0], b[0] + b[2]]; const f = k2 + fussWinkel(b, vh, i ? -1 : 1); const y = G.beinY - G.huefte - G.oberschenkel * Math.cos(k1) - G.unterschenkel * Math.cos(k2); return Math.min(y - 0.09 * Math.cos(f) + 0.062 * Math.sin(f), y - 0.09 * Math.cos(f) - 0.15 * Math.sin(f)); });
       const hopp = vh > 3 ? Math.min(1, (vh - 3) / 9) * 0.075 * Math.max(0, Math.sin(phase * 2 + 0.9)) : 0;
       huefte.position.y = mische(huefte.position.y, -Math.min(unten[0]!, unten[1]!) + hopp, h.dauer < 0.15 ? 0.5 : 1);
