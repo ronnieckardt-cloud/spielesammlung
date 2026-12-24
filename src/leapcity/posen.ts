@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GELENK as G, KNOCHEN } from './anatomie';
+import { aufnahme, auflegen, SPALTEN, type AufnahmeName } from './aufnahme';
 
 /** Skelett und Bewegungen der Leute. Jeder Ablauf wird einmal durchgerechnet und als Bild gespeichert; den Rest macht die Grafikkarte. */
 type D3 = [number, number, number];
@@ -14,7 +15,8 @@ const hueft = lauf([[0, 28], [0.1, 24], [0.3, 3], [0.5, -11], [0.62, -3], [0.75,
 const knie = lauf([[0, 4], [0.14, 16], [0.38, 5], [0.5, 11], [0.62, 37], [0.73, 58], [0.87, 28], [0.96, 5], [1, 4]]);
 const fuss = lauf([[0, -18], [0.08, 0], [0.38, 0], [0.5, 20], [0.62, 52], [0.75, 36], [0.87, 0], [1, -18]]);
 
-export type Ablauf = { bilder: number; /** Bilder je Sekunde; beim Gehen je Meter Weg. */ takt: number; pose: (t: number) => Pose };
+export type Ablauf = { bilder: number; /** Bilder je Sekunde; beim Gehen je Meter Weg. */ takt: number; pose: (t: number) => Pose; /** Statt der gerechneten Haltung eine echte Aufnahme, Bild für Bild. */ echt?: AufnahmeName };
+const echt = (n: AufnahmeName): Ablauf => { const a = aufnahme(n); return { bilder: a.bilder, takt: a.weg ? a.bilder / a.weg : a.bilder / a.dauer, pose: () => P({}), echt: n }; };
 const s = (t: number, k = 1, ph = 0) => Math.sin(t * TAU * k + ph);
 export const ABLAEUFE = {
   geht: { bilder: 32, takt: 23, pose: (t) => { const c = Math.cos(t * TAU); return P({ rumpf: 0.045 + 0.012 * s(t, 2), dreh: -0.075 * c, neig: 0.025 * s(t, 1, 0.5), nick: -0.03, kopfdreh: 0.05 * c, al: [0.36 * c, 0.1, -0.24 - 0.14 * (1 - c)], ar: [-0.36 * c, 0.1, -0.24 - 0.14 * (1 + c)], bl: [-hueft(t), 0.0, knie(t)], br: [-hueft(t + 0.5), 0.0, knie(t + 0.5)], fl: fuss(t), fr: fuss(t + 0.5), seit: 0.018 * s(t, 1, 0.6) }); } },
@@ -35,13 +37,16 @@ export const ABLAEUFE = {
   // Für die Duelle: zusammengezogen im Salto und lang ausgestreckt. Gedreht wird die ganze Figur um die Hüfte.
   hocke: { bilder: 2, takt: 1, pose: () => P({ sitz: G.huefte, rumpf: 0.85, nick: 0.35, al: [-1.0, 0.14, -0.7], ar: [-1.0, 0.14, -0.7], bl: [-2.0, 0.12, 2.1], br: [-1.9, 0.12, 2.05], fl: 0.4, fr: 0.4 }) },
   fliegt: { bilder: 2, takt: 1, pose: () => P({ sitz: G.huefte, rumpf: -0.15, nick: -0.5, al: [-0.1, 1.6, -0.08], ar: [-0.1, 1.6, -0.08], bl: [-0.4, 0.2, 1.0], br: [0.45, 0.16, 0.25], fl: 0.6, fr: 0.6 }) },
-  rennt: { bilder: 24, takt: 30, pose: (t) => P({ rumpf: 0.24, dreh: -0.16 * s(t), nick: -0.14, al: [0.75 * s(t), 0.12, -1.4], ar: [-0.75 * s(t), 0.12, -1.4], bl: [-0.35 - 0.8 * s(t), 0.02, 0.85 + 0.75 * s(t, 1, 1.9)], br: [-0.35 + 0.8 * s(t), 0.02, 0.85 - 0.75 * s(t, 1, 1.9)], fl: 0.35, fr: 0.35 }) },
+  rennt: { ...echt('rennt'), takt: 42 },
   // Raufen: Fäuste oben und auf den Fußballen; ausholen; zuschlagen; wanken; und am Ende auf dem Hosenboden sitzen, die Hände oben.
   rauft: { bilder: 32, takt: 26, pose: (t) => P({ rumpf: 0.16 + 0.03 * s(t, 2), dreh: 0.28, nick: 0.02, kopfdreh: -0.24, al: [-1.0 + 0.06 * s(t, 2), 0.16, -1.75], ar: [-0.75 + 0.06 * s(t, 2, 1), 0.2, -1.95], bl: [-0.34 - 0.05 * s(t, 2), 0.12, 0.5 + 0.1 * s(t, 2)], br: [0.16 - 0.05 * s(t, 2), 0.12, 0.44 + 0.1 * s(t, 2)], fr: 0.25 }) },
   holtaus: { bilder: 16, takt: 16, pose: (t) => { const q = Math.min(1, t * 1.6); return P({ rumpf: 0.02 - 0.14 * q, dreh: 0.28 + 0.6 * q, kopfdreh: -0.24 - 0.45 * q, al: [-1.1, 0.25, -1.3], ar: [0.75 * q - 0.2, 0.45 + 0.4 * q, -1.7], bl: [-0.42, 0.14, 0.5], br: [0.22, 0.16, 0.5], fr: 0.2 }); } },
   haut: { bilder: 8, takt: 16, pose: (t) => { const q = Math.min(1, 0.4 + t * 2.5); return P({ rumpf: 0.36 * q, dreh: 0.8 - 1.5 * q, kopfdreh: 0.35 * q, nick: -0.2 * q, al: [0.3, 0.4, -1.6], ar: [-1.5 * q, 0.05, -1.5 + 1.42 * q], bl: [-0.7, 0.1, 0.75], br: [0.42, 0.1, 0.2], fr: 0.5 }); } },
   wankt: { bilder: 16, takt: 24, pose: (t) => P({ rumpf: -0.34 + 0.2 * t, dreh: 0.3 * s(t, 1), neig: 0.14 * s(t, 1), nick: -0.36 + 0.3 * t, al: [-0.5, 1.0 - 0.4 * t, -0.8], ar: [-0.3, 1.15 - 0.5 * t, -0.7], bl: [-0.5 + 0.3 * t, 0.12, 0.7], br: [0.25, 0.14, 0.35] }) },
   hockt: { bilder: 48, takt: 9, pose: (t) => P({ sitz: 0.13, rumpf: 0.2 + 0.02 * s(t, 2), nick: 0.28 + 0.06 * s(t), kopfdreh: 0.2 * s(t, 1, 1), al: [-2.2 + 0.05 * s(t, 2), 0.35, -1.9], ar: [-2.2 + 0.05 * s(t, 2, 1), 0.35, -1.9], bl: [-1.45, 0.2, 0.35], br: [-1.62, 0.26, 0.9], fl: -1.1, fr: -0.6 }) },
+  // Echte Menschen: jeder geht und steht anders.
+  gehtEcht: echt('geht'), gehtFlott: echt('gehtFlott'), gehtLocker: echt('gehtLocker'), gehtWeit: echt('gehtWeit'), gehtTaschen: echt('gehtTaschen'), gehtHandy: echt('gehtHandy'), gehtStolz: echt('gehtStolz'),
+  stehtEcht: echt('steht'), stehtTaschen: echt('stehtTaschen'), stehtHandy: echt('stehtHandy'), stehtArme: echt('stehtArme'),
 } satisfies Record<string, Ablauf>;
 export type AblaufName = keyof typeof ABLAEUFE;
 
@@ -76,6 +81,9 @@ export function skelettBauen() {
     for (const [q, v, g] of [[al, 1, z.al], [ar, -1, z.ar]] as const) { const hoch = THREE.MathUtils.smoothstep(Math.max(Math.abs(g[0]), Math.abs(g[1])), 0.8, 3); q.o.position.set(v * (G.schulterX - 0.012 - hoch * 0.03), G.schulterY - G.brust - 0.06 + hoch * 0.12, G.schulterZ + (g[0] < 0 ? hoch * 0.012 : -hoch * 0.02)); }
     bl.o.rotation.set(z.bl[0], 0, z.bl[1], 'ZXY'); bl.u.rotation.x = z.bl[2]; bl.f.rotation.x = z.fl - (z.bl[0] + z.bl[2]);
     br.o.rotation.set(z.br[0], 0, -z.br[1], 'ZXY'); br.u.rotation.x = z.br[2]; br.f.rotation.x = z.fr - (z.br[0] + z.br[2]);
+    return ausrechnen();
+  }
+  function ausrechnen(): THREE.Matrix4[] {
     wurzel.updateMatrixWorld(true);
     halb(taille, brust, QI); halb(hals, kopf, QI); halb(al.h0, al.o, QL); halb(ar.h0, ar.o, QR); halb(al.h1, al.u, QI); halb(ar.h1, ar.u, QI);
     for (const q of [bl, br]) { halb(q.h0, q.o, QI); halb(q.h1, q.u, QI); }
@@ -83,7 +91,13 @@ export function skelettBauen() {
     knochen.forEach((q, i) => erg[i]!.multiplyMatrices(q.matrixWorld, ruhe[i]!));
     return erg;
   }
-  return { stellen };
+  /** Dasselbe mit einem Bild einer Aufnahme. */
+  function stellenEcht(d: Float32Array): THREE.Matrix4[] {
+    for (const [q, v] of [[al, 1], [ar, -1]] as const) q.o.position.set(v * (G.schulterX - 0.012), G.schulterY - G.brust - 0.06, G.schulterZ);
+    auflegen({ huefte, brust, kopf, al, ar, bl, br }, d);
+    return ausrechnen();
+  }
+  return { stellen, stellenEcht };
 }
 /** Alle Abläufe in ein Bild: je Zeile ein Augenblick, je Knochen drei Bildpunkte. */
 export function ablaeufeBacken(): { bild: THREE.DataTexture; ab: Record<AblaufName, { ab: number; bilder: number; takt: number }> } {
@@ -97,7 +111,7 @@ export function ablaeufeBacken(): { bild: THREE.DataTexture; ab: Record<AblaufNa
   for (const k of namen) {
     const a: Ablauf = ABLAEUFE[k];
     ab[k] = { ab: y, bilder: a.bilder, takt: a.takt };
-    for (let i = 0; i < a.bilder; i++, y++) s0.stellen(a.pose(i / a.bilder)).forEach((m, b) => { const e = m.elements; for (let r = 0; r < 3; r++) d.set([e[r]!, e[4 + r]!, e[8 + r]!, e[12 + r]!], (y * breit + b * 3 + r) * 4); });
+    for (let i = 0; i < a.bilder; i++, y++) (a.echt ? s0.stellenEcht(aufnahme(a.echt).d.subarray(i * SPALTEN, (i + 1) * SPALTEN)) : s0.stellen(a.pose(i / a.bilder))).forEach((m, b) => { const e = m.elements; for (let r = 0; r < 3; r++) d.set([e[r]!, e[4 + r]!, e[8 + r]!, e[12 + r]!], (y * breit + b * 3 + r) * 4); });
   }
   const bild = new THREE.DataTexture(d, breit, hoch, THREE.RGBAFormat, THREE.FloatType);
   bild.needsUpdate = true;

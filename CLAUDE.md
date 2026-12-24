@@ -5063,6 +5063,7 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 | `anatomie.ts`, `skulptur.ts`, `haut.ts`, `haut.worker.ts`, `werkstatt.ts` | Körper als Abstandsfelder, in Nebenprozessen vernetzt |
 | `leute3d.ts`, `posen.ts`, `typen.ts`, `held3d.ts`, `kleidung3d.ts` | Einwohner, Darsteller, Flo |
 | `flokopf.ts`, `flo3d.ts` | Flos eigener Kopf (rein, getestet), seine Haut, Augen und Frisur |
+| `aufnahmen.ts`, `aufnahme.ts`, `werkzeuge/bewegung/` | Bewegungen echter Menschen: Daten, Lesen und Mischen (rein, getestet), Umrechnung |
 | `haus3d.ts`, `boden3d.ts`, `ding3d.ts`, `licht3d.ts`, `stadt3d.ts`, `szene.ts` | three.js, nachgeladen |
 
 - **Die Seite selbst wird erst beim Antippen geladen** (`lazy` in `App.tsx`): Der Stadtplan rechnet beim Laden, das bremste sonst jeden Start der App.
@@ -5215,6 +5216,20 @@ Ronni schickte Fotos und wollte Flo „noch realistischer“, danach: „Mund un
 - **Haar braucht Büschel** (`floHaar`): Erst Leitsträhnen, dann legen sich die Karten zu ihnen. Einzeln verteilt sah es nach Strohdach aus.
 - Beim Spielen gilt ein gröberes Netz (`fein`), das spart rund 80.000 Dreiecke.
 - Neue Hüte prüft `flokopf.test.ts`: Nirgends darf die Stirn durchschauen.
+
+### Bewegungen echter Menschen
+
+Gehen, Traben, Rennen, Sprinten und Stehen stammen aus Aufnahmen, je ein Umlauf, zusammen 47 KB im Code. Ronni wünschte das ausdrücklich, es ist die Ausnahme von
+„keine externen Assets“. Quellen: 100STYLE (**CC BY 4.0, die Nennung unter „Über das Spiel“ ist Pflicht**) und die CMU-Datenbank.
+
+- Neu bauen: `werkzeuge/bewegung/bauen.py`, die Quellen stehen im Kopf. `aufnahmen.ts` nie von Hand ändern.
+- **Bild 0 ist überall derselbe Augenblick** (linkes Bein am weitesten vorn). Nur deshalb lassen sich Gangarten nach Tempo mischen (`laeufer`).
+- Bei fast gestrecktem Ellbogen ist die Beugeachse nur Rauschen, der Oberarm sprang. Das fand der Test, im Standbild sieht man es nicht.
+- In der CMU-Datei von dm_control fehlt die Hüfte in der Knochenliste, hinter dem Kopf steht ein Zusatzpunkt: alles um eins verschoben.
+- „Rushed“ aus 100STYLE ist gespielt und viel zu gebückt. Wer eine Aufnahme wählt, sieht sie sich erst an.
+- Flo blendet beim Landen, Aufladen, Tragen und auf Schmalem auf die gerechneten Haltungen zurück (`echt` in `held3d.ts`). Springen, Klettern und Tricks sind weiter gerechnet.
+- Bei Leuten am Stock nur `gehtEcht`, sonst fliegt der Stock.
+- Nie fremde Zugangsdaten annehmen (Mixamo): Es ging ohne.
 
 ### Damit nichts flackert
 

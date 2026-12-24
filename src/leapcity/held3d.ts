@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AUGE, FLO, GELENK as G, KNOCHEN, KURZHOSE, type Leib } from './anatomie';
 import type { Held } from './bewegung';
+import { laeufer, auflegen } from './aufnahme';
 import { figurLage } from './figurlage';
 import type { TrickArt } from './tricks';
 import { Form } from './form3d';
@@ -176,6 +177,9 @@ export function heldBauen(a: Outfit, u: Uni | null) {
 
   // --- Bewegen ---
   let z = H({});
+  /** Laufen und Stehen nach echten Aufnahmen; `echt` blendet zwischen ihnen und den gerechneten Haltungen. */
+  const gang = laeufer();
+  let echt = 0; let echtArme = 0; let tempo = 0;
   let phase = 0;
   /** Abstand der Figur vom gerechneten Punkt, geglättet: an der Rinne und auf steilen Dächern. */
   const weg = new THREE.Vector3();
@@ -492,7 +496,15 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     for (const [q, s, g2] of [[al, 1, z.al], [ar, -1, z.ar]] as const) { const hoch = THREE.MathUtils.smoothstep(Math.max(Math.abs(g2[0]), Math.abs(g2[1])), 0.6, 2.6); q.o.position.set(s * (G.schulterX - SCHMAL - hoch * 0.03), G.schulterY - G.brust - 0.086 + hoch * 0.141, G.schulterZ + (g2[0] < 0 ? hoch * 0.012 : -hoch * 0.02)); }
     bl.o.rotation.set(z.bl[0], 0, z.bl[1], 'ZXY'); bl.u.rotation.x = z.bl[2];
     br.o.rotation.set(z.br[0], 0, -z.br[1], 'ZXY'); br.u.rotation.x = z.br[2];
-    for (const [q, b, i] of [[bl, z.bl, 1], [br, z.br, -1]] as const) q.f.rotation.x = h.modus === 'boden' || h.modus === 'wand' ? fussWinkel(b, vh, i) : 0.42;
+    for (const [q, b, i] of [[bl, z.bl, 1], [br, z.br, -1]] as const) q.f.rotation.set(h.modus === 'boden' || h.modus === 'wand' ? fussWinkel(b, vh, i) : 0.42, 0, 0);
+    {
+      const frei = h.modus === 'boden' && um === 0 && !w.trick && !w.rauf && !steil && !h.rutscht && !(h.schmal && vh < 7) && h.satz <= 0.1;
+      const feder = Math.max(1 - h.dauer / 0.24, Math.min(1, (w.hart ?? 0) * 2.2), Math.min(1, lad * 6));
+      const soll = frei ? 1 - Math.max(0, Math.min(1, feder)) : 0;
+      const g3 = erst ? 1 : 1 - Math.exp(-(soll > echt ? 14 : 26) * dt);
+      echt += (soll - echt) * g3; echtArme += ((w.traegt ? 0 : soll) - echtArme) * g3; tempo += (vh - tempo) * (erst ? 1 : 1 - Math.exp(-12 * dt));
+      if (echt > 0.004) auflegen({ huefte, brust, kopf, al, ar, bl, br }, gang.bild(tempo, dt, uhr), echt, echtArme);
+    }
     wurzel.updateMatrixWorld(true);
     inv.copy(wurzel.matrixWorld).invert();
 
