@@ -16,6 +16,19 @@ function drehung(d: ArrayLike<number>, i: number, ziel: THREE.Quaternion): THREE
 }
 /** Ferse und Ballen unter dem Fußgelenk. */
 const SOHLE = [[-0.09, -0.062], [-0.09, 0.15]] as const;
+/** Kopf, Schultern, Rücken und Gesäß: Darauf rollt man ab. Ort im jeweiligen Gelenk und Halbmesser. */
+const RUND = [['kopf', 0, 0.14, 0, 0.11], ['brust', 0.15, 0.34, -0.03, 0.08], ['brust', -0.15, 0.34, -0.03, 0.08], ['brust', 0, 0.18, -0.05, 0.1], ['huefte', 0, -0.02, -0.03, 0.125]] as const;
+/** Wie tief der tiefste Punkt des ganzen Körpers unter der Hüfte liegt. */
+export function tiefster(d: ArrayLike<number>): number {
+  let y = -tiefe(d);
+  for (const [wo, px, py, pz, r] of RUND) {
+    drehung(d, 3, qh); let h = 0;
+    if (wo !== 'huefte') { h += v0.set(0, G.brust - G.huefte, 0).applyQuaternion(qh).y; qh.multiply(drehung(d, 6, q)); }
+    if (wo === 'kopf') { h += v0.set(0, G.kopf - G.brust, 0).applyQuaternion(qh).y; qh.multiply(drehung(d, 9, q)); }
+    y = Math.min(y, h + v0.set(px, py, pz).applyQuaternion(qh).y - r);
+  }
+  return -y;
+}
 /** Wie tief der tiefere Fuß unter der Hüfte hängt. */
 export function tiefe(d: ArrayLike<number>): number {
   let y = 0;
@@ -37,9 +50,14 @@ const fertig = new Map<AufnahmeName, Aufnahme>();
 export function aufnahme(n: AufnahmeName): Aufnahme {
   let a = fertig.get(n);
   if (a) return a;
-  const { bilder, dauer, weg, d: text } = AUFNAHMEN[n];
+  const { bilder, dauer, weg, d: text } = AUFNAHMEN[n]; const einmal = 'einmal' in AUFNAHMEN[n];
   const roh = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-  const d = Float32Array.from(new Int16Array(roh.buffer), (x) => x / 10000);
+  const d = Float32Array.from(new Int16Array(roh.buffer), (x) => x / (einmal ? 5000 : 10000));
+  if (einmal) {
+    // Wer rollt, liegt in jedem Bild auf dem Boden auf; wer springt, bekommt seine Höhe vom Spiel.
+    for (let i = 0; i < bilder; i++) { const z = d.subarray(i * SPALTEN, (i + 1) * SPALTEN); z[1] = n === 'rolle' ? tiefster(z) : G.huefte; }
+    fertig.set(n, (a = { bilder, dauer, weg, d })); return a;
+  }
   // Unsere Beine sind anders lang als die des Menschen in der Aufnahme: Die Hüfte rückt so, dass im Schnitt der tiefste Fuß den Boden trifft.
   let luft = 9;
   for (let i = 0; i < bilder; i++) luft = Math.min(luft, d[i * SPALTEN + 1]! - tiefe(d.subarray(i * SPALTEN, (i + 1) * SPALTEN)));
@@ -54,6 +72,18 @@ export function dazu(ziel: Float32Array, a: Aufnahme, t: number, g: number): voi
   const p = (((t % 1) + 1) % 1) * a.bilder; const i = Math.floor(p) % a.bilder; const j = (i + 1) % a.bilder; const f = p - Math.floor(p);
   for (let k = 0; k < SPALTEN; k++) ziel[k]! += g * (a.d[i * SPALTEN + k]! * (1 - f) + a.d[j * SPALTEN + k]! * f);
 }
+/** Dasselbe für Stücke, die nicht umlaufen: `t` von 0 bis 1, auf Wunsch gespiegelt (rechts wird links). */
+export function dazuEinmal(ziel: Float32Array, a: Aufnahme, t: number, g: number, spiegel = false): void {
+  const p = Math.max(0, Math.min(1, t)) * (a.bilder - 1); const i = Math.min(a.bilder - 2, Math.floor(p)); const f = p - i;
+  for (let k = 0; k < SPALTEN; k++) {
+    const s = spiegel ? GESPIEGELT[k]! : k; const m = spiegel && UMGEKEHRT.has(k) ? -1 : 1;
+    ziel[k]! += g * m * (a.d[i * SPALTEN + s]! * (1 - f) + a.d[(i + 1) * SPALTEN + s]! * f);
+  }
+}
+const TAUSCH = [[12, 15], [18, 21], [24, 27]] as const;
+const GESPIEGELT = Array.from({ length: SPALTEN }, (_, k) => { for (const [a, b] of TAUSCH) { if (k >= a && k < a + 3) return k - a + b; if (k >= b && k < b + 3) return k - b + a; } return k === 30 ? 31 : k === 31 ? 30 : k === 32 ? 33 : k === 33 ? 32 : k; });
+/** Beim Spiegeln an der Körpermitte drehen sich die Achsen y und z um, dazu der seitliche Ort. */
+const UMGEKEHRT = new Set([0, ...Array.from({ length: 9 }, (_, i) => [4 + i * 3, 5 + i * 3]).flat()]);
 /** Kein Fuß steckt im Boden, auch wenn zwei Gangarten gemischt sind. */
 export const aufDenBoden = (d: Float32Array): void => { d[1] = Math.max(d[1]!, tiefe(d)); };
 
@@ -87,5 +117,21 @@ export function laeufer() {
       aufDenBoden(d);
       return d;
     },
+  };
+}
+
+/** Wo im Sprung man gerade ist, nur aus dem Tempo nach oben: 0 beim Absprung, 0,45 ganz oben, 1 kurz vor dem Aufsetzen. */
+export const sprungStand = (vy: number): number => { const s = vy / (Math.abs(vy) + 5.5); return Math.max(0, Math.min(1, s > 0 ? 0.45 - 0.62 * s : 0.45 - 0.78 * s)); };
+/** Springen und Abrollen nach Aufnahmen. Wer läuft, springt mit einem Bein ab, wer steht, mit beiden. */
+export function springer() {
+  const d = new Float32Array(SPALTEN);
+  return {
+    sprung(vy: number, vh: number, spiegel: boolean): Float32Array {
+      d.fill(0); const t = sprungStand(vy); const lauf = Math.max(0, Math.min(1, (vh - 1.5) / 3.5));
+      if (lauf < 1) dazuEinmal(d, aufnahme('hoch'), t, 1 - lauf); if (lauf > 0) dazuEinmal(d, aufnahme('sprung'), t, lauf, spiegel);
+      return d;
+    },
+    /** `t` von 0 (Hände fassen den Boden) bis 1 (steht wieder und läuft weiter). */
+    rolle(t: number, spiegel: boolean): Float32Array { d.fill(0); dazuEinmal(d, aufnahme('rolle'), t, 1, spiegel); d[0] = 0; d[2] = 0; return d; },
   };
 }

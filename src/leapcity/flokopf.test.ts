@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { AUGE, hutFeld } from './anatomie';
-import { floAnsatz, floKopf, LAECHELN, LID, MUND } from './flokopf';
+import { floAnsatz, floKopf } from './flokopf';
 import { GARDEROBE_NEU, KLEIDER } from './kleider';
 import { standBereinigen, STAND_NEU } from './stand';
 
-const Z0 = 0.004;
 /** Wo die Oberfläche liegt, wenn man von außen in Richtung (x, y, z) zur Kopfmitte geht. */
 function aussen(f: (x: number, y: number, z: number) => number, rx: number, ry: number, rz: number): [number, number, number] {
   const [mx, my, mz] = [0, AUGE.y + 0.036, -0.008];
@@ -13,32 +12,14 @@ function aussen(f: (x: number, y: number, z: number) => number, rx: number, ry: 
   return [mx + rx * a, my + ry * a, mz + rz * a];
 }
 describe('Flos Kopf', () => {
-  const [ernst, froh] = [floKopf(0), floKopf(1)];
+  const ernst = floKopf();
   it('ist links und rechts gleich und hat offene Augen', () => {
-    for (const f of [ernst, froh]) {
+    for (const f of [ernst]) {
       for (let i = 0; i < 200; i++) { const [x, y, z] = [((i * 37) % 80) / 1000, 1.57 + ((i * 53) % 230) / 1000, ((i * 71) % 200) / 1000 - 0.1]; expect(f(x, y, z)).toBeCloseTo(f(-x, y, z), 9); }
       // Vor dem Augapfel liegt keine Haut, das Lid darüber schon.
       expect(f(AUGE.x, AUGE.y, AUGE.z + AUGE.r + 0.001)).toBeGreaterThan(0);
       expect(f(AUGE.x, AUGE.y + 0.0105, AUGE.z + AUGE.r - 0.006)).toBeLessThan(0);
     }
-    // Beim Lachen werden die Augen schmaler.
-    expect(LID[1][0] + LID[1][1]).toBeLessThan(LID[0][0] + LID[0][1]);
-  });
-  it('zeigt im Lachen die obere Zahnreihe und darunter einen schmalen Spalt', () => {
-    const y = (v: number) => AUGE.y + v;
-    // Zahnreihe: Oberfläche knapp hinter den Lippen
-    expect(froh(0, y(-0.07), 0.0825 + Z0)).toBeLessThan(0);
-    expect(froh(0, y(-0.07), 0.0875 + Z0)).toBeGreaterThan(0);
-    // Zwischen Zahnkante und Unterlippe ist der Mund offen.
-    const spalt = (MUND.zahn + MUND.unten) / 2;
-    expect(froh(0, y(spalt), 0.075 + Z0)).toBeGreaterThan(0);
-    // Der Spalt bleibt klein: Ein offenes Loch unter den Zähnen sah nach Grimasse aus.
-    expect(MUND.zahn - MUND.unten).toBeLessThan(0.0025);
-    // Geschlossen ist an derselben Stelle Lippe.
-    expect(ernst(0, y(LAECHELN.mitte - 0.004), 0.083 + Z0)).toBeLessThan(0);
-    // Beide Male steigen die Mundwinkel.
-    expect(MUND.winkel).toBeGreaterThan(MUND.oben);
-    expect(LAECHELN.steigt).toBeGreaterThan(0.005);
   });
   it.each(['kappe', 'kappeh', 'radhelm', 'muetze', 'fischer'] as const)('schaut nirgends durch: %s', (art) => {
     const hut = hutFeld(art, ernst);

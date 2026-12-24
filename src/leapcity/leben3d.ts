@@ -30,7 +30,7 @@ export function lebenBauen(szene: THREE.Scene, u: Uni, dingStoff: THREE.Material
     leute,
     vorbereiten: leute.vorbereiten,
     beeindruckt() { jubel = 3; },
-    stellen(h: Ort & { vy: number; modus: string }, k: THREE.Vector3, blick: { x: number; z: number }, alle: readonly Wagen[], uhr: number, dt: number, voll: number, auftritte: readonly Auftritt[], /** Wen man gerade in Ruhe sehen soll: Zwischen Kamera und diesen Leuten läuft niemand durchs Bild. */ gasse: readonly Ort[] = []) {
+    stellen(h: Ort & { vy: number; modus: string }, k: THREE.Vector3, blick: { x: number; z: number }, alle: readonly Wagen[], uhr: number, dt: number, voll: number, auftritte: readonly Auftritt[], /** Wen man gerade in Ruhe sehen soll: Zwischen Kamera und diesen Leuten läuft niemand durchs Bild. */ gasse: readonly Ort[] = [], spricht: string | null = null) {
       jubel = Math.max(0, jubel - dt);
       leute.anfang();
       const nah = wagenNah(alle, h, 40);
@@ -65,9 +65,9 @@ export function lebenBauen(szene: THREE.Scene, u: Uni, dingStoff: THREE.Material
         const nahe = dh < 5 && Math.abs(h.y - o.y) < 2.5;
         const a: AblaufName = o.geht && !nahe ? 'gehtEcht' : nahe ? 'redet' : BERUF[p.id] ?? 'stehtEcht';
         const t = DARSTELLER[p.id];
-        leute.setzen(p.id, o.x, o.y, o.z, nahe ? Math.atan2(h.z - o.z, h.x - o.x) : o.blick, a, a === 'gehtEcht' ? (uhr * (p.tempo ?? 1) * leute.ab.gehtEcht.takt) / t.groesse : zeit(a, uhr, 1), 0, d);
+        leute.setzen(p.id, o.x, o.y, o.z, nahe ? Math.atan2(h.z - o.z, h.x - o.x) : o.blick, a, a === 'gehtEcht' ? (uhr * (p.tempo ?? 1) * leute.ab.gehtEcht.takt) / t.groesse : zeit(a, uhr, 1), 0, d, 1, undefined, spricht === p.id);
       }
-      for (const a of auftritte) { const d = Math.hypot(a.ort.x - k.x, a.ort.z - k.z); const ab = a.ablauf ?? (a.redet ? 'redet' : 'stehtEcht'); leute.setzen(a.id, a.ort.x, a.ort.y, a.ort.z, a.blick ?? Math.atan2(h.z - a.ort.z, h.x - a.ort.x), ab, a.bild ?? zeit(ab, uhr * (a.tempo ?? 1), a.nr ?? 0), a.nr ?? 0, d, 1, a.dreh); }
+      for (const a of auftritte) { const d = Math.hypot(a.ort.x - k.x, a.ort.z - k.z); const ab = a.ablauf ?? (a.redet ? 'redet' : 'stehtEcht'); leute.setzen(a.id, a.ort.x, a.ort.y, a.ort.z, a.blick ?? Math.atan2(h.z - a.ort.z, h.x - a.ort.x), ab, a.bild ?? zeit(ab, uhr * (a.tempo ?? 1), a.nr ?? 0), a.nr ?? 0, d, 1, a.dreh, spricht === a.id); }
       leute.fertig();
     },
     aufraeumen() { leute.aufraeumen(); wagen.aufraeumen(); },

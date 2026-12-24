@@ -1,6 +1,9 @@
 import type { Leib } from './anatomie';
 import { felder, rohNetz, type Rohnetz, type Teil } from './haut';
 import type { Auftrag } from './haut.worker';
+import { haendeLesen, koepfeLesen } from './koepfe';
+import { HAENDE } from './haende-daten';
+import { KOEPFE } from './koepfe-daten';
 
 /**
  * Körper werden in Nebenprozessen gerechnet, während die Stadt gebaut wird: Das spart beim Laden mehrere Sekunden und hält das
@@ -8,6 +11,10 @@ import type { Auftrag } from './haut.worker';
  */
 export type Stueck = { teil: Teil } & Rohnetz;
 type Wunsch = { leib: Leib; o: Parameters<typeof felder>[1]; teile: [Teil, number][] };
+/** Die Kopfdaten reisen als Text mit dem Programm und werden einmal ausgepackt. */
+const auspacken = (t: string): ArrayBuffer => { const s = atob(t); const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer; };
+const [roh, haende] = [auspacken(KOEPFE), HAENDE.map(auspacken)];
+koepfeLesen(roh); haendeLesen(haende);
 const hier = (w: Wunsch): Stueck[] => { const f = felder(w.leib, w.o); return w.teile.map(([teil, h]) => ({ teil, ...rohNetz(w.leib, f, teil, h) })); };
 type Platz = { w: Worker; frei: boolean };
 let plaetze: Platz[] | null = null;
@@ -26,6 +33,7 @@ function oeffnen(): Platz[] {
       platz.w.onmessage = (e: MessageEvent<{ id: number; netze: Stueck[] }>) => { const q = laufend.get(e.data.id); laufend.delete(e.data.id); platz.frei = true; q?.fertig(e.data.netze); weiter(); };
       // Fällt ein Nebenprozess aus, geht nichts verloren: Seine Arbeit wird hier zu Ende gebracht.
       platz.w.onerror = () => { plaetze = plaetze!.filter((p) => p !== platz); for (const [id, q] of laufend) if (q.platz === platz) { laufend.delete(id); q.fertig(hier(q.a)); } weiter(); };
+      platz.w.postMessage({ koepfe: roh, haende });
       plaetze.push(platz);
     }
   } catch { plaetze = []; }

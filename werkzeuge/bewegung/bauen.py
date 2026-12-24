@@ -99,6 +99,23 @@ def stand(name, sekunden, takt):
     print(f'{name:20s} {sekunden} s  Naht {np.degrees(np.abs(y[0,3:]-y[-1,3:]).max()):.0f} Grad')
     return schleife(y), sekunden, 0.0
 
+def stueck(name, von, bis, bilder):
+    """Ein Ausschnitt, der nicht umläuft: Sprung, Rolle. Die Hüfte darf sich dabei ganz überschlagen."""
+    o, ort, dt = holen(name); a, b = von / dt, min(bis / dt, len(ort) - 1.01)
+    d = ort[int(b)] - ort[int(a)]; w = np.full(len(ort), np.arctan2(d[0], d[2])); o = geradeaus(o, ort, w); x = lokal(o)
+    # Ein Drehvektor springt bei 180 Grad auf die andere Seite: Weiterdrehen statt zurückspringen.
+    for s in range(0, 27, 3):
+        for i in range(int(a) + 1, len(x)):
+            v = x[i, s:s + 3]; l = np.linalg.norm(v)
+            if l > 1e-6: x[i, s:s + 3] = min((v * (1 + 2 * np.pi * k / l) for k in (-1, 0, 1)), key=lambda q: np.linalg.norm(q - x[i - 1, s:s + 3]))
+    y = abtasten(np.concatenate([ort @ ry(-w[:1])[0].T, x], 1), a, b, bilder - 1); t = np.arange(bilder)[:, None] / (bilder - 1)
+    weg = np.hypot(*(y[-1] - y[0])[[0, 2]]); y[:, [0, 2]] -= y[0, [0, 2]] + t * (y[-1] - y[0])[[0, 2]]
+    print(f'{name:20s} {bis-von:.2f} s  Weg {weg:.2f} m  Hüfte {y[:,1].min():.2f} bis {y[:,1].max():.2f}  größter Wert {np.abs(y).max():.2f}')
+    return y, bis - von, weg
+
+STUECKE = {
+    'rolle': lambda: stueck('CMU_128_11', 0.24, 1.70, 40), 'sprung': lambda: stueck('CMU_127_25', 0.44, 1.05, 20), 'hoch': lambda: stueck('CMU_016_03', 1.32, 2.06, 20),
+}
 WAHL = {
     'geht': lambda: gang('Neutral_FW', 28), 'gehtFlott': lambda: gang('CMU_007_12', 28), 'gehtLocker': lambda: gang('CMU_008_09', 28), 'gehtWeit': lambda: gang('CMU_008_01', 28), 'gehtTaschen': lambda: gang('HandsInPockets_FW', 28), 'gehtHandy': lambda: gang('OnPhoneRight_FW', 28), 'gehtStolz': lambda: gang('Proud_FW', 28),
     'trabt': lambda: gang('CMU_108_04', 28), 'rennt': lambda: gang('CMU_016_46', 28), 'sprintet': lambda: gang('CMU_143_01', 28),
@@ -110,12 +127,16 @@ for k, f in WAHL.items():
     assert y.shape[1] == 34 and np.abs(y).max() < 3.27, (k, y.shape, np.abs(y).max())
     s = base64.b64encode(np.round(y * 10000).astype('<i2').tobytes()).decode(); gesamt += len(s)
     zeilen.append(f"  {k}: {{ bilder: {len(y)}, dauer: {dauer:.3f}, weg: {weg:.3f}, d: '{s}' }},")
+for k, f in STUECKE.items():
+    y, dauer, weg = f(); assert y.shape[1] == 34 and np.abs(y).max() < 6.5
+    s = base64.b64encode(np.round(y * 5000).astype('<i2').tobytes()).decode(); gesamt += len(s)
+    zeilen.append(f"  {k}: {{ bilder: {len(y)}, dauer: {dauer:.3f}, weg: {weg:.3f}, einmal: true, d: '{s}' }},")
 ziel = os.path.join(os.path.dirname(__file__), '../../src/leapcity/aufnahmen.ts')
 open(ziel, 'w').write("""/**
  * Bewegungen echter Menschen, auf unser Skelett umgerechnet. Erzeugt von `werkzeuge/bewegung/bauen.py`, nicht von Hand ändern.
  * Quellen: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura; CC BY 4.0, doi 10.5281/zenodo.8127870, bearbeitet) und
  * CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), aufbereitet von dm_control.
- * Je Bild 34 Zahlen mal 10000: Hüfte x, y, z; neun Drehvektoren (Hüfte, Brust, Kopf, Arme, Beine, Füße); vier Beugewinkel.
+ * Je Bild 34 Zahlen mal 10000 (bei `einmal`, also Sprung und Rolle, mal 5000): Hüfte x, y, z; neun Drehvektoren (Hüfte, Brust, Kopf, Arme, Beine, Füße); vier Beugewinkel.
  */
 export const AUFNAHMEN = {
 """ + '\n'.join(zeilen) + "\n} as const;\n")

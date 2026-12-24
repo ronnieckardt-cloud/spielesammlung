@@ -23,6 +23,8 @@ export type Leib = {
   haar: 'locken' | 'kurz' | 'lang' | 'dutt' | 'glatze' | 'bob' | 'zopf';
   /** Eigenheiten des Gesichts, je −1 bis 1. */ nase: number; kinn: number; wange: number; saat: number;
   /** Flo hat seinen eigenen, von Hand geformten Kopf (`flokopf.ts`). */ flo?: true;
+  /** Einzelne Regler von Hand, siehe `koepfe.ts`. */ gesicht?: Record<string, number>;
+  /** Anteil afrikanischer und asiatischer Gesichtszüge; ohne Angabe ein wenig von allem, aus der Saat. */ zuege?: readonly [number, number];
 };
 /** Die Hauptfigur: ein schmaler Junge von etwa zehn Jahren. */
 export const FLO: Leib = { frau: false, breit: 0.8, bauch: 0, alter: 0, kind: 1, oben: 'hoodie', unten: 'hose', haar: 'locken', nase: -0.5, kinn: -0.3, wange: 1, saat: 3, flo: true };
@@ -115,7 +117,7 @@ export function kopfFeld(l: Leib): Feld {
 /** Linke Hand, in ihren eigenen Achsen: u = weg vom Unterarm, z = vorn (Daumen), m = zum Körper hin. */
 function handFeld(u: number, m: number, z: number): number {
   let d = kiste(u - 0.05, m - 0.002, z, 0.046, 0.0128, 0.0385, 0.012);
-  d = weich(d, ei(u - 0.012, m, z, 0.03, 0.0195, 0.027), 0.018);
+  d = weich(d, ei(u - 0.012, m, z, 0.036, 0.0185, 0.027), 0.03);
   for (let i = 0; i < 4; i++) {
     const fz = 0.0285 - i * 0.0188;
     const lang = [0.94, 1.04, 0.98, 0.78][i]!;
@@ -151,7 +153,8 @@ function rumpfHaut(l: Leib): Feld {
   };
 }
 /** Nackter Unterarm und Hand; bei kurzen Ärmeln der ganze Arm. */
-export function armFeld(l: Leib): Feld {
+/** `ohneHand`: Der Arm endet am Handgelenk, dort setzt eine fertige Hand an. */
+export function armFeld(l: Leib, ohneHand = false): Feld {
   const k = (l.frau ? 0.86 : 1) * (0.72 + l.breit * 0.28);
   const r = kurve([[0, 0.052], [0.08, 0.05], [0.2, 0.043], [0.275, 0.0385], [0.33, 0.041], [0.42, 0.034], [0.5, 0.0262], [0.545, 0.0255]].map(([a, b]) => [a!, b! * k]));
   const hk = l.frau ? 0.9 : 1;
@@ -162,7 +165,7 @@ export function armFeld(l: Leib): Feld {
     const [u, m] = [armU(x, y), armM(x, y)];
     const flach = 1 + 0.18 * sanft(0.4, 0.53, u);
     const a = u < 0 ? Math.hypot(m, z, u) - r(0, 0) : Math.max(Math.hypot(m * flach, z / (0.9 + 0.1 * flach)) - r(u, 0), u - ARM - 0.02);
-    const d = weich(a, handFeld((u - ARM + 0.004) / hk, m / hk, z / hk) * hk, 0.012);
+    const d = ohneHand ? a : weich(a, handFeld((u - ARM + 0.004) / hk, m / hk, z / hk) * hk, 0.012);
     return haut && u < 0.3 ? (l.oben === 'tank' ? weich(d, haut(X, y, z0), 0.07) : Math.min(u < 0.09 ? Math.max(d, 0.09 - u) : d, haut(X, y, z0))) : d;
   };
 }
@@ -413,7 +416,7 @@ export function hutFeld(art: 'muetze' | 'kappe' | 'kappeh' | 'fischer' | 'kapuze
       const bieg = sanft(-0.01, 0.045, aus);
       const hoehe = rand + 0.003 - aus * 0.17 - x * x * 3.4 * bieg;
       const steil = 1 + 11 * x;
-      const schirm = Math.max(Math.abs(y - hoehe) / steil - 0.0028, Math.hypot(x / 0.077, (z - 0.05) / 0.112) * 0.085 - 0.085, naht - 0.016 - z);
+      const schirm = Math.max(Math.abs(y - hoehe) / steil - 0.0034, Math.hypot(x / 0.077, (z - 0.05) / 0.112) * 0.085 - 0.085, naht - 0.016 - z);
       return Math.min(weich(d, schirm, 0.005), ei(x, y - 0.1355, z + 0.012, 0.0078, 0.005, 0.0078));
     }
     if (art === 'fischer') {
