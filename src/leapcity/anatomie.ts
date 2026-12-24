@@ -22,9 +22,10 @@ export type Leib = {
   unten: 'hose' | 'kurz' | 'rock' | 'weit' | 'eng' | 'radhose' | 'downhill';
   haar: 'locken' | 'kurz' | 'lang' | 'dutt' | 'glatze' | 'bob' | 'zopf';
   /** Eigenheiten des Gesichts, je −1 bis 1. */ nase: number; kinn: number; wange: number; saat: number;
+  /** Flo hat seinen eigenen, von Hand geformten Kopf (`flokopf.ts`). */ flo?: true;
 };
 /** Die Hauptfigur: ein schmaler Junge von etwa zehn Jahren. */
-export const FLO: Leib = { frau: false, breit: 0.8, bauch: 0, alter: 0, kind: 1, oben: 'hoodie', unten: 'hose', haar: 'locken', nase: -0.5, kinn: -0.3, wange: 1, saat: 3 };
+export const FLO: Leib = { frau: false, breit: 0.8, bauch: 0, alter: 0, kind: 1, oben: 'hoodie', unten: 'hose', haar: 'locken', nase: -0.5, kinn: -0.3, wange: 1, saat: 3, flo: true };
 
 /** Kopf mit Hals. Augen, Haare und Ohrläppchen-Ringe kommen getrennt. */
 export function kopfFeld(l: Leib): Feld {
@@ -236,7 +237,8 @@ export function oberteil(l: Leib): Kleid {
     const d = Math.max(Math.abs(ro) - (l.oben === 'hemd' ? 0.004 : 0.0075), Math.abs(ky) - (l.oben === 'hemd' ? 0.024 : 0.034));
     return ohne(d, kapsel(x, y, z0, 0, 1.43, 0.11, 0, 1.6, 0.07, 0.012, 0.045), 0.01);
   } : null;
-  const aus = l.oben === 'hoodie' ? 0.063 : l.oben === 'shirt' || l.oben === 'longsleeve' || l.oben === 'jersey' ? 0.066 : l.oben === 'trikot' ? 0.058 : l.oben === 'tank' ? 0.078 : l.oben === 'kleid' ? 0.085 : 0.06;
+  const eng = l.flo && (l.oben === 'shirt' || l.oben === 'longsleeve');
+  const aus = eng ? 0.0565 : l.oben === 'hoodie' ? 0.063 : l.oben === 'shirt' || l.oben === 'longsleeve' || l.oben === 'jersey' ? 0.066 : l.oben === 'trikot' ? 0.058 : l.oben === 'tank' ? 0.078 : l.oben === 'kleid' ? 0.085 : 0.06;
   const feld: Feld = (X, y, z) => {
     // Beim Tanktop: große Armausschnitte statt Ärmel
     let d = l.oben === 'tank' ? ohne(rumpf(X, y, z), kapsel(Math.abs(X), y, z, 0.205, 1.5, -0.01, 0.212 - (1 - b) * 0.06, 1.335, -0.004, 0.073, 0.056), 0.012) : weich(rumpf(X, y, z), aermel(X, y, z), 0.055);
@@ -244,6 +246,8 @@ export function oberteil(l: Leib): Kleid {
     if (l.oben === 'tank') return ohne(d, ei(X, y - 1.54, z - 0.028, 0.086, 0.125, 0.142), 0.008);
     // Halsausschnitt
     d = ohne(d, kapsel(Math.abs(X), y, z, 0, 1.478 + (aus - 0.06), l.oben === 'hoodie' ? 0.014 : 0.03, 0, 1.65, 0.0, aus - (l.oben === 'hoodie' ? 0.011 : 0.004), aus + 0.012), 0.008);
+    // Rippkragen: ein schmaler Streifen, der dem Halsausschnitt folgt
+if (eng && y > 1.4) { const h = kapsel(Math.abs(X), y, z, 0, 1.4745, 0.03, 0, 1.65, 0, aus - 0.004, aus + 0.012); d = Math.max(d, y - 1.492 + (z + 0.012) * 0.3) - sanft(0.0145, 0.0125, h) * 0.0022; }
     // Bauchtasche des Hoodies: aufgenähtes Trapez
     if (l.oben === 'hoodie' && z > 0.05) { const h = klemm((y - 0.955) / 0.17); const halb = 0.132 - sanft(0.35, 1, h) * 0.05; const kante = Math.max(Math.abs(X) - halb, 0.952 - y, y - 1.128); d -= sanft(0.004, -0.004, kante) * 0.0065; }
     // Knopfleiste oder Reißverschluss
@@ -384,7 +388,7 @@ export function hutFeld(art: 'muetze' | 'kappe' | 'kappeh' | 'fischer' | 'kapuze
   if (art === 'kappeh') {
     // Umgedreht: dieselbe Kappe, der Schirm zeigt in den Nacken und hängt etwas tiefer.
     const k = hutFeld('kappe');
-    return (X, Y, Z) => k(-X, Y + (Z + 0.012) * -0.06, -Z - 0.018);
+    return (X, Y, Z) => { const d = k(-X, Y + (Z + 0.012) * -0.06, -Z - 0.018); return kopf && Y > AUGE.y + 0.05 && d < 0.02 ? Math.min(d, Math.max(kopf(X, Y, Z) - 0.0035, AUGE.y + 0.053 + Z * 0.03 - Y)) : d; };
   }
   return (X, Y, Z) => {
     const x = Math.abs(X);
@@ -397,9 +401,20 @@ export function hutFeld(art: 'muetze' | 'kappe' | 'kappeh' | 'fischer' | 'kapuze
       return weich(d, Math.max(ei(x, y - 0.045, z + 0.014, 0.0965, 0.11, 0.1145), Math.abs(y - kante - 0.022) - 0.022), 0.004);
     }
     if (art === 'kappe') {
-      const d = Math.max(ei(x, y - 0.046, z + 0.012, 0.0885, 0.0905, 0.1065), 0.042 - z * 0.05 - y);
-      const schirm = Math.max(Math.abs(y - 0.047 + x * x * 3.2 + (z - 0.09) * 0.22) - 0.0032, Math.hypot(x * 0.98, (z - 0.082) * 0.92) - 0.082, 0.07 - z);
-      return Math.min(weich(d, schirm, 0.005), ei(x, y - 0.137, z + 0.012, 0.007, 0.005, 0.007));
+      // Krone: vorn steil und hoch, hinten rund; Schirm: vorn an der Stirn angesetzt, zu den Seiten heruntergebogen
+      const rand = 0.052 + z * 0.03;
+      let d = ei(x, y - 0.044, z + 0.012, 0.088, 0.091, z > -0.012 ? 0.106 : 0.107);
+      d = weich(d, ei(x, y - 0.076, z - 0.034, 0.058, 0.044, 0.051), 0.03);
+      if (kopf && d > -0.02 && d < 0.02) d = weich(d, kopf(X, Y, Z) - 0.0035, 0.006);
+      d = Math.max(d, rand - y);
+      // Vor der Krone fällt der Schirm mit dem Abstand: an der Naht liegt er genau am Rand, zu den Seiten biegt er sich herunter.
+      const naht = 0.094 - x * x * (5 + 667 * x * x);
+      const aus = Math.max(0, z - naht);
+      const bieg = sanft(-0.01, 0.045, aus);
+      const hoehe = rand + 0.003 - aus * 0.17 - x * x * 3.4 * bieg;
+      const steil = 1 + 11 * x;
+      const schirm = Math.max(Math.abs(y - hoehe) / steil - 0.0028, Math.hypot(x / 0.077, (z - 0.05) / 0.112) * 0.085 - 0.085, naht - 0.016 - z);
+      return Math.min(weich(d, schirm, 0.005), ei(x, y - 0.1355, z + 0.012, 0.0078, 0.005, 0.0078));
     }
     if (art === 'fischer') {
       const f = grat(rauschen(X * 16, y * 14, z * 16)) * 0.004;

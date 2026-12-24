@@ -13,7 +13,7 @@ float hn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix
 float gH, gRau; float fein(float f){ return 1. - smoothstep(.25, .8, fwidth(f)); } float strich(float d, float b){ float w = fwidth(d) + 1e-6; return 1. - smoothstep(b, b + w * 1.5, abs(d)); }
 float armU(vec3 p){ return (abs(p.x) - .178) * .70711 - (p.y - 1.45) * .70711; } float armM(vec3 p){ return -(abs(p.x) - .178) * .70711 - (p.y - 1.45) * .70711; }
 `;
-function bauen(schluessel: string, u: Uni | null, eig: THREE.MeshStandardMaterialParameters, zusatz: Record<string, { value: unknown }>, kopf: string, farbe: string, rand: string, vertex = ''): THREE.MeshStandardMaterial {
+export function bauen(schluessel: string, u: Uni | null, eig: THREE.MeshStandardMaterialParameters, zusatz: Record<string, { value: unknown }>, kopf: string, farbe: string, rand: string, vertex = ''): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ envMapIntensity: 0.55, ...eig });
   m.customProgramCacheKey = () => `leap-${schluessel}-${rand.length}`;
   m.onBeforeCompile = (s) => {
@@ -28,7 +28,7 @@ function bauen(schluessel: string, u: Uni | null, eig: THREE.MeshStandardMateria
   };
   return u ? mitSonne(m, u) : m;
 }
-const F = (f: string) => ({ value: new THREE.Color(f) });
+export const F = (f: string) => ({ value: new THREE.Color(f) });
 
 /** Haut mit Gesicht: Lippen, Brauen, Wimpern, Röte. Schatten kippen ins Rötliche, weil Licht durch Haut scheint. */
 export function hautStoff(u: Uni | null, haut: string, haar: string, o: { socke?: string; bart?: number; sprossen?: number; laecheln?: number; frau?: boolean; alter?: number } = {}) {
@@ -108,6 +108,14 @@ function druckBild(was: string): THREE.CanvasTexture {
     if (was === 'welle') for (let k = 0; k < 4; k++) { g.lineWidth = 22 - k * 3; g.beginPath(); for (let i = 0; i <= 60; i++) { const q = x - 200 + (i / 60) * 400; const w = y - 40 + k * 42 + Math.sin(i * 0.32 + k * 0.9) * 22; (i ? g.lineTo : g.moveTo).call(g, q, w); } g.stroke(); }
     if (was === 'flamme') { const z = rng('flamme'); for (let i = 0; i < 9; i++) { const q = x - 220 + i * 55; const h = 130 + z.zahl() * 200; g.beginPath(); g.moveTo(q - 34, 512); g.bezierCurveTo(q - 40, 512 - h * 0.5, q + 24, 512 - h * 0.55, q - 6 + z.zahl() * 26, 512 - h); g.bezierCurveTo(q + 50, 512 - h * 0.45, q + 22, 512 - h * 0.2, q + 36, 512); g.fill(); } wort('LEAP', x, 150, hinten ? 150 : 96, -0.05); }
     if (was === 'stern') { stern(x, y, hinten ? 130 : 78); const z = rng('sterne'); for (let i = 0; i < 26; i++) { g.globalAlpha = 0.5 + z.zahl() * 0.5; stern(x + (z.zahl() - 0.5) * 460, 40 + z.zahl() * 430, 6 + z.zahl() * 17, 4); } g.globalAlpha = 1; }
+    if (was === 'farben') {
+      // Zwei Winkel, aus denen bunte Farbe herunterläuft; dazu der Schriftzug.
+      const z = rng('farben'); const bunt = ['#e8442e', '#f59a23', '#f7d23e', '#43b05c', '#3a8fd8', '#8a55c9', '#ef6aa5']; const gr = hinten ? 1.45 : 1;
+      g.lineCap = 'round'; const n = 13;
+      for (let i = 0; i < n; i++) { const t0 = i / (n - 1) - 0.5; const q = x + t0 * 250 * gr; const o = y - 62 * gr + Math.abs(t0) * 150 * gr; const l = (46 + z.zahl() * 82) * gr; g.strokeStyle = g.fillStyle = bunt[Math.floor((i / n) * bunt.length)]!; g.lineWidth = 11 * gr; g.beginPath(); g.moveTo(q, o); g.lineTo(q, o + l); g.stroke(); g.beginPath(); g.arc(q, o + l, 8.5 * gr, 0, 7); g.fill(); }
+      g.strokeStyle = g.fillStyle = '#fff'; g.lineJoin = 'miter'; g.lineCap = 'butt'; g.lineWidth = 17 * gr; g.beginPath(); g.moveTo(x - 135 * gr, y + 14 * gr); g.lineTo(x, y - 68 * gr); g.lineTo(x + 135 * gr, y + 14 * gr); g.stroke();
+      wort('LEAP', x, y + (hinten ? 205 : 128), 62 * gr, 0, 1.05);
+    }
     if (was === 'herz') { g.beginPath(); g.moveTo(x, y + 90); g.bezierCurveTo(x - 190, y - 20, x - 80, y - 150, x, y - 50); g.bezierCurveTo(x + 80, y - 150, x + 190, y - 20, x, y + 90); g.fill(); }
   }
   t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.generateMipmaps = true; t.premultiplyAlpha = false;
@@ -118,7 +126,7 @@ let leer: THREE.DataTexture | null = null;
 /** Baumwolle und andere Oberteile. Art: 0 Hoodie, 1 Jacke, 2 Mantel, 3 Shirt, 4 Hemd, 5 Kleid, 6 Tanktop, 7 Longsleeve, 8 Radtrikot, 9 Downhill-Jersey. */
 export function oberStoff(u: Uni | null, farbe: string, zweite: string, art = 0, o: { druck?: string; muster?: number } = {}) {
   leer ??= new THREE.DataTexture(new Uint8Array(4), 1, 1); leer.needsUpdate = true;
-  return bauen('ober', u, { color: farbe, roughness: art === 1 ? 0.62 : art >= 8 ? 0.7 : 0.93 }, { uZwei: F(zweite), uArt: { value: art }, uMu: { value: o.muster ?? 0 }, uDr: { value: o.druck ? druckBild(o.druck) : leer }, uHatD: { value: o.druck ? 1 : 0 } }, 'uniform vec3 uZwei; uniform float uArt, uMu, uHatD; uniform sampler2D uDr;', /* glsl */ `
+  return bauen('ober', u, { color: farbe, roughness: art === 1 ? 0.62 : art >= 8 ? 0.7 : 0.93 }, { uZwei: F(zweite), uArt: { value: art }, uMu: { value: o.muster ?? 0 }, uDr: { value: o.druck ? druckBild(o.druck) : leer }, uHatD: { value: o.druck === 'farben' ? 2 : o.druck ? 1 : 0 } }, 'uniform vec3 uZwei; uniform float uArt, uMu, uHatD; uniform sampler2D uDr;', /* glsl */ `
   vec3 p = vR; float x = abs(p.x); float u = armU(p), m = armM(p); bool arm = u > .02 && x > .17; float saum = uArt < .5 ? .875 : .88;
   float dicht = uArt > 7.5 ? .45 : 1.;
   float web = mix(.5, hn(p * 1350.) * .55 + hn(p * 640.) * .45, fein((p.x + p.y + p.z) * 900.)); fg *= 1. + (web - .5) * .2 * nah * dicht; gH += (web - .5) * .0009 * nah * dicht; fg *= .93 + .14 * hn(p * 34.);
@@ -128,11 +136,22 @@ export function oberStoff(u: Uni | null, farbe: string, zweite: string, art = 0,
   else if (uMu > 2.5 && uMu < 3.5) { if (arm && u > .06) { float a2 = atan(m, p.z + .008) * 1.273; float f = mod(floor(u * 24.) + floor(a2 * 2.), 2.); fg = mix(fg, uZwei, uArt > .5 && uArt < 1.5 ? 1. : f); } }
   else if (uMu > 3.5 && uMu < 4.5) { float c1 = hn(p * vec3(17., 23., 17.)) * .7 + hn(p * 47.) * .3, c2 = hn(p * vec3(19., 26., 19.) + 9.) * .7 + hn(p * 51. + 3.) * .3; fg = mix(fg, uZwei, smoothstep(.52, .535, c1)); fg = mix(fg, mix(fg, vec3(.62, .55, .38), .8), smoothstep(.6, .615, c2)); }
   else if (uMu > 4.5 && uMu < 5.5) { float t = arm ? step(.0, p.x) : step(1.27 + x * .25, p.y); fg = mix(fg, uZwei, t); fg *= 1. - .3 * strich(arm ? 1. : p.y - 1.27 - x * .25, .001); }
-  else if (uMu > 6.5) { float r = arm ? u - .12 : 1.33 - p.y - abs(fract(p.x * 9.) - .5) * .05; float b = arm ? step(abs(u - .3), .05) : step(0., r) * step(r, .045) + step(.062, r) * step(r, .074); fg = mix(fg, uZwei, b); }
+  else if (uMu > 6.5 && uMu < 7.5) { float r = arm ? u - .12 : 1.33 - p.y - abs(fract(p.x * 9.) - .5) * .05; float b = arm ? step(abs(u - .3), .05) : step(0., r) * step(r, .045) + step(.062, r) * step(r, .074); fg = mix(fg, uZwei, b); }
   // Aufdruck: vorn auf der Brust, hinten über die Schulterblätter
-  if (uHatD > .5 && !arm) { float vo = step(.0, p.z); vec2 q = vo > .5 ? vec2(p.x / .235 + .5, (p.y - 1.075) / .3) : vec2(-p.x / .29 + .5, (p.y - 1.03) / .34); if (q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) { vec4 d = texture2D(uDr, vec2((q.x + (1. - vo)) * .5, q.y)); float ab = smoothstep(.12, .4, hn(p * 240.)) * .25 + .75; vec3 df = mix(uZwei * .42 + vec3(.02), uZwei, step(.5, d.g)); fg = mix(fg, df, d.a * ab); gRau = mix(gRau, .62, d.a); gH += d.a * .0006; } }
+  if (uHatD > .5 && !arm) { float vo = step(.0, p.z); vec2 q = vo > .5 ? vec2(p.x / .235 + .5, (p.y - 1.075) / .3) : vec2(-p.x / .29 + .5, (p.y - 1.03) / .34); if (q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) { vec4 d = texture2D(uDr, vec2((q.x + (1. - vo)) * .5, q.y)); float ab = smoothstep(.12, .4, hn(p * 240.)) * .25 + .75; vec3 df = uHatD > 1.5 ? pow(d.rgb, vec3(2.2)) * .72 : mix(uZwei * .42 + vec3(.02), uZwei, step(.5, d.g)); fg = mix(fg, df, d.a * ab); gRau = mix(gRau, .62, d.a); gH += d.a * .0006; } }
+  // Zip-Hoodie: meliert, mit einer glatten Bahn über Schulter und Ärmel und zwei hellen Streifen darin
+  if (uMu > 7.5) {
+    float mel = hn(vec3(p.x * 760., p.y * 210., p.z * 760.)) * .62 + hn(vec3(p.x * 260., p.y * 90., p.z * 260.)) * .38; fg *= mix(1., .82 + .36 * smoothstep(.2, .8, mel), max(nah, .35));
+    float q = arm ? atan(p.z + .008, -m) * .056 : p.z + .01; float geht = arm ? step(u, .487) : step(1.4, p.y) * step(.075, x);
+    float bahn = smoothstep(.0008, -.0008, abs(q) - .046) * geht; fg = mix(fg, uZwei * .5 * (.94 + .1 * hn(p * 60.)), bahn); gRau = mix(gRau, .7, bahn); fg *= 1. - .3 * strich(abs(q) - .046, .0008) * geht;
+    float str2 = smoothstep(.0006, -.0006, abs(abs(q) - .0165) - .0052) * geht; fg = mix(fg, uZwei, str2); gH += str2 * .0005;
+    if (!arm && p.z > .02) { float zi = step(x, .0046); fg = mix(fg, vec3(.2, .205, .215) * (.7 + .7 * step(.5, fract(p.y * 260.))), zi); gRau = mix(gRau, .4, zi); fg *= 1. - .34 * strich(x - .0125, .0009); gH -= smoothstep(.0125, .009, x) * .0012;
+      vec2 e2 = vec2(p.x - .072, p.y - 1.315); float em = step(abs(e2.y + abs(e2.x) * .8 - .006), .0032) * step(abs(e2.x), .017) + step(abs(e2.y + abs(e2.x) * .8 + .006), .0027) * step(abs(e2.x), .0105); fg = mix(fg, uZwei, clamp(em, 0., 1.)); }
+  }
   float bund = 0.; float rip = 0.;
   if (uArt < 1.5) { float win = arm ? atan(m, p.z + .008) * 24. : atan(p.x, p.z) * 62.; float lage = arm ? u - .487 : saum + .054 - p.y; bund = smoothstep(-.001, .001, lage); rip = sin(win * 2.); gH += bund * rip * .0011 * max(nah, .25); if (uArt > .5) fg = mix(fg, uZwei * .85, bund); fg *= mix(1., .86 + .09 * rip, bund); float naht = strich(lage, .0011); fg *= 1. - .42 * naht; gH -= naht * .0011; }
+  // Rippkragen am Shirt
+  if (((uArt > 2.5 && uArt < 3.5) || (uArt > 6.5 && uArt < 7.5)) && !arm && p.y > 1.38) { vec3 ab2 = vec3(0., .1755, -.03), a2 = p - vec3(0., 1.4745 - .046 * smoothstep(.055, .2, x), .03); float t2 = clamp(dot(a2, ab2) / dot(ab2, ab2), 0., 1.); float h2 = length(a2 - ab2 * t2) - (.0525 + .016 * t2); float kr = 1. - smoothstep(.0128, .0136, h2); gH += kr * sin(atan(p.x, p.z + .01) * 130.) * .0005 * max(nah, .2); fg *= mix(1., .93, kr); fg *= 1. - .4 * strich(h2 - .0142, .0009); }
   // Armloch, Schulternaht, Seitennaht: eine Rille und daneben die Steppung
   float al = u + .012 + m * .35; float gn = max(strich(al, .0008) * step(.12, x), arm ? strich(p.z + .008, .0007) * step(m, 0.) * step(u, .49) : strich(p.z + .004, .0007) * step(p.y, 1.27) * step(.1, x)); gn *= step(uArt, 4.5) + step(6.5, uArt); fg *= 1. - .4 * gn; gH -= gn * .0013; float st = strich(al - .0045, .0005) * step(.12, x) * step(.4, fract(p.y * 190.)); fg = mix(fg, fg * 1.25, st * nah * .6);
   if (uArt < .5) {
@@ -202,7 +221,7 @@ export function hutStoff(u: Uni | null, farbe: string, art: number, zweite = '#e
   return bauen('hut', u, { color: farbe, roughness: art === 3 || art === 4 ? 0.3 : 0.92 }, { uArt: { value: art }, uZwei: F(zweite) }, 'uniform float uArt; uniform vec3 uZwei;', /* glsl */ `
   vec3 p = vR - vec3(0., 1.688, .004); float win = atan(p.x, p.z);
   if (uArt < .5) { float ri = sin(win * 46.); float ma = sin(p.y * 1250. + abs(sin(win * 46.)) * 2.); gH += (ri * .0011 + ma * .0003) * max(nah, .2); fg *= .9 + .1 * ri; fg *= 1. - .3 * strich(p.y - .036 + p.z * .22 - .044, .0015); }
-  else if (uArt < 1.5 || uArt > 5.5) { if (uArt > 5.5) p.z = -p.z - .018; float na = min(abs(p.x), min(abs(p.x * .5 - p.z * .866 - .01), abs(p.x * .5 + p.z * .866 + .01))); fg *= 1. - .3 * strich(na, .0008) * step(.05, p.y); { vec2 q = vec2(p.x, p.y - .083); float ze = uArt > 5.5 ? 0. : step(abs(q.y + abs(q.x) * .8 - .008), .0055) * step(abs(q.x), .024) + step(abs(q.y + abs(q.x) * .8 + .008), .0045) * step(abs(q.x), .015); fg = mix(fg, uZwei, ze * step(.05, p.z)); gH += ze * .0006; if (uArt > 5.5 && p.z > .06) { float lo = length(vec2(p.x / 1.5, p.y - .052)); fg = mix(fg, vec3(.2, .13, .09), step(lo, .021) * step(.05, p.y)); } } fg *= 1. + (hn(vR * 900.) - .5) * .2 * nah; if (p.z > .085 && p.y < .06) fg *= 1. - .2 * strich(fract(length(vec2(p.x, p.z - .08)) * 95.) - .5, .09) * nah; }
+  else if (uArt < 1.5 || uArt > 5.5) { if (uArt > 5.5) p.z = -p.z - .018; float na = min(abs(p.x), min(abs(p.x * .5 - p.z * .866 - .01), abs(p.x * .5 + p.z * .866 + .01))); fg *= 1. - .3 * strich(na, .0008) * step(.05, p.y); { vec2 q = vec2(p.x, p.y - .0915); float ze = uArt > 5.5 ? 0. : step(abs(q.y + abs(q.x) * .8 - .008), .0055) * step(abs(q.x), .024) + step(abs(q.y + abs(q.x) * .8 + .008), .0045) * step(abs(q.x), .015); fg = mix(fg, uZwei, ze * step(.05, p.z)); gH += ze * .0006; if (uArt > 5.5 && p.z > .06) { float lo = length(vec2(p.x / 1.5, p.y - .052)); fg = mix(fg, vec3(.2, .13, .09), step(lo, .021) * step(.05, p.y)); } } fg *= 1. + (hn(vR * 900.) - .5) * .2 * nah; if (p.z > .085 && p.y < .06) fg *= 1. - .2 * strich(fract(length(vec2(p.x, p.z - .08)) * 95.) - .5, .09) * nah; }
   else if (uArt < 2.5) { float web = hn(vR * 1300.); fg *= 1. + (web - .5) * .22 * nah; gH += web * .0008 * nah; fg *= 1. - .3 * strich(p.x, .001); }
   else if (uArt > 4.5) { float web = hn(vR * 1100.); fg *= 1. + (web - .5) * .24 * nah; gH += web * .0007 * nah; float r = length(vec2(p.x / .86, p.z + .012)); fg *= 1. - .3 * strich(fract(r * 90.) - .5, .08) * step(.1, r) * nah; float ba = step(abs(p.y - .07 - p.z * .06), .011) * step(r, .115); fg = mix(fg, uZwei, ba); }
   else if (uArt > 3.5) { float ka = .03 + p.z * .13 + smoothstep(.05, .1, p.z) * .012; float re = length(vec3(p.x / .0985, (p.y - .05) / .101, (p.z + .012) / .1255)); float ri = step(p.y, ka + .0065) * step(ka - .0125, p.y) * step(re, 1.); fg = mix(fg, vec3(.62,.64,.66), ri); gRau = mix(gRau, .8, ri); if (p.y < ka - .0125) { fg = vec3(.045); gRau = .85; } float ti = smoothstep(.985, .9, length(vec3(p.x / .103, (p.y - .05) / .098, (p.z + .014) / .132))) * step(.06, p.y); fg = mix(fg, vec3(.012), ti); gRau = mix(gRau, .9, ti); fg *= .9 + .2 * hn(vR * 60.); }

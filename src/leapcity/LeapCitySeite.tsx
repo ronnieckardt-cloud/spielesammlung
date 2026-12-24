@@ -31,7 +31,7 @@ import { KUER_LEER, OFFEN, RADTRICKS, TRICKS, kuerLohn, kuerSterne, kuerTakt, ma
 
 type Szene = Awaited<ReturnType<typeof szeneBauen>>;
 type Tafel = null | 'pause' | 'karte' | 'koennen' | 'kleider' | 'fundbuch' | 'optionen' | 'mitwirkende' | 'neu' | 'schwere' | 'garage' | 'gaestebuch';
-type Haken = { __leapStart?: { held?: Partial<Held>; tag?: number; regen?: number; gier?: number; nick?: number; halt?: number; spiel?: boolean; lauf?: string; stufe?: number; kampf?: RoboArt[]; stand?: Partial<Stand>; stick?: [number, number]; knopf?: boolean; trick?: { art: TrickArt; t: number; seite: number }; tafel?: Tafel; uhr?: number; ereignis?: number; dunkel?: number; hand?: Bissen['art']; rad?: boolean; hoch?: boolean; korb?: Ort }; __leapStand?: () => unknown; __leapSetze?: (q: NonNullable<Haken['__leapStart']>) => void };
+type Haken = { __leapStart?: { held?: Partial<Held>; tag?: number; regen?: number; gier?: number; nick?: number; halt?: number; spiel?: boolean; lauf?: string; stufe?: number; kampf?: RoboArt[]; stand?: Partial<Stand>; stick?: [number, number]; knopf?: boolean; kopf?: boolean; trick?: { art: TrickArt; t: number; seite: number }; tafel?: Tafel; uhr?: number; ereignis?: number; dunkel?: number; hand?: Bissen['art']; rad?: boolean; hoch?: boolean; korb?: Ort }; __leapStand?: () => unknown; __leapSetze?: (q: NonNullable<Haken['__leapStart']>) => void };
 const G = globalThis as Haken;
 const TAG_LANG = 1200;
 const MEDAILLE = ['', 'Bronze', 'Silber', 'Gold'];
@@ -102,7 +102,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   const uiAlt = useRef('');
   const r = useRef({
     held: heldAmStart(), uhr: { rest: 0 }, kampf: KAMPF_LEER() as Kampf, wagen: verkehrAmStart(), koerper: koerperAmStart(), lauf: null as Lauf | null, zeile: 0, antwort: null as Zeile | null, leben: 100, ruhe: 9, zeit: 0, tag: 0.05, regen: 0, dunkel: 0, sterne: 0,
-    gier: 0, nick: -0.08, schau: 9, stick: { id: -1, x0: 0, y0: 0, x: 0, y: 0 }, /** Letzte Stellung des Sticks, und wann er und wann der Sprungknopf losgelassen wurden. */ gezielt: { x: 0, y: 0, wann: -1e9, los: 0 }, blick: { id: -1, x: 0, y: 0 }, knopf: false, knopfId: -1, sturz: false, schlag: false, weich: false, salto: 0, rolle: 0, stampf: 0, geladen: false,
+    gier: 0, nick: -0.08, schau: 9, kopfNah: false, stick: { id: -1, x0: 0, y0: 0, x: 0, y: 0 }, /** Letzte Stellung des Sticks, und wann er und wann der Sprungknopf losgelassen wurden. */ gezielt: { x: 0, y: 0, wann: -1e9, los: 0 }, blick: { id: -1, x: 0, y: 0 }, knopf: false, knopfId: -1, sturz: false, schlag: false, weich: false, salto: 0, rolle: 0, stampf: 0, geladen: false,
     tasten: new Set<string>(), ereignisNr: Math.floor(stand.ereignisse) + 1, ereignisIn: 45, zufall: null as Auftrag | null, zufallRest: 0, marke: null as Ort | null, aua: 0, gefunden: new Set([...stand.blaetter, ...stand.seiten, ...stand.rad.kappen]), sperre: null as string | null, meldNr: 0,
     talerWeg: new Set<number>(), talerKette: 0, talerUhr: 0, bissen: null as Bissen | null, hand: 0, gesprochen: {} as Partial<Record<PersonId, number>>, plauschBei: null as PersonId | null, gekauft: {} as Passiert, schwung: 0, lande: null as ReturnType<typeof landeOrt>, landeBei: { x: 0, z: 0 }, kuer: KUER_LEER as Kuer, trickTaste: false, bildNr: 0, fehl: 0, glocke: -1, seite: 0, hoch: false, hochId: -1, aufzug: null as { q: Sektion; t: number } | null, zuFuss: false,
   }).current;
@@ -272,7 +272,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       const b: Bild = {
         held, zusatz: { schlag: r.kampf.schlag, schlagArt: r.kampf.schlagArt, ausweichen: r.kampf.ausweichen, traegt: l?.traegt != null, aua: r.aua, salto: r.salto, rolle: r.rolle, trick: haken?.trick ?? r.kuer.trick }, kampf: r.kampf, wagen: r.wagen, koerper: r.koerper, uhr: haken?.uhr !== undefined ? haken.uhr + r.zeit : r.zeit, tag: r.tag, regen: r.regen, dunkel: r.dunkel,
         lauf: l, korb: haken?.korb ?? (r.aufzug ? { x: held.x, y: held.y, z: held.z } : null), naechster: kapitel(sd, !!r.held.rad) ?? null, ziele: spieltRef.current ? (l ? zielOrte(l) : ziele().slice(0, 1)) : [], angebote: frei && r.held.rad ? [...nahDran([...SEKTIONEN, ...LINIEN].map((q) => ({ o: q.start })), 2, 260), ...nahDran(RADRENNEN.map((q) => ({ o: q.start })), 1, 320), ...nahDran(RADSHOWS.map((q) => ({ o: q.ort })), 1, 160)].map((q) => q.o).slice(0, r.marke ? 3 : 4).concat(r.marke ? [r.marke] : []) : frei ? [...nahDran(RENNEN.map((q) => ({ o: q.start })), 2, 320), ...nahDran(SPRUENGE.map((q) => ({ o: q.von })), 1, 110), ...nahDran(KUEREN.map((q) => ({ o: q.ort })), 1, 160)].map((q) => q.o).slice(0, r.marke ? 3 : 4).concat(r.marke ? [r.marke] : []) : [],
-        spruenge: frei && !r.held.rad ? nahDran(SPRUENGE.map((q) => ({ o: q.von, q })), 2, 60).map((w) => w.q) : [], gefunden: r.gefunden, talerWeg: r.talerWeg, lande: SCHWEREN[sd.schwer].ring ? lande : null, gier: r.gier, nick: r.nick, dt: Math.max(0.001, dt), menue: !spieltRef.current || umkleide, umkleide: umkleide ? (c!.clientWidth > c!.clientHeight ? { oben: 1, links: 0.46 } : { oben: 1 - Math.min(0.56, 480 / c!.clientHeight), links: 1 }) : null, partner: gegen,
+        spruenge: frei && !r.held.rad ? nahDran(SPRUENGE.map((q) => ({ o: q.von, q })), 2, 60).map((w) => w.q) : [], gefunden: r.gefunden, talerWeg: r.talerWeg, lande: SCHWEREN[sd.schwer].ring ? lande : null, gier: r.gier, nick: r.nick, dt: Math.max(0.001, dt), menue: !spieltRef.current || umkleide, umkleide: umkleide ? (c!.clientWidth > c!.clientHeight ? { oben: 1, links: 0.46, kopf: haken?.kopf ?? (r.kopfNah && tafelRef.current === 'kleider') } : { oben: 1 - Math.min(0.56, 480 / c!.clientHeight), links: 1, kopf: haken?.kopf ?? (r.kopfNah && tafelRef.current === 'kleider') }) : null, partner: gegen,
         hand: jetzt?.art === 'hin' && jetzt.traegt ? jetzt.traegt : haken?.hand ?? (r.hand > 0 && r.bissen ? r.bissen.art : null),
       };
       s.zeichnen(b);
@@ -688,6 +688,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
 
   // --- Umkleide: Die Kamera sucht sich eine freie Seite und schaut Flo ins Gesicht ---
   const umkleiden = () => {
+    r.kopfNah = false;
     const h = { ...r.held };
     // Vor Mikas Ständer steht Flo mit dem Rücken zur Stange, die Kleider hängen hinter ihm.
     const laden = BUDEN.find((q) => q.art === 'laden' && flach(q, h) < 8);
@@ -889,7 +890,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       {tafel === 'kleider' && <>
         <div className="absolute inset-0" style={{ touchAction: 'none' }} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); r.blick = { id: e.pointerId, x: e.clientX, y: e.clientY }; }} onPointerMove={(e) => { if (e.pointerId !== r.blick.id) return; r.held = { ...r.held, blick: r.held.blick - (e.clientX - r.blick.x) * 0.012 }; r.blick.x = e.clientX; }} onPointerUp={() => { r.blick.id = -1; }} onPointerCancel={() => { r.blick.id = -1; }} />
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-4 text-white landscape:right-[54%]" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}><div style={{ textShadow: '0 1px 8px rgba(0,0,0,.8)' }}><h2 className="text-2xl font-black">Klamotten</h2><p className="text-sm">Wische, um Flo zu drehen</p></div><span className="flex h-10 items-center gap-1.5 rounded-xl px-3 text-lg font-black tabular-nums" style={{ background: 'rgba(8,20,28,.72)' }}><Muenze className="size-6" />{stand.taler}</span></div>
-        <Kleiderschrank stand={stand} probe={probe} onProbe={probieren} onNehmen={nehmen} onZu={umkleideZu} />
+        <Kleiderschrank stand={stand} probe={probe} onProbe={probieren} onNehmen={nehmen} onZu={umkleideZu} onPlatz={(p) => { r.kopfNah = p === 'kopf'; }} />
       </>}
 
       {/* --- Werkstatt --- */}

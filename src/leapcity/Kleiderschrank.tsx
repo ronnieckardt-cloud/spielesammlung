@@ -19,8 +19,9 @@ function Bildchen({ q }: { q: Stueck }) {
           {q.muster === 3 && [0, 1, 2, 3, 4, 5].flatMap((y) => [8, 48].map((x) => <path key={`${x}${y}`} d={`M${x + (y % 2) * 4} ${14 + y * 5}h4v5h-4zM${x + 4 - (y % 2) * 4 + 4} ${14 + y * 5}h4v5h-4z`} fill={b} />))}
           {q.muster === 4 && <><path d="M18 14q8-4 12 4t-6 10-10-6zM38 30q10-2 12 8t-10 6zM20 42q8-2 10 6t-8 8z" fill={b} /><path d="M40 12q6 0 6 6t-8 4z" fill="#8b9a62" /></>}
           {q.muster === 5 && <path d="M32 0h32v64H32z" fill={b} />}{q.muster === 6 && <path d="M0 38h64v26H0z" fill={b} opacity=".7" />}{q.muster === 7 && <path d="M0 30l10-7 11 8 11-9 11 9 11-8 10 7v7l-10-7-11 8-11-9-11 9-11-8-10 7z" fill={b} />}
+          {q.muster === 8 && <><path d="M32 14v40" stroke="#4a4d52" strokeWidth="2" /><path d="M20 12L11 46M25 11L15 47M44 12l9 34M39 11l10 36" stroke={b} strokeWidth="1.6" fill="none" /></>}
           {q.schnitt === 'jacke' && <path d="M32 10v48" stroke="rgba(0,0,0,.4)" strokeWidth="1.5" />}
-          {q.druck === 'zahl' ? <text x="32" y="38" textAnchor="middle" fontSize="16" fontWeight="900" fill={b}>99</text> : q.druck === 'leap' || q.druck === 'flo' ? <text x="32" y="33" textAnchor="middle" fontSize="9.500" fontWeight="900" fill={b}>{q.druck.toUpperCase()}</text> : q.druck === 'blitz' ? <path d="M34 18l-9 13h6l-3 11 10-14h-6z" fill={b} /> : q.druck === 'ginkgo' ? <path d="M32 40c-1-6-9-7-11-9 0-7 6-10 10-7l1 5 1-5c4-3 10 0 10 7-2 2-10 3-11 9z" fill={b} /> : q.druck === 'stern' ? <path d="M32 18l3 8h8l-6 5 2 8-7-5-7 5 2-8-6-5h8z" fill={b} /> : q.druck === 'flamme' ? <path d="M32 18c2 6 9 8 6 16-1 4-4 6-6 6s-7-2-7-8 5-6 7-14z" fill={b} /> : q.druck === 'welle' ? <path d="M20 32q4-6 8 0t8 0 8 0M20 38q4-6 8 0t8 0 8 0" stroke={b} strokeWidth="2.500" fill="none" /> : q.druck === 'skyline' ? <path d="M20 40V32h5v-5l3-4 3 4v5h4v-9h5v9h4v8z" fill={b} /> : q.druck === 'herz' ? <path d="M32 40l-9-10c-3-5 5-10 9-4 4-6 12-1 9 4z" fill={b} /> : null}
+          {q.druck === 'farben' ? <>{['#e8442e', '#f59a23', '#f7d23e', '#43b05c', '#3a8fd8', '#8a55c9', '#ef6aa5'].map((f, i) => <path key={f} d={`M${23 + i * 3} ${32 - (3 - Math.abs(i - 3)) * 2}v${6 + ((i * 5) % 7)}`} stroke={f} strokeWidth="2" strokeLinecap="round" />)}<path d="M21 33l11-9 11 9" stroke={b} strokeWidth="2.4" fill="none" /></> : q.druck === 'zahl' ? <text x="32" y="38" textAnchor="middle" fontSize="16" fontWeight="900" fill={b}>99</text> : q.druck === 'leap' || q.druck === 'flo' ? <text x="32" y="33" textAnchor="middle" fontSize="9.500" fontWeight="900" fill={b}>{q.druck.toUpperCase()}</text> : q.druck === 'blitz' ? <path d="M34 18l-9 13h6l-3 11 10-14h-6z" fill={b} /> : q.druck === 'ginkgo' ? <path d="M32 40c-1-6-9-7-11-9 0-7 6-10 10-7l1 5 1-5c4-3 10 0 10 7-2 2-10 3-11 9z" fill={b} /> : q.druck === 'stern' ? <path d="M32 18l3 8h8l-6 5 2 8-7-5-7 5 2-8-6-5h8z" fill={b} /> : q.druck === 'flamme' ? <path d="M32 18c2 6 9 8 6 16-1 4-4 6-6 6s-7-2-7-8 5-6 7-14z" fill={b} /> : q.druck === 'welle' ? <path d="M20 32q4-6 8 0t8 0 8 0M20 38q4-6 8 0t8 0 8 0" stroke={b} strokeWidth="2.500" fill="none" /> : q.druck === 'skyline' ? <path d="M20 40V32h5v-5l3-4 3 4v5h4v-9h5v9h4v8z" fill={b} /> : q.druck === 'herz' ? <path d="M32 40l-9-10c-3-5 5-10 9-4 4-6 12-1 9 4z" fill={b} /> : null}
         </g>
         <path d={form} fill="none" {...rand} />{q.schnitt === 'hoodie' && <path d="M24 9c-2 7 4 10 8 10s10-3 8-10c-3 4-13 4-16 0z" fill={a} {...rand} />}
       </>;
@@ -34,7 +35,7 @@ function Bildchen({ q }: { q: Stueck }) {
 }
 
 /** Kleiderschrank und Laden in einem: oben steht Flo und probiert an, unten liegt die Auswahl. */
-export function Kleiderschrank({ stand, probe, onProbe, onNehmen, onZu }: { stand: Stand; probe: Garderobe; onProbe: (q: Stueck) => void; onNehmen: (q: Stueck) => void; onZu: () => void }) {
+export function Kleiderschrank({ stand, probe, onProbe, onNehmen, onZu, onPlatz }: { stand: Stand; probe: Garderobe; onProbe: (q: Stueck) => void; onNehmen: (q: Stueck) => void; onZu: () => void; onPlatz: (p: Platz) => void }) {
   const [platz, setPlatz] = useState<Platz>('oben');
   const q = KLEIDER.find((k) => k.platz === platz && k.id === probe[platz])!;
   const [da, an] = [gehoert(stand, q), stand.an[platz] === q.id];
@@ -42,7 +43,7 @@ export function Kleiderschrank({ stand, probe, onProbe, onNehmen, onZu }: { stan
   return (
     <div className="absolute inset-x-0 bottom-0 flex h-[min(56%,30rem)] flex-col rounded-t-3xl text-white landscape:left-auto landscape:h-full landscape:w-[54%] landscape:rounded-t-none landscape:pt-3" style={{ background: 'rgba(16,20,26,.94)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <div className="flex shrink-0 gap-1.5 overflow-x-auto px-3 pt-3 pb-2">
-        {PLAETZE_NAMEN.map(([p, name]) => <button key={p} type="button" onClick={() => setPlatz(p)} className="shrink-0 rounded-full px-4 text-[15px] font-bold" style={{ minHeight: 44, background: p === platz ? '#ffb648' : 'rgba(255,255,255,.1)', color: p === platz ? '#17232a' : '#fff' }}>{name}</button>)}
+        {PLAETZE_NAMEN.map(([p, name]) => <button key={p} type="button" onClick={() => { setPlatz(p); onPlatz(p); }} className="shrink-0 rounded-full px-4 text-[15px] font-bold" style={{ minHeight: 44, background: p === platz ? '#ffb648' : 'rgba(255,255,255,.1)', color: p === platz ? '#17232a' : '#fff' }}>{name}</button>)}
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-3 content-start gap-2 overflow-y-auto px-3 pb-2 sm:grid-cols-5 landscape:grid-cols-3">
         {KLEIDER.filter((k) => k.platz === platz).map((k) => { const mein = gehoert(stand, k); const gewaehlt = k.id === q.id; return (

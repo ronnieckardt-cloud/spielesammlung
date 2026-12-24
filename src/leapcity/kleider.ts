@@ -6,9 +6,9 @@ export type Platz = 'oben' | 'hose' | 'schuh' | 'kopf' | 'ruck';
 export type Schnitt = 'hoodie' | 'shirt' | 'longsleeve' | 'tank' | 'jacke' | 'trikot' | 'jersey';
 export type Hosenschnitt = 'weit' | 'hose' | 'eng' | 'kurz' | 'radhose' | 'downhill';
 export type Kopfart = 'haar' | 'kappe' | 'kappeh' | 'muetze' | 'fischer' | 'kapuze' | 'radhelm';
-export type Druck = '' | 'leap' | 'flo' | 'blitz' | 'ginkgo' | 'skyline' | 'zahl' | 'welle' | 'flamme' | 'stern' | 'herz';
-/** 0 glatt, 1 Ringel, 2 Batik, 3 Schachbrett an den Ärmeln, 4 Tarnfleck, 5 geteilt, 6 meliert auslaufend, 7 Zacken über die Brust. */
-export type Muster = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type Druck = '' | 'leap' | 'flo' | 'blitz' | 'ginkgo' | 'skyline' | 'zahl' | 'welle' | 'flamme' | 'stern' | 'herz' | 'farben';
+/** 0 glatt, 1 Ringel, 2 Batik, 3 Schachbrett an den Ärmeln, 4 Tarnfleck, 5 geteilt, 6 meliert auslaufend, 7 Zacken über die Brust, 8 Reißverschluss mit Streifen über Schulter und Ärmel. */
+export type Muster = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 /** 0 Jeans, 1 Stoff, 2 Cargo, 3 Rad, 4 Downhill, 5 Karo. */
 export type Stoffart = 0 | 1 | 2 | 3 | 4 | 5;
 type Basis = { id: string; name: string; /** Taler; 0 = von Anfang an da. */ preis?: number; /** Zu gewinnen statt zu kaufen. */ fuer?: Gewinn; c1: string; c2: string };
@@ -20,6 +20,8 @@ const hose = (id: string, name: string, schnitt: Hosenschnitt, c1: string, c2: s
 const schuh = (id: string, name: string, c1: string, c2: string, hoch: boolean, wie: number | Gewinn): Stueck => ({ platz: 'schuh', id, name, c1, c2, hoch, ...(typeof wie === 'number' ? { preis: wie } : { fuer: wie }) });
 const kopf = (id: string, name: string, schnitt: Kopfart, c1: string, c2: string, wie: number | Gewinn): Stueck => ({ platz: 'kopf', id, name, schnitt, c1, c2, ...(typeof wie === 'number' ? { preis: wie } : { fuer: wie }) });
 export const KLEIDER: readonly Stueck[] = [
+  oben('o-farben', 'Shirt Farbläufer', 'shirt', '#17181b', '#f1efe9', 'farben', 0, 0),
+  oben('o-zip', 'Zip-Hoodie grau', 'hoodie', '#a2a5aa', '#f0f1f3', '', 8, 0),
   oben('o-tank', 'Sommertank', 'tank', '#efb9ac', '#a39b9c', '', 6, 0),
   oben('o-tee', 'Oversize-Shirt', 'shirt', '#d9d5ca', '#1d1f24', 'leap', 0, 0),
   oben('o-blitz', 'Blitz-Shirt', 'shirt', '#23262d', '#ffd23f', 'blitz', 0, 80),
@@ -45,7 +47,8 @@ export const KLEIDER: readonly Stueck[] = [
   oben('o-flieger', 'Shirt Freiflug', 'shirt', '#f28c38', '#ffffff', 'stern', 2, 'sprung8'),
   oben('o-kuer', 'Kürmeister', 'longsleeve', '#f3efe6', '#7a3fd0', 'blitz', 3, 'kuer4'),
   oben('o-stern', 'Sternennacht', 'hoodie', '#1a2350', '#f7edb8', 'stern', 2, 'ende'),
-  hose('h-denim', 'Jeansshorts', 'kurz', '#3b3d43', '#c9b48a', 0, 0),
+  hose('h-bermuda', 'Weite Jeansshorts', 'kurz', '#35557f', '#dcc48e', 0, 0),
+  hose('h-denim', 'Jeansshorts dunkel', 'kurz', '#3b3d43', '#c9b48a', 0, 0),
   hose('h-weit', 'Baggy schwarz', 'weit', '#24262b', '#8a8d94', 1, 0),
   hose('h-weitjeans', 'Baggy Jeans', 'weit', '#56749a', '#c9a45e', 0, 120),
   hose('h-weitgrau', 'Schlabber-Jogger', 'weit', '#a9abb0', '#4a4d55', 1, 100),
@@ -65,9 +68,10 @@ export const KLEIDER: readonly Stueck[] = [
   schuh('s-neon', 'Neonläufer', '#2b2f38', '#c9f53a', false, 180),
   schuh('s-dh', 'Trail-Schuh', '#5a5148', '#ff8a2a', true, 160),
   schuh('s-gold', 'Goldsohle', '#f7f2e4', '#e0a92e', true, 'aussicht'),
+  kopf('k-capbraun', 'Basecap braun', 'kappe', '#3a2a21', '#f4f2ec', 0),
   kopf('k-cap', 'Basecap schwarz', 'kappe', '#1c1e23', '#f1efe9', 0),
   kopf('k-caph', 'Cap nach hinten', 'kappeh', '#1c1e23', '#f1efe9', 0),
-  kopf('k-haar', 'Ohne alles', 'haar', '#6a472c', '#6a472c', 0),
+  kopf('k-haar', 'Ohne alles', 'haar', '#6d5340', '#6d5340', 0),
   kopf('k-caprot', 'Basecap rot', 'kappe', '#b8322a', '#f7efe0', 50),
   kopf('k-capweiss', 'Basecap weiß', 'kappe', '#ece9e0', '#2f6fb3', 50),
   kopf('k-capoliv', 'Cap oliv, nach hinten', 'kappeh', '#5f6b45', '#e8c05a', 60),
@@ -83,7 +87,7 @@ export const KLEIDER: readonly Stueck[] = [
   { platz: 'ruck', id: 'r-gelb', name: 'Rucksack gelb', preis: 90, c1: '#e0a92e', c2: '#22252b' },
 ];
 export type Garderobe = Record<Platz, string>;
-export const GARDEROBE_NEU: Garderobe = { oben: 'o-tee', hose: 'h-weit', schuh: 's-weiss', kopf: 'k-cap', ruck: 'r-ohne' };
+export const GARDEROBE_NEU: Garderobe = { oben: 'o-farben', hose: 'h-bermuda', schuh: 's-weiss', kopf: 'k-capbraun', ruck: 'r-ohne' };
 export const PLAETZE_NAMEN: readonly (readonly [Platz, string])[] = [['oben', 'Oberteile'], ['hose', 'Hosen'], ['schuh', 'Schuhe'], ['kopf', 'Kopf'], ['ruck', 'Rucksäcke']];
 export const stueck = (id: string): Stueck | undefined => KLEIDER.find((q) => q.id === id);
 
@@ -95,5 +99,5 @@ export function outfitAus(g: Garderobe): Outfit {
   // Eine Kapuze gibt es nur am Hoodie, und sie hat dessen Farbe.
   const kapuze = k.schnitt === 'kapuze';
   const kopfart: Kopfart = kapuze && o.schnitt !== 'hoodie' ? 'haar' : k.schnitt;
-  return { oben: o.schnitt, c1: o.c1, c2: o.c2, druck: o.druck, muster: o.muster, unten: h.schnitt, hose: h.c1, hose2: h.c2, stoff: h.stoff, schuh: s.c1, sohle: s.c2, hoch: s.hoch, kopf: kopfart, kopfton: kopfart === 'haar' ? '#6a472c' : kapuze ? o.c1 : k.c1, kopf2: k.c2, rucksack: r.c1, ruck2: r.c2 };
+  return { oben: o.schnitt, c1: o.c1, c2: o.c2, druck: o.druck, muster: o.muster, unten: h.schnitt, hose: h.c1, hose2: h.c2, stoff: h.stoff, schuh: s.c1, sohle: s.c2, hoch: s.hoch, kopf: kopfart, kopfton: kopfart === 'haar' ? '#6d5340' : kapuze ? o.c1 : k.c1, kopf2: k.c2, rucksack: r.c1, ruck2: r.c2 };
 }
