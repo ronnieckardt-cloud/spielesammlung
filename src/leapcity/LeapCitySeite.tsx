@@ -447,7 +447,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       if (h.modus === 'boden') passiert.laufen = Math.hypot(h.x - vor.x, h.z - vor.z);
       if (h.modus === 'wand') passiert.wand = Math.max(0, h.y - vor.y);
       // Autos sind fest: Man läuft an ihnen vorbei, nie hindurch. Von oben sind ihre Dächer ein Trampolin.
-      const autos = h.y < 6 ? wagenNah(r.wagen, h, 9) : [];
+      const autos = h.y < grund(h.x, h.z) + 6 ? wagenNah(r.wagen, h, 9) : [];
       if (h.modus === 'luft' && wagenDach(h, autos)) { h.vy = Math.max(9, -h.vy * 0.55); h.luftspruenge = k.luftspruenge; h.rollt = -1; passiert.feder = 1; ton('feder'); sz.bewegt('feder', h, 0.5); }
       for (const w of autos) if (h.y < w.y + 1.2) { const [c, s] = [Math.cos(w.blick), Math.sin(w.blick)]; const [dx, dz] = [h.x - w.x, h.z - w.z]; const [a, q] = [dx * c + dz * s, -dx * s + dz * c]; const [ua, uq] = [LAENGE[w.w.art] / 2 + 0.45 - Math.abs(a), 1.45 - Math.abs(q)]; if (ua > 0 && uq > 0) { if (ua < uq) { const n = Math.sign(a) * ua; h.x += c * n; h.z += s * n; } else { const n = (Math.sign(q) || 1) * uq; h.x -= s * n; h.z += c * n; } } }
       // --- Was rollt ---

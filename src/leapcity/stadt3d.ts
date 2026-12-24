@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { BREIT, bodenBauen, ilmBauen, landBauen, lichtkarte } from './boden3d';
+import { bodenBauen, ilmBauen, landBauen, lichtkarte, mahnmalBauen, teicheBauen, tunnelBauen } from './boden3d';
 import { BAEUME, BUDENORTE, DINGE } from './dinge';
 import { aufschriften, dingStoff3, dingeBauen, Haufen, M } from './ding3d';
 import { Form } from './form3d';
 import { haeuserBauen, hausStoff, schilderBild } from './haus3d';
-import { GRENZE, grund, nahe } from './stadt';
+import { grund, nahe, zumRand } from './stadt';
 import { kroneForm, laubStoff, mitSonne, type Uni } from './stoffe3d';
 
 /** Setzt die Stadt zusammen: Boden, Häuser, Dinge, Bäume, Gras, Laternenschein. */
@@ -62,7 +62,7 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
   const schilder = schilderBild();
   const wurzel = new THREE.Group();
   szene.add(wurzel);
-  const hStoff = hausStoff(u, schilder, licht, BREIT);
+  const hStoff = hausStoff(u, schilder, licht);
   const dStoff = dingStoff3(u);
   await atem(0.1);
   const haeuser = haeuserBauen(hStoff);
@@ -74,7 +74,7 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
   const wort = aufschriften(schilder);
   const ilm = ilmBauen(u);
   const land = landBauen(u);
-  wurzel.add(...haeuser, ...boden.netze, ...dinge.fern, ...dinge.nah, wort, ilm, land);
+  wurzel.add(...haeuser, ...boden.netze, ...dinge.fern, ...dinge.nah, wort, ilm, land, teicheBauen(u), mahnmalBauen(), tunnelBauen());
 
   // --- Bäume ---
   const laub = laubStoff(u);
@@ -172,7 +172,7 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
     jahreszeit(w: boolean) { if (w === winter) return; winter = w; for (const q of kronen) if (q.laub) q.nah.material = q.fern.material = w ? kahl : laub; },
     stellen(k: THREE.Vector3, h: { x: number; z: number }, stufe: number) {
       const weit = stufe >= 2 ? 95 : 55;
-      for (const q of kronen) { const n = Math.max(Math.abs(q.x - k.x), Math.abs(q.z - k.z)) < weit && Math.max(Math.abs(q.x), Math.abs(q.z)) < GRENZE + 20; if (q.nah.visible !== n) { q.nah.visible = n; q.fern.visible = !n; } }
+      for (const q of kronen) { const n = Math.max(Math.abs(q.x - k.x), Math.abs(q.z - k.z)) < weit && zumRand(q.x, q.z) > -20; if (q.nah.visible !== n) { q.nah.visible = n; q.fern.visible = !n; } }
       for (const n of dinge.nah) { const b = n.geometry.boundingSphere!; n.visible = Math.hypot(b.center.x - k.x, b.center.z - k.z) < b.radius + 150; }
       gras.visible = stufe >= 1 && !winter;
       if (gras.visible && Math.hypot(h.x - gx, h.z - gz) > 1.5) saeen(h.x, h.z);

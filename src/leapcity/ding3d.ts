@@ -154,7 +154,7 @@ function vorlageFuer(d: Ding): { g: THREE.BufferGeometry; farbe?: THREE.Color } 
     case 'sockel': return { g: vorlage(`sockel${b}${t}${h}`, (f) => { f.marke = M.stein; f.kasten(0, 0.14, 0, b + 0.9, 0.28, t + 0.9, '#8f8778').kasten(0, 0.38, 0, b + 0.45, 0.22, t + 0.45, '#9a9182').kasten(0, h * 0.5 + 0.2, 0, b * 0.86, h - 0.55, t * 0.86, '#a79d8b').kasten(0, h - 0.13, 0, b, 0.26, t, '#b0a693').kasten(0, 0.6, 0, b * 0.95, 0.24, t * 0.95, '#a0968a'); }) };
     case 'saeule': return { g: vorlage(`saeule${b.toFixed(1)}${d.ton}`, (f) => { const r = b / 2; f.marke = M.matt; f.rolle(r, r, h - 0.62, '#cfc7b4', [0, (h - 0.62) / 2 + 0.18, 0], [0, 0, 0], 22).rolle(r * 1.06, r * 1.1, 0.22, '#4d5a4e', [0, 0.11, 0], [0, 0, 0], 22).rolle(r * 1.12, r * 1.05, 0.16, '#3f5a49', [0, h - 0.4, 0], [0, 0, 0], 22); f.marke = M.metall; f.rein(new THREE.SphereGeometry(r * 1.02, 18, 8, 0, 6.3, 0, 1.6), '#4f7261', [0, h - 0.33, 0], [0, 0, 0], [1, 0.42, 1]); f.rolle(0.02, 0.05, 0.3, '#c9a24a', [0, h + 0.08, 0], [0, 0, 0], 8); f.marke = M.matt; const farben = ['#c2402f', '#e9c04a', '#1f4f74', '#efe6d2', '#2e6b52', '#e07d9b', '#1d1d22', '#d97a2b']; for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; const w = 0.7 / r / 1.6; for (const [y, hh] of [[1.02 + z() * 0.06, 1.25], [2.2 + z() * 0.05, 0.9]] as const) { const c = farben[(i * 3 + d.ton * 2 + (y > 2 ? 5 : 0)) % 8]!; const c2 = farben[(i * 5 + d.ton + 3) % 8]!; f.rein(new THREE.CylinderGeometry(r + 0.012, r + 0.012, hh, 5, 1, true, a, w), c, [0, y, 0]); f.rein(new THREE.CylinderGeometry(r + 0.016, r + 0.016, hh * 0.12, 5, 1, true, a + w * 0.12, w * 0.76), c2 === c ? '#fff6e0' : c2, [0, y + hh * 0.3, 0]); f.rein(new THREE.CylinderGeometry(r + 0.016, r + 0.016, hh * 0.3, 5, 1, true, a + w * 0.2, w * (0.3 + z() * 0.3)), c2 === c ? '#fff6e0' : c2, [0, y - hh * 0.05, 0]); for (let k = 0; k < 3; k++) f.rein(new THREE.CylinderGeometry(r + 0.016, r + 0.016, 0.03, 5, 1, true, a + w * 0.15, w * (0.4 + z() * 0.3)), '#f5eedd', [0, y - hh * (0.3 + k * 0.05), 0]); } } }) };
     case 'karren': return { g: vorlage(`karren${d.ton}`, (f) => { f.marke = M.holz; f.kasten(0, 0.72, 0, b - 0.3, 0.08, t - 0.3, '#8a6138'); for (const s of [-1, 1]) f.kasten(0, 0.9, s * (t / 2 - 0.16), b - 0.3, 0.3, 0.04, '#a1764a').kasten(s * (b / 2 - 0.17), 0.9, 0, 0.04, 0.3, t - 0.3, '#a1764a'); for (const s of [-1, 1]) { f.rein(new THREE.TorusGeometry(0.46, 0.04, 6, 20), '#6b4a2c', [0.35, 0.47, s * (t / 2 - 0.06)]); for (let i = 0; i < 5; i++) f.rein(new THREE.BoxGeometry(0.88, 0.035, 0.035), '#8a6138', [0.35, 0.47, s * (t / 2 - 0.06)], [0, 0, i * 0.628]); f.rein(new THREE.BoxGeometry(1.1, 0.05, 0.05), '#8a6138', [-b / 2 - 0.2, 0.66, s * 0.42], [0, 0, 0.2]); f.kasten(-b / 2 + 0.3, 0.34, s * 0.5, 0.06, 0.68, 0.06, '#8a6138'); } for (let i = 0; i < 4; i++) strauch(f, -1 + i * 0.64, 1.05, 0, 0.36, ['#d8425c', '#e6b23a', '#f0ead8', '#b05ac2'][(i + d.ton) % 4]!, 5); }) };
-    case 'auto': return { g: vorlage('auto', autoForm), farbe: new THREE.Color(LACK[d.ton % 7]) };
+    case 'auto': return { g: vorlage(`auto${d.nr % 3}`, (f) => autoForm(f, d.nr % 3)), farbe: new THREE.Color(LACK[d.ton % 7]) };
     case 'laterne': return { g: vorlage(`laterne${h.toFixed(1)}`, (f) => { f.marke = M.metall; const c = '#26302c'; f.rolle(0.1, 0.17, 0.5, c, [0, 0.25, 0], [0, 0, 0], 8).rolle(0.13, 0.13, 0.06, c, [0, 0.52, 0], [0, 0, 0], 8).rolle(0.045, 0.07, h - 1.3, c, [0, (h - 1.3) / 2 + 0.5, 0], [0, 0, 0], 8).rolle(0.08, 0.05, 0.1, c, [0, h - 0.78, 0], [0, 0, 0], 8); f.rein(new THREE.BoxGeometry(0.5, 0.03, 0.03), c, [0, h - 0.95, 0]); f.marke = M.licht; f.rolle(0.17, 0.1, 0.42, '#ffd9a0', [0, h - 0.5, 0], [0, 0, 0], 4); f.marke = M.metall; for (let i = 0; i < 4; i++) { const a = i * T; f.rein(new THREE.BoxGeometry(0.02, 0.44, 0.02), c, [Math.sin(a) * 0.14, h - 0.5, Math.cos(a) * 0.14], [Math.cos(a) * 0.17, 0, -Math.sin(a) * 0.17]); } f.rolle(0.05, 0.24, 0.17, c, [0, h - 0.2, 0], [0, 0, 0], 4).rolle(0.012, 0.03, 0.14, c, [0, h - 0.06, 0], [0, 0, 0], 6); }) };
     case 'theke': return { g: vorlage(`theke${d.ton}`, (f) => theke(f, d.ton, b, t, h)) };
     default: return null;
@@ -184,16 +184,63 @@ function theke(f: Form, art: number, b: number, t: number, h: number) {
   }
 }
 export const LACK = ['#a8392d', '#e6e2d8', '#2f5f86', '#33383d', '#5f7f5a', '#c79f45', '#8d9aa5'];
-/** Kleinwagen mit runden Ecken; +x ist vorn. */
-export function autoForm(f: Form) {
+const ZEICHENBILD: Record<string, string> = { A: '0e11111f111111', X: '11110a040a1111', I: '0e04040404040e', S: '0f10100e01011e', M: '111b1515111111', O: '0e11111111110e', N: '11191513111111' };
+/** Schrift aus kleinen Klötzchen, mittig um (x, y). `seite` ist die Richtung, aus der man sie liest. */
+export function klotzschrift(f: Form, text: string, x: number, y: number, z: number, punkt: number, seite: 'links' | 'rechts' | 'vorn' | 'hinten', farbe: string) {
+  const breit = text.length * 6 - 1;
+  [...text].forEach((c, n) => {
+    if (c === ' ') return;
+    const zeilen = c === 'T' ? [31, 4, 4, 4, 4, 4, 4] : ZEICHENBILD[c]!.match(/../g)!.map((q) => parseInt(q, 16));
+    zeilen.forEach((b, r) => {
+      for (let i = 0; i < 5; i++) {
+        if (!(b & (16 >> i))) continue;
+        let l = 1; while (i + l < 5 && b & (16 >> (i + l))) l++;
+        const u = (n * 6 + i + l / 2 - breit / 2) * punkt;
+        const h = y + (3 - r) * punkt;
+        if (seite === 'rechts') f.kasten(x + u, h, z, l * punkt, punkt, 0.012, farbe); else if (seite === 'links') f.kasten(x - u, h, z, l * punkt, punkt, 0.012, farbe);
+        else f.kasten(x, h, z + (seite === 'vorn' ? -u : u), 0.012, punkt, l * punkt, farbe);
+        i += l;
+      }
+    });
+  });
+}
+/** Personenwagen, +x ist vorn. `bau`: 0 Stufenheck, 1 Kombi, 2 Kompaktwagen. */
+export function autoForm(f: Form, bau = 0) {
   const L = 4.3; const h = L / 2 - 0.08;
   const profil = (p: [number, number][], breit: number, rund: number, farbe: string) => { f.rein(new THREE.ExtrudeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y))), { depth: breit - rund * 2, bevelEnabled: true, bevelSize: rund, bevelThickness: rund, bevelSegments: 2, curveSegments: 4 }).translate(0, 0, -breit / 2 + rund), farbe); };
-  f.marke = EINZEL + M.lack; profil([[-h, 0.38], [h, 0.36], [h + 0.02, 0.62], [h - 0.12, 0.78], [0.95, 0.93], [-1.35, 0.98], [-h + 0.03, 0.92], [-h - 0.02, 0.66]], 1.8, 0.09, '#ffffff');
-  f.marke = M.glas; profil([[1.02, 0.9], [0.32, 1.36], [-1.0, 1.4], [-1.75, 0.95]], 1.52, 0.1, '#0d1418');
-  f.marke = EINZEL + M.lack; f.rein(new THREE.BoxGeometry(1.36, 0.05, 1.36), '#ffffff', [-0.34, 1.48, 0]); for (const s of [-1, 1]) { f.rein(new THREE.BoxGeometry(0.07, 0.6, 0.05), '#ffffff', [-0.35, 1.2, s * 0.765], [0, 0, 0.05]); f.kasten(0.78, 1.0, s * 0.98, 0.14, 0.12, 0.16, '#ffffff'); }
-  f.marke = M.matt; f.kasten(0, 0.33, 0, L - 0.5, 0.14, 1.76, '#1d1f21').kasten(h + 0.08, 0.5, 0, 0.03, 0.18, 1.1, '#1d1f21').kasten(h + 0.1, 0.42, 0, 0.02, 0.11, 0.5, '#eceae4').kasten(-h - 0.12, 0.6, 0, 0.02, 0.11, 0.5, '#eceae4');
-  for (const x of [-1.35, 1.38]) for (const s of [-1, 1]) { f.marke = M.matt; f.rolle(0.33, 0.33, 0.22, '#17181a', [x, 0.33, s * 0.8], [T, 0, 0], 16); f.marke = M.metall; f.rolle(0.21, 0.21, 0.24, '#a9aeb2', [x, 0.33, s * 0.8], [T, 0, 0], 10); }
-  for (const s of [-1, 1]) { f.marke = M.licht; f.kugel(0.13, '#fff4da', [h + 0.05, 0.68, s * 0.7], [0.5, 0.75, 1.4], [0, 0, 0], 8); f.marke = M.rueck; f.kasten(-h - 0.08, 0.74, s * 0.72, 0.05, 0.16, 0.34, '#d42a1c'); }
+  f.marke = EINZEL + M.lack; profil([[-h, 0.38], [h, 0.36], [h + 0.02, 0.62], [h - 0.12, 0.78], [0.95, 0.93], [-1.35, 0.98], [-h + 0.03, bau ? 0.98 : 0.92], [-h - 0.02, 0.66]], 1.8, 0.09, '#ffffff');
+  // Wo das Dach endet, unterscheidet die drei Bauformen.
+  const [hinten, fuss] = bau === 1 ? [-1.86, -2.02] : bau === 2 ? [-1.42, -1.95] : [-1.0, -1.75];
+  f.marke = M.glas; profil([[1.02, 0.9], [0.32, 1.36], [hinten, 1.4], [fuss, 0.95]], 1.52, 0.1, '#0d1418');
+  f.marke = EINZEL + M.lack; f.rein(new THREE.BoxGeometry(0.36 - hinten, 0.05, 1.36), '#ffffff', [(0.34 + hinten) / 2, 1.48, 0]);
+  for (const s of [-1, 1]) {
+    for (const x of hinten < -1.3 ? [-0.35, -1.32] : [-0.35]) f.rein(new THREE.BoxGeometry(0.07, 0.6, 0.05), '#ffffff', [x, 1.2, s * 0.765], [0, 0, 0.05]);
+    // Schräge Säulen an Front- und Heckscheibe
+    f.rein(new THREE.BoxGeometry(0.87, 0.055, 0.07), '#ffffff', [0.7, 1.2, s * 0.74], [0, 0, -0.585]);
+    f.kasten(0.82, 1.03, s * 0.99, 0.12, 0.13, 0.2, '#ffffff');
+    // Radläufe: ein schmaler Wulst über jedem Rad
+    for (const x of [-1.35, 1.38]) f.rein(new THREE.TorusGeometry(0.375, 0.028, 5, 14, Math.PI), '#ffffff', [x, 0.36, s * 0.9]);
+  }
+  f.marke = M.matt;
+  for (const s of [-1, 1]) {
+    // Türfugen, Griffe, Zierleiste, Schweller, Spiegelglas
+    for (const x of [0.62, -0.37, -1.02]) f.kasten(x, 0.68, s * 0.902, 0.012, 0.5, 0.01, '#101214');
+    f.kasten(0.1, 0.57, s * 0.905, 1.95, 0.05, 0.02, '#1d1f21').kasten(0.02, 0.36, s * 0.9, 2.1, 0.09, 0.05, '#17181a');
+    f.rein(new THREE.BoxGeometry(0.5, 0.012, 0.014), '#101214', [0.62, 1.0, s * 0.36], [0, s * 0.35, -0.55]);
+  }
+  f.kasten(0, 0.33, 0, L - 0.5, 0.14, 1.76, '#1d1f21').kasten(h + 0.1, 0.56, 0, 0.03, 0.14, 0.92, '#0c0d0e').kasten(h + 0.09, 0.37, 0, 0.04, 0.1, 1.5, '#17181a').kasten(-h - 0.1, 0.4, 0, 0.04, 0.12, 1.5, '#17181a');
+  for (const [x, y] of [[h + 0.115, 0.42], [-h - 0.125, 0.56]] as const) f.kasten(x, y, 0, 0.012, 0.115, 0.52, '#eceae4').kasten(x + Math.sign(x) * 0.007, y, 0.235, 0.004, 0.1, 0.04, '#1f4fb0').kasten(x + Math.sign(x) * 0.007, y, -0.03, 0.004, 0.05, 0.36, '#2a2a2a');
+  f.marke = M.metall; for (let i = 0; i < 3; i++) f.kasten(h + 0.118, 0.52 + i * 0.04, 0, 0.012, 0.012, 0.88, '#c9cfd1');
+  f.kugel(0.045, '#dfe4e6', [h + 0.12, 0.64, 0], [0.4, 1, 1], [0, 0, 0], 8); for (const s of [-1, 1]) for (const x of [0.42, -0.62]) f.kasten(x, 0.83, s * 0.915, 0.17, 0.028, 0.02, '#c9cfd1');
+  f.rolle(0.03, 0.03, 0.14, '#8f979b', [-h - 0.1, 0.3, 0.52], [0, 0, T], 8).rolle(0.007, 0.007, 0.4, '#17181a', [hinten + 0.15, 1.66, 0.3], [0, 0, 0.5], 4);
+  for (const x of [-1.35, 1.38]) for (const s of [-1, 1]) {
+    f.marke = M.matt; f.rolle(0.33, 0.33, 0.22, '#17181a', [x, 0.33, s * 0.8], [T, 0, 0], 18).rolle(0.235, 0.235, 0.226, '#2b2e31', [x, 0.33, s * 0.8], [T, 0, 0], 14);
+    f.marke = M.metall; for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; f.rein(new THREE.BoxGeometry(0.2, 0.05, 0.02), '#b9bfc3', [x + Math.cos(a) * 0.12, 0.33 + Math.sin(a) * 0.12, s * 0.917], [0, 0, a]); } f.rein(new THREE.TorusGeometry(0.225, 0.016, 5, 18), '#c4cacd', [x, 0.33, s * 0.915]).rolle(0.045, 0.045, 0.24, '#8f979b', [x, 0.33, s * 0.8], [T, 0, 0], 8);
+  }
+  for (const s of [-1, 1]) {
+    f.marke = M.metall; f.kugel(0.15, '#aab2b6', [h + 0.03, 0.68, s * 0.7], [0.5, 0.75, 1.4], [0, 0, 0], 8); f.marke = M.licht; f.kugel(0.13, '#fff4da', [h + 0.06, 0.68, s * 0.7], [0.5, 0.7, 1.35], [0, 0, 0], 8);
+    f.marke = M.matt; f.kasten(h - 0.02, 0.6, s * 0.9, 0.12, 0.06, 0.02, '#e08a1c'); f.marke = M.rueck; if (bau) f.kasten(-h - 0.08, 0.86, s * 0.77, 0.05, 0.36, 0.17, '#d42a1c'); else f.kasten(-h - 0.08, 0.74, s * 0.72, 0.05, 0.16, 0.34, '#d42a1c');
+  }
 }
 
 const lageVon = (d: { x: number; z: number; c: number; s: number }, y: number) => new THREE.Matrix4().compose(new THREE.Vector3(d.x, y, d.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(d.s, d.c)), new THREE.Vector3(1, 1, 1));

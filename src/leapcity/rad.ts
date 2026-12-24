@@ -1,6 +1,6 @@
 import { FEDERT, dingeNah, obenAuf, type Ding } from './dinge';
 import { NACHSICHT, SCHRITT, SCHWERE, ausDemWasser, hangFaktor, heldAmStart, kopie, standHoehe, steigung, type Eingabe, type Ereignis, type Held, type P3, type Uhr } from './bewegung';
-import { GRENZE, WASSER, hinaus, imWasser, nahe, neigung, randHoehe } from './stadt';
+import { hinaus, imLand, nahe, neigung, randHoehe, untergetaucht, zumRand } from './stadt';
 
 /**
  * Flo auf dem Trial-Rad — rein, getestet. Dieselbe Stadt, andere Regeln.
@@ -262,11 +262,10 @@ export function radSchritt(h: Held, eRoh: Eingabe, k: RadWerte, melden: Melden) 
 
   const fall = h.vy;
   h.x += h.vx * dt; h.y += h.vy * dt; h.z += h.vz * dt;
-  if (Math.abs(h.x) > GRENZE) { h.x = Math.sign(h.x) * GRENZE; h.vx = 0; }
-  if (Math.abs(h.z) > GRENZE) { h.z = Math.sign(h.z) * GRENZE; h.vz = 0; }
+  if (zumRand(h.x, h.z) < 0) { const [x, z] = imLand(h.x, h.z); if (x !== h.x) h.vx = 0; if (z !== h.z) h.vz = 0; [h.x, h.z] = [x, z]; }
   anstossen(h, k, melden);
 
-  if (h.y < WASSER - 0.35 && imWasser(h.x, h.z)) { melden('wasser'); return; }
+  if (untergetaucht(h.x, h.y, h.z)) { melden('wasser'); return; }
   const b = standHoehe(h.x, h.z, h.y + (h.modus === 'boden' ? 0.45 : Math.max(0.2, -fall * dt + 0.08) + vh0 * dt * 1.4));
   if (h.modus === 'boden') {
     if (h.y > b + 0.3) {
