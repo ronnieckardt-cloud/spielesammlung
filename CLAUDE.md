@@ -5087,6 +5087,18 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 - Prüfhaken: `__leapStart = { spiel, held, lauf, stufe, trick, tag, regen, uhr, stand, tafel … }`, `__leapSetze(q)`, `__leapStand()`, `__leapQualitaet`,
   `__leapInfo = {}`, `__leapNah`.
 
+### Damit nichts flackert
+
+Ronni meldete „das Spiel flackert“. Es waren sechs Ursachen auf einmal, gefunden mit einer Kamera, die sich nur um Bruchteile eines Bildpunkts
+dreht: Was dabei springt, flackert.
+
+- **Kein Muster feiner als ein Bildpunkt.** Jedes Rauschen im Shader blendet mit `fw` aus (`nah`, `nahR`, `nahF`), das gilt vor allem für `gHoch`.
+  Die Grashalme lagen als Relief auch auf dem Pflaster, die Sonne kippte dort in jedem Bild um.
+- **`imBild`** legt die Figur zwischen zwei Rechenschritte, **`core/bildzeit.ts`** glättet die auf ganze Millisekunden gerundeten Zeitstempel von
+  iOS. Ohne beides rückte Flo je Bild 9, 18 oder 28 cm weiter, und die Kamera mit ihm.
+- **Die Größe der Leinwand nur vor dem Zeichnen setzen** (`effekte.ts`): Danach gesetzt, bleibt sie ein Bild lang leer.
+- Helligkeit vor dem Leuchten deckeln, die Schattenkarte in ganzen Bildpunkten nachführen, das Tiefenbild nur mit `texelFetch` lesen.
+
 ### Trial-Rad (dieselbe Stadt, zweite Geschichte)
 
 Sieben Kapitel mit Tilda, acht Trial-Sektionen, vier Dachlinien mit Bauaufzug, fünf Rennen, sechs Shows, 30 Ventilkappen, sechs Räder, Lacke und

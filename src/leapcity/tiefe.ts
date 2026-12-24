@@ -16,19 +16,23 @@ export class TiefenPass extends Pass {
     vertexShader: V,
     fragmentShader: /* glsl */ `
       varying vec2 q; uniform sampler2D tT, tB; uniform mat4 uP, uI; uniform vec2 uG; uniform vec3 uS;
-      vec3 ort(vec2 u){ float d = texture2D(tT, u).r; vec4 p = uI * vec4(vec3(u, d) * 2. - 1., 1.); return p.xyz / p.w; }
+      // Immer genau auf die Mitte eines Bildpunkts: Halb so groß gerechnet läge jede Probe sonst auf der Kante zwischen zweien, mal gälte
+      // die eine Reihe und mal die nächste, und über den Boden zögen sich waagerechte Streifen.
+      vec3 ort(vec2 u){ vec2 g = vec2(textureSize(tT, 0)); ivec2 i = ivec2(clamp(floor(u * g), vec2(0.), g - 1.)); vec4 p = uI * vec4(vec3((vec2(i) + .5) / g, texelFetch(tT, i, 0).r) * 2. - 1., 1.); return p.xyz / p.w; }
       void main(){
-        float d = texture2D(tT, q).r; float ao = 1.; float n0 = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+        float d = texture2D(tT, q).r; float ao = 1.; ivec2 iq = ivec2(gl_FragCoord.xy) & 3; int bx = iq.x ^ iq.y; float n0 = (float(((bx & 1) << 3) | ((iq.y & 1) << 2) | (bx & 2) | ((iq.y & 2) >> 1)) + .5) / 16.; // Vier mal vier Stufen: Das Weichziehen mittelt genau ein Feld davon, es bleibt kein Rauschen übrig.
         if (d < .99999) {
           vec3 p = ort(q); vec2 e = 1. / uG;
           // Die kleinere der beiden Nachbardifferenzen: So reißt die Fläche an Kanten nicht auf.
           vec3 r = ort(q + vec2(e.x, 0.)) - p, l = p - ort(q - vec2(e.x, 0.)), o = ort(q + vec2(0., e.y)) - p, u = p - ort(q - vec2(0., e.y));
-          vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(o.z) < abs(u.z) ? o : u));
+          // Am Bildrand gibt es nur einen Nachbarn.
+          bool nr = q.x > 1. - e.x || (q.x > e.x && abs(l.z) < abs(r.z)), nu = q.y > 1. - e.y || (q.y > e.y && abs(u.z) < abs(o.z));
+          vec3 n = normalize(cross(nr ? l : r, nu ? u : o));
           float s = 0.; float fern = -p.z;
           for (int i = 0; i < 14; i++) {
             float k = (float(i) + n0) / 14.; float a = (float(i) + n0) * 2.39996; 
             float rw = mix(.25, 4.5, k * k); vec2 rs = vec2(uP[0][0], uP[1][1]) * rw / fern * .5; rs *= min(1., .16 / max(rs.x, rs.y));
-            vec3 v = ort(q + vec2(cos(a), sin(a)) * rs) - p; float vv = dot(v, v);
+            vec2 w = q + vec2(cos(a), sin(a)) * rs; if (w.x < 0. || w.y < 0. || w.x > 1. || w.y > 1.) continue; vec3 v = ort(w) - p; float vv = dot(v, v);
             s += max(0., dot(v, n) - .012 * fern * .08 - .02) / (vv + .06) * rw * .55 * step(vv, rw * rw * 5.);
           }
           ao = mix(clamp(1. - s / 14. * 1.75, 0., 1.), 1., smoothstep(160., 420., fern));
@@ -46,8 +50,8 @@ export class TiefenPass extends Pass {
       varying vec2 q; uniform sampler2D tB, tA, tT; uniform vec2 uG; uniform vec3 uF; uniform float uK;
       float tief(vec2 u){ return 1. / max(1e-6, 1. - texture2D(tT, u).r); }
       void main(){
-        vec4 b = texture2D(tB, q); vec2 e = 1. / uG; float d0 = tief(q); vec2 s = vec2(0.); float g = 0.;
-        for (int x = -2; x <= 1; x++) for (int y = -2; y <= 1; y++) { vec2 u = q + (vec2(float(x), float(y)) + .5) * e; float w = 1. / (.02 + abs(tief(u) - d0) / d0 * 12.); s += texture2D(tA, u).rg * w; g += w; }
+        vec4 b = min(max(texture2D(tB, q), vec4(0.)), vec4(64.)); vec2 e = 1. / uG; float d0 = tief(q); vec2 s = vec2(0.); float g = 0.;
+        vec2 m = floor(q * uG - .5) + .5; for (int x = -1; x <= 2; x++) for (int y = -1; y <= 2; y++) { vec2 u = (m + vec2(float(x), float(y))) * e; float w = 1. / (.02 + abs(tief(u) - d0) / d0 * 12.); s += texture2D(tA, u).rg * w; g += w; }
         s /= g; float hell = dot(b.rgb, vec3(.3, .6, .1));
         // Was selbst leuchtet, wird nicht dunkler; Schatten kippen leicht ins Blaue.
         float ao = mix(1., mix(s.x, 1., smoothstep(.75, 1.6, hell)), uK);

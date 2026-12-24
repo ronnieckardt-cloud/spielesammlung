@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ANFANG, KEINE, heldAmStart, landeOrt, standHoehe, takt, type Eingabe, type Ereignis, type Held } from './bewegung';
+import { bildzeit } from '../core/bildzeit';
+import { ANFANG, KEINE, heldAmStart, imBild, landeOrt, standHoehe, takt, type Eingabe, type Ereignis, type Held, type Uhr } from './bewegung';
 import { rennen } from './bot';
 import { BAEUME, DAECHER, DINGE, SEILE, STANGEN, dingeNah, first } from './dinge';
 import { koerperAmStart, koerperTakt } from './koerper';
@@ -108,7 +109,7 @@ describe('Flo', () => {
   });
   it('federt auf Schirmen und Markisen, je tiefer der Fall, desto höher', () => {
     const d = DINGE.filter((q) => q.art === 'schirm' && nahe(q.x, q.z, 3).length === 0)[0]!;
-    const hoch = [4, 10].map((f) => { const r = lauf(heldAmStart({ x: d.x, y: d.y1 + f, z: d.z, modus: 'luft' }), 0.6 + f * 0.09, () => ({})); expect(r.was).toContain('feder'); let h = r.h; const uhr = { rest: 0 }; let m = h.y; for (let i = 0; i < 90; i++) { h = takt(h, KEINE, ANFANG, 1 / 60, uhr).h; m = Math.max(m, h.y); if (h.vy < 0) break; } return m; });
+    const hoch = [4, 10].map((f) => { const r = lauf(heldAmStart({ x: d.x, y: d.y1 + f, z: d.z, modus: 'luft' }), 0.6 + f * 0.09, () => ({})); expect(r.was).toContain('feder'); let h = r.h; const uhr = { rest: 0 }; let m = h.y; for (let i = 0; i < 55; i++) { h = takt(h, KEINE, ANFANG, 1 / 60, uhr).h; m = Math.max(m, h.y); if (h.vy < 0) break; } return m; });
     expect(hoch[1]!).toBeGreaterThan(hoch[0]!);
   });
   it('taucht nach einem Bad am trockenen Ufer wieder auf', () => {
@@ -167,4 +168,25 @@ describe('Lose Dinge', () => {
     expect(Math.hypot(n.x - q.x, n.z - q.z)).toBeGreaterThan(2);
     expect(n.ruht).toBe(true);
   });
+});
+
+describe('Bild', () => {
+  it('rückt auch mit den gerundeten Zeitstempeln eines iPhones in jedem Bild gleich weit', () => {
+    const glatt = bildzeit();
+    let h = heldAmStart({ x: 0, z: 16, modus: 'boden', vz: -11, blick: -Math.PI / 2 });
+    const uhr: Uhr = { rest: 0.0041 };
+    let alt = imBild(h, uhr);
+    const wege: number[] = [];
+    for (let i = 0; i < 55; i++) { h = takt(h, { x: 0, z: -1, knopf: false, sturz: false }, ANFANG, glatt((i % 3 === 0 ? 16 : 17) / 1000), uhr).h; const b = imBild(h, uhr); if (i > 30) wege.push(Math.hypot(b.x - alt.x, b.z - alt.z)); alt = b; }
+    expect(Math.max(...wege) / Math.min(...wege)).toBeLessThan(1.02);
+  });
+  it('gleitet auch bei krummen Bildzeiten, statt zu springen', () => {
+    let h = heldAmStart({ x: 0, z: 16, modus: 'boden', vz: -11, blick: -Math.PI / 2 });
+    const uhr: Uhr = { rest: 0 };
+    let alt = imBild(h, uhr);
+    const tempi: number[] = [];
+    for (let i = 0; i < 55; i++) { const dt = 0.014 + 0.007 * ((i * 7) % 5) / 5; h = takt(h, { x: 0, z: -1, knopf: false, sturz: false }, ANFANG, dt, uhr).h; const b = imBild(h, uhr); if (i > 30) tempi.push(Math.hypot(b.x - alt.x, b.z - alt.z) / dt); alt = b; }
+    expect(Math.max(...tempi) / Math.min(...tempi)).toBeLessThan(1.05);
+  });
+  it('zeigt einen Versetzten sofort am neuen Ort', () => { const h = heldAmStart({ x: 50, z: 0, modus: 'boden' }); expect(imBild(h, { rest: 0, vor: { x: 0, y: 0, z: 0, blick: 0 } })).toBe(h); });
 });

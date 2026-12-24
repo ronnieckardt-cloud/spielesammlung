@@ -40,8 +40,8 @@ export function mitSonne<M extends THREE.MeshStandardMaterial>(m: M, u: Uni, /**
     alt.call(m, s, r);
     Object.assign(s.uniforms, { uSs: u.uSs, uSm: u.uSm, uSan: u.uSan, uWolk: u.uWolk, uWz: u.uZeit, uHeldO: u.uHeld });
     if (weicht) s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-{ vec3 zk = uHeldO - cameraPosition, zp = vSw - cameraPosition; float t = clamp(dot(zp, zk) / max(.01, dot(zk, zk)), 0., 1.); float dicht = max(1. - smoothstep(${(weicht * 0.4).toFixed(2)}, ${weicht.toFixed(2)}, length(zp)), (1. - smoothstep(.4, 1.05, length(zp - zk * t))) * (1. - smoothstep(.7, .84, t)));
-  if (dicht > .01 && dot(zk, zk) < 900. && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))) < dicht * .93) discard; }`);
+{ vec3 zk = uHeldO - cameraPosition, zp = vSw - cameraPosition; float t = clamp(dot(zp, zk) / max(.01, dot(zk, zk)), 0., 1.); float dicht = max(1.02 * (1. - smoothstep(${(weicht * 0.4).toFixed(2)}, ${weicht.toFixed(2)}, length(zp))), .93 * (1. - smoothstep(.4, 1.05, length(zp - zk * t))) * (1. - smoothstep(.7, .84, t)));
+  if (dicht > .01 && dot(zk, zk) < 900. && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))) < dicht) discard; }`);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSw; varying vec3 vSn;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 sw = vec4(transformed, 1.); vec3 sn = objectNormal;\n#ifdef USE_INSTANCING\nsw = instanceMatrix * sw; sn = mat3(instanceMatrix) * sn;\n#endif\nvSw = (modelMatrix * sw).xyz; vSn = mat3(modelMatrix) * sn; }');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -51,9 +51,10 @@ float stadtSonne(){
   vec2 w = vSw.xz * .0042 + vec2(uWz * .011, uWz * .006); float c = swr(w) * .6 + swr(w * 2.3 + 7.) * .4; float wolke = 1. - uWolk * smoothstep(.46, .66, c);
   if (uSan < .5) return wolke;
   vec3 p = (uSm * vec4(vSw + normalize(vSn) * .28, 1.)).xyz; if (any(greaterThan(abs(p - .5), vec3(.5)))) return wolke;
-  float a = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) * 6.283; mat2 d = mat2(cos(a), sin(a), -sin(a), cos(a)) * (1.15 / float(textureSize(uSs, 0).x)); float z = p.z - .00042; float l = 0.;
-  l += step(z, texture2D(uSs, p.xy + d * vec2(.3, .1)).r); l += step(z, texture2D(uSs, p.xy + d * vec2(-.7, .55)).r); l += step(z, texture2D(uSs, p.xy + d * vec2(.15, -.95)).r); l += step(z, texture2D(uSs, p.xy + d * vec2(1.05, .5)).r); l += step(z, texture2D(uSs, p.xy + d * vec2(-.85, -.75)).r);
-  return wolke * l * .2; }`).replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= stadtSonne();\n#ifdef GSCHATT\ndirectLight.color *= gSchatt;\n#endif\n'));
+  // Neun Nachbarn, nach Abstand gewichtet: Die Kante ist glatt und bleibt in der Bewegung ruhig, anders als mit gewürfelten Proben.
+  float gr = float(textureSize(uSs, 0).x); vec2 q = p.xy * gr, f = fract(q); vec2 o = (floor(q) + .5) / gr; float z = p.z - .00042; vec3 gx = vec3(1. - f.x, 1., f.x), gy = vec3(1. - f.y, 1., f.y); float l = 0.;
+  for (int b = 0; b < 3; b++) for (int a = 0; a < 3; a++) l += gx[a] * gy[b] * step(z, textureLod(uSs, o + vec2(float(a) - 1., float(b) - 1.) / gr, 0.).r);
+  return wolke * l * .25; }`).replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= stadtSonne();\n#ifdef GSCHATT\ndirectLight.color *= gSchatt;\n#endif\n'));
   };
   return m;
 }
@@ -67,7 +68,7 @@ export const einbauen = (m: THREE.MeshStandardMaterial, u: Uni, kopfV: string, r
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWelt; varying vec3 vWeltN;\n#define GSCHATT\n${HIMMEL}\nfloat gRau; float gGlas; vec3 gLicht; float gHoch; float gSchatt;\n${kopfF}`)
       .replace('#include <map_fragment>', `gRau = roughness; gGlas = 0.; gLicht = vec3(0.); gHoch = 0.; gSchatt = 1.;\n${farbe}`)
       // Relief: Die Höhe aus dem Farbteil kippt die Normale, damit Fugen und Kanten Licht fangen.
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float dt = dot(px, r1); vec3 gg = sign(dt) * (dFdx(gHoch) * r1 + dFdy(gHoch) * r2); vec3 nn = abs(dt) * normal - gg; if (dot(nn, nn) > 1e-24) normal = normalize(nn); if (!(dot(normal, normal) > .5)) normal = vec3(0., 0., 1.); }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float dt = dot(px, r1); vec3 gg = sign(dt) * (dFdx(gHoch) * r1 + dFdy(gHoch) * r2); gg *= min(1., .62 * abs(dt) / max(1e-12, length(gg))); vec3 nn = abs(dt) * normal - gg; if (dot(nn, nn) > 1e-24) normal = normalize(nn); if (!(dot(normal, normal) > .5)) normal = vec3(0., 0., 1.); }`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = gRau;\n${rau}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n{ vec3 sicht = normalize(vWelt - cameraPosition); vec3 nw = normalize(vWeltN);\n${leucht}\ntotalEmissiveRadiance += gLicht; }`);
   };

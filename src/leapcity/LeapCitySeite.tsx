@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { bildzeit } from '../core/bildzeit';
 import type { ReactNode } from 'react';
 import type { GameProps } from '../core/types';
 import { leapCityLesen, leapCitySchreiben } from '../shell/speicher';
 import { GESCHICHTE, auftragTakt, auftritteVon, ereignis, gelesen, kuerauftrag, laufAnfang, nochmal, rennauftrag, sektionauftrag, sprungauftrag, zielOrte, type Auftrag, type Lauf, type Meldung, type Passiert, type Zeile } from './auftrag';
-import { KEINE, ausDemWasser, heldAmStart, landeOrt, standHoehe, takt, tempo, type Eingabe, type Held } from './bewegung';
+import { KEINE, ausDemWasser, heldAmStart, imBild, landeOrt, standHoehe, takt, tempo, type Eingabe, type Held } from './bewegung';
 import { DINGE } from './dinge';
 import { Fundbuch, Gaestebuch } from './Fundbuch';
 import { Garage, type Radprobe } from './Garage';
@@ -103,7 +104,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     held: heldAmStart(), uhr: { rest: 0 }, kampf: KAMPF_LEER() as Kampf, wagen: verkehrAmStart(), koerper: koerperAmStart(), lauf: null as Lauf | null, zeile: 0, antwort: null as Zeile | null, leben: 100, ruhe: 9, zeit: 0, tag: 0.05, regen: 0, dunkel: 0, sterne: 0,
     gier: 0, nick: -0.08, schau: 9, stick: { id: -1, x0: 0, y0: 0, x: 0, y: 0 }, /** Letzte Stellung des Sticks, und wann er und wann der Sprungknopf losgelassen wurden. */ gezielt: { x: 0, y: 0, wann: -1e9, los: 0 }, blick: { id: -1, x: 0, y: 0 }, knopf: false, knopfId: -1, sturz: false, schlag: false, weich: false, salto: 0, rolle: 0, stampf: 0, geladen: false,
     tasten: new Set<string>(), ereignisNr: Math.floor(stand.ereignisse) + 1, ereignisIn: 45, zufall: null as Auftrag | null, zufallRest: 0, marke: null as Ort | null, aua: 0, gefunden: new Set([...stand.blaetter, ...stand.seiten, ...stand.rad.kappen]), sperre: null as string | null, meldNr: 0,
-    talerWeg: new Set<number>(), talerKette: 0, talerUhr: 0, bissen: null as Bissen | null, hand: 0, gesprochen: {} as Partial<Record<PersonId, number>>, plauschBei: null as PersonId | null, gekauft: {} as Passiert, schwung: 0, lande: null as ReturnType<typeof landeOrt>, kuer: KUER_LEER as Kuer, trickTaste: false, bildNr: 0, fehl: 0, glocke: -1, seite: 0, hoch: false, hochId: -1, aufzug: null as { q: Sektion; t: number } | null, zuFuss: false,
+    talerWeg: new Set<number>(), talerKette: 0, talerUhr: 0, bissen: null as Bissen | null, hand: 0, gesprochen: {} as Partial<Record<PersonId, number>>, plauschBei: null as PersonId | null, gekauft: {} as Passiert, schwung: 0, lande: null as ReturnType<typeof landeOrt>, landeBei: { x: 0, z: 0 }, kuer: KUER_LEER as Kuer, trickTaste: false, bildNr: 0, fehl: 0, glocke: -1, seite: 0, hoch: false, hochId: -1, aufzug: null as { q: Sektion; t: number } | null, zuFuss: false,
   }).current;
   const standRef = useRef(stand);
   const spieltRef = useRef(false);
@@ -210,7 +211,8 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       schritt(0.016, start);
       setBereit('da');
       alt = performance.now();
-      const schleife = (t: number) => { if (weg) return; bild = requestAnimationFrame(schleife); const dt = Math.max(0.001, Math.min(0.05, (t - alt) / 1000)); alt = t; if (document.hidden) return; schritt(dt, start); if (t > naechsteUi) { naechsteUi = t + 120; uiBauen(); } };
+      const glatt = bildzeit();
+      const schleife = (t: number) => { if (weg) return; bild = requestAnimationFrame(schleife); const dt = Math.max(0.001, Math.min(0.05, glatt((t - alt) / 1000))); alt = t; if (document.hidden) return; schritt(dt, start); if (t > naechsteUi) { naechsteUi = t + 120; uiBauen(); } };
       bild = requestAnimationFrame(schleife);
       aufraeumen = () => ro.disconnect();
     }).catch(() => setBereit('fehler'));
@@ -261,12 +263,16 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       const gegen = spieltRef.current && !umkleide ? partner() : null;
       r.bildNr++;
       if (r.bildNr % 2 === 0 || !spieltRef.current) r.lande = spieltRef.current && !redet && !pause && !r.aufzug ? (r.held.rad ? radLandeOrt(r.held, eingabe(), radWerte(sd, r.bissen)) : landeOrt(r.held, eingabe(), koennen(sd, r.bissen))) : null;
+      if (r.bildNr % 2 === 0) r.landeBei = { x: r.held.x, z: r.held.z };
+      const held = imBild(r.held, r.uhr);
+      // Der Ring wird nur in jedem zweiten Bild gerechnet; dazwischen läuft er mit, sonst zappelt er vor den Füßen.
+      const lande = r.lande && r.held.modus === 'boden' ? { ...r.lande, x: r.lande.x + held.x - r.landeBei.x, z: r.lande.z + held.z - r.landeBei.z } : r.lande;
       const nahDran = <T extends { o: Ort }>(q: T[], n: number, bis: number) => q.map((w) => ({ w, d: flach(w.o, r.held) })).filter((w) => w.d < bis).sort((x, y) => x.d - y.d).slice(0, n).map((w) => w.w);
       const frei = spieltRef.current && !l;
       const b: Bild = {
-        held: r.held, zusatz: { schlag: r.kampf.schlag, schlagArt: r.kampf.schlagArt, ausweichen: r.kampf.ausweichen, traegt: l?.traegt != null, aua: r.aua, salto: r.salto, rolle: r.rolle, trick: haken?.trick ?? r.kuer.trick }, kampf: r.kampf, wagen: r.wagen, koerper: r.koerper, uhr: haken?.uhr !== undefined ? haken.uhr + r.zeit : r.zeit, tag: r.tag, regen: r.regen, dunkel: r.dunkel,
-        lauf: l, korb: haken?.korb ?? (r.aufzug ? { x: r.held.x, y: r.held.y, z: r.held.z } : null), naechster: kapitel(sd, !!r.held.rad) ?? null, ziele: spieltRef.current ? (l ? zielOrte(l) : ziele().slice(0, 1)) : [], angebote: frei && r.held.rad ? [...nahDran([...SEKTIONEN, ...LINIEN].map((q) => ({ o: q.start })), 2, 260), ...nahDran(RADRENNEN.map((q) => ({ o: q.start })), 1, 320), ...nahDran(RADSHOWS.map((q) => ({ o: q.ort })), 1, 160)].map((q) => q.o).slice(0, r.marke ? 3 : 4).concat(r.marke ? [r.marke] : []) : frei ? [...nahDran(RENNEN.map((q) => ({ o: q.start })), 2, 320), ...nahDran(SPRUENGE.map((q) => ({ o: q.von })), 1, 110), ...nahDran(KUEREN.map((q) => ({ o: q.ort })), 1, 160)].map((q) => q.o).slice(0, r.marke ? 3 : 4).concat(r.marke ? [r.marke] : []) : [],
-        spruenge: frei && !r.held.rad ? nahDran(SPRUENGE.map((q) => ({ o: q.von, q })), 2, 60).map((w) => w.q) : [], gefunden: r.gefunden, talerWeg: r.talerWeg, lande: SCHWEREN[sd.schwer].ring ? r.lande : null, gier: r.gier, nick: r.nick, dt: Math.max(0.001, dt), menue: !spieltRef.current || umkleide, umkleide: umkleide ? (c!.clientWidth > c!.clientHeight ? { oben: 1, links: 0.46 } : { oben: 1 - Math.min(0.56, 480 / c!.clientHeight), links: 1 }) : null, partner: gegen,
+        held, zusatz: { schlag: r.kampf.schlag, schlagArt: r.kampf.schlagArt, ausweichen: r.kampf.ausweichen, traegt: l?.traegt != null, aua: r.aua, salto: r.salto, rolle: r.rolle, trick: haken?.trick ?? r.kuer.trick }, kampf: r.kampf, wagen: r.wagen, koerper: r.koerper, uhr: haken?.uhr !== undefined ? haken.uhr + r.zeit : r.zeit, tag: r.tag, regen: r.regen, dunkel: r.dunkel,
+        lauf: l, korb: haken?.korb ?? (r.aufzug ? { x: held.x, y: held.y, z: held.z } : null), naechster: kapitel(sd, !!r.held.rad) ?? null, ziele: spieltRef.current ? (l ? zielOrte(l) : ziele().slice(0, 1)) : [], angebote: frei && r.held.rad ? [...nahDran([...SEKTIONEN, ...LINIEN].map((q) => ({ o: q.start })), 2, 260), ...nahDran(RADRENNEN.map((q) => ({ o: q.start })), 1, 320), ...nahDran(RADSHOWS.map((q) => ({ o: q.ort })), 1, 160)].map((q) => q.o).slice(0, r.marke ? 3 : 4).concat(r.marke ? [r.marke] : []) : frei ? [...nahDran(RENNEN.map((q) => ({ o: q.start })), 2, 320), ...nahDran(SPRUENGE.map((q) => ({ o: q.von })), 1, 110), ...nahDran(KUEREN.map((q) => ({ o: q.ort })), 1, 160)].map((q) => q.o).slice(0, r.marke ? 3 : 4).concat(r.marke ? [r.marke] : []) : [],
+        spruenge: frei && !r.held.rad ? nahDran(SPRUENGE.map((q) => ({ o: q.von, q })), 2, 60).map((w) => w.q) : [], gefunden: r.gefunden, talerWeg: r.talerWeg, lande: SCHWEREN[sd.schwer].ring ? lande : null, gier: r.gier, nick: r.nick, dt: Math.max(0.001, dt), menue: !spieltRef.current || umkleide, umkleide: umkleide ? (c!.clientWidth > c!.clientHeight ? { oben: 1, links: 0.46 } : { oben: 1 - Math.min(0.56, 480 / c!.clientHeight), links: 1 }) : null, partner: gegen,
         hand: jetzt?.art === 'hin' && jetzt.traegt ? jetzt.traegt : haken?.hand ?? (r.hand > 0 && r.bissen ? r.bissen.art : null),
       };
       s.zeichnen(b);

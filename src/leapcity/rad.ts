@@ -269,6 +269,7 @@ export function radTakt(alt: Held, e: Eingabe, k: RadWerte, dtRoh: number, uhr: 
   uhr.rest += Math.min(0.05, Math.max(0, dtRoh));
   while (uhr.rest >= SCHRITT) {
     uhr.rest -= SCHRITT;
+    uhr.vor = { x: h.x, y: h.y, z: h.z, blick: h.blick };
     radSchritt(h, e, k, (was, kraft = 0) => { if (was !== 'stoss' || !ereignisse.some((q) => q.was === 'stoss')) ereignisse.push({ was, kraft }); });
     if (ereignisse.some((q) => q.was === 'wasser')) return { h: { ...ausDemWasser(h), rad: neuesRad(h.rad!.art) }, ereignisse };
   }

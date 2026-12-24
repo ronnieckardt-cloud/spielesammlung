@@ -1,3 +1,4 @@
+import { bildzeit } from '../../core/bildzeit';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Komboherz } from '../../core/Komboherz';
 import { haptik } from '../../core/haptik';
@@ -263,9 +264,10 @@ export function ArenaBrawler({ onScore, onGameOver, bestScore, istErsteRunde, se
           if (l.raum.boss) melden({ art: 'boss', name: BOSSE[l.raum.ort]!.name });
         }
         let letzte = performance.now();
+        const glatt = bildzeit();
         const schleife = (jetzt: number) => {
           if (ab) return;
-          const dt = Math.max(0, Math.min(0.05, (jetzt - letzte) / 1000));
+          const dt = Math.max(0, Math.min(0.05, glatt((jetzt - letzte) / 1000)));
           letzte = jetzt;
           const l = hole();
           // Ein Atemzug Zeitlupe, wenn der Letzte fällt.

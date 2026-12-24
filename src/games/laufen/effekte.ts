@@ -180,14 +180,27 @@ export function nachbearbeitungBauen(
     // Bloom auf halber Auflösung: Ein Leuchten ist ohnehin weich, und der
     // Unterschied zur vollen Auflösung ist nicht zu sehen.
     bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), leuchten.staerke, 0.55, leuchten.schwelle);
+    // Ein Glanzpunkt in der Sonne kann den Zahlenbereich sprengen. Ungedeckelt verschmiert das Leuchten daraus einen
+    // riesigen hellen oder schwarzen Fleck, der für ein einzelnes Bild aufblitzt.
+    const deckeln = (m: { fragmentShader: string }) => { m.fragmentShader = m.fragmentShader.replace('texture2D( tDiffuse, vUv )', 'min( max( texture2D( tDiffuse, vUv ), vec4( 0.0 ) ), vec4( 64.0 ) )'); };
+    deckeln(bloom.materialHighPassFilter);
     composer.addPass(bloom);
-    composer.addPass(new OutputPass());
+    const ausgabe = new OutputPass();
+    deckeln(ausgabe.material);
+    composer.addPass(ausgabe);
     grade = new ShaderPass(GRADE);
     if (leuchten.vignette !== undefined) grade.uniforms['uVignette']!.value = leuchten.vignette;
     composer.addPass(grade);
   };
 
+  /**
+   * Wer die Größe der Leinwand setzt, leert sie. Geschieht das **nach** dem Zeichnen, sieht man für ein Bild gar nichts: ein
+   * Aufblitzen bei jedem Umschalten und bei jeder Größenänderung. Deshalb wird nur vorgemerkt und erst vor dem nächsten Bild umgestellt.
+   */
+  let umstellen = false;
+  let senken = false;
   const anwenden = () => {
+    umstellen = false;
     renderer.setPixelRatio(pixelDichte(stufe));
     renderer.setSize(breite, hoehe, false);
     if (composer) {
@@ -255,7 +268,7 @@ export function nachbearbeitungBauen(
     summe += dt;
     zahl += 1;
     if (zahl >= FENSTER) {
-      if (summe / zahl > GRENZE) stufeSenken();
+      if (summe / zahl > GRENZE) senken = true;
       summe = 0;
       zahl = 0;
     }
@@ -266,6 +279,10 @@ export function nachbearbeitungBauen(
   let turboWeich = 0;
 
   const rendern = (dt: number, werte: GradeWerte) => {
+    if (senken) {
+      senken = false;
+      stufeSenken();
+    } else if (umstellen) anwenden();
     if (composer && grade) {
       const f = Math.min(1, dt * 5);
       tempoWeich += ((ruhig ? 0 : werte.tempo) - tempoWeich) * f;
@@ -280,9 +297,12 @@ export function nachbearbeitungBauen(
   };
 
   const groesse = (b: number, h: number) => {
+    if (b === breite && h === hoehe) return;
+    const erstes = breite === 1 && hoehe === 1;
     breite = b;
     hoehe = h;
-    anwenden();
+    if (erstes) anwenden();
+    else umstellen = true;
   };
 
   const aufraeumen = () => {

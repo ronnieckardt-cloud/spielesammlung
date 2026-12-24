@@ -249,7 +249,7 @@ else if (art == 8.) {
   // Struktur des Putzes und Flecken, wo er abgeplatzt ist
   // Sonne in Wandmaßen: Damit wirft jede Nische, jede Sohlbank und jeder Laden seinen Schatten.
   vec3 so3 = vec3(dot(uSonne, vec3(N0.z, 0., -N0.x)), uSonne.y, dot(uSonne, N0)); vec2 sk = clamp(so3.xy / max(.03, so3.z), -5., 5.);
-  float korn = rausch(L * 26.) * .5 + rausch(L * 61.) * .5; fg *= 1. + (korn - .5) * .16 * nah; gHoch += korn * .0035 * nah;
+  float korn = .5 + (rausch(L * 26.) - .5) * .5 * clamp(1.7 - fw * 40., 0., 1.) + (rausch(L * 61.) - .5) * .5 * clamp(1.7 - fw * 95., 0., 1.); fg *= 1. + (korn - .5) * .16; gHoch += korn * .0035;
   if (art == 0. || art == 9.) { float ab = smoothstep(.66, .69, viel(L * .5 + nr * 2.3) + .12 * smoothstep(2.4, .2, L.y)) * step(.8, z3) * step(L.y, 3.4); vec2 z = L / vec2(.26, .085); z.x += mod(floor(z.y), 2.) * .5; vec2 zf = fract(z); vec3 zs = vec3(.42,.2,.13) * (.75 + .5 * h1(floor(z))) * (1. - .4 * step(min(zf.x * 3., zf.y), .13) * nah); fg = mix(fg, zs, ab); gHoch -= ab * .02 * nah; }
   float blocks = 0.;
   if (art == 3. || art == 6. || art == 4.) { vec2 z = L / (art == 4. ? vec2(.62, .34) : vec2(.98, .46)); z.x += mod(floor(z.y), 2.) * .5 + h1(vec2(floor(z.y), nr)) * .2; vec2 zf = fract(z); float fu = max(1. - smoothstep(0., .025, min(zf.x, 1. - zf.x)), 1. - smoothstep(0., .05, min(zf.y, 1. - zf.y))); float st = art == 4. ? .35 : 1.; fg *= mix(1., .82 + .36 * h1(floor(z) + nr), st); fg *= 1. - .3 * fu * nah * st; gHoch -= fu * .018 * nah * st; }

@@ -1,3 +1,4 @@
+import { bildzeit } from '../../core/bildzeit';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Startbildschirm } from '../../core/Startbildschirm';
 import type { DekoTeil } from '../../core/Startbildschirm';
@@ -227,9 +228,10 @@ export function MiniGolf({ onScore, onGameOver, bestScore, istErsteRunde, settin
         (globalThis as Haken).__golfStand = haken ? hole : undefined;
         let letzte = performance.now();
         let phase = hole().phase;
+        const glatt = bildzeit();
         const schleife = (jetzt: number) => {
           if (ab) return;
-          const dt = Math.max(0, Math.min(0.05, (jetzt - letzte) / 1000));
+          const dt = Math.max(0, Math.min(0.05, glatt((jetzt - letzte) / 1000)));
           letzte = jetzt;
           const r = hole();
           takt(r, dt, (m) => rueckrufe.current.melden(m));

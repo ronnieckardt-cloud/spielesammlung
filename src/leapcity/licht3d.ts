@@ -57,6 +57,7 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
   }
   const farbe = new THREE.Color();
   const ort = new THREE.Vector3();
+  const [quer, auf] = [new THREE.Vector3(), new THREE.Vector3()];
   const strahlen = { ort: new THREE.Vector3(0, 1, 0), farbe: new THREE.Color(), kraft: 1, dunkel: 1 };
   return {
     kuppel, sonne, strahlen,
@@ -97,8 +98,14 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
       strahlen.ort.copy(ort); strahlen.farbe.copy(sonne.color).multiplyScalar(0.23 * (1 - nacht * 0.75)); strahlen.kraft = 1 - b.regen; strahlen.dunkel = 1;
       return { nacht, ort };
     },
-    /** Das Licht folgt dem Helden in ganzen Schritten, damit Schattenkanten nicht kriechen. */
-    folgen(x: number, z: number) { sonne.target.position.set(Math.round(x / 4) * 4, 0, Math.round(z / 4) * 4); sonne.position.copy(sonne.target.position).addScaledVector(ort, 260); },
+    /** Das Licht folgt dem Helden in ganzen Bildpunkten der Schattenkarte, damit Schattenkanten weder kriechen noch springen. */
+    folgen(x: number, z: number) {
+      const korn = 92 / 2048;
+      quer.set(ort.z, 0, -ort.x).normalize(); auf.crossVectors(ort, quer);
+      const [a, b] = [x * quer.x + z * quer.z, x * auf.x + z * auf.z];
+      sonne.target.position.set(x, 0, z).addScaledVector(quer, Math.round(a / korn) * korn - a).addScaledVector(auf, Math.round(b / korn) * korn - b);
+      sonne.position.copy(sonne.target.position).addScaledVector(ort, 260);
+    },
     aufraeumen() { sz.depthTexture?.dispose(); sz.dispose(); for (const h of himmel.values()) h.aufraeumen(); kuppel.geometry.dispose(); kuppel.material.dispose(); },
   };
 }
