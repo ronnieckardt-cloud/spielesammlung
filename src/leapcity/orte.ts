@@ -116,3 +116,11 @@ export const SPRUENGE: readonly Sprung[] = ([
 /** Drei Sterne für die Mitte, zwei für den inneren, einer für den äußeren Ring. */
 export const SPRUNGRINGE = [0.9, 2, 3.5] as const;
 export const sprungSterne = (d: number) => (d <= SPRUNGRINGE[0] ? 3 : d <= SPRUNGRINGE[1] ? 2 : d <= SPRUNGRINGE[2] ? 1 : 0);
+
+/** Kürplätze: vierzig Sekunden Freestyle, Punkte für ein, zwei und drei Sterne. Geeicht mit einem Testspieler (`kuerLauf`). */
+export const KUER_LANG = 40;
+export type Kuerplatz = { id: string; name: string; ort: Ort; marken: readonly [number, number, number] };
+export const KUEREN: readonly Kuerplatz[] = ([
+  ['Marktkür', -8, -6, 11500], ['Goethe schaut zu', -271, -14, 10500], ['Frauenplan', -33, 202, 13000], ['Vor der Musikhochschule', 82, 48, 12500],
+  ['Schlosskür', 95, -102, 12000], ['Goetheplatz', -287, -162, 10500], ['Wielandkür', -135, 205, 12000], ['Park an der Ilm', 180, 60, 9000],
+] as const).map(([name, x, zz, gold], i) => ({ id: `f-${i}`, name, ort: amBoden(x, zz), marken: [2500, 6500, gold] }));

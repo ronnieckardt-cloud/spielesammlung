@@ -37,7 +37,7 @@ if (mk == 4.) gLicht += diffuseColor.rgb * (.06 + 3.4 * uNacht * (1. - uDunkel))
 if (mk == 3. && dot(normalize(vWeltN), vec3(0., 1., 0.)) < 0.) gLicht += diffuseColor.rgb * .22 * (1. - uNacht);`);
   const alt = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => { alt.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <metalnessmap_fragment>', 'float mkm = floor(vMk + .5); float metalnessFactor = mkm == 2. ? .75 : mkm == 6. ? .7 : 0.;'); };
-  return mitSonne(m, u);
+  return mitSonne(m, u, 3.1);
 }
 
 /** Ein wachsendes Netz, in das Vorlagen gestempelt werden. Es füllt gleich die Felder, die die Grafikkarte bekommt. */

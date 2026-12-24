@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AUGE, FLO, GELENK as G, KNOCHEN, KURZHOSE, type Leib } from './anatomie';
 import type { Held } from './bewegung';
+import type { TrickArt } from './tricks';
 import { Form } from './form3d';
 import { augenStoff, haarStoff, hautStoff, hosenStoff, hutStoff, oberStoff, ruckStoff, schuhStoff, straehnen } from './kleidung3d';
 import { felder, netzAus, teilNetz, type Teil } from './mensch3d';
@@ -21,7 +22,7 @@ type Haltung = { rumpf: number; dreh: number; kopf: number; al: D3; ar: D3; bl: 
 const H = (o: Partial<Haltung>): Haltung => ({ rumpf: 0, dreh: 0, kopf: 0, al: [0, 0.14, -0.2], ar: [0, 0.14, -0.2], bl: [0, 0.05, 0.05], br: [0, 0.05, 0.05], tief: 0, kipp: 0, ...o });
 const FELDER = ['rumpf', 'dreh', 'kopf', 'tief', 'kipp'] as const;
 const GLIEDER = ['al', 'ar', 'bl', 'br'] as const;
-export type Zusatz = { schlag: number; schlagArt: number; ausweichen: number; traegt: boolean; aua: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number };
+export type Zusatz = { schlag: number; schlagArt: number; ausweichen: number; traegt: boolean; aua: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null };
 const HAUTTON = '#dba581';
 /** Größe der Figur und des Kopfes gegenüber dem erwachsenen Grundmaß: Kinder haben verhältnismäßig große Köpfe. */
 const GROESSE = 0.86;
@@ -159,8 +160,10 @@ export function heldBauen(a: Outfit, u: Uni | null) {
       phase += dt * (vh < 0.6 ? 0 : 5 + vh * 0.82);
       const g = Math.min(1, vh / 11);
       const [s, c] = [Math.sin(phase), Math.cos(phase)];
+      // Im Stehen ruht das Gewicht mal auf dem einen, mal auf dem anderen Bein.
+      const bein = Math.tanh(Math.sin(uhr * 0.42) * 3.5);
       ziel = vh < 0.6
-        ? H({ rumpf: 0.03 + atem, kopf: -0.02 - atem + Math.sin(uhr * 0.5) * 0.04, dreh: 0.1 + Math.sin(uhr * 0.37) * 0.09, al: [0.05, 0.16, -0.34], ar: [-0.06, 0.16, -0.42], bl: [-0.12, 0.1, 0.17], br: [0.07, 0.07, 0.07], tief: 0.014, kipp: 0.02 })
+        ? H({ rumpf: 0.03 + atem, kopf: -0.02 - atem + Math.sin(uhr * 0.5) * 0.05, dreh: 0.12 * bein + Math.sin(uhr * 0.37) * 0.05, kipp: 0.05 * bein, al: [0.05 + atem, 0.15 + 0.05 * bein, -0.38 - atem * 2], ar: [-0.05 + atem, 0.15 - 0.05 * bein, -0.44 - atem * 2], bl: [-0.13 - 0.12 * bein, 0.09 - 0.05 * bein, 0.18 + 0.2 * bein], br: [-0.01 + 0.12 * bein, 0.09 + 0.05 * bein, 0.18 - 0.2 * bein + 0.08], tief: 0.014 })
         : H({ rumpf: 0.1 + g * 0.24, dreh: -s * 0.3 * g, kopf: -0.06 - g * 0.12, tief: 0.02 + Math.abs(c) * 0.07 * g, kipp: s * 0.05 * g,
           bl: [-s * (0.4 + g * 0.68) - 0.2 * g, 0.02, Math.max(0.1, 0.35 + c * (0.45 + g * 1.0))], br: [s * (0.4 + g * 0.68) - 0.2 * g, 0.02, Math.max(0.1, 0.35 - c * (0.45 + g * 1.0))],
           al: [s * (0.4 + g * 0.72), 0.16, -0.5 - g * 1.05], ar: [-s * (0.4 + g * 0.72), 0.16, -0.5 - g * 1.05] });
@@ -206,6 +209,19 @@ export function heldBauen(a: Outfit, u: Uni | null) {
       ziel = H({ rumpf: 0.16 + fall * 0.22, kopf: 0.02 - fall * 0.2, al: [-0.35 + f, 1.0 + fall * 0.45, -0.45], ar: [-0.35 - f, 1.0 + fall * 0.45, -0.45], bl: [-0.85 + f * 0.6, 0.14, 0.95], br: [-0.25 - f * 0.6, 0.14, 0.85] });
     }
     if (w.salto > 0) { schnell = 28; ziel = H({ rumpf: 0.95, kopf: 0.35, al: [-1.15, 0.12, -1.35], ar: [-1.15, 0.12, -1.35], bl: [-2.05, 0.1, 2.2], br: [-1.95, 0.1, 2.1] }); }
+    if (w.trick) {
+      // Erst zusammenziehen, dann drehen, kurz vor dem Ende wieder lang werden: So sieht man, wann man landen kann.
+      const { art, t, seite } = w.trick;
+      const eng = Math.min(1, Math.sin(Math.min(1, t * 1.15) * Math.PI) * 1.5);
+      schnell = 30;
+      if (t < 0.9) {
+        if (art === 'salto') ziel = H({ rumpf: 0.35 + 0.75 * eng, kopf: 0.4 * eng, al: [-1.25, 0.14, -1.3], ar: [-1.25, 0.14, -1.3], bl: [-0.7 - 1.4 * eng, 0.12, 0.6 + 1.65 * eng], br: [-0.6 - 1.4 * eng, 0.12, 0.6 + 1.6 * eng] });
+        else if (art === 'rueck') ziel = H({ rumpf: -0.3 + 0.7 * eng, kopf: -0.45 + 0.4 * eng, al: [-2.7 + 1.5 * eng, 0.4 - 0.2 * eng, -0.25 - 0.8 * eng], ar: [-2.7 + 1.5 * eng, 0.4 - 0.2 * eng, -0.25 - 0.8 * eng], bl: [-0.35 - 1.5 * eng, 0.08, 0.7 + 1.3 * eng], br: [-0.2 - 1.45 * eng, 0.08, 0.5 + 1.4 * eng] });
+        else if (art === 'schraube') ziel = H({ rumpf: 0.02, kopf: 0, dreh: -seite * 0.35, al: [-0.12, 0.05, -0.3], ar: [-3.0, 0.1, -0.12], bl: [-0.12, 0.01, 0.2], br: [0.04, 0.01, 0.22] });
+        else if (art === 'cork') ziel = H({ rumpf: 0.3, kopf: -0.1, dreh: -seite * 0.5, al: [-1.3, 0.75, -1.1], ar: [0.55, 1.05, -0.9], bl: [-1.75, 0.3, 1.5], br: [0.25, 0.32, 1.35] });
+        else ziel = H({ rumpf: 0.62, kopf: -0.35, dreh: 0.45, al: [-0.95, 0.1, -0.12], ar: [-0.6, 2.35, -0.3], bl: [-1.95, 0.42, 1.95], br: [-1.5, 0.3, 2.15] });
+      }
+    }
     if (w.schlag > 0) {
       schnell = 34;
       const t = w.schlagArt;
@@ -246,6 +262,12 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     wurzel.quaternion.slerp(q0, erst ? 1 : 1 - Math.exp(-(h.modus === 'stange' ? 40 : 14) * dt));
     const um = w.salto > 0 ? w.salto : w.rolle > 0 ? w.rolle : w.ausweichen > 0 ? w.ausweichen / 0.45 : 0;
     huefte.rotation.set(um > 0 ? (1 - um) * Math.PI * 2 : 0, w.schlag > 0 && w.schlagArt === 3 ? (1 - w.schlag / 0.42) * Math.PI * 2 : 0, z.kipp);
+    if (w.trick) {
+      const { art, t, seite } = w.trick;
+      const e = Math.min(1, 0.3 * t + 0.7 * t * t * (3 - 2 * t)) * Math.PI * 2;
+      if (art === 'griff') huefte.rotation.set(-0.12 * Math.sin(t * Math.PI), -0.5 * Math.sin(t * Math.PI), 0.42 * Math.sin(t * Math.PI));
+      else huefte.quaternion.setFromAxisAngle(art === 'schraube' ? v2.set(0, -seite, 0) : art === 'cork' ? v2.set(0.8, -0.75 * seite, 0.35 * seite).normalize() : v2.set(art === 'rueck' ? -1 : 1, 0, 0), e);
+    }
     huefte.position.set(0, 0.965 - z.tief - ab, h.modus === 'wand' && h.vy < -1 ? 0.12 : 0);
     // Der tiefere Fuß steht wirklich auf dem Boden: Die Hüfte richtet sich nach den Beinen, nicht umgekehrt.
     if (h.modus === 'boden' && um === 0 && !h.rutscht) {

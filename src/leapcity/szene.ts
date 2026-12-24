@@ -90,7 +90,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   // --- Sammelsachen, Ringe, Wegweiser ---
   const sammel = sammelBauen(szene);
   const ringe = Array.from({ length: 4 }, (_, i) => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.TorusGeometry(6.6, i ? 0.13 : 0.24, 10, 56), hell(i ? '#ffd9a0' : '#ffb648', i ? 0.8 : 1.9, i ? 0.4 : 1))); if (!i) { const h = new THREE.Mesh(new THREE.TorusGeometry(6.6, 0.7, 8, 56), hell('#ff9a2a', 0.4, 0.25)); g.add(h); } g.visible = false; szene.add(g); return g; });
-  const saeule = (farbe: string) => { const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(farbe) } }, vertexShader: 'varying vec2 q; void main(){ q = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; uniform vec3 c; void main(){ gl_FragColor = vec4(c, pow(1. - q.y, 2.2) * .34); }' }); const s = new THREE.Group(); s.add(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 70, 20, 1, true).translate(0, 35, 0), m)); const r = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.09, 6, 40).rotateX(Math.PI / 2), hell(farbe, 1.5)); r.position.y = 0.15; s.add(r); s.visible = false; szene.add(s); return s; };
+  const saeule = (farbe: string) => { const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(farbe) } }, vertexShader: 'varying vec2 q; varying vec3 n, v; void main(){ q = uv; n = normalMatrix * normal; vec4 p = modelViewMatrix * vec4(position, 1.); v = p.xyz; gl_Position = projectionMatrix * p; }', fragmentShader: 'varying vec2 q; varying vec3 n, v; uniform vec3 c; void main(){ float k = abs(dot(normalize(n.xz), normalize(v.xz))); gl_FragColor = vec4(c, pow(1. - q.y, 2.6) * k * k * k * .3 * smoothstep(3., 9., -v.z)); }' }); const s = new THREE.Group(); s.add(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 70, 20, 1, true).translate(0, 35, 0), m)); const r = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.09, 6, 40).rotateX(Math.PI / 2), hell(farbe, 1.5)); r.position.y = 0.15; s.add(r); s.visible = false; szene.add(s); return s; };
   const saeulen = Array.from({ length: 5 }, () => saeule('#ffb648'));
   const lockend = Array.from({ length: 4 }, () => saeule('#6fe8ff'));
   /** Zielscheibe einer Sprungprobe: drei Ringe, die Mitte zählt am meisten. */
@@ -195,6 +195,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     if (b.umkleide) kamera.setViewOffset(kamera.aspect, 1, (kamera.aspect * (1 - b.umkleide.links)) / 2, (1 - b.umkleide.oben) / 2 - 0.02, kamera.aspect, 1); else if (gespraech) kamera.setViewOffset(kamera.aspect, 1, 0, 0.17 * gespraech, kamera.aspect, 1); else if (kamera.view?.enabled) kamera.clearViewOffset();
     kamera.updateProjectionMatrix();
     held.wurzel.visible = abstand > 0.9;
+    u.uHeld.value.set(h.x, h.y + 1.1, h.z);
 
     // --- Licht folgt dem Helden ---
     licht.folgen(h.x + Math.cos(b.gier) * 22, h.z + Math.sin(b.gier) * 22);

@@ -12,7 +12,7 @@ export type Muster = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 /** 0 Jeans, 1 Stoff, 2 Cargo, 3 Rad, 4 Downhill, 5 Karo. */
 export type Stoffart = 0 | 1 | 2 | 3 | 4 | 5;
 type Basis = { id: string; name: string; /** Taler; 0 = von Anfang an da. */ preis?: number; /** Zu gewinnen statt zu kaufen. */ fuer?: Gewinn; c1: string; c2: string };
-export type Gewinn = 'kapitel2' | 'kapitel5' | 'ende' | 'blatt15' | 'blatt30' | 'blatt50' | 'seiten' | 'sprung8' | 'sprungGold' | 'rennGold' | 'aussicht';
+export type Gewinn = 'kapitel2' | 'kapitel5' | 'ende' | 'blatt15' | 'blatt30' | 'blatt50' | 'seiten' | 'sprung8' | 'sprungGold' | 'rennGold' | 'aussicht' | 'kuer4';
 export type Stueck = Basis & ({ platz: 'oben'; schnitt: Schnitt; druck: Druck; muster: Muster } | { platz: 'hose'; schnitt: Hosenschnitt; stoff: Stoffart } | { platz: 'schuh'; hoch: boolean } | { platz: 'kopf'; schnitt: Kopfart } | { platz: 'ruck' });
 
 const oben = (id: string, name: string, schnitt: Schnitt, c1: string, c2: string, druck: Druck, muster: Muster, wie: number | Gewinn): Stueck => ({ platz: 'oben', id, name, schnitt, c1, c2, druck, muster, ...(typeof wie === 'number' ? { preis: wie } : { fuer: wie }) });
@@ -21,7 +21,7 @@ const schuh = (id: string, name: string, c1: string, c2: string, hoch: boolean, 
 const kopf = (id: string, name: string, schnitt: Kopfart, c1: string, c2: string, wie: number | Gewinn): Stueck => ({ platz: 'kopf', id, name, schnitt, c1, c2, ...(typeof wie === 'number' ? { preis: wie } : { fuer: wie }) });
 export const KLEIDER: readonly Stueck[] = [
   oben('o-tank', 'Sommertank', 'tank', '#efb9ac', '#a39b9c', '', 6, 0),
-  oben('o-tee', 'Oversize-Shirt', 'shirt', '#f1eee6', '#1d1f24', 'leap', 0, 0),
+  oben('o-tee', 'Oversize-Shirt', 'shirt', '#d9d5ca', '#1d1f24', 'leap', 0, 0),
   oben('o-blitz', 'Blitz-Shirt', 'shirt', '#23262d', '#ffd23f', 'blitz', 0, 80),
   oben('o-welle', 'Shirt Ilmwelle', 'shirt', '#3f7f94', '#f3ead6', 'welle', 0, 90),
   oben('o-ringel', 'Ringel-Longsleeve', 'longsleeve', '#e9e4d8', '#b3372e', '', 1, 110),
@@ -43,6 +43,7 @@ export const KLEIDER: readonly Stueck[] = [
   oben('o-ginkgo', 'Ginkgo-Hoodie', 'hoodie', '#3f6a45', '#f2d14c', 'ginkgo', 0, 'blatt15'),
   oben('o-gold', 'Goldblatt-Jacke', 'jacke', '#c9973a', '#2b2520', 'ginkgo', 5, 'blatt50'),
   oben('o-flieger', 'Shirt Freiflug', 'shirt', '#f28c38', '#ffffff', 'stern', 2, 'sprung8'),
+  oben('o-kuer', 'Kürmeister', 'longsleeve', '#f3efe6', '#7a3fd0', 'blitz', 3, 'kuer4'),
   oben('o-stern', 'Sternennacht', 'hoodie', '#1a2350', '#f7edb8', 'stern', 2, 'ende'),
   hose('h-denim', 'Jeansshorts', 'kurz', '#3b3d43', '#c9b48a', 0, 0),
   hose('h-weit', 'Baggy schwarz', 'weit', '#24262b', '#8a8d94', 1, 0),
@@ -82,7 +83,7 @@ export const KLEIDER: readonly Stueck[] = [
   { platz: 'ruck', id: 'r-gelb', name: 'Rucksack gelb', preis: 90, c1: '#e0a92e', c2: '#22252b' },
 ];
 export type Garderobe = Record<Platz, string>;
-export const GARDEROBE_NEU: Garderobe = { oben: 'o-tank', hose: 'h-denim', schuh: 's-weiss', kopf: 'k-cap', ruck: 'r-ohne' };
+export const GARDEROBE_NEU: Garderobe = { oben: 'o-tee', hose: 'h-weit', schuh: 's-weiss', kopf: 'k-cap', ruck: 'r-ohne' };
 export const PLAETZE_NAMEN: readonly (readonly [Platz, string])[] = [['oben', 'Oberteile'], ['hose', 'Hosen'], ['schuh', 'Schuhe'], ['kopf', 'Kopf'], ['ruck', 'Rucksäcke']];
 export const stueck = (id: string): Stueck | undefined => KLEIDER.find((q) => q.id === id);
 

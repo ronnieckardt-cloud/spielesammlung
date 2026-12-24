@@ -446,19 +446,20 @@ export function ausDemWasser(h: Held): Held {
   return heldAmStart({ x: 0, z: 10, modus: 'boden' });
 }
 /** Wo man landet, wenn man jetzt spränge oder schon fliegt: vorausgerechnet mit genau der Bewegung, die danach stattfindet. */
-export function landeOrt(h0: Held, e: Eingabe, k: Koennen): (P3 & { wand: boolean; nx: number; nz: number }) | null {
+export function landeOrt(h0: Held, e: Eingabe, k: Koennen): (P3 & { wand: boolean; nx: number; nz: number; /** Sekunden bis dahin. */ zeit: number }) | null {
   if (h0.modus === 'boden' ? h0.ladung < 0.12 : h0.modus !== 'luft' || h0.stampft) return null;
   const h = kopie(h0);
   if (h.modus === 'boden') h.gedrueckt = true;
   // In der Luft zählt nur, was ohne weiteren Tipp geschieht.
   else h.gedrueckt = false;
   let fertig: (P3 & { wand: boolean; nx: number; nz: number }) | null | undefined;
-  for (let i = 0; i < 420 && fertig === undefined; i++) {
+  let n = 0;
+  for (; n < 420 && fertig === undefined; n++) {
     schritt(h, { ...e, knopf: false, sturz: false }, k, (was) => {
       if (was === 'wand') fertig = { x: h.x - h.wand!.nx * (RADIUS - 0.06), y: h.y, z: h.z - h.wand!.nz * (RADIUS - 0.06), wand: true, nx: h.wand!.nx, nz: h.wand!.nz };
       else if (was === 'landung' || was === 'rolle' || was === 'gleiten' || was === 'feder' || was === 'dach') { const [nx, nz] = neigung(h.x, h.z, h.y); fertig = { x: h.x, y: h.y, z: h.z, wand: false, nx, nz }; }
       else if (was === 'wasser' || was === 'seil' || was === 'stange') fertig = null;
     });
   }
-  return fertig ?? null;
+  return fertig ? { ...fertig, zeit: n * SCHRITT } : null;
 }

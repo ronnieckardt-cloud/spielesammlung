@@ -83,8 +83,11 @@ export function dampfBauen(szene: THREE.Scene, quellen: readonly { x: number; y:
 
 /** Oktoberlaub, das um die Kamera herum zu Boden trudelt. */
 export function laubfallBauen(szene: THREE.Scene) {
-  const N = 90;
-  const g = new THREE.PlaneGeometry(0.11, 0.085, 2, 1); const p = g.attributes['position']!; for (let i = 0; i < p.count; i++) p.setZ(i, Math.abs(p.getX(i)) * 0.35);
+  const N = 70;
+  // Ein Blatt mit fünf Zipfeln, am Stiel leicht gefaltet
+  const rand = [[0, -0.05], [0.03, -0.02], [0.062, -0.024], [0.04, 0.008], [0.058, 0.036], [0.026, 0.03], [0, 0.068]] as const;
+  const punkte = [...rand, ...rand.slice(1, -1).reverse().map(([x, y]) => [-x, y] as const)];
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([[0, 0.005] as const, ...punkte].flatMap(([x, y]) => [x, y, Math.abs(x) * 0.4]), 3)); g.setIndex(punkte.flatMap((_, i) => [0, i + 1, ((i + 1) % punkte.length) + 1]));
   g.computeVertexNormals();
   const n = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), N);
   const c = ['#d9a92f', '#c9782a', '#b8562a', '#e0bf4a', '#9a7a30'];
@@ -92,7 +95,7 @@ export function laubfallBauen(szene: THREE.Scene) {
   n.frustumCulled = false; szene.add(n);
   const o = new THREE.Object3D();
   const um = (a: number, m: number, w: number) => ((((a - m + w / 2) % w) + w) % w) + m - w / 2;
-  return { stellen(k: THREE.Vector3, uhr: number, da: number) { n.visible = da > 0.4; if (!n.visible) return; for (let i = 0; i < N; i++) { const [a, b, d] = [(i * 0.618) % 1, (i * 0.381) % 1, (i * 0.137) % 1]; o.position.set(um(a * 34 + uhr * 0.55 + Math.sin(uhr * 1.1 + i) * 0.7, k.x, 34), um(b * 16 - uhr * (0.7 + d * 0.5), k.y, 16), um(d * 34 + Math.cos(uhr * 0.9 + i * 2) * 0.7, k.z, 34)); o.rotation.set(uhr * (1 + a) + i, uhr * 0.8 + i, Math.sin(uhr * 2 + i)); o.updateMatrix(); n.setMatrixAt(i, o.matrix); } n.instanceMatrix.needsUpdate = true; } };
+  return { stellen(k: THREE.Vector3, uhr: number, da: number) { n.visible = da > 0.4; if (!n.visible) return; for (let i = 0; i < N; i++) { const [a, b, d] = [(i * 0.618) % 1, (i * 0.381) % 1, (i * 0.137) % 1]; o.position.set(um(a * 34 + uhr * 0.55 + Math.sin(uhr * 1.1 + i) * 0.7, k.x, 34), um(b * 16 - uhr * (0.7 + d * 0.5), k.y, 16), um(d * 34 + Math.cos(uhr * 0.9 + i * 2) * 0.7, k.z, 34)); o.rotation.set(uhr * (1 + a) + i, uhr * 0.8 + i, Math.sin(uhr * 2 + i)); o.scale.setScalar(Math.max(0, Math.min(1, o.position.distanceTo(k) / 1.5 - 0.8))); o.updateMatrix(); n.setMatrixAt(i, o.matrix); } n.instanceMatrix.needsUpdate = true; } };
 }
 
 /** Wasserstrahlen der Marktbrunnen: Röhren in Wurfbahn, durch die ein Muster läuft. */
