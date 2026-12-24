@@ -13,12 +13,12 @@ float hn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix
 float gH, gRau; float fein(float f){ return 1. - smoothstep(.25, .8, fwidth(f)); } float strich(float d, float b){ float w = fwidth(d) + 1e-6; return 1. - smoothstep(b, b + w * 1.5, abs(d)); }
 float armU(vec3 p){ return (abs(p.x) - .178) * .70711 - (p.y - 1.45) * .70711; } float armM(vec3 p){ return -(abs(p.x) - .178) * .70711 - (p.y - 1.45) * .70711; }
 `;
-export function bauen(schluessel: string, u: Uni | null, eig: THREE.MeshStandardMaterialParameters, zusatz: Record<string, { value: unknown }>, kopf: string, farbe: string, rand: string, vertex = ''): THREE.MeshStandardMaterial {
+export function bauen(schluessel: string, u: Uni | null, eig: THREE.MeshStandardMaterialParameters, zusatz: Record<string, { value: unknown }>, kopf: string, farbe: string, rand: string, eckpunkt = '', eckpunktKopf = ''): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ envMapIntensity: 0.55, ...eig });
   m.customProgramCacheKey = () => `leap-${schluessel}-${rand.length}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, zusatz);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float ecke; varying vec3 vR; varying float vE; ${vertex ? 'uniform float uBlink;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvR = position; vE = ecke; ${vertex}`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float ecke; varying vec3 vR; varying float vE; ${eckpunktKopf}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvR = position; vE = ecke; ${eckpunkt}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${KOPF}${kopf}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat nah = 1. - smoothstep(3., 9., length(vViewPosition)); gH = 0.; gRau = roughness; vec3 fg = diffuseColor.rgb;\n{ ${farbe} }\ndiffuseColor.rgb = fg;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRau;')
@@ -30,45 +30,6 @@ export function bauen(schluessel: string, u: Uni | null, eig: THREE.MeshStandard
 }
 export const F = (f: string) => ({ value: new THREE.Color(f) });
 
-/** Haut mit Gesicht: Lippen, Brauen, Wimpern, Röte. Schatten kippen ins Rötliche, weil Licht durch Haut scheint. */
-export function hautStoff(u: Uni | null, haut: string, haar: string, o: { socke?: string; bart?: number; sprossen?: number; laecheln?: number; frau?: boolean; alter?: number } = {}) {
-  const blink = { value: 0 };
-  const m = bauen('haut', u, { color: haut, roughness: 0.5 }, { uHaar: F(haar), uSocke: F(o.socke ?? '#000000'), uHatS: { value: o.socke ? 1 : 0 }, laech: { value: o.laecheln ?? 1.2 }, uBart: { value: o.bart ?? 0 }, uSpr: { value: o.sprossen ?? 0 }, uFrau: { value: o.frau ? 1 : 0 }, uAlt: { value: o.alter ?? 0 }, uBlink: blink },
-    'uniform vec3 uHaar, uSocke; uniform float uHatS, laech, uBart, uSpr, uFrau, uAlt;', /* glsl */ `
-  vec3 p = vR - vec3(0., 1.688, .004); float x = abs(p.x); float vorn = smoothstep(.03, .06, p.z);
-  float fein = hn(vR * 900.) ; float grob = hn(vR * 95.);
-  fg *= .93 + .1 * grob; vec3 rot = fg * vec3(1.12, .74, .68);
-  float ro = .75 * exp(-(pow((x - .038) / .017, 2.) + pow((p.y + .034) / .017, 2.))) * vorn + .55 * exp(-(x*x / .00012 + pow((p.y + .034) / .011, 2.))) * vorn + .55 * smoothstep(.072, .08, x) * step(-.05, p.y) * step(p.y, .04) + .25 * exp(-pow((p.y + .103) / .012, 2.) - x*x/.0004) * vorn;
-  fg = mix(fg, rot, clamp(ro, 0., 1.));
-  // Hand: Knöchel und Nägel leicht rötlicher
-  if (p.y < -.24) { fg = mix(fg, rot, .35 * smoothstep(.45, .6, hn(vR * 60.))); }
-  if (vorn > 0. && p.y > -.13) {
-    // Lippen
-    float my = p.y + .067 - x*x*laech; float ende = smoothstep(.027, .012, x); float li = smoothstep(1.15, .82, abs(my + .0007) / (.0088 * (.3 + .7 * ende))) * smoothstep(.0275, .023, x) * step(.07, p.z);
-    vec3 lippe = fg * mix(vec3(.93, .6, .56), vec3(.9, .42, .42), uFrau); fg = mix(fg, lippe, li * .85); gRau = mix(gRau, .33, li); gH += li * sin(p.x * 3200.) * .000018 * nah;
-    fg *= 1. - .72 * smoothstep(.0016, .0002, abs(my - .0004)) * smoothstep(.0275, .02, x);
-    // Augen: Lidstrich, Wimpern, Lidschatten
-    vec2 e = vec2(x - .0315, p.y); float ue = clamp(1. - pow(e.x / .0152, 2.), 0., 1.); float n0 = e.x * .07; float ob = e.y - n0 - .0052 * ue, un = -(e.y - n0) - .0044 * ue; float beim = smoothstep(.0172, .0135, abs(e.x));
-    fg = mix(fg, vec3(.045, .028, .022), beim * smoothstep(.0021 + .0012 * uFrau, .0004, abs(ob - .0007)) * .92); fg = mix(fg, fg * vec3(.5, .33, .3), beim * smoothstep(.0014, .0002, abs(un - .0002)) * .75);
-    float hof = exp(-(e.x*e.x / .00026 + pow((p.y + .002) / .0115, 2.))); fg *= 1. - vec3(.13, .24, .22) * hof;
-    // Brauen aus einzelnen Härchen
-    float bx = (x - .0125) / .036; float by = p.y - (.0205 + .0062 * sin(clamp(bx, 0., 1.) * 2.4) - .004 * bx); float dicke = mix(.0043, .0014, smoothstep(.25, 1., bx)) * (1. - uFrau * .35) * smoothstep(-.04, .08, bx) * smoothstep(1.06, .92, bx);
-    float haer = hn(vec3((x * .8 + p.y * 1.7) * 900., (p.y - x * .5) * 190., 3.)); fg = mix(fg, uHaar * .7 * mix(vec3(1.), vec3(1.6), uAlt), smoothstep(1.1, .55, abs(by) / max(dicke, 1e-4)) * smoothstep(.28, .5, haer) * step(0., dicke - .0005) * .92);
-    // Sommersprossen
-    float sp = smoothstep(.76, .84, hn(vec3(p.xy * 420., 1.))) * exp(-(x*x / .0022 + pow((p.y + .018) / .02, 2.))); fg = mix(fg, fg * vec3(.72, .52, .42), sp * uSpr);
-  }
-  // Bartschatten
-  float ba = smoothstep(-.03, -.052, p.y + .25 * max(0., x - .05)) * smoothstep(-.02, .02, p.z) * step(-.16, p.y) * smoothstep(.003, .009, abs(p.y + .067)) ; fg = mix(fg, fg * .55 + uHaar * .22, ba * uBart * (.55 + .45 * hn(vR * 1500.)));
-  // Kopfhaut unter dem Haar
-  float an = smoothstep(.0, .012, p.y - (.066 - x * .25)) + smoothstep(.012, -.004, p.z) * smoothstep(-.05, -.03, p.y) * step(x, .0735); fg = mix(fg, uHaar * .6, clamp(an, 0., 1.) * .8 * step(-.06, p.y));
-  // Bein: rötliche Knie; Socke mit Rippen
-  if (vR.y < .9) { fg = mix(fg, rot, .3 * exp(-pow((vR.y - .505) / .035, 2.)) * step(0., vR.z)); float so = step(vR.y, .23) * uHatS; float rw = atan(x - .092, vR.z + .01); fg = mix(fg, uSocke * (.86 + .14 * sin(rw * 44.)), so); gH += so * sin(rw * 44.) * .0007 * max(nah, .2); gRau = mix(gRau, .95, so); }
-  fg *= mix(vec3(.5, .24, .19), vec3(1.), pow(vE, .85));
-  gH += (fein - .5) * .00006 * nah + (hn(vR * 260.) - .5) * .0001 * nah + uAlt * (hn(vec3(p.x * 60., p.y * 420., p.z * 60.)) - .5) * .0011 * nah;`,
-    'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .42, .28) * pow(kante, 2.5) * .22;',
-    /* glsl */ `if (uBlink > .001) { vec3 mi = vec3(sign(position.x) * .0315, 1.688, .0775); vec3 q = position - mi; float di = length(q); float gw = (1. - smoothstep(.0165, .0215, di)) * smoothstep(-.002, .002, q.y - q.x * sign(position.x) * .07 - .002) * smoothstep(.0145, .0075, q.y) * step(.0, q.z); float an = uBlink * gw * .66; transformed = mi + vec3(q.x, q.y * cos(an) - q.z * sin(an), q.y * sin(an) + q.z * cos(an)); }`);
-  return { m, blink };
-}
 /** Augapfel mit Iris, dunklem Rand, Pupille und dem Schatten des Oberlids. */
 export function augenStoff(iris: string) {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.06, envMapIntensity: 1.1 });

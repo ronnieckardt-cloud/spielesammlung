@@ -129,7 +129,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   const [plausch, setPlausch] = useState<Zeile | null>(null);
   const uiAlt = useRef('');
   const r = useRef({
-    held: heldAmStart(), uhr: { rest: 0 }, wagen: verkehrAmStart(), koerper: koerperAmStart(), lauf: null as Lauf | null, zeile: 0, antwort: null as Zeile | null, zeit: 0, tag: 0.05, regen: 0, dunkel: 0, sterne: 0,
+    held: heldAmStart(), uhr: { rest: 0 }, wagen: verkehrAmStart(), koerper: koerperAmStart(), lauf: null as Lauf | null, zeile: 0, antwort: null as Zeile | null, /** Was gerade gesagt wird und seit wann: So lange bewegt sich der Mund. */ satz: null as Zeile | PersonId | null, satzAb: 0, zeit: 0, tag: 0.05, regen: 0, dunkel: 0, sterne: 0,
     gier: 0, nick: -0.08, schau: 9, kopfNah: false, stick: { id: -1, x0: 0, y0: 0, x: 0, y: 0 }, /** Letzte Stellung des Sticks, und wann er und wann der Sprungknopf losgelassen wurden. */ gezielt: { x: 0, y: 0, wann: -1e9, los: 0 }, blick: { id: -1, x: 0, y: 0 }, knopf: false, knopfId: -1, /** Wann ÜBER und ROLLE zuletzt getippt wurden: Beides darf ein wenig zu früh kommen. */ ueberAb: -9, rolleAb: -9, hartGelandet: 0, hart: 0, salto: 0, rolle: 0, geladen: false,
     tasten: new Set<string>(), pad: PAD_AUS, ereignisNr: Math.floor(stand.ereignisse) + 1, ereignisIn: 45, zufall: null as Auftrag | null, zufallRest: 0, heute: stand.heute, heuteSeit: 0, marke: null as Ort | null, aua: 0, gefunden: new Set([...stand.blaetter, ...stand.seiten, ...stand.rad.kappen, ...stand.schaetze]), sperre: null as string | null, meldNr: 0,
     schlagAb: false, /** Wo Flo stand, als die Rauferei begann. */ vorRauf: null as Ort | null, bestFolge: 0, talerWeg: new Set<number>(), talerKette: 0, talerUhr: 0, bissen: null as Bissen | null, hand: 0, gesprochen: {} as Partial<Record<PersonId, number>>, plauschBei: null as PersonId | null, gekauft: {} as Passiert, schwung: 0, lande: null as ReturnType<typeof landeOrt>, landeBei: { x: 0, z: 0 }, kuer: KUER_LEER as Kuer, trickTaste: false, rollTaste: false, geste: null as Geste | null, gesteId: -1, gesteX: 0, gesteY: 0, lupe: 0, bildNr: 0, fehl: 0, glocke: -1, seite: 0, hoch: false, hochId: -1, aufzug: null as { q: Sektion; t: number } | null, zuFuss: false, winter: false,
@@ -342,7 +342,11 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       const nahDran = <T extends { o: Ort }>(q: T[], n: number, bis: number) => q.map((w) => ({ w, d: flach(w.o, r.held) })).filter((w) => w.d < bis).sort((x, y) => x.d - y.d).slice(0, n).map((w) => w.w);
       const frei = spieltRef.current && !l;
       const lockt = (rad: boolean) => nahDran(EXTRAS.filter((q) => q.rad === rad && q.sterne(sd) < 1).map((q) => ({ o: q.ort })), 2, 150);
+      const satz = redet && st?.art === 'reden' ? r.antwort ?? st.zeilen[Math.min(r.zeile, st.zeilen.length - 1)]! : r.plauschBei;
+      if (satz !== r.satz) { r.satz = satz; r.satzAb = r.zeit; }
+      const spricht = !satz ? null : typeof satz === 'string' ? (r.zeit - r.satzAb < 3.5 ? satz : null) : r.zeit - r.satzAb < 0.6 + satz.text.length * 0.055 ? satz.wer : null;
       const b: Bild = {
+        spricht,
         held, zusatz: { hart: r.hart, traegt: l?.traegt != null, aua: r.aua, salto: r.salto, rolle: r.rolle, trick: haken?.trick ?? r.kuer.trick, rauf: l?.kampf && offen(l.kampf) > 0 && jetzt?.art === 'rauferei' ? { schlag: Math.min(1, l.kampf.schlag / (WAFFEN[sd.waffe].dauer * (l.kampf.griff === 3 ? 1.4 : 1))), griff: l.kampf.griff, ding: sd.waffe !== 'faust' } : null }, waffe: sd.waffe, wagen: r.wagen, koerper: r.koerper, uhr: haken?.uhr !== undefined ? haken.uhr + r.zeit : r.zeit, tag: r.tag, regen: r.regen, dunkel: r.dunkel, winter: haken?.winter ?? r.winter,
         lauf: l, korb: haken?.korb ?? (r.aufzug ? { x: held.x, y: held.y, z: held.z } : null), naechster: kapitel(sd, !!r.held.rad) ?? null, ziele: spieltRef.current ? (l ? zielOrte(l) : ziele().slice(0, 1)).map((q) => durchDieTuer(r.held, q)) : [], angebote: frei && r.held.rad ? [...nahDran([...SEKTIONEN, ...LINIEN].map((q) => ({ o: q.start })), 2, 260), ...nahDran(RADRENNEN.map((q) => ({ o: q.start })), 1, 320), ...nahDran(RADSHOWS.map((q) => ({ o: q.ort })), 1, 160), ...lockt(true)].map((q) => q.o).slice(0, r.marke ? 4 : 5).concat(r.marke ? [r.marke] : []) : frei ? [...nahDran(RENNEN.map((q) => ({ o: q.start })), 2, 320), ...nahDran(SPRUENGE.map((q) => ({ o: q.von })), 1, 110), ...nahDran(KUEREN.map((q) => ({ o: q.ort })), 1, 160), ...lockt(false)].map((q) => q.o).slice(0, r.marke ? 4 : 5).concat(r.marke ? [r.marke] : []) : [],
         spruenge: frei && !r.held.rad ? nahDran(SPRUENGE.map((q) => ({ o: q.von, q })), 2, 60).map((w) => w.q) : [], gefunden: r.gefunden, talerWeg: r.talerWeg, lande: SCHWEREN[sd.schwer].ring ? lande : null, gier: r.gier, nick: r.nick, dt: Math.max(0.001, dt), menue: !spieltRef.current || umkleide, umkleide: umkleide ? (c!.clientWidth > c!.clientHeight ? { oben: 1, links: 0.46, kopf: haken?.kopf ?? (r.kopfNah && tafelRef.current === 'kleider') } : { oben: 1 - Math.min(0.56, 480 / c!.clientHeight), links: 1, kopf: haken?.kopf ?? (r.kopfNah && tafelRef.current === 'kleider') }) : null, partner: gegen,
@@ -510,7 +514,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       passiert.offen = r.kuer.teile.length > 0 || r.kuer.trick !== null;
       if (r.kuer.trick) r.salto = 0;
       r.salto = r.held.modus === 'luft' ? Math.max(0, r.salto - dt / 0.5) : 0;
-      r.rolle = Math.max(0, r.rolle - dt / 0.42);
+      r.rolle = Math.max(0, r.rolle - dt / 0.72);
       if (r.held.rad) { const w = r.held.rad; if (r.held.modus === 'boden') passiert.radeln = Math.hypot(r.held.x - vor.x, r.held.z - vor.z); if (w.hochZeit > 0) passiert.wheelie = dt; }
       if (r.held.ladung > 0.1 && !r.geladen && !rad) ton('laden');
       r.geladen = r.held.ladung > 0.1;

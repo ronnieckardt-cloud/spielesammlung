@@ -29,7 +29,7 @@ export { leuteBestellen } from './leute3d';
 export type Bild = {
   held: Held; zusatz: Zusatz; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number; /** Schnee liegt, die Lichter hängen. */ winter: boolean;
   lauf: Lauf | null; /** Der nächste Teil der Geschichte: Wer ihn erzählt, steht schon da. */ naechster: Auftrag | null; ziele: Ort[]; /** Blätter und Seiten, die schon gefunden sind. */ gefunden: ReadonlySet<string>; talerWeg: ReadonlySet<number>;
-  waffe: WaffeId; gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number; /** Beim Aussuchen der Kappe rückt das Gesicht heran. */ kopf?: boolean } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | null;
+  /** Wer gerade etwas sagt. */ spricht: string | null; waffe: WaffeId; gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number; /** Beim Aussuchen der Kappe rückt das Gesicht heran. */ kopf?: boolean } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | null;
 };
 /** Was ein Gegner gerade tut, als Haltung. */
 /** Was so groß ist, dass Flo es mit beiden Händen vor sich trägt. */
@@ -217,7 +217,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     const v3 = tempo(h);
     // Flo lacht, wenn etwas gelingt, in der Umkleide und zwischendurch im Gespräch.
     freude = Math.max(0, freude - dt);
-    const zusatz = { ...b.zusatz, lacht: b.menue ? b.uhr % 9 > 3 : b.partner ? b.uhr % 7 < 2.8 : freude > 0 };
+    const zusatz = { ...b.zusatz, redet: b.spricht === 'Flo', lacht: b.menue ? b.uhr % 9 > 3 : b.partner ? b.uhr % 7 < 2.8 : freude > 0 };
     stadt.jahreszeit(b.winter);
     const { nacht } = licht.stellen(b);
     laterne.intensity = nacht * 14;
@@ -333,7 +333,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       else auftritte.push(dran ? { id: 'Dachdecker', nr: i, redet: false, ablauf: 'huckepack', blick: h.blick, ort: { x: h.x - c * 0.26, y: h.y + 0.02, z: h.z - s2 * 0.26 } } : { id: 'Dachdecker', nr: i, redet: false, ablauf: 'winkt', ort: q });
     });
     const voll = (b.regen > 0.5 ? 0.55 : nacht > 0.8 ? 0.65 : 1) * [0.4, 0.6, 0.85, 1][stufe]!;
-    leben.stellen(h, kamera.position, k0, b.wagen, b.uhr, dt, voll, auftritte, b.partner ? [h, b.partner] : b.umkleide ? [h] : []);
+    leben.stellen(h, kamera.position, k0, b.wagen, b.uhr, dt, voll, auftritte, b.partner ? [h, b.partner] : b.umkleide ? [h] : [], b.spricht);
     sammel.stellen({ blaetter: BLAETTER, seiten: (globalThis as { __leapKamera?: object }).__leapKamera ? [] : SEITEN, taler: TALER, kappen: h.rad ? KAPPEN : [] }, h, kamera.position, b.uhr, b.gefunden, b.talerWeg, b.menue);
     rollend.forEach((n, i) => { let k = 0; for (const q of b.koerper) if (q.art === sorten[i] && k < 24 && Math.abs(q.x - h.x) < 130 && Math.abs(q.z - h.z) < 130) { obj.position.set(q.x, q.y, q.z); obj.quaternion.setFromAxisAngle(achse.set(0, 1, 0), Math.atan2(q.rz, -q.rx)); const l = Math.hypot(q.rx, q.rz); if (l > 0.01) obj.quaternion.premultiply(dq.setFromAxisAngle(achse.set(q.rz / l, 0, -q.rx / l), q.dreh)); obj.scale.setScalar(1); obj.updateMatrix(); n.setMatrixAt(k++, obj.matrix); } n.count = k; n.instanceMatrix.needsUpdate = true; });
     obj.quaternion.identity();

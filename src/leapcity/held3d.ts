@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { AUGE, FLO, GELENK as G, KNOCHEN, KURZHOSE, type Leib } from './anatomie';
 import type { Held } from './bewegung';
-import { laeufer, auflegen } from './aufnahme';
+import { auflegen, laeufer, springer } from './aufnahme';
 import { figurLage } from './figurlage';
 import type { TrickArt } from './tricks';
 import { Form } from './form3d';
-import { floAugen, floHaar, floHaut } from './flo3d';
+import { floAugen, floHaar } from './flo3d';
+import { floGesicht } from './gesicht3d';
 import { haarStoff, hosenStoff, hutStoff, oberStoff, ruckStoff, schuhStoff } from './kleidung3d';
 import { felder, netzAus, teilNetz, type Teil } from './mensch3d';
 import { naehen } from './werkstatt';
@@ -29,7 +30,7 @@ type Haltung = { rumpf: number; dreh: number; kopf: number; al: D3; ar: D3; bl: 
 const H = (o: Partial<Haltung>): Haltung => ({ rumpf: 0, dreh: 0, kopf: 0, al: [0, 0.14, -0.2], ar: [0, 0.14, -0.2], bl: [0, 0.05, 0.05], br: [0, 0.05, 0.05], tief: 0, kipp: 0, ...o });
 const FELDER = ['rumpf', 'dreh', 'kopf', 'tief', 'kipp'] as const;
 const GLIEDER = ['al', 'ar', 'bl', 'br'] as const;
-export type Zusatz = { traegt: boolean; aua: number; /** Tief eingeknickt nach einer harten Landung, 1 bis 0. */ hart?: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null; /** Auf dem Rad: wo Hände, Füße und Hüfte hingehören. */ sitz?: Radsitz | null; /** Offenes Lachen statt Lächeln: im Gespräch, beim Feiern, in der Umkleide. */ lacht?: boolean; /** Mitten in einer Rauferei: Rest des Schlags von 1 bis 0, der wievielte der Folge, und ob er etwas in der Hand hält. */ rauf?: { schlag: number; griff: number; ding: boolean } | null };
+export type Zusatz = { traegt: boolean; aua: number; /** Tief eingeknickt nach einer harten Landung, 1 bis 0. */ hart?: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null; /** Auf dem Rad: wo Hände, Füße und Hüfte hingehören. */ sitz?: Radsitz | null; /** Offenes Lachen statt Lächeln: im Gespräch, beim Feiern, in der Umkleide. */ lacht?: boolean; /** Spricht gerade: Der Mund bewegt sich. */ redet?: boolean; /** Mitten in einer Rauferei: Rest des Schlags von 1 bis 0, der wievielte der Folge, und ob er etwas in der Hand hält. */ rauf?: { schlag: number; griff: number; ding: boolean } | null };
 const HAUTTON = '#e4b498';
 const HAAR = '#6d5340';
 /** Größe der Figur und des Kopfes gegenüber dem erwachsenen Grundmaß: Kinder haben verhältnismäßig große Köpfe. */
@@ -37,13 +38,13 @@ const GROESSE = 0.86;
 const KOPF = 1.215;
 /** Schmale Schultern: Um so viel rücken die Arme nach innen. */
 const SCHMAL = 0.03;
-const FEIN: Record<Teil, number> = { kopf: 0.0042, lach: 0.0042, hand: 0.0046, oben: 0.0085, unten: 0.0085, bein: 0.008, schuh: 0.0052, haar: 0.0045, hut: 0.003, ruck: 0.0078 };
+const FEIN: Record<Teil, number> = { kopf: 0.0042, hand: 0.0046, oben: 0.0085, unten: 0.0085, bein: 0.008, schuh: 0.0052, haar: 0.0045, hut: 0.003, ruck: 0.0078 };
 /** Beim Spielen ist der Kopf keine sechzig Bildpunkte groß: Dort genügt ein gröberes Netz, das feine gibt es im Gespräch und in der Umkleide. */
-const GROB = { kopf: 0.0075, hut: 0.0055 } as const;
+const GROB = { kopf: 0.0092, hut: 0.0055 } as const;
 /** Fertige Netze: Ein Kleiderwechsel oder ein zweiter Besuch rechnet nichts noch einmal. */
 const NETZE = new Map<string, THREE.BufferGeometry>();
 const leibVon = (o: Outfit): Leib => ({ ...FLO, oben: o.oben, unten: o.unten });
-const kennung = (teil: Teil, o: Outfit) => teil === 'hut' ? `hut-${o.kopf}` : teil === 'oben' || teil === 'hand' || teil === 'ruck' ? `${teil}-${o.oben}` : teil === 'unten' ? `unten-${o.unten}` : teil === 'schuh' ? `schuh-${o.hoch}` : teil === 'kopf' || teil === 'lach' ? `${teil}-${o.kopf === 'haar' ? 'frei' : o.kopf === 'kapuze' ? 'kapuze' : 'hut'}` : teil;
+const kennung = (teil: Teil, o: Outfit) => teil === 'hut' ? `hut-${o.kopf}` : teil === 'oben' || teil === 'hand' || teil === 'ruck' ? `${teil}-${o.oben}` : teil === 'unten' ? `unten-${o.unten}` : teil === 'schuh' ? `schuh-${o.hoch}` : teil === 'kopf' ? `${teil}-${o.kopf === 'haar' ? 'frei' : o.kopf === 'kapuze' ? 'kapuze' : 'hut'}` : teil;
 const wuensche = (o: Outfit) => ({ feder: true, hoch: o.hoch, ruck: !!o.rucksack, ...(o.kopf === 'haar' ? {} : { hut: o.kopf }) });
 /** So weit vom Handgelenk sitzen die drei Gelenke eines Fingers. */
 const FINGER = [0.086, 0.127, 0.152] as const;
@@ -73,7 +74,7 @@ function netzVon(teil: Teil, o: Outfit, grob = 0): THREE.BufferGeometry {
   return g;
 }
 /** Welche Teile ein Outfit zeigt. */
-const teileVon = (o: Outfit): Teil[] => ['kopf', 'lach', 'hand', 'oben', 'unten', 'schuh', ...(KURZHOSE.has(o.unten) ? ['bein' as const] : []), ...(o.rucksack ? ['ruck' as const] : []), ...(o.kopf === 'haar' ? ['haar' as const] : ['hut' as const])];
+const teileVon = (o: Outfit): Teil[] => ['kopf', 'hand', 'oben', 'unten', 'schuh', ...(KURZHOSE.has(o.unten) ? ['bein' as const] : []), ...(o.rucksack ? ['ruck' as const] : []), ...(o.kopf === 'haar' ? ['haar' as const] : ['hut' as const])];
 /** Lässt die fehlenden Netze nebenher rechnen, damit weder der Ladebildschirm noch die Umkleide einfriert. */
 export async function heldVorbereiten(o: Outfit): Promise<void> {
   const leib = leibVon(o);
@@ -111,11 +112,10 @@ export function heldBauen(a: Outfit, u: Uni | null) {
   const haut = (teil: Teil, m: THREE.MeshStandardMaterial) => { const n = new THREE.SkinnedMesh(teil === 'hand' ? fingern(netzVon(teil, a)) : netzVon(teil, a), merken(m)); n.bind(skelett, new THREE.Matrix4()); n.frustumCulled = false; n.castShadow = true; n.receiveShadow = true; wurzel.add(n); stoffe.push(m); return n; };
 
   const blink = { value: 0 };
-  const [ernst, froh] = [floHaut(u, HAUTTON, HAAR, 0, blink, a.kopf === 'haar'), floHaut(u, HAUTTON, HAAR, 1, blink, a.kopf === 'haar')];
+  const ernst = floGesicht(u, HAUTTON, HAAR, a.kopf === 'haar');
   const teile = teileVon(a);
   for (const t of ['hand', 'bein'] as const) if (teile.includes(t)) haut(t, ernst);
-  const [laecheln, lachen] = [haut('kopf', ernst), haut('lach', froh)];
-  lachen.visible = false;
+  const antlitz = haut('kopf', ernst);
   haut('oben', oberStoff(u, a.c1, a.c2, { hoodie: 0, jacke: 1, shirt: 3, tank: 6, longsleeve: 7, trikot: 8, jersey: 9 }[a.oben], { druck: a.druck, muster: a.muster }));
   haut('unten', hosenStoff(u, a.hose, a.stoff, a.hose2, { weit: 0.036, hose: 0.062, eng: 0.095, kurz: 0.535, radhose: 0.585, downhill: 0.1 }[a.unten]));
   haut('schuh', schuhStoff(u, a.schuh, a.sohle, true, a.hoch));
@@ -125,9 +125,9 @@ export function heldBauen(a: Outfit, u: Uni | null) {
   { const s = floHaar(HAAR, a.kopf !== 'haar'); s.geo.translate(0, -G.kopf, 0); netz(s.geo, merken(s.stoff), kopf); }
   /** Nah an der Kamera das feine Netz, sonst das grobe. Von weitem sieht man kein Lachen, dort bleibt es beim Lächeln. */
   let nahDran = true;
-  const fein = (an2: boolean) => { if (an2 === nahDran) return; nahDran = an2; laecheln.geometry = netzVon('kopf', a, an2 ? 0 : GROB.kopf); if (hut) hut.geometry = netzVon('hut', a, an2 ? 0 : GROB.hut); };
+  const fein = (an2: boolean) => { if (an2 === nahDran) return; nahDran = an2; antlitz.geometry = netzVon('kopf', a, an2 ? 0 : GROB.kopf); if (hut) hut.geometry = netzVon('hut', a, an2 ? 0 : GROB.hut); };
   // Augen
-  const augen = [-1, 1].map((s) => { const g = new THREE.SphereGeometry(AUGE.r, 24, 18); g.setAttribute('blick', g.attributes['position']!.clone()); const n = netz(g, merken(floAugen('#4a2f1c')), gelenk(kopf, s * AUGE.x, AUGE.y - G.kopf, AUGE.z)); n.castShadow = false; return n.parent!; });
+  const augen = [-1, 1].map((s) => { const g = new THREE.SphereGeometry(((antlitz.geometry.userData['augeR'] as number | undefined) ?? AUGE.r) * 0.975, 24, 18); g.setAttribute('blick', g.attributes['position']!.clone()); const n = netz(g, merken(floAugen('#4a2f1c')), gelenk(kopf, s * AUGE.x, AUGE.y - G.kopf, AUGE.z)); n.castShadow = false; return n.parent!; });
 
   // --- Kleinteile, die starr mitgehen ---
   const bunt = merken(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, envMapIntensity: 0.7 }));
@@ -178,7 +178,9 @@ export function heldBauen(a: Outfit, u: Uni | null) {
   // --- Bewegen ---
   let z = H({});
   /** Laufen und Stehen nach echten Aufnahmen; `echt` blendet zwischen ihnen und den gerechneten Haltungen. */
-  const gang = laeufer();
+  const gang = laeufer(); const flug = springer();
+  /** Mal springt und rollt er über links, mal über rechts. */
+  let andersherum = false; let warLuft = false; let warRolle = false; let luft = 0; let rollt = 0;
   let echt = 0; let echtArme = 0; let tempo = 0;
   let phase = 0;
   /** Abstand der Figur vom gerechneten Punkt, geglättet: an der Rinne und auf steilen Dächern. */
@@ -276,15 +278,22 @@ export function heldBauen(a: Outfit, u: Uni | null) {
   }
   let sass = false;
   /** Der Wechsel des Gesichts versteckt sich hinter einem Lidschlag. */
-  let froehlich = 0;
-  const miene = (lacht: boolean, dt: number) => { froehlich = Math.max(0, Math.min(1, froehlich + (lacht ? dt : -dt) / 0.22)); const f = froehlich > 0.5 && nahDran; if (lachen.visible !== f) { lachen.visible = f; laecheln.visible = !f; } if (froehlich > 0 && froehlich < 1) blink.value = Math.max(blink.value, Math.sin(froehlich * Math.PI)); };
+  let froehlich = 0; let mund = 0;
+  /** Mienen auf dem Netz: Lidschlag, Lachen, Reden, gehobene Brauen. Alles gleitet, nichts springt. */
+  const miene = (lacht: boolean, redet: boolean, dt: number, uhr: number) => {
+    froehlich += ((lacht ? 1 : 0) - froehlich) * (1 - Math.exp(-9 * dt)); mund += ((redet ? 1 : 0) - mund) * (1 - Math.exp(-14 * dt));
+    const m2 = antlitz.morphTargetInfluences; if (!m2) return;
+    // Silben: mal weiter, mal schmaler, dazwischen kurz geschlossen
+    const silbe = Math.max(0, Math.sin(uhr * 17) * 0.55 + Math.sin(uhr * 10.3 + 1) * 0.35 + 0.25);
+    m2[0] = Math.min(1, blink.value * (1 - froehlich * 0.25)); m2[1] = froehlich; m2[2] = mund * silbe * (1 - froehlich * 0.5); m2[3] = 0.12 + 0.35 * froehlich + mund * 0.3 * Math.max(0, Math.sin(uhr * 2.1));
+  };
   let faust = 0.1;
   function stellen(h: Held, w: Zusatz, dt: number, uhr: number): void {
     if (w.sitz) {
       sitzen(w.sitz, h, uhr);
       sass = true; erst = true; nahe.grip.visible = false;
-      blink.value = (uhr + Math.sin(uhr * 0.31) * 0.8) % 3.7 < 0.16 ? 0.8 : 0;
-      miene(!!w.lacht, dt);
+      blink.value = (uhr + Math.sin(uhr * 0.31) * 0.8) % 3.7 < 0.16 ? 1 : 0;
+      miene(!!w.lacht, !!w.redet, dt, uhr);
       sohle.emissiveIntensity = 0.25 + Math.max(0, h.ladung) * 2.6;
       if (w.aua > 0 || rot) { rot = w.aua > 0; for (const m2 of stoffe) m2.emissive.setRGB(w.aua * 0.4, w.aua * 0.05, 0); }
       return;
@@ -469,7 +478,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     m.makeBasis(v3, v0, v1);
     q0.setFromRotationMatrix(m);
     wurzel.quaternion.slerp(q0, erst ? 1 : 1 - Math.exp(-(h.modus === 'stange' ? 40 : 14) * dt));
-    const um = w.salto > 0 ? w.salto : w.rolle > 0 ? w.rolle : 0;
+    const um = w.salto > 0 ? w.salto : 0;
     huefte.rotation.set(um > 0 ? (1 - um) * Math.PI * 2 : 0, w.rauf && w.rauf.griff === 3 && w.rauf.schlag > 0 ? (1 - w.rauf.schlag) * Math.PI * 2 : 0, z.kipp + rolle);
     if (w.trick) {
       const { art, t, seite } = w.trick;
@@ -482,7 +491,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     }
     huefte.position.set(0, 0.965 - z.tief - ab, (h.modus === 'wand' && (h.vy < -1 || h.dauer > 0.5)) || (h.modus === 'kante' && h.kante!.zieht <= 0) || (steil && h.modus === 'boden') ? 0.12 : 0);
     // Der tiefere Fuß steht wirklich auf dem Boden: Die Hüfte richtet sich nach den Beinen, nicht umgekehrt.
-    if (h.modus === 'boden' && um === 0 && !h.rutscht && !steil) {
+    if (h.modus === 'boden' && um === 0 && w.rolle <= 0 && !h.rutscht && !steil) {
       const unten = ([z.bl, z.br] as const).map((b, i) => { const [k1, k2] = [b[0], b[0] + b[2]]; const f = k2 + fussWinkel(b, vh, i ? -1 : 1); const y = G.beinY - G.huefte - G.oberschenkel * Math.cos(k1) - G.unterschenkel * Math.cos(k2); return Math.min(y - 0.09 * Math.cos(f) + 0.062 * Math.sin(f), y - 0.09 * Math.cos(f) - 0.15 * Math.sin(f)); });
       const hopp = vh > 3 ? Math.min(1, (vh - 3) / 9) * 0.075 * Math.max(0, Math.sin(phase * 2 + 0.9)) : 0;
       huefte.position.y = mische(huefte.position.y, -Math.min(unten[0]!, unten[1]!) + hopp, h.dauer < 0.15 ? 0.5 : 1);
@@ -498,12 +507,21 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     br.o.rotation.set(z.br[0], 0, -z.br[1], 'ZXY'); br.u.rotation.x = z.br[2];
     for (const [q, b, i] of [[bl, z.bl, 1], [br, z.br, -1]] as const) q.f.rotation.set(h.modus === 'boden' || h.modus === 'wand' ? fussWinkel(b, vh, i) : 0.42, 0, 0);
     {
-      const frei = h.modus === 'boden' && um === 0 && !w.trick && !w.rauf && !steil && !h.rutscht && !(h.schmal && vh < 7) && h.satz <= 0.1;
+      const frei = h.modus === 'boden' && um === 0 && w.rolle <= 0 && !w.trick && !w.rauf && !steil && !h.rutscht && !(h.schmal && vh < 7) && h.satz <= 0.1;
       const feder = Math.max(1 - h.dauer / 0.24, Math.min(1, (w.hart ?? 0) * 2.2), Math.min(1, lad * 6));
       const soll = frei ? 1 - Math.max(0, Math.min(1, feder)) : 0;
       const g3 = erst ? 1 : 1 - Math.exp(-(soll > echt ? 14 : 26) * dt);
       echt += (soll - echt) * g3; echtArme += ((w.traegt ? 0 : soll) - echtArme) * g3; tempo += (vh - tempo) * (erst ? 1 : 1 - Math.exp(-12 * dt));
-      if (echt > 0.004) auflegen({ huefte, brust, kopf, al, ar, bl, br }, gang.bild(tempo, dt, uhr), echt, echtArme);
+      const koerper = { huefte, brust, kopf, al, ar, bl, br };
+      if (echt > 0.004) auflegen(koerper, gang.bild(tempo, dt, uhr), echt, echtArme);
+      // Im Sprung und beim Abrollen: Aufnahmen, die nicht umlaufen. Tricks, Saltos und tiefe Stürze bleiben gerechnet.
+      const inLuft = h.modus === 'luft' && um === 0 && !w.trick; const inRolle = w.rolle > 0 && h.modus === 'boden';
+      if ((inLuft && !warLuft) || (inRolle && !warRolle)) andersherum = !andersherum;
+      if (inLuft && !warLuft) luft = Math.max(luft, erst ? 1 : 0); warLuft = inLuft; warRolle = inRolle;
+      const sollLuft = inLuft ? 0.92 * (1 - THREE.MathUtils.smoothstep(-h.vy, 17, 26)) : 0;
+      luft += (sollLuft - luft) * (erst ? 1 : 1 - Math.exp(-(sollLuft > luft ? 16 : 24) * dt)); rollt += ((inRolle ? 1 : 0) - rollt) * (erst ? 1 : 1 - Math.exp(-(inRolle ? 30 : 12) * dt));
+      if (luft > 0.004) { const b = flug.sprung(h.vy, vh, andersherum); const y = huefte.position.y; const [x0, z0] = [huefte.position.x, huefte.position.z]; auflegen(koerper, b, luft, w.traegt ? 0 : luft); huefte.position.set(x0, y, z0); }
+      if (rollt > 0.004 && inRolle) auflegen(koerper, flug.rolle(1 - w.rolle, andersherum), rollt, rollt);
     }
     wurzel.updateMatrixWorld(true);
     inv.copy(wurzel.matrixWorld).invert();
@@ -516,7 +534,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     // Augen: kleine Sprünge, dazu alle paar Sekunden ein Lidschlag
     const bl0 = (uhr + Math.sin(uhr * 0.31) * 0.8) % 3.7;
     blink.value = bl0 < 0.16 ? Math.sin((bl0 / 0.16) * Math.PI) : h.modus === 'luft' && h.vy < -25 ? 0.35 : 0;
-    miene(!!w.lacht, dt);
+    miene(!!w.lacht, !!w.redet, dt, uhr);
     const [bx, by] = [Math.sin(Math.floor(uhr * 0.9) * 12.9) * 0.16, Math.sin(Math.floor(uhr * 0.9) * 7.7) * 0.07];
     for (const q of augen) q.rotation.set(q.rotation.x + (by - q.rotation.x) * 0.4, q.rotation.y + (bx - q.rotation.y) * 0.4, 0);
     // Im Lauf ballen sich die Hände halb, an Seil und Kante greifen sie zu.

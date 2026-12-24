@@ -3,7 +3,7 @@ import type { PersonId } from './personen';
 
 /** Wer durch Weimar läuft — rein: Körperbau, Kleidung, Farben. Einwohner gibt es je Bauart in vielen Farben, Namen haben nur wenige. */
 /** Kostüme, die der Stoff malt: 1 Goethe, 2 Schiller, 3 Herzogin, 4 Liszt, 5 Schürze, 6 offener Kittel, 7 Bomberjacke mit Hosenträgern, 8 Trainingsanzug, 9 Polizeijacke. */
-export type Kostuem = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type Kostuem = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type Farben = { haut: string; oben: string; unten: string; schuh: string; haar: string; hut: string; ruck: string; zwei: string; muster: number };
 export type Typ = { id: string; leib: Leib; groesse: number; kopf?: number; hut?: 'kappe' | 'muetze' | 'fischer'; ruck?: true; kost: Kostuem; farben: readonly Farben[]; extras?: Extra[] };
 /** Kleinigkeiten, die an einem Knochen hängen. */
@@ -38,7 +38,7 @@ const trupp = (n: number, saat: number, fest: Partial<Farben>, wechsel: Partial<
 export const GANOVEN: Readonly<Record<GanoveId, Typ>> = {
   glatze: { id: 'glatze', leib: L({ breit: 1.26, bauch: 0.25, oben: 'jacke', unten: 'eng', haar: 'glatze', nase: 0.4, kinn: 0.7, saat: 51 }), groesse: 1.05, kost: 7, farben: trupp(4, 21, { unten: '#54708f', schuh: '#3a1512', zwei: '#d9702a' }, { oben: ['#2f3a2c', '#1d1f24', '#4a2028', '#2c3646'] }) },
   punk: { id: 'punk', leib: L({ breit: 0.94, oben: 'jacke', unten: 'eng', haar: 'glatze', nase: 0.2, saat: 52 }), groesse: 1.02, kost: 0, farben: trupp(4, 22, { schuh: '#17181b' }, { oben: ['#1b1c20', '#2a2226', '#23282e', '#1b1c20'], unten: ['#8e2f3a', '#25282d', '#3f6a4a', '#4a4654'], haar: ['#38d66b', '#ff4fa0', '#ffb52e', '#4aa8ff'], zwei: ['#d8dcd8', '#e2c03c', '#d8dcd8', '#c8452e'] }), extras: ['iro'] },
-  autonom: { id: 'autonom', leib: L({ breit: 0.98, oben: 'hoodie', unten: 'weit', haar: 'kurz', saat: 53 }), groesse: 1.03, hut: 'muetze', ruck: true, kost: 0, farben: trupp(4, 23, { oben: '#17181b', unten: '#1c1d21', schuh: '#111214', hut: '#141518', ruck: '#26282d', zwei: '#2a2c31' }), extras: ['maske'] },
+  autonom: { id: 'autonom', leib: L({ breit: 0.98, oben: 'hoodie', unten: 'weit', haar: 'kurz', saat: 53 }), groesse: 1.03, hut: 'muetze', ruck: true, kost: 10, farben: trupp(4, 23, { oben: '#17181b', unten: '#1c1d21', schuh: '#111214', hut: '#141518', ruck: '#26282d', zwei: '#2a2c31' }), extras: ['maske'] },
   gangster: { id: 'gangster', leib: L({ breit: 1.04, oben: 'longsleeve', unten: 'hose', haar: 'kurz', kinn: 0.3, saat: 54 }), groesse: 1.03, hut: 'kappe', kost: 8, farben: trupp(5, 24, { schuh: '#eceae4', zwei: '#f2efe6' }, { oben: ['#1f2a44', '#8c1f2b', '#20242a', '#2e5a48', '#6d6f76'], unten: ['#1f2a44', '#8c1f2b', '#20242a', '#2e5a48', '#6d6f76'], hut: ['#f2efe6', '#17181b', '#8c1f2b', '#17181b', '#1f2a44'] }), extras: ['goldkette', 'bauchtasche'] },
 };
 const F = (haut: string, oben: string, unten: string, schuh: string, haar: string, zwei: string, muster = 0, hut = '#444444', ruck = '#444444'): Farben[] => [{ haut, oben, unten, schuh, haar, hut, ruck, zwei, muster }];

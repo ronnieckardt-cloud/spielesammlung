@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { AUGE, GELENK as G, KURZHOSE } from './anatomie';
 import { Form } from './form3d';
 import type { Teil } from './haut';
+import { GESICHT, gesichtBild } from './gesicht3d';
+import { GLATT } from './mensch3d';
 import { ablaeufeBacken, skelettBauen, type AblaufName, type Pose } from './posen';
 import { mitSonne, type Uni } from './stoffe3d';
 import { naehen, schliessen, type Stueck } from './werkstatt';
@@ -11,8 +13,8 @@ import { DARSTELLER, EINWOHNER, GANOVEN, type Extra, type Farben, type Typ } fro
  * Die Leute von Weimar: aus denselben weichen Körpern wie Flo, in drei Feinheiten. Jede Bauart ist eine Gruppe von Instanzen;
  * Gehen, Reden und Sitzen liegen fertig gerechnet in einem Bild, das der Shader je Eckpunkt nachschlägt.
  */
-const TEILNR: Record<Teil, number> = { lach: 1, kopf: 0, hand: 0, bein: 0, oben: 1, unten: 2, schuh: 3, haar: 4, hut: 5, ruck: 6 };
-const FEIN: Record<Teil, number> = { lach: 1, kopf: 0.0135, hand: 0.0185, oben: 0.031, unten: 0.033, bein: 0.03, schuh: 0.024, haar: 0.021, hut: 0.018, ruck: 0.034 };
+const TEILNR: Record<Teil, number> = { kopf: 0, hand: 0, bein: 0, oben: 1, unten: 2, schuh: 3, haar: 4, hut: 5, ruck: 6 };
+const FEIN: Record<Teil, number> = { kopf: 0.0135, hand: 0.0185, oben: 0.031, unten: 0.033, bein: 0.03, schuh: 0.024, haar: 0.021, hut: 0.018, ruck: 0.034 };
 const teileVon = (t: Typ): Teil[] => ['kopf', 'hand', 'oben', 'schuh', ...(t.leib.oben === 'kleid' ? [] : ['unten' as const]), ...(KURZHOSE.has(t.leib.unten) || t.leib.oben === 'kleid' ? ['bein' as const] : []), ...(t.leib.haar === 'glatze' ? [] : ['haar' as const]), ...(t.hut ? ['hut' as const] : []), ...(t.ruck ? ['ruck' as const] : [])];
 const wuensche = (t: Typ) => ({ ...(t.hut ? { hut: t.hut } : {}), ruck: !!t.ruck, hoch: false });
 
@@ -20,11 +22,11 @@ const wuensche = (t: Typ) => ({ ...(t.hut ? { hut: t.hut } : {}), ruck: !!t.ruck
 const [HAND_L, HAND_R, KOPF, BRUST, HUEFTE] = [9, 19, 4, 2, 0];
 /** Mitte der Hand in Ruhehaltung (Arme 45 Grad abgespreizt). */
 const handOrt = (s: number): [number, number, number] => { const u = G.oberarm + G.unterarm + 0.07; return [s * (G.schulterX + u * Math.SQRT1_2), G.schulterY - u * Math.SQRT1_2, 0.01]; };
-function extrasBauen(t: Typ): { g: THREE.BufferGeometry; knochen: number; gibt?: [number, number, number][] }[] {
+function extrasBauen(t: Typ, augeR: number = AUGE.r): { g: THREE.BufferGeometry; knochen: number; gibt?: [number, number, number][] }[] {
   const erg: { g: THREE.BufferGeometry; knochen: number }[] = [];
   const an = (knochen: number, bau: (f: Form) => void) => { const f = new Form(); bau(f); erg.push({ g: f.fertig(), knochen }); };
   // Augäpfel: die einzige Kleinigkeit, die jeder hat.
-  an(KOPF, (f) => { f.marke = 8; for (const s of [-1, 1]) f.rein(new THREE.SphereGeometry(AUGE.r, 10, 8), '#ffffff', [s * AUGE.x, AUGE.y, AUGE.z]); });
+  an(KOPF, (f) => { f.marke = 8; for (const s of [-1, 1]) f.rein(new THREE.SphereGeometry(augeR * 0.975, 14, 10), '#ffffff', [s * AUGE.x, AUGE.y, AUGE.z]); });
   for (const e of t.extras ?? []) extra(e, an, t.farben[0]!);
   return erg;
 }
@@ -51,49 +53,56 @@ function extra(e: Extra, an: (k: number, bau: (f: Form) => void) => void, c: Far
     case 'goldkette': an(BRUST, (f) => { for (let i = 0; i < 34; i++) { const a = (i / 34) * Math.PI * 2; const v = Math.max(0, Math.cos(a)); f.rein(new THREE.TorusGeometry(0.0085, 0.0034, 5, 9), '#f0bd3a', [Math.sin(a) * (0.078 + v * 0.012), 1.475 - v * v * 0.13, Math.cos(a) * 0.085 + v * 0.05 - 0.006], [i % 2 ? 0 : 1.57, a, 0.5]); } }); break;
     case 'bauchtasche': an(HUEFTE, (f) => { f.rein(new THREE.TorusGeometry(0.168, 0.012, 6, 28), '#17181b', [0, 1.0, 0.004], [Math.PI / 2, 0, 0], [1.03, 0.84, 1.6]).rein(new THREE.CapsuleGeometry(0.052, 0.13, 5, 12), '#22242a', [0.02, 0.985, 0.158], [0, 0, Math.PI / 2], [1.05, 1, 0.62]).kasten(0.02, 1.002, 0.194, 0.15, 0.006, 0.006, '#d8dcd8'); }); break;
     case 'iro': an(KOPF, (f) => { for (let i = 0; i < 11; i++) { const a = -0.62 + i * 0.235; const [y, z] = [1.708 + Math.cos(a) * 0.1, -0.012 - Math.sin(a) * 0.105]; f.marke = 9.5; f.rein(new THREE.ConeGeometry(0.017, 0.13 - Math.abs(i - 4) * 0.005, 6).translate(0, 0.055, 0), '#ffffff', [0, y, z], [-a, 0, 0], [0.62, 1, 1.5]); } f.marke = 0; }); an(BRUST, (f) => { for (const s of [-1, 1]) for (let i = 0; i < 5; i++) f.rein(new THREE.ConeGeometry(0.008, 0.02, 6), '#d8dcd8', [s * (0.1 + i * 0.022), 1.488 - i * 0.008, 0.012]); }); break;
-    case 'maske': an(KOPF, (f) => { f.rein(new THREE.SphereGeometry(0.084, 20, 10, 0, 6.3, 1.38, 1.25), '#1a1b1f', [0, 1.672, 0.012], [0.12, 0, 0], [0.94, 1.12, 1.14]); }); break;
+    case 'maske': break; // liegt als Stoff auf dem Gesicht, siehe `verbinden` und der Shader
     case 'werkzeug': an(HUEFTE, (f) => { f.rein(new THREE.TorusGeometry(0.17, 0.014, 6, 24), '#5a3b22', [0, 0.95, 0], [Math.PI / 2, 0, 0], [1, 0.76, 1.6]).kasten(0.17, 0.87, 0.02, 0.05, 0.15, 0.1, '#6b4628').kasten(0.185, 0.93, 0.02, 0.02, 0.2, 0.02, '#c8452e').kasten(-0.17, 0.87, 0.02, 0.05, 0.13, 0.1, '#6b4628'); }); break;
   }
 }
 
 /** Hosen brauchen auch grob ein feineres Netz: Sonst wachsen die Beine zusammen, und aus zehn Metern trägt jeder einen Rock. */
-const bestellen = (t: Typ, faktor: number) => naehen({ leib: t.leib, o: wuensche(t), teile: teileVon(t).map((q) => [q, FEIN[q] * (q === 'unten' ? Math.min(faktor, faktor > 2 ? 1.7 : 0.95) : faktor)]) });
+const bestellen = (t: Typ, faktor: number) => naehen({ leib: t.leib, o: wuensche(t), teile: teileVon(t).map((q) => [q, FEIN[q] * (q === 'unten' ? (faktor > 2 ? 1.7 : faktor < 1 ? 0.6 : 0.95) : q === 'hut' && faktor < 1 ? faktor * 0.7 : (q === 'haar' || q === 'ruck') && faktor < 1 ? faktor * (q === 'ruck' ? 0.7 : 0.8) : faktor)]) });
 /** Bestellt die groben Fassungen aller Leute, bevor es die Stadt überhaupt gibt: Sie werden nebenher fertig. */
 const vorrat = new Map<string, Promise<[Stueck[], Stueck[]]>>();
 const benanntIst = (t: Typ) => !EINWOHNER.includes(t);
 const alleTypen = (): Typ[] => [...EINWOHNER, ...Object.values(DARSTELLER), ...Object.values(GANOVEN)];
 export function leuteBestellen() { for (const t of alleTypen()) if (!vorrat.has(t.id)) vorrat.set(t.id, Promise.all([bestellen(t, 1.65), bestellen(t, benanntIst(t) ? 2.6 : 3)])); }
 
+/** Weiter als so viele Meter bewegt sich in keinem Gesicht ein Punkt. */
+const MIMIKWEG = 0.04;
 /** Fügt alle Teile zu einem Körper. `teil` sagt dem Shader, was er malt. */
 function verbinden(t: Typ, teile: readonly Stueck[], mitExtras: boolean): THREE.BufferGeometry {
-  const ex = extrasBauen(t).slice(0, mitExtras ? undefined : 0);
+  const ex = extrasBauen(t, teile.find((q) => q.gesicht)?.gesicht!.augeR).slice(0, mitExtras ? undefined : 0);
   // Kleinigkeiten, die man auch von weitem sieht, bleiben immer dran.
   const immer = mitExtras ? [] : extrasBauen({ ...t, extras: (t.extras ?? []).filter((e) => ['rockweit', 'zylinder', 'kopftuch', 'perlen', 'handtasche'].includes(e)) }).slice(1);
   const alleEx = [...ex, ...immer];
   const [v, n] = [teile.reduce((q, s) => q + s.ort.length / 3, 0) + alleEx.reduce((q, s) => q + s.g.attributes['position']!.count, 0), teile.reduce((q, s) => q + s.index.length, 0) + alleEx.reduce((q, s) => q + s.g.attributes['position']!.count, 0)];
   const [ort, nor, si, sw, ecke, teil, farb, idx] = [new Float32Array(v * 3), new Int8Array(v * 3), new Uint8Array(v * 4), new Uint8Array(v * 4), new Uint8Array(v), new Uint8Array(v), new Uint8Array(v * 3).fill(255), new Uint32Array(n)];
+  const [bildOrt, mimik] = [new Float32Array(v * 2).fill(GLATT), new Int16Array(v * 3)];
   let [a, b] = [0, 0];
   const k = t.kopf ?? 1;
   const kopfmass = (i: number) => { if (k === 1) return; const y = ort[i * 3 + 1]!; const w = Math.max(0, Math.min(1, (y - 1.49) / 0.09)); const s = 1 + (k - 1) * w; ort[i * 3] = ort[i * 3]! * s; ort[i * 3 + 1] = 1.565 + (y - 1.565) * s; ort[i * 3 + 2] = ort[i * 3 + 2]! * s; };
   for (const s of teile) {
     const z = s.ort.length / 3;
+    if (s.gesicht) { bildOrt.set(s.gesicht.uv, a * 2); const q = s.gesicht.mimik[0]!; for (let i = 0; i < z * 3; i++) mimik[a * 3 + i] = Math.max(-32767, Math.min(32767, (q[i]! / MIMIKWEG) * 32767)); }
     ort.set(s.ort, a * 3); si.set(s.si, a * 4);
     for (let i = 0; i < z * 3; i++) nor[a * 3 + i] = Math.round(s.normale[i]! * 127);
     for (let i = 0; i < z * 4; i++) sw[a * 4 + i] = Math.round(s.sw[i]! * 255);
     for (let i = 0; i < z; i++) { ecke[a + i] = Math.round(s.ao[i]! * 255); teil[a + i] = TEILNR[s.teil]; if (s.teil === 'kopf' || s.teil === 'haar' || s.teil === 'hut') kopfmass(a + i); }
     for (let i = 0; i < s.index.length; i++) idx[b + i] = s.index[i]! + a;
+    // Das Tuch der Vermummten: Das untere Gesicht wird ein paar Millimeter dicker, der Shader malt es als Stoff.
+    if (s.teil === 'kopf' && t.extras?.includes('maske')) for (let i = 0; i < z; i++) { const y = s.ort[i * 3 + 1]!; const w = Math.max(0, Math.min(1, (1.674 - y) / 0.006)) * Math.max(0, Math.min(1, (y - 1.54) / 0.02)); for (let k2 = 0; k2 < 3; k2++) { ort[(a + i) * 3 + k2] = ort[(a + i) * 3 + k2]! + s.normale[i * 3 + k2]! * 0.0045 * w; mimik[(a + i) * 3 + k2] = Math.round(mimik[(a + i) * 3 + k2]! * (y < 1.66 ? 0.35 : 1)); } }
     a += z; b += s.index.length;
   }
   const farbe = new THREE.Color();
   for (const { g, knochen } of alleEx) {
     const [p, m, c, mk] = [g.attributes['position']!, g.attributes['normal']!, g.attributes['color']!, g.attributes['marke']!];
-    for (let i = 0; i < p.count; i++) { ort.set([p.getX(i), p.getY(i), p.getZ(i)], (a + i) * 3); nor.set([m.getX(i) * 127, m.getY(i) * 127, m.getZ(i) * 127], (a + i) * 3); si[(a + i) * 4] = knochen; sw[(a + i) * 4] = 255; ecke[a + i] = 235; const q = mk.getX(i); teil[a + i] = q >= 8 ? q : 7; farbe.setRGB(c.getX(i), c.getY(i), c.getZ(i)); farb.set([Math.sqrt(farbe.r) * 255, Math.sqrt(farbe.g) * 255, Math.sqrt(farbe.b) * 255], (a + i) * 3); if (knochen === KOPF) kopfmass(a + i); idx[b + i] = a + i; }
+    for (let i = 0; i < p.count; i++) { ort.set([p.getX(i), p.getY(i), p.getZ(i)], (a + i) * 3); nor.set([m.getX(i) * 127, m.getY(i) * 127, m.getZ(i) * 127], (a + i) * 3); si[(a + i) * 4] = knochen; sw[(a + i) * 4] = 255; ecke[a + i] = 235; const q = mk.getX(i); if (q === 8) { bildOrt[(a + i) * 2] = Math.abs(p.getX(i)) - AUGE.x; bildOrt[(a + i) * 2 + 1] = p.getY(i) - AUGE.y; } teil[a + i] = q >= 8 ? q : 7; farbe.setRGB(c.getX(i), c.getY(i), c.getZ(i)); farb.set([Math.sqrt(farbe.r) * 255, Math.sqrt(farbe.g) * 255, Math.sqrt(farbe.b) * 255], (a + i) * 3); if (knochen === KOPF) kopfmass(a + i); idx[b + i] = a + i; }
     a += p.count; b += p.count; g.dispose();
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(ort, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
   g.setAttribute('kn', new THREE.BufferAttribute(si, 4)); g.setAttribute('kg', new THREE.BufferAttribute(sw, 4, true));
   g.setAttribute('ecke', new THREE.BufferAttribute(ecke, 1, true)); g.setAttribute('teil', new THREE.BufferAttribute(teil, 1)); g.setAttribute('farb', new THREE.BufferAttribute(farb, 3, true));
+  g.setAttribute('uv', new THREE.BufferAttribute(bildOrt, 2)); g.setAttribute('mimik', new THREE.BufferAttribute(mimik, 3, true));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   return g;
 }
@@ -119,29 +128,29 @@ export function leuteBauen(szene: THREE.Scene, u: Uni) {
   const palette = new THREE.DataTexture(tafel, 8, zeilen.length, THREE.RGBAFormat); palette.colorSpace = THREE.SRGBColorSpace; palette.needsUpdate = true;
 
   const stoff = new THREE.MeshStandardMaterial({ roughness: 0.85, envMapIntensity: 0.45 });
-  const eigen = { uKn: { value: bild }, uPal: { value: palette }, uZeit: u.uZeit, uNass: u.uNass };
+  const eigen = { uKn: { value: bild }, uPal: { value: palette }, uZeit: u.uZeit, uNass: u.uNass, uGes: { value: gesichtBild() } };
   stoff.customProgramCacheKey = () => 'leapleute';
   stoff.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, eigen);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HAUTNETZ}\nattribute float ecke, teil; attribute vec3 farb; uniform sampler2D uPal; varying vec3 vR, vF, vZ, vO; varying float vE; flat varying float vT, vK, vMu;`)
-      .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normal; vec3 hp = position; haeuten(hp, objectNormal);`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HAUTNETZ}\nattribute float ecke, teil; attribute vec3 farb, mimik; uniform sampler2D uPal; uniform float uZeit; varying vec2 vG; varying vec3 vR, vF, vZ, vO; varying float vE; flat varying float vT, vK, vMu;`)
+      .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normal; vec3 hp = position; vG = uv;
+  // Lidschlag und Reden: dieselbe Verschiebung, oben die Lider, unten der Mund. Jeder blinzelt zu seiner Zeit.
+  if (teil < .5 && position.y > 1.5) { float ich = instanceMatrix[3].x * .37 + instanceMatrix[3].z * .71 + anim.w * 1.7; if (position.y > 1.66) { float lid = fract(uZeit / 3.9 + ich * .13); hp += mimik * ${MIMIKWEG.toFixed(3)} * smoothstep(0., .018, lid) * smoothstep(.05, .03, lid); } else if (fract(anim.w + .05) > .2) hp += mimik * ${MIMIKWEG.toFixed(3)} * max(0., sin(uZeit * 17. + ich) * .5 + sin(uZeit * 10.3 + ich * 2.) * .4 + .25); }
+  haeuten(hp, objectNormal);`)
       .replace('#include <begin_vertex>', `vec3 transformed = hp; vR = position; vE = ecke; vT = teil; int zl = int(anim.w + .5); int sp = teil > 9.25 ? 4 : teil < 6.5 ? int(teil + .5) : teil > 8.5 ? 1 : 7; vec4 ha = texelFetch(uPal, ivec2(0, zl), 0); vF = texelFetch(uPal, ivec2(sp, zl), 0).rgb; if (teil > 6.5 && teil < 8.5) vF = farb * farb; vZ = texelFetch(uPal, ivec2(7, zl), 0).rgb; vO = texelFetch(uPal, ivec2(4, zl), 0).rgb; vK = floor(ha.a * 255. / 16. + .5); vMu = floor(texelFetch(uPal, ivec2(1, zl), 0).a * 255. / 16. + .5);`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vR, vF, vZ, vO; varying float vE; flat varying float vT, vK, vMu; uniform float uNass; float gRau;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vG; varying vec3 vR, vF, vZ, vO; varying float vE; flat varying float vT, vK, vMu; uniform float uNass; uniform sampler2D uGes; float gRau;
+${GESICHT}
 float hh(vec3 p){ p = fract(p * vec3(.1031, .11369, .13787)); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
 float hn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(hh(i), hh(i+vec3(1,0,0)), f.x), mix(hh(i+vec3(0,1,0)), hh(i+vec3(1,1,0)), f.x), f.y), mix(mix(hh(i+vec3(0,0,1)), hh(i+vec3(1,0,1)), f.x), mix(hh(i+vec3(0,1,1)), hh(i+vec3(1,1,1)), f.x), f.y), f.z); }
 float armU(vec3 p){ return (abs(p.x) - .178) * .70711 - (p.y - 1.45) * .70711; }`)
       .replace('#include <color_fragment>', /* glsl */ `
 vec3 fg = vF; gRau = .88; float weit = length(vViewPosition); float nah = 1. - smoothstep(4., 14., weit); float x = abs(vR.x), y = vR.y, z = vR.z; float am = armU(vR); bool arm = am > .06 && x > .2;
 if (vT < .5) {
-  // Gesicht: Brauen, Lider, Lippen, Röte. Hände und Beine nur mit etwas Leben.
-  vec3 p = vR - vec3(0., 1.688, .004); float vorn = smoothstep(.03, .06, p.z); fg *= .93 + .1 * hn(vR * 95.); vec3 rot = fg * vec3(1.1, .72, .66); gRau = .55;
-  float ro = .7 * exp(-(pow((x - .038) / .017, 2.) + pow((p.y + .034) / .017, 2.))) + .5 * exp(-(x*x / .00012 + pow((p.y + .034) / .011, 2.))); fg = mix(fg, rot, clamp(ro * vorn, 0., 1.));
-  if (vorn > 0. && p.y > -.13) {
-    float my = p.y + .067 - x*x*2.4; float li = smoothstep(1.2, .75, abs(my + .0007) / (.0088 * (.35 + .65 * smoothstep(.027, .012, x)))) * smoothstep(.0275, .022, x) * step(.07, p.z); fg = mix(fg, fg * vec3(.86, .5, .47), li * .85); fg *= 1. - .6 * smoothstep(.0026, .0004, abs(my - .0004)) * smoothstep(.0275, .02, x);
-    vec2 e = vec2(x - .0315, p.y); float ue = clamp(1. - pow(e.x / .0152, 2.), 0., 1.); float ob = e.y - e.x * .07 - .0052 * ue; float beim = smoothstep(.0185, .013, abs(e.x)); fg = mix(fg, vec3(.05, .03, .025), beim * smoothstep(.0034, .0006, abs(ob - .0007)) * .85); fg *= 1. - vec3(.13, .24, .22) * exp(-(e.x*e.x / .00026 + pow((p.y + .002) / .0115, 2.)));
-    float bx = (x - .0125) / .036; float by = p.y - (.0205 + .0062 * sin(clamp(bx, 0., 1.) * 2.4) - .004 * bx); float di = mix(.0052, .0018, smoothstep(.25, 1., bx)) * smoothstep(-.04, .08, bx) * smoothstep(1.06, .92, bx); fg = mix(fg, vO * .55, smoothstep(1.2, .5, abs(by) / max(di, 1e-4)) * step(.0004, di) * .9);
-  }
-  float an = smoothstep(.0, .012, p.y - (.066 - x * .25)) + smoothstep(.012, -.004, p.z) * smoothstep(-.05, -.03, p.y) * step(x, .0735); fg = mix(fg, vO * .6, clamp(an, 0., 1.) * .8 * step(-.06, p.y));
+  // Kopf nach der Hautzeichnung, dazu Röte. Hände und Beine nur mit etwas Leben.
+  vec3 p = vR - vec3(0., 1.688, .004); float vorn = smoothstep(.03, .06, p.z); gRau = .52; fg *= mix(vec3(1.), vec3(.84, .72, .64), smoothstep(.2, .65, fg.g)); float relief; vec3 ton = fg; float zahn = gesicht(fg, gRau, relief, vG, vO * .5); fg = mix(fg, ton, smoothstep(1.555, 1.5, y));
+  if (zahn < .5) { fg *= .94 + .08 * hn(vR * 95.); float ro = .3 * exp(-(pow((x - .042) / .017, 2.) + pow((p.y + .03) / .016, 2.))) + .2 * exp(-(x*x / .00016 + pow((p.y + .031) / .011, 2.))); fg = mix(fg, fg * vec3(1.06, .76, .72), clamp(ro * vorn, 0., 1.)); }
+  float tuch = vK > 9.5 && y > 1.535 ? smoothstep(1.6725, 1.6705, y - x * .1 + .004 * sin(vR.x * 40.)) * step(x, .072) : 0.; if (tuch > 0.) { fg = mix(fg, vec3(.016, .017, .02) * (.7 + .6 * hn(vR * vec3(60., 240., 60.))), tuch); gRau = mix(gRau, .95, tuch); }
+  float an = smoothstep(.0, .012, p.y - (.066 - x * .25)) + smoothstep(.012, -.004, p.z) * smoothstep(-.05, -.03, p.y) * step(x, .0735); fg = mix(fg, vO * .6, clamp(an, 0., 1.) * .8 * step(-.06, p.y) * step(vG.x, 1.2));
   fg *= mix(vec3(.5, .26, .2), vec3(1.), pow(vE, .8));
 } else if (vT < 1.5 || vT > 8.5) {
   // Oberteil: Stoff, Muster, Kostüm
@@ -164,11 +173,11 @@ if (vT < .5) {
 } else if (vT < 2.5) {
   if (vK == 1. || vK == 2. || vK == 4. && false) { if (y < .53) fg = vec3(.62,.6,.54); if (y > .5 && y < .54) fg = vF * .7; } else if (vK == 8. && x > .14 && (abs(z - .012) < .004 || abs(z + .008) < .004)) fg = vZ; else if (vK == 5. && z > -.02 && x < .16 && y > .5) fg = vZ * (.9 + .1 * hn(vR * 70.)); else { fg *= .84 + .3 * hn(vR * 26.); fg *= 1. + .08 * sin((y * 1100.) + vR.x * 900.) * nah; fg = mix(fg, fg * 1.35, smoothstep(.45, .8, hn(vec3(vR.x * 14., y * 6., z * 14.))) * .35); }
 } else if (vT < 3.5) { gRau = .5; if (y < .022) fg = mix(vec3(.75,.72,.66), vec3(.05), step(.5, vK)); if (vK > .5 && vK < 2.5 && z > .06 && z < .095 && x > .07 && x < .115) fg = vec3(.7,.68,.6); }
-else if (vT < 4.5) { float st = hn(vec3(vR.x * 160., y * 16., z * 160.)); fg *= .55 + .75 * st; gRau = .6; }
-else if (vT > 7.5 && vT < 8.5) { vec2 e = vec2(x - .0318, y - 1.6885); float r = length(e); fg = mix(vec3(.75,.73,.7), vec3(.2,.13,.07) * (1. + 1.4 * step(.5, hn(vec3(vO.r * 90.)))), smoothstep(.0072, .0062, r)); fg = mix(fg, vec3(.01), smoothstep(.0034, .0027, r)); fg *= mix(.45, 1., smoothstep(.006, .001, e.y)); gRau = .08; }
+else if (vT < 4.5) { float st = .55 * hn(vec3(vR.x * 420., y * 14., z * 420.)) + .45 * hn(vec3(vR.x * 150., y * 9., z * 150.)); fg *= .5 + .85 * mix(.5, st, .35 + .65 * nah); gRau = .6; }
+else if (vT > 7.5 && vT < 8.5) { vec2 e = vG - vec2(.0002, .0005); float r = length(e); fg = mix(vec3(.75,.73,.7), vec3(.2,.13,.07) * (1. + 1.4 * step(.5, hn(vec3(vO.r * 90.)))), smoothstep(.0072, .0062, r)); fg = mix(fg, vec3(.01), smoothstep(.0034, .0027, r)); fg *= mix(.45, 1., smoothstep(.006, .001, e.y)); gRau = .08; }
 fg *= mix(.42, 1., vE); fg *= 1. - .25 * uNass * step(.5, vT); diffuseColor.rgb = min(fg, vec3(.7));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRau;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float ka = 1. - max(0., dot(normalize(vViewPosition), normal)); if (vT < .5) totalEmissiveRadiance += fg * vec3(1., .42, .28) * pow(ka, 2.5) * .2; }');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float ka = 1. - max(0., dot(normalize(vViewPosition), normal)); if (vT < .5) totalEmissiveRadiance += fg * vec3(1., .42, .28) * pow(ka, 2.5) * .2 * (1. - smoothstep(1.515, 1.49, vR.y) * step(1.4, vR.y)); }');
   };
   mitSonne(stoff, u, 1.9);
   const tiefe = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -205,7 +214,7 @@ fg *= mix(.42, 1., vE); fg *= 1. - .25 * uNass * step(.5, vT); diffuseColor.rgb 
     },
     anfang() { for (const g of gruppen.values()) g.zahl = [0, 0, 0]; },
     /** Stellt eine Person hin. `bild` ist das laufende Bild im Ablauf, `farbe` ihre Farbzeile. */
-    setzen(id: string, x: number, y: number, z: number, blick: number, ablauf: AblaufName, bildNr: number, farbe: number, entfernt: number, groesse = 1, dreh?: { um: 'x' | 'y' | 'schraeg'; w: number }) {
+    setzen(id: string, x: number, y: number, z: number, blick: number, ablauf: AblaufName, bildNr: number, farbe: number, entfernt: number, groesse = 1, dreh?: { um: 'x' | 'y' | 'schraeg'; w: number }, redet = ablauf === 'redet') {
       const g = gruppen.get(id); if (!g) return;
       const benannt = benanntIst(g.t);
       const l0 = entfernt < (benannt ? 17 : 9.5) ? 0 : entfernt < (benannt ? 45 : 30) ? 1 : 2;
@@ -222,7 +231,7 @@ fg *= mix(.42, 1., vE); fg *= 1. - .25 * uNass * step(.5, vT); diffuseColor.rgb 
       // Um die Hüfte, nicht um die Füße: Dann sieht ein Salto wie ein Salto aus.
       if (dreh?.w) { dm.makeBasis(dx.set(si, 0, -co), dy.set(0, 1, 0), dz.set(co, 0, si)); achse.set(dreh.um === 'y' ? 0 : 1, dreh.um === 'x' ? 0 : dreh.um === 'y' ? 1 : -0.9, 0).normalize(); dm.multiply(dn.makeRotationAxis(achse, dreh.w)).scale(dx.set(s, s, s)); dy.set(0, -G.huefte, 0).applyMatrix4(dm); dm.setPosition(x + dy.x, y + G.huefte * s + dy.y, z + dy.z); dm.toArray(m, i * 16); }
       const a = ab[ablauf];
-      anim.setXYZW(i, a.ab, a.bilder, ((bildNr % a.bilder) + a.bilder) % a.bilder, ersteZeile.get(id)! + (farbe % g.t.farben.length));
+      anim.setXYZW(i, a.ab, a.bilder, ((bildNr % a.bilder) + a.bilder) % a.bilder, ersteZeile.get(id)! + (farbe % g.t.farben.length) + (redet ? 0.25 : 0));
     },
     fertig() { for (const g of gruppen.values()) g.lod.forEach((l, i) => { l.n.count = g.zahl[i]!; l.n.visible = l.n.count > 0; if (l.n.count) { l.n.instanceMatrix.needsUpdate = true; l.anim.needsUpdate = true; } }); },
     aufraeumen() { weg.wert = true; vorrat.clear(); schliessen(); bild.dispose(); palette.dispose(); tiefe.dispose(); stoff.dispose(); for (const g of gruppen.values()) for (const l of g.lod) { l.n.geometry.dispose(); l.n.dispose(); } },
