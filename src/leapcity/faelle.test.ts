@@ -20,7 +20,7 @@ describe('Fälle der Kommissare', () => {
     }
   });
   it('beginnen an einem eigenen Platz, den kein anderes Angebot verdeckt', () => { for (const q of FAELLE) { for (const g of GESCHICHTE) expect(Math.hypot(g.start.x - q.auftrag.start.x, g.start.z - q.auftrag.start.z), g.id).toBeGreaterThan(8); for (const e of EXTRAS) if (e.id !== q.id) expect(Math.hypot(e.ort.x - q.auftrag.start.x, e.ort.z - q.auftrag.start.z), e.id).toBeGreaterThan(8); } });
-  it('kennen jeden, der spricht', () => { for (const q of FAELLE) for (const s of q.auftrag.stufen) if (s.art === 'reden') for (const z of s.zeilen) if (!['Flo', 'Juno', 'Gangster'].includes(z.wer)) expect(steckbrief(z.wer as 'Brandt')?.rolle, z.wer).toBeTruthy(); });
+  it('kennen jeden, der spricht', () => { for (const q of FAELLE) for (const s of q.auftrag.stufen) if (s.art === 'reden') for (const z of s.zeilen) if (!['Flo', 'Juno', 'Gangster', 'Punk'].includes(z.wer)) expect(steckbrief(z.wer as 'Brandt')?.rolle, z.wer).toBeTruthy(); });
   it('lassen sich von vorn bis hinten durchspielen', () => {
     for (const q of FAELLE) {
       let l: Lauf = laufAnfang(q.auftrag);

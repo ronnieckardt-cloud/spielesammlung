@@ -6,7 +6,7 @@ import { AUSSICHTEN, BUDEN, KUER_LANG, RENNEN, SEITEN, SPRUENGE, SZENEN, amBoden
 import { ABBRUCH, kampfAnfang, offen, truppe, type GegnerArt, type Kampf } from './gauner';
 import { DUELL_NEU, duellTakt, rivaleBild, type Duell, type DuellEreignis, type Rivale } from './duell';
 import { torGenommen, type Parcours } from './parkour';
-import { PERSONEN, WACHE, personOrt, type PersonId } from './personen';
+import { PERSONEN, WACHE, WACHE_FRAUENPLAN, personOrt, type PersonId } from './personen';
 import { PATZER_MAX, RIVALEN, probeTakt, zuruf, type Lava, type Probe, type Zuruf } from './proben';
 import { FUSS_MAX, sektionSterne, stelle, type Sektion } from './radorte';
 import { grund, haus, strahl } from './stadt';
@@ -21,13 +21,13 @@ import { kuerSterne } from './tricks';
  * einzige dunkle Nacht schenken. Doch die Zeitschalter, die sie rief, wird sie nun nicht los. In der Geschichte wird nie gekämpft: Flo
  * klettert, springt und ist schneller da. Gerauft wird nur in den Fällen der Kommissarin (`faelle.ts`).
  */
-export type Wer = 'Flo' | 'Juno' | /** Jemand aus der Bande, der gerade hingesetzt wurde. */ 'Gangster' | PersonId;
+export type Wer = 'Flo' | 'Juno' | /** Jemand aus der Bande, der gerade hingesetzt wurde. */ 'Gangster' | 'Punk' | PersonId;
 export type Zeile = { wer: Wer; text: string };
 export type Lernen = 'laufen' | 'springen' | 'gross' | 'luftsprung' | 'wand' | 'wandsprung' | 'ueber' | 'kante' | 'rolle' | 'praezise' | 'taler' | 'wurst' | 'eis' | 'stange' | 'seil' | 'feder' | 'seite' | 'trick' | 'radeln' | 'hopser' | 'punkt' | 'hinauf' | 'wheelie' | 'gross2' | 'halten' | 'stoppie' | 'pogo';
 export type Stufe =
   | { art: 'reden'; ziel: string; ort?: Ort; zeilen: Zeile[]; wahl?: { text: string; antwort: Zeile }[] }
   | { art: 'lernen'; ziel: string; tipp: string; was: Lernen; anzahl: number; orte?: Ort[] }
-  | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; traegt?: 'eis' | 'wurst' | 'paket' | 'bild' }
+  | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; traegt?: 'eis' | 'wurst' | 'paket' | 'bild' | 'kopf' }
   | { art: 'ringe'; ziel: string; ringe: Ort[]; frist?: number }
   | { art: 'suchen'; ziel: string; orte: Ort[]; /** Läuft ab dem ersten Fund. */ frist?: number }
   | { art: 'jagd'; ziel: string; weg: Ort[]; tempo: number; /** Wer flüchtet. Ohne Angabe ist es Veras Drohne. */ wer?: GanoveId }
@@ -433,7 +433,8 @@ export function auftritteVon(l: Lauf | null, naechster: Auftrag | null, uhr: num
   if (sd?.art === 'duell') { const q = rivaleBild(l!.duell ?? DUELL_NEU); const o = sd.rivale.ort; return [{ id: sd.rivale.wer, ort: { x: o.x, y: o.y + q.hoch, z: o.z }, redet: false, ablauf: q.ablauf, dreh: { um: q.achse, w: q.dreh } }]; }
   if (sd?.art === 'jagd' && sd.wer) { const d = l!.drohne; const w = d ?? sd.weg[0]!; const n = zurFlucht(sd.weg, d?.s ?? 0); return [{ id: sd.wer, nr: 0, ort: { x: w.x, y: n.y, z: w.z }, redet: false, ablauf: !l!.aktiv ? 'winkt' : n.luft ? 'fliegt' : 'rennt', ...(l!.aktiv ? { blick: n.blick } : {}), tempo: 1.6 }]; }
   const wartet: Auftreten[] = frei && !l ? RIVALEN.filter((q) => Math.hypot(q.ort.x - frei.x, q.ort.z - frei.z) < 60).map((q) => ({ id: q.wer, ort: q.ort, redet: false, ablauf: Math.hypot(q.ort.x - frei.x, q.ort.z - frei.z) < 7 ? 'winkt' : 'schaut' })) : [];
-  if (frei && !l && Math.hypot(WACHE.x - frei.x, WACHE.z - frei.z) < 70) for (const [i, id] of (['Brandt', 'Wieland'] as const).entries()) wartet.push({ id, ort: { x: WACHE.x - i * 1.1, y: WACHE.y, z: WACHE.z - i * 0.5 }, redet: false, ablauf: i ? 'schaut' : 'steht' });
+  const wache = frei && !l ? [WACHE, WACHE_FRAUENPLAN].find((o) => Math.hypot(o.x - frei.x, o.z - frei.z) < 70) : undefined;
+  if (wache) for (const [i, id] of (['Brandt', 'Wieland'] as const).entries()) wartet.push({ id, ort: { x: wache.x - i * 1.1, y: wache.y, z: wache.z - i * 0.5 }, redet: false, ablauf: i ? 'schaut' : 'steht' });
   const dazu = geschichteAuftritte(l, naechster, uhr);
   return [...dazu, ...wartet.filter((q) => !dazu.some((w) => w.id === q.id))];
 }
@@ -445,7 +446,7 @@ function geschichteAuftritte(l: Lauf | null, naechster: Auftrag | null, uhr: num
     const s = a.stufen[i];
     if (s?.art === 'reden' && s.ort) {
       const ort = s.ort;
-      const wer = [...new Set(s.zeilen.map((q) => q.wer))].filter((w): w is PersonId => w !== 'Flo' && w !== 'Juno' && w !== 'Gangster');
+      const wer = [...new Set(s.zeilen.map((q) => q.wer))].filter((w): w is PersonId => w !== 'Flo' && w !== 'Juno' && w !== 'Gangster' && w !== 'Punk');
       return wer.filter((w) => { const p = PERSONEN.find((q) => q.id === w); return !p?.ort || weit(personOrt(p, uhr), ort) > 4; }).map((id, k) => ({ id, ort: { x: ort.x + (k % 2 ? -1.1 : k ? 1.1 : 0), y: ort.y, z: ort.z - (k ? 0.5 : 0) }, redet: i === nr && !!l }));
     }
   }

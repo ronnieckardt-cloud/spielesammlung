@@ -54,7 +54,7 @@ const MEDAILLE = ['', 'Bronze', 'Silber', 'Gold'];
 const weit = (a: Ort, b: Ort) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const punkteText = (n: number) => n.toLocaleString('de-DE');
 const flach = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-const wer = (q: Zeile['wer']): { farbe: string; rolle: string } => (q === 'Juno' ? { farbe: '#6fe8ff', rolle: 'am Funk' } : q === 'Flo' ? { farbe: '#ffb648', rolle: 'das bist du' } : q === 'Gangster' ? { farbe: '#ff9d8a', rolle: 'sitzt auf dem Boden' } : steckbrief(q));
+const wer = (q: Zeile['wer']): { farbe: string; rolle: string } => (q === 'Juno' ? { farbe: '#6fe8ff', rolle: 'am Funk' } : q === 'Flo' ? { farbe: '#ffb648', rolle: 'das bist du' } : q === 'Gangster' || q === 'Punk' ? { farbe: '#ff9d8a', rolle: 'sitzt auf dem Boden' } : steckbrief(q));
 const BRUNNEN = [{ x: 2, z: -15 }, { x: -20, z: 200 }];
 /** Auf dem Rad bleibt der Helm auf, egal welche Kappe man anprobiert. */
 const ohneKopf = ({ kopf: _k, kopfton: _t, kopf2: _z, ...o }: Outfit) => o;
@@ -736,7 +736,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       const b: Bude | undefined = BUDEN.find((q) => flach(q, h) < 4.6 && Math.abs(q.y - h.y) < 2);
       if (b && !(b.art === 'laden' && h.rad)) return b.art === 'laden' ? { art: 'laden', id: b.id, titel: 'Klamotten ansehen', text: b.name } : { art: 'bude', id: b.id, titel: b.art === 'wurst' ? 'Bratwurst kaufen' : 'Eine Kugel Eis kaufen', text: `${b.preis} Taler · ${b.art === 'wurst' ? '1 Minute schneller' : '1 Minute leichter'}` };
       // Wer nur irgendwohin muss, darf auch mit einem Auftrag Bus fahren. Gegen die Uhr nicht.
-      if (r.lauf && !(s?.art === 'hin' && !s.frist && s.traegt !== 'bild')) return null;
+      if (r.lauf && !(s?.art === 'hin' && !s.frist && s.traegt !== 'eis' && s.traegt !== 'paket')) return null;
       const halt = HALTESTELLEN.find((q) => weit(haltOrt(q), h) < 4);
       if (halt) return { art: 'bus', id: halt.id, titel: 'Mit dem Bus fahren', text: `Haltestelle ${halt.name}` };
       if (r.lauf) return null;

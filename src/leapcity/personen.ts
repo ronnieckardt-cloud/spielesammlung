@@ -50,6 +50,7 @@ export const PERSONEN: readonly Person[] = [
 const NUR_GESCHICHTE: Readonly<Partial<Record<PersonId, { rolle: string; farbe: string }>>> = { Tilda: { rolle: 'zieht die Rathausuhr auf', farbe: '#b9d98a' }, Kolja: { rolle: 'Dachdeckermeister', farbe: '#ffa25c' }, Vera: { rolle: 'hat das Lichtnetz gebaut', farbe: '#d3b8ff' }, Brandt: { rolle: 'Kommissarin', farbe: '#9cc7ff' }, Wieland: { rolle: 'Kommissar, wie der Dichter', farbe: '#e6d29a' } };
 /** Kommissarin Brandt und Kommissar Wieland warten am Schloss auf jemanden, der schneller ist als ihre Leute. */
 export const WACHE: Ort = amBoden(104, -56);
+export const WACHE_FRAUENPLAN: Ort = amBoden(-66, 150);
 export const steckbrief = (id: PersonId): { rolle: string; farbe: string } => NUR_GESCHICHTE[id] ?? PERSONEN.find((p) => p.id === id)!;
 export const person = (id: string) => PERSONEN.find((p) => p.id === id);
 /** Wo jemand gerade ist: Spaziergänger gehen hin und her und bleiben stehen, sobald der Held nahe ist. */
