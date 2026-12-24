@@ -5122,7 +5122,7 @@ Weimar-West, im Süden Villen, Schloss Belvedere und Orangerie (+27 m).
 
 ### Raufereien und Fälle
 
-Gerauft wird **nur** in den Fällen der Kommissare Brandt und Wieland (`faelle.ts`), nie im freien Spiel und nie in der Geschichte. Ronni wünschte sich
+Gerauft wird **nur** in den Fällen der Kommissare Brandt und Wieland (`faelle.ts`) und im Kampfmodus, nie im freien Spiel und nie in der Geschichte. Ronni wünschte sich
 die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trockenem Humor, keine Namen und Gesichter aus dem Fernsehen.
 
 - `gauner.ts` (rein, mit Testspieler): Jeder Angriff kündigt sich an, höchstens zwei holen zugleich aus. **SCHLAG** ist der ÜBER-Knopf, sobald jemand in
@@ -5143,6 +5143,16 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 - Plätze für Raufereien brauchen 9 m freie Fläche **ohne Bäume**: Eine Tanne verdeckt sonst alles. `faelle.test.ts` spielt jeden Fall durch.
 - Neue Gegner in `GANOVEN` (`typen.ts`); Hosen brauchen auch von weitem ein feines Netz, sonst wachsen die Beine zu Röcken zusammen.
 - Bilder prüfen: `__leapStart = { spiel: true, lauf: 'f-kunstraub', stufe: 3 }`.
+
+### Missionsliste, Kampfmodus, „Gleich hin“
+
+Ronni und Flo hatten **keinen einzigen Fall gefunden**: Sie standen nur als kleine Zeichen auf dem Stadtplan, auf dem Rad gar nicht. *Merksatz:* Was man in
+einer großen Stadt suchen muss, gibt es für ein Kind nicht. Neue Missionen gehören in `Missionen.tsx`, nicht nur auf die Karte.
+
+- Die Liste (Hauptmenü, Faust oben im Spiel, Pause, Stadtplan) stellt Flo sofort davor und beginnt. Aus dem Hauptmenü geht das auch ganz ohne Spielstand.
+- **Kampfmodus** (`kampfmodus.ts`, rein): zehn Kämpfe und „Immer weiter“. Sterne nach übrigen Herzen (`kaempfe`, `truppen` im Stand). `heim` schickt die Besiegten
+  weg, sonst füllt sich der Platz. Der Testspieler schafft jeden Kampf; wer nie ausweicht, scheitert an den schweren.
+- **„Gleich hin“** (`abkuerzung.ts`) überspringt Wege ab 70 m, auch in der Geschichte. Nie, wo die Uhr läuft, ein Rätsel wartet oder man in einem Haus ist.
 
 ### Häuser von innen
 

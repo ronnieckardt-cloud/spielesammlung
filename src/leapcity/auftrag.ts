@@ -19,7 +19,7 @@ import { kuerSterne } from './tricks';
  * Die Geschichte: In Weimar geht Nacht für Nacht ein Viertel aus, und auf dem Theaterplatz hat ein Goethe-Darsteller seinen
  * „Zauberlehrling“ verloren. Beides gehört zusammen. Vera Knoten hat das Lichtnetz der Stadt gebaut und möchte ihrem Enkel eine
  * einzige dunkle Nacht schenken. Doch die Zeitschalter, die sie rief, wird sie nun nicht los. In der Geschichte wird nie gekämpft: Flo
- * klettert, springt und ist schneller da. Gerauft wird nur in den Fällen der Kommissarin (`faelle.ts`).
+ * klettert, springt und ist schneller da. Gerauft wird nur in den Fällen der Kommissarin (`faelle.ts`) und im Kampfmodus (`kampfmodus.ts`).
  */
 export type Bande = 'Gangster' | 'Punk' | 'Glatze' | 'Chef' | 'Zoff' | 'Psst' | 'Kapuze';
 const BANDE: readonly string[] = ['Gangster', 'Punk', 'Glatze', 'Chef', 'Zoff', 'Psst', 'Kapuze'] satisfies Bande[];
@@ -47,7 +47,7 @@ export type Stufe =
   /** Eine Rauferei: Truppe um Truppe, bis keiner mehr steht. */
   /** Schleichen: Wer in der Nähe eines Lauschers rennt oder hart landet, macht Lärm. Ist das Maß voll, geht es bei `von` weiter. */
   | { art: 'schleichen'; ziel: string; von: Ort; ort: Ort; nah: number; lauscher: readonly Ort[] }
-  | { art: 'rauferei'; ziel: string; ort: Ort; truppen: readonly (readonly GegnerArt[])[] };
+  | { art: 'rauferei'; ziel: string; ort: Ort; truppen: readonly (readonly GegnerArt[])[]; /** Kampfmodus: Wer sitzt, geht heim, sobald die nächste Truppe kommt. */ heim?: true; /** Ein Herz gibt es nur nach jeder so vielten Truppe zurück. */ herzAlle?: number };
 export type Auftrag = { id: string; titel: string; start: Ort; xp: number; stufen: Stufe[]; danach?: Zeile[] };
 
 export const sagt = (wer: Wer) => (text: string): Zeile => ({ wer, text });
@@ -392,7 +392,8 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
       if (l.d < 1.4) return { l, meldung: null };
       l.d = null; l.zahl += 1;
       if (l.zahl >= s.truppen.length) return naechste(l);
-      l.kampf = truppe({ ...k, herzen: Math.min(k.voll, k.herzen + 1), schutz: 1 }, s.truppen[l.zahl]!, s.ort, h);
+      l.kampf = truppe({ ...k, herzen: Math.min(k.voll, k.herzen + (l.zahl % (s.herzAlle ?? 1) === 0 ? 1 : 0)), schutz: 1 }, s.truppen[l.zahl]!, s.ort, h);
+      if (s.heim) for (const g of l.kampf.leute) if (g.zustand === 'sitzt') { g.zustand = 'weg'; g.uhr = 0; g.blick = Math.atan2(g.z - h.z, g.x - h.x); }
       return { l, meldung: 'welle' };
     }
     case 'rollen': {
