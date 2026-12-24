@@ -1,12 +1,13 @@
 import { ARM, GELENK as G, KURZHOSE, armFeld, armigkeit, beinFeld, gewichte, haarFeld, hutFeld, kopfFeld, oberteil, rucksackFeld, schuhFeld, unterteil, type Leib } from './anatomie';
+import { floAnsatz, floKopf } from './flokopf';
 import { sanft, vernetzen, type Feld, type Netz } from './skulptur';
 
 /** Aus den Feldern werden Netze mit Gelenkgewichten und einer weichen Eigenverschattung — rein, damit auch ein Nebenprozess sie rechnen kann. */
 export type Rohnetz = { ort: Float32Array; normale: Float32Array; si: Uint8Array; sw: Float32Array; ao: Float32Array; index: Uint32Array };
-export type Teil = 'kopf' | 'hand' | 'oben' | 'unten' | 'bein' | 'schuh' | 'haar' | 'hut' | 'ruck';
+export type Teil = 'kopf' | 'lach' | 'hand' | 'oben' | 'unten' | 'bein' | 'schuh' | 'haar' | 'hut' | 'ruck';
 type V3 = [number, number, number];
 const KASTEN: Record<Teil, [V3, V3]> = {
-  kopf: [[-0.1, 1.45, -0.12], [0.1, 1.83, 0.13]], hand: [[-0.75, 0.86, -0.1], [0.75, 1.5, 0.12]], oben: [[-0.62, 0.46, -0.27], [0.62, 1.58, 0.27]], unten: [[-0.3, 0.02, -0.24], [0.3, 1.04, 0.24]],
+  kopf: [[-0.1, 1.45, -0.12], [0.1, 1.83, 0.13]], lach: [[-0.1, 1.45, -0.12], [0.1, 1.83, 0.13]], hand: [[-0.75, 0.86, -0.1], [0.75, 1.5, 0.12]], oben: [[-0.62, 0.46, -0.27], [0.62, 1.58, 0.27]], unten: [[-0.3, 0.02, -0.24], [0.3, 1.04, 0.24]],
   bein: [[-0.2, 0.03, -0.14], [0.2, 0.92, 0.14]], schuh: [[-0.17, -0.01, -0.12], [0.17, 0.215, 0.2]], haar: [[-0.13, 1.36, -0.2], [0.13, 1.86, 0.15]], hut: [[-0.16, 1.46, -0.21], [0.16, 1.87, 0.21]], ruck: [[-0.2, 0.96, -0.38], [0.2, 1.56, 0.2]],
 };
 
@@ -15,7 +16,8 @@ export function felder(l: Leib, o: { feder?: boolean; hoch?: boolean; hut?: Para
   const f: Partial<Record<Teil, Feld>> = { kopf: kopfFeld(l), hand: armFeld(l), oben: k.feld, schuh: schuhFeld(o.feder ?? false, o.hoch) };
   if (l.oben !== 'kleid') f.unten = unterteil(l);
   if (KURZHOSE.has(l.unten) || l.unten === 'rock' || l.oben === 'kleid') f.bein = beinFeld(l);
-  const haar = haarFeld(l);
+  if (l.flo) { f.kopf = floKopf(0); f.lach = floKopf(1); }
+  const haar = l.flo ? floAnsatz : haarFeld(l);
   if (haar) f.haar = haar;
   if (o.hut) {
     const h = hutFeld(o.hut, f.kopf);
@@ -61,18 +63,18 @@ export function rohNetz(l: Leib, felderAlle: ReturnType<typeof felder>, teil: Te
     n = zusammen(vernetzen((x, y, z) => Math.max(roh(x, y, z), u(x, y) - ab - 0.004), von, bis, h * 2.4), vernetzen((x, y, z) => Math.max(roh(x, y, z), ab - u(x, y)), [von[0], von[1], von[2]], [bis[0], 1.16, bis[2]], h));
   } else n = vernetzen(feld, von, bis, h);
   // Das Gesicht liegt noch einmal viel feiner darüber; darunter fällt das grobe Netz weg.
-  if (teil === 'kopf' && h < 0.006) { const [a, b]: [V3, V3] = [[-0.06, 1.595, 0.047], [0.06, 1.722, 0.125]]; n = kleben(n, vernetzen(feld, a, b, h * 0.48), a, b, h); }
+  if ((teil === 'kopf' || teil === 'lach') && h < 0.006) { const [a, b]: [V3, V3] = [[-0.06, 1.595, 0.047], [0.06, 1.722, 0.125]]; n = kleben(n, vernetzen(feld, a, b, h * (l.flo ? 0.33 : 0.48)), a, b, h); }
   const zahl = n.ort.length / 3;
   const [si, sw, ao] = [new Uint8Array(zahl * 4), new Float32Array(zahl * 4), new Float32Array(zahl)];
   // Nur Nachbarn können einander verschatten.
-  const NAH: Record<Teil, Teil[]> = { kopf: ['kopf', 'oben', 'hut'], hand: ['hand', 'oben'], oben: ['oben', 'kopf', 'ruck'], unten: ['unten', 'oben'], bein: ['bein', 'unten', 'oben'], schuh: ['schuh', 'unten'], haar: ['haar', 'kopf'], hut: ['hut', 'kopf'], ruck: ['ruck', 'oben'] };
+  const NAH: Record<Teil, Teil[]> = { kopf: ['kopf', 'oben', 'hut'], lach: ['lach', 'oben', 'hut'], hand: ['hand', 'oben'], oben: ['oben', 'kopf', 'ruck'], unten: ['unten', 'oben'], bein: ['bein', 'unten', 'oben'], schuh: ['schuh', 'unten'], haar: ['haar', 'kopf'], hut: ['hut', 'kopf'], ruck: ['ruck', 'oben'] };
   const alle = NAH[teil].flatMap((q) => f[q] ?? []);
   const gesamt = (x: number, y: number, z: number) => { let d = 9; for (const q of alle) d = Math.min(d, q(x, y, z)); return d; };
   for (let i = 0; i < zahl; i++) {
     const [x, y, z, nx, ny, nz] = [n.ort[i * 3]!, n.ort[i * 3 + 1]!, n.ort[i * 3 + 2]!, n.normale[i * 3]!, n.normale[i * 3 + 1]!, n.normale[i * 3 + 2]!];
     let g: [number, number][];
     const seite = x < 0 ? 10 : 0;
-    if (teil === 'kopf' || teil === 'haar' || teil === 'hut') g = gewichte(0, y, z, 0, 0);
+    if (teil === 'kopf' || teil === 'lach' || teil === 'haar' || teil === 'hut') g = gewichte(0, y, z, 0, 0);
     else if (teil === 'hand') { const u = (Math.abs(x) - G.schulterX) * Math.SQRT1_2 - (y - G.schulterY) * Math.SQRT1_2; g = gewichte(x, y, z, k.aermelBis > 0.2 ? 1 : sanft(-0.06, 0.05, u) * sanft(0.1, 0.15, Math.abs(x)), 0); }
     else if (teil === 'schuh') g = [[14 + seite, 1]];
     else if (teil === 'bein') g = gewichte(x, y, z, 0, 1);

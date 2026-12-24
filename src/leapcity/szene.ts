@@ -26,7 +26,7 @@ export { leuteBestellen } from './leute3d';
 export type Bild = {
   held: Held; zusatz: Zusatz; kampf: Kampf; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number;
   lauf: Lauf | null; /** Der nächste Teil der Geschichte: Wer ihn erzählt, steht schon da. */ naechster: Auftrag | null; ziele: Ort[]; /** Blätter und Seiten, die schon gefunden sind. */ gefunden: ReadonlySet<string>; talerWeg: ReadonlySet<number>;
-  gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | null;
+  gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number; /** Beim Aussuchen der Kappe rückt das Gesicht heran. */ kopf?: boolean } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | null;
 };
 /** Welches Rad gerade dasteht. */
 export type Radwahl = { modell: string; lack: string };
@@ -167,6 +167,9 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   let abstand = 6;
   let roll = 0;
   let ruettel = 0;
+  let freude = 0;
+  /** Wie nah die Kamera in der Umkleide am Gesicht ist, 0 bis 1. */
+  let nahe = 0;
   let erst = true;
   const obj = new THREE.Object3D();
   const [achse, dq] = [new THREE.Vector3(), new THREE.Quaternion()];
@@ -174,17 +177,20 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   function zeichnen(b: Bild) {
     const { held: h, dt } = b;
     const v3 = tempo(h);
+    // Flo lacht, wenn etwas gelingt, in der Umkleide und zwischendurch im Gespräch.
+    freude = Math.max(0, freude - dt);
+    const zusatz = { ...b.zusatz, lacht: b.menue ? b.uhr % 9 > 3 : b.partner ? b.uhr % 7 < 2.8 : freude > 0 };
     const { nacht } = licht.stellen(b);
     laterne.intensity = nacht * 14;
     const faktor = Math.min(1, v3 / 45);
 
     if (h.rad && !rad) aufstellen(radwahl);
     if (rad) rad.wurzel.visible = !!h.rad;
-    const sitz = h.rad && rad ? rad.stellen(h, b.zusatz.trick, dt) : null;
+    const sitz = h.rad && rad ? rad.stellen(h, zusatz.trick, dt) : null;
     // Beim Abrollen liegt das Rad daneben, und Flo macht seine Rolle allein.
-    if (sitz && h.rad!.liegt <= 0) held.stellen(h, { ...b.zusatz, trick: null, sitz }, dt, b.uhr);
-    else if (sitz) { const q = Math.min(1, (1.2 - h.rad!.liegt) * 2.2); held.stellen({ ...h, x: h.x + Math.sin(h.blick) * 0.7 + Math.cos(h.blick) * q * 0.9, z: h.z - Math.cos(h.blick) * 0.7 + Math.sin(h.blick) * q * 0.9, modus: 'boden', dauer: 9 }, { ...b.zusatz, trick: null, salto: 0, rolle: Math.max(0, 1 - (1.2 - h.rad!.liegt) / 0.55) }, dt, b.uhr); }
-    else held.stellen(h, b.hand === 'paket' ? { ...b.zusatz, traegt: true } : b.zusatz, dt, b.uhr);
+    if (sitz && h.rad!.liegt <= 0) held.stellen(h, { ...zusatz, trick: null, sitz }, dt, b.uhr);
+    else if (sitz) { const q = Math.min(1, (1.2 - h.rad!.liegt) * 2.2); held.stellen({ ...h, x: h.x + Math.sin(h.blick) * 0.7 + Math.cos(h.blick) * q * 0.9, z: h.z - Math.cos(h.blick) * 0.7 + Math.sin(h.blick) * q * 0.9, modus: 'boden', dauer: 9 }, { ...zusatz, trick: null, salto: 0, rolle: Math.max(0, 1 - (1.2 - h.rad!.liegt) / 0.55) }, dt, b.uhr); }
+    else held.stellen(h, b.hand === 'paket' ? { ...zusatz, traegt: true } : zusatz, dt, b.uhr);
     // --- Kamera ---
     const st0 = b.lauf?.a.stufen[b.lauf.stufe];
     zielpunkt.set(h.x, h.y + 1.5, h.z);
@@ -194,7 +200,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     const zuZweit = Math.max(3.2, (Math.hypot(gegenueber.x - h.x, gegenueber.z - h.z) * 1.2 + (h.rad ? 2.9 : 1.1)) / (0.93 * kamera.aspect));
     const cn = Math.cos(b.nick);
     k1.set(-Math.cos(b.gier) * cn, -Math.sin(b.nick), -Math.sin(b.gier) * cn);
-    const wunsch = (globalThis as { __leapNah?: number }).__leapNah ?? (b.umkleide ? 2.1 / (Math.min(b.umkleide.oben, kamera.aspect * b.umkleide.links * (h.rad ? 1.02 : 1.7)) * 0.8 * 2 * Math.tan(0.4538)) : b.menue ? 5.2 : h.rad ? 6 + faktor * 6 + (h.modus === 'luft' ? 0.5 : 0) + (st0?.art === 'sektion' ? 0.7 : 0) : h.modus === 'boden' ? 5.4 + faktor * 2 : h.modus === 'wand' ? 8 : 6.6 + faktor * 5);
+    nahe += ((b.umkleide?.kopf ? 1 : 0) - nahe) * (erst ? 1 : 1 - Math.exp(-6 * dt));
+    const wunsch = (globalThis as { __leapNah?: number }).__leapNah ?? (b.umkleide ? (h.rad ? 2.1 : 1.9) / (Math.min(b.umkleide.oben, kamera.aspect * b.umkleide.links * (h.rad ? 1.02 : 1.7)) * 0.8 * 2 * Math.tan(0.4538)) * (1 - 0.72 * nahe) : b.menue ? 5.2 : h.rad ? 6 + faktor * 6 + (h.modus === 'luft' ? 0.5 : 0) + (st0?.art === 'sektion' ? 0.7 : 0) : h.modus === 'boden' ? 5.4 + faktor * 2 : h.modus === 'wand' ? 8 : 6.6 + faktor * 5);
     const soll = wunsch + (zuZweit - wunsch) * gespraech;
     const s = strahl(zielpunkt.x, zielpunkt.y, zielpunkt.z, k1.x, k1.y, k1.z, soll + 0.6);
     let frei = s ? Math.max(1.1, s.weit - 0.55) : soll;
@@ -205,7 +212,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     if (kamera.position.y < bodenHoehe(kamera.position.x, kamera.position.z, kamera.position.y + 1) + 0.3) kamera.position.y = bodenHoehe(kamera.position.x, kamera.position.z, kamera.position.y + 1) + 0.3;
     // Etwas über den Kopf hinaus schauen: Die Figur steht im unteren Drittel, der Weg liegt frei.
     blick.copy(zielpunkt).addScaledVector(k1, -8); blick.y += b.menue ? 0.1 : h.modus === 'wand' ? -0.9 : 0.75 * (1 - gespraech);
-    if (b.umkleide) { blick.y = h.y + 0.98; kamera.position.y = h.y + 1.12; } else if (b.menue) { k0.set(-Math.sin(b.gier), 0, Math.cos(b.gier)); blick.addScaledVector(k0, kamera.aspect > 1 ? -2.2 : 0); blick.y += kamera.aspect > 1 ? 0 : -1.1; }
+    if (b.umkleide) { blick.y = h.y + 0.98 + nahe * 0.24; kamera.position.y = h.y + 1.12 + nahe * 0.17; } else if (b.menue) { k0.set(-Math.sin(b.gier), 0, Math.cos(b.gier)); blick.addScaledVector(k0, kamera.aspect > 1 ? -2.2 : 0); blick.y += kamera.aspect > 1 ? 0 : -1.1; }
     ruettel = Math.max(0, ruettel - dt * 3);
     if (ruettel > 0 && !o.ruhig) { kamera.position.y += Math.sin(b.uhr * 61) * ruettel * 0.12; kamera.position.x += Math.cos(b.uhr * 53) * ruettel * 0.08; }
     kamera.up.set(0, 1, 0);
@@ -220,6 +227,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     if (b.umkleide) kamera.setViewOffset(kamera.aspect, 1, (kamera.aspect * (1 - b.umkleide.links)) / 2, (1 - b.umkleide.oben) / 2 - 0.02, kamera.aspect, 1); else if (gespraech) kamera.setViewOffset(kamera.aspect, 1, 0, 0.17 * gespraech, kamera.aspect, 1); else if (kamera.view?.enabled) kamera.clearViewOffset();
     kamera.updateProjectionMatrix();
     held.wurzel.visible = abstand > 0.9;
+    held.fein(abstand < 3.4 || !!b.umkleide || gespraech > 0.3);
     u.uHeld.value.set(h.x, h.y + 1.1, h.z);
 
     // --- Licht folgt dem Helden ---
@@ -228,7 +236,10 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     const ab = h.y - boden;
     fleck.visible = ab < 40 && h.modus !== 'wand' && boden > -2;
     fleck.position.set(h.x, boden + 0.05, h.z); fleck.scale.setScalar(1 + ab * 0.05); fleck.material.uniforms['k']!.value = 0.85 * Math.max(0.12, 1 - ab / 40);
-    laterne.position.set(h.x - Math.cos(b.gier) * 1.6, h.y + 2.6, h.z - Math.sin(b.gier) * 1.6);
+    // In der Umkleide und im Gespräch wird dasselbe Licht zum Fotolicht: weich von vorn, seitlich über der Kamera.
+    const foto = b.umkleide ? 1 : gespraech * 0.7;
+    laterne.intensity += (7 - laterne.intensity) * foto; laterne.color.setRGB(1, 0.67 + 0.24 * foto, 0.35 + 0.45 * foto);
+    laterne.position.set(h.x - Math.cos(b.gier + foto * 0.55) * (1.6 + foto * 0.7), h.y + 2.6 - foto * 0.6, h.z - Math.sin(b.gier + foto * 0.55) * (1.6 + foto * 0.7));
 
     // --- Landering, Spur, Rolle ---
     lande.visible = !!b.lande;
@@ -334,7 +345,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     zeichnen,
     /** Stellt die Leute von Weimar auf. Dauert ein paar Sekunden, deshalb in kleinen Happen. */
     vorbereiten: leben.vorbereiten,
-    jubel: () => leben.beeindruckt(),
+    jubel: () => { freude = 2.4; leben.beeindruckt(); },
     groesse(b: number, h: number) { kamera.aspect = b / h; kamera.updateProjectionMatrix(); nach.groesse(b, h); },
     /** Stellt ein anderes Rad hin. */
     rad: aufstellen,

@@ -5066,6 +5066,7 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 | `musik.ts`, `klang.ts` | Noten (rein, getestet) und ihr Klang |
 | `anatomie.ts`, `skulptur.ts`, `haut.ts`, `haut.worker.ts`, `werkstatt.ts` | Körper als Abstandsfelder, in Nebenprozessen vernetzt |
 | `leute3d.ts`, `posen.ts`, `typen.ts`, `held3d.ts`, `kleidung3d.ts` | Einwohner, Darsteller, Flo |
+| `flokopf.ts`, `flo3d.ts` | Flos eigener Kopf (rein, getestet), seine Haut, Augen und Frisur |
 | `haus3d.ts`, `boden3d.ts`, `ding3d.ts`, `licht3d.ts`, `stadt3d.ts`, `szene.ts` | three.js, nachgeladen |
 
 - **Die Seite selbst wird erst beim Antippen geladen** (`lazy` in `App.tsx`): Der Stadtplan rechnet beim Laden, das bremste sonst jeden Start der App.
@@ -5086,6 +5087,20 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 - **Nicht geprüft:** Bildrate auf einem echten iPad. Auf Stufe 0 je nach Platz 450.000 bis 950.000 Dreiecke, 200 Aufrufe, etwa 8 ms Rechnung je Bild.
 - Prüfhaken: `__leapStart = { spiel, held, lauf, stufe, trick, tag, regen, uhr, stand, tafel … }`, `__leapSetze(q)`, `__leapStand()`, `__leapQualitaet`,
   `__leapInfo = {}`, `__leapNah`.
+
+### Flos Gesicht
+
+Ronni schickte Fotos und wollte Flo „noch realistischer“, danach: „Mund und Lächeln ist schlecht.“ Die Fotos liegen nirgends im Projekt.
+
+- **Der Kopf ist von Hand geformt** (`floKopf`) und liegt zweimal vor: Lächeln und offenes Lachen. Getauscht wird hinter einem Lidschlag (`miene`),
+  in der Umkleide, im Gespräch und wenn etwas gelingt.
+- **Der Stoff malt mit denselben Zahlen wie die Form** (`MUND`, `LID`, `LAECHELN`). Wer eine ändert, ändert beides. Zähne sind ein glatter Bogen, die
+  einzelnen Zähne malt der Stoff.
+- **Ein Lachen kippt schnell zur Grimasse:** Der Spalt unter den Zähnen bleibt unter 2,5 mm, und Falten sind flache Mulden (`falte`), keine
+  Ausschnitte. Ausgeschnitten wurden daraus Löcher neben Nase und Mund.
+- **Haar braucht Büschel** (`floHaar`): Erst Leitsträhnen, dann legen sich die Karten zu ihnen. Einzeln verteilt sah es nach Strohdach aus.
+- Beim Spielen gilt ein gröberes Netz (`fein`), das spart rund 80.000 Dreiecke.
+- Neue Hüte prüft `flokopf.test.ts`: Nirgends darf die Stirn durchschauen.
 
 ### Damit nichts flackert
 

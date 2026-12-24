@@ -11,8 +11,8 @@ import { DARSTELLER, EINWOHNER, type Extra, type Farben, type Typ } from './type
  * Die Leute von Weimar: aus denselben weichen Körpern wie Flo, in drei Feinheiten. Jede Bauart ist eine Gruppe von Instanzen;
  * Gehen, Reden und Sitzen liegen fertig gerechnet in einem Bild, das der Shader je Eckpunkt nachschlägt.
  */
-const TEILNR: Record<Teil, number> = { kopf: 0, hand: 0, bein: 0, oben: 1, unten: 2, schuh: 3, haar: 4, hut: 5, ruck: 6 };
-const FEIN: Record<Teil, number> = { kopf: 0.0135, hand: 0.0185, oben: 0.031, unten: 0.033, bein: 0.03, schuh: 0.024, haar: 0.021, hut: 0.018, ruck: 0.034 };
+const TEILNR: Record<Teil, number> = { lach: 1, kopf: 0, hand: 0, bein: 0, oben: 1, unten: 2, schuh: 3, haar: 4, hut: 5, ruck: 6 };
+const FEIN: Record<Teil, number> = { lach: 1, kopf: 0.0135, hand: 0.0185, oben: 0.031, unten: 0.033, bein: 0.03, schuh: 0.024, haar: 0.021, hut: 0.018, ruck: 0.034 };
 const teileVon = (t: Typ): Teil[] => ['kopf', 'hand', 'oben', 'schuh', ...(t.leib.oben === 'kleid' ? [] : ['unten' as const]), ...(KURZHOSE.has(t.leib.unten) || t.leib.oben === 'kleid' ? ['bein' as const] : []), ...(t.leib.haar === 'glatze' ? [] : ['haar' as const]), ...(t.hut ? ['hut' as const] : []), ...(t.ruck ? ['ruck' as const] : [])];
 const wuensche = (t: Typ) => ({ ...(t.hut ? { hut: t.hut } : {}), ruck: !!t.ruck, hoch: false });
 
