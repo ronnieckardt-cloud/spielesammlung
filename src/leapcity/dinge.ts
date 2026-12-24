@@ -1,15 +1,18 @@
 import { rng } from '../core/rng';
+import { LINIENHAEUSER, radTeile } from './radbau';
 import { GRENZE, HAEUSER, ILM, PLAETZE, RAND, STRASSEN, abstand, bodenHoehe, dachHoehe, einsortieren, grund, haus, nahe, richtung, strahl, trifft, welt, type Haus, type Kasten, bahnRand } from './stadt';
 
 /**
  * Alles, worüber man springt, woran man schwingt und was einen hochwirft — rein. Bild und Bewegung lesen dieselbe Liste: Was man
  * sieht, trägt auch, und was trägt, sieht man.
  */
-export type DingArt = 'kamin' | 'gaube' | 'markise' | 'schirm' | 'stand' | 'bank' | 'kiste' | 'kuebel' | 'mauer' | 'becken' | 'figur' | 'sockel' | 'saeule' | 'karren' | 'stamm' | 'tisch' | 'auto' | 'laterne' | 'theke';
+export type DingArt = 'kamin' | 'gaube' | 'markise' | 'schirm' | 'stand' | 'bank' | 'kiste' | 'kuebel' | 'mauer' | 'becken' | 'figur' | 'sockel' | 'saeule' | 'karren' | 'stamm' | 'tisch' | 'auto' | 'laterne' | 'theke' | 'palette' | 'container' | 'trommel' | 'balken' | 'rampe' | 'podest' | 'reifen' | 'kissen' | 'stein' | 'rohr';
 export type Ding = Kasten & { art: DingArt; y0: number; y1: number; nr: number; ton: number; haus: number };
 /** Federndes Tuch: wirft hoch, umso höher, je schneller man fällt. */
 export const FEDERT: ReadonlySet<DingArt> = new Set(['markise', 'schirm', 'stand']);
-const MASS: Record<DingArt, [number, number, number]> = { kamin: [0.95, 0.65, 1], gaube: [1.7, 1.5, 1.5], markise: [5, 1.5, 0.35], schirm: [3, 3, 0.4], stand: [3.4, 2.3, 0.35], bank: [1.9, 0.6, 0.5], kiste: [1.1, 1.1, 1], kuebel: [1.4, 1.4, 0.75], mauer: [5, 0.6, 1.1], becken: [5, 5, 0.85], figur: [1, 1, 3.2], sockel: [3, 2.4, 2.5], saeule: [1.5, 1.5, 3.4], karren: [3, 1.6, 1.25], stamm: [0.5, 0.5, 3], tisch: [0.9, 0.9, 0.75], auto: [4.3, 1.8, 1.42], laterne: [0.3, 0.3, 4.4], theke: [2, 0.8, 1.05] };
+const MASS: Record<DingArt, [number, number, number]> = { kamin: [0.95, 0.65, 1], gaube: [1.7, 1.5, 1.5], markise: [5, 1.5, 0.35], schirm: [3, 3, 0.4], stand: [3.4, 2.3, 0.35], bank: [1.9, 0.6, 0.5], kiste: [1.1, 1.1, 1], kuebel: [1.4, 1.4, 0.75], mauer: [5, 0.6, 1.1], becken: [5, 5, 0.85], figur: [1, 1, 3.2], sockel: [3, 2.4, 2.5], saeule: [1.5, 1.5, 3.4], karren: [3, 1.6, 1.25], stamm: [0.5, 0.5, 3], tisch: [0.9, 0.9, 0.75], auto: [4.3, 1.8, 1.42], laterne: [0.3, 0.3, 4.4], theke: [2, 0.8, 1.05], palette: [1.4, 1.2, 0.45], container: [6, 2.4, 2.5], trommel: [1.5, 1.5, 1], balken: [5, 0.7, 0.2], rampe: [3.4, 2, 1.1], podest: [2.4, 1.8, 1.2], reifen: [1.2, 1.2, 0.75], kissen: [9, 7, 1.7], stein: [2, 1.7, 1], rohr: [3, 1.5, 1.5] };
+/** Höhe der Oberseite an einer Stelle: Eine Rampe steigt mit ihrer Länge (+x) an, alles andere ist oben eben. */
+export function obenAuf(d: Ding, x: number, z: number): number { return d.art !== 'rampe' ? d.y1 : d.y0 + (d.y1 - d.y0) * Math.max(0, Math.min(1, ((x - d.x) * d.c + (z - d.z) * d.s) / d.b + 0.5)); }
 /** Buden zum Einkehren. Wer verkauft, steht hier; der Tresen steht einen Schritt davor. */
 export const BUDENORTE = [{ id: 'b-wurst', art: 'wurst', x: 17, z: 16, blick: -2.3 }, { id: 'b-eis', art: 'eis', x: -126, z: 72.5, blick: -1.7 }, { id: 'b-wurst2', art: 'wurst', x: -248, z: -10, blick: 2.8 }, { id: 'b-eis2', art: 'eis', x: 112, z: 108, blick: 0.4 }, { id: 'b-laden', art: 'laden', x: -20, z: 8, blick: 0.2 }] as const;
 
@@ -85,7 +88,7 @@ function bauen(): { dinge: Ding[]; stangen: Stange[] } {
       // Kamine sitzen dicht am First, damit sie den Lauf über die Dächer gliedern.
       const lang = quer ? h.t : h.b;
       const n = lang > 24 ? 3 : z.zahl() < 0.72 ? 1 : 2;
-      for (let i = 0; i < n; i++) { const p = (((i + 0.5) / n - 0.5) * 0.72 + (z.zahl() - 0.5) * 0.12) * lang; const q = (z.zahl() < 0.5 ? -1 : 1) * (0.9 + z.zahl() * 0.8); const [x, zz, y] = quer ? aufs(q, p) : aufs(p, q); if (Math.abs(p) > 1.6) legen('kamin', x, zz, y - 0.6, w + (quer ? Math.PI / 2 : 0), { h: h.hoch - y + 1.5 + z.zahl() * 0.5, haus: h.nr, ton: z.ganzzahl(3) }); }
+      for (let i = 0; i < n; i++) { const p = (((i + 0.5) / n - 0.5) * 0.72 + (z.zahl() - 0.5) * 0.12) * lang; const q = (z.zahl() < 0.5 ? -1 : 1) * (0.9 + z.zahl() * 0.8 + (LINIENHAEUSER.has(h.nr) ? 1 : 0)); const [x, zz, y] = quer ? aufs(q, p) : aufs(p, q); if (Math.abs(p) > 1.6) legen('kamin', x, zz, y - 0.6, w + (quer ? Math.PI / 2 : 0), { h: h.hoch - y + 1.5 + z.zahl() * 0.5, haus: h.nr, ton: z.ganzzahl(3) }); }
     }
     if ((h.dach === 'sattel' || h.dach === 'mansard') && h.art !== 'kirche') {
       const n = Math.max(1, Math.floor(h.b / 4.4));
@@ -152,6 +155,8 @@ function bauen(): { dinge: Ding[]; stangen: Stange[] } {
   // Park: alte Mauerreste zum Balancieren
   for (let i = 0; i < 26; i++) { const [x, zz] = [120 + z.zahl() * 230, 90 + z.zahl() * 290]; if (grund(x, zz) > -4 && !STRASSEN.some((s) => abstand(s.p, x, zz).d < s.b / 2 + 2)) stellen('mauer', x, zz, z.zahl() * 3.1, { b: 3 + z.zahl() * 5, h: 0.8 + z.zahl() * 1.3 }); }
   for (const b of BAEUME) if (b.r > 1.5 && Math.max(Math.abs(b.x), Math.abs(b.z)) < GRENZE + 3) legen('stamm', b.x, b.z, b.y - 0.3, b.nr, { b: 0.3 + b.r * 0.09, t: 0.3 + b.r * 0.09, h: b.h - b.r * 0.4 + 0.3 });
+  // Fürs Trial-Rad. Ganz am Ende, damit alles andere seinen Platz und seine Nummer behält.
+  for (const q of radTeile()) legen(q.art, q.x, q.z, q.y0, q.w, { b: q.b, t: q.t, h: q.y1 - q.y0, ton: q.ton, haus: -2 });
   return { dinge: l, stangen };
 }
 const alles = bauen();

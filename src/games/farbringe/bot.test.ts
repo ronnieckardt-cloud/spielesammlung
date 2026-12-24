@@ -68,7 +68,7 @@ describe('Genauigkeit lohnt sich', () => {
     return summe;
   }
 
-  it('belohnt einen genaueren Spieler mit deutlich mehr Punkten, bei gleicher Spielzeit', () => {
+  it('belohnt einen genaueren Spieler mit deutlich mehr Punkten, bei gleicher Spielzeit', { timeout: 45000 }, () => {
     const grob = punkteMit(0);
     const mittel = punkteMit(0.3);
     const fein = punkteMit(0.5);

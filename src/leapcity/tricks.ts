@@ -16,9 +16,17 @@ export const TRICKS: Record<TrickArt, Trickdaten> = {
   rueck: { name: 'Salto rückwärts', kurz: 'Rück', dauer: 0.58, punkte: 120, wie: 'Stick zurück' },
   cork: { name: 'Korkenzieher', kurz: 'Kork', dauer: 0.8, punkte: 190, wie: 'Stick schräg' },
 };
+/** Dieselben fünf Richtungen auf dem Rad. */
+export const RADTRICKS: Record<TrickArt, Trickdaten> = {
+  griff: { name: 'Barspin', kurz: 'Barspin', dauer: 0.42, punkte: 70, wie: 'Stick loslassen' },
+  schraube: { name: 'Dreihundertsechzig', kurz: '360', dauer: 0.62, punkte: 110, wie: 'Stick zur Seite' },
+  salto: { name: 'Frontflip', kurz: 'Frontflip', dauer: 0.72, punkte: 170, wie: 'Stick nach vorn' },
+  rueck: { name: 'Backflip', kurz: 'Backflip', dauer: 0.68, punkte: 140, wie: 'Stick zurück' },
+  cork: { name: 'Tailwhip', kurz: 'Tailwhip', dauer: 0.56, punkte: 120, wie: 'Stick schräg' },
+};
 export const TRICKARTEN = Object.keys(TRICKS) as TrickArt[];
 /** Was die Stadt dazugibt. Zählt nur, wenn schon ein Trick im Topf liegt. */
-const STADT: Partial<Record<Ereignis, readonly [string, number]>> = { wand: ['Wandlauf', 25], wandsprung: ['Abstoß', 25], stange: ['Fahnenstange', 50], seil: ['Seil', 50], feder: ['Trampolin', 30], perfekt: ['Im Takt', 30], satz: ['Hocke', 15], gleiten: ['Rutscher', 30], stampfer: ['Stampfer', 25] };
+const STADT: Partial<Record<Ereignis, readonly [string, number]>> = { wand: ['Wandlauf', 25], wandsprung: ['Abstoß', 25], stange: ['Fahnenstange', 50], seil: ['Seil', 50], feder: ['Trampolin', 30], perfekt: ['Im Takt', 30], satz: ['Hocke', 15], gleiten: ['Rutscher', 30], stampfer: ['Stampfer', 25], punkt: ['Punktlandung', 20], kissen: ['Kissen', 20] };
 export const MAL_MAX = 8;
 /** So lange bleibt der Topf am Boden offen. */
 export const OFFEN = 1.15;
@@ -45,16 +53,16 @@ export const topf = (k: Kuer) => summe(k) * malVon(k);
 /** Jede Wiederholung bringt halb so viel wie die davor. */
 export const wert = (k: Kuer, id: string, punkte: number) => Math.round(punkte * 0.5 ** k.teile.filter((q) => q.id === id).length);
 /** Reicht die Zeit bis zum Boden für diesen Trick? */
-export const passt = (art: TrickArt, luft: number) => TRICKS[art].dauer * FERTIG < luft;
+export const passt = (art: TrickArt, luft: number, liste = TRICKS) => liste[art].dauer * FERTIG < luft;
 
-export function kuerTakt(alt: Kuer, h: Pick<Held, 'modus' | 'stampft'>, e: { druck: { art: TrickArt; seite: number } | null; bewegt: readonly Ereignis[] }, dt: number): { k: Kuer; ereignisse: KuerEreignis[] } {
+export function kuerTakt(alt: Kuer, h: Pick<Held, 'modus' | 'stampft'>, e: { druck: { art: TrickArt; seite: number } | null; bewegt: readonly Ereignis[]; /** Auf dem Hinterrad bleibt der Topf offen und wächst. */ rollt?: number }, dt: number, liste = TRICKS): { k: Kuer; ereignisse: KuerEreignis[] } {
   const k: Kuer = { ...alt, teile: alt.teile };
   const ereignisse: KuerEreignis[] = [];
   const luft = h.modus === 'luft' && !h.stampft;
   const dazu = (id: string, name: string, punkte: number) => { const p = wert(k, id, punkte); k.teile = [...k.teile, { id, name, punkte: p }]; return p; };
   if (e.bewegt.includes('wasser') && (k.trick || k.teile.length)) return { k: KUER_LEER, ereignisse: [{ was: 'sturz', verloren: topf(k) }] };
   if (k.trick) {
-    const d = TRICKS[k.trick.art];
+    const d = liste[k.trick.art];
     const t = k.trick.t + dt / d.dauer;
     if (luft ? t >= 1 : t >= FERTIG) { ereignisse.push({ was: 'fertig', art: k.trick.art, punkte: dazu(k.trick.art, d.name, d.punkte) }); k.trick = null; }
     else if (h.modus === 'boden') {
@@ -66,6 +74,8 @@ export function kuerTakt(alt: Kuer, h: Pick<Held, 'modus' | 'stampft'>, e: { dru
   if (luft && e.druck) { if (!k.trick) { k.trick = { ...e.druck, t: 0 }; ereignisse.push({ was: 'los', art: e.druck.art }); } else if (k.trick.t > 0.45) k.dann = e.druck; }
   if (luft && k.dann && !k.trick) { k.trick = { ...k.dann, t: 0 }; ereignisse.push({ was: 'los', art: k.dann.art }); k.dann = null; }
   if (!luft) k.dann = null;
+  // Wheelie: jede halbe Sekunde auf dem Hinterrad ein paar Punkte, und der Topf schließt nicht.
+  if (e.rollt && k.trick === null) { const alt2 = k.teile.find((q) => q.id === 'wheelie'); const p = Math.round(Math.min(5, e.rollt) * 34); if (!alt2) { k.teile = [...k.teile, { id: 'wheelie', name: 'Wheelie', punkte: p }]; } else if (p > alt2.punkte) k.teile = k.teile.map((q) => (q === alt2 ? { ...q, punkte: p } : q)); k.rest = OFFEN; }
   if (k.teile.length) {
     for (const w of new Set(e.bewegt)) { const s = STADT[w]; if (s) { dazu(w, s[0], s[1]); k.rest = OFFEN; ereignisse.push({ was: 'dazu', name: s[0] }); } }
     if (h.modus !== 'boden') k.rest = OFFEN;

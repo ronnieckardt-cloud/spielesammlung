@@ -4,6 +4,7 @@ import { Form, ton } from './form3d';
 import { HAEUSER, welt, type Haus } from './stadt';
 import { einbauen, mitSonne, type Uni } from './stoffe3d';
 import { schildZeile } from './haus3d';
+import { radDing, radZierat } from './raddinge3d';
 
 /**
  * Alles, was in der Stadt herumsteht: Kamine, Gauben, Marktstände, Schirme, Bänke, Laternen. Jede Vorlage wird einmal gebaut
@@ -107,6 +108,8 @@ const vorlage = (name: string, bau: (f: Form) => void) => { let g = VOR.get(name
 function vorlageFuer(d: Ding): { g: THREE.BufferGeometry; farbe?: THREE.Color } | null {
   const [b, t, h] = [d.b, d.t, d.y1 - d.y0];
   const h1 = d.haus >= 0 ? HAEUSER[d.haus]! : null;
+  const trial = radDing(d, { ...M, einzel: EINZEL });
+  if (trial) return { g: vorlage(trial.name, (f) => trial.bau(f, z)), ...(trial.farbe ? { farbe: new THREE.Color(trial.farbe) } : {}) };
   switch (d.art) {
     case 'kamin': { const hh = Math.round(h * 5) / 5; return { g: vorlage(`kamin${d.ton}${hh}`, (f) => { f.marke = d.ton === 2 ? M.matt : M.ziegel; f.kasten(0, hh / 2, 0, b, hh, t, ['#a35b41', '#8d4c38', '#cdbf9f'][d.ton]!); f.marke = M.stein; f.kasten(0, hh - 0.22, 0, b + 0.12, 0.1, t + 0.12, '#a89c88').kasten(0, hh - 0.02, 0, b + 0.18, 0.1, t + 0.18, '#a89c88'); f.marke = M.matt; for (const x of b > 0.9 ? [-0.24, 0.2] : [0]) { f.rolle(0.09, 0.12, 0.34, '#b7613f', [x, hh + 0.17, 0], [0, 0, 0], 9).rolle(0.12, 0.12, 0.05, '#a5553a', [x, hh + 0.32, 0], [0, 0, 0], 9).rolle(0.07, 0.07, 0.02, '#15100d', [x, hh + 0.35, 0], [0, 0, 0], 8); } }) }; }
     case 'gaube': {
@@ -200,7 +203,7 @@ export function dingeBauen(stoff: THREE.Material) {
   const fern = new Map<string, Haufen>();
   const nah = new Map<string, Haufen>();
   const h = (m: Map<string, Haufen>, x: number, zz: number) => { const k = `${Math.floor(x / S)},${Math.floor(zz / S)}`; let q = m.get(k); if (!q) m.set(k, (q = new Haufen())); return q; };
-  const WEIT = new Set(['kamin', 'gaube', 'stand', 'schirm', 'saeule', 'sockel', 'markise', 'becken']);
+  const WEIT = new Set(['kamin', 'gaube', 'stand', 'schirm', 'saeule', 'sockel', 'markise', 'becken', 'container', 'kissen', 'balken', 'podest']);
   for (const d of DINGE) { const v = vorlageFuer(d); if (v) h(WEIT.has(d.art) ? fern : nah, d.x, d.z).stempeln(v.g, lageVon(d, d.y0), v.farbe); }
   // Wimpelketten und ihre Pfosten
   for (const s of SEILE) {
@@ -231,6 +234,7 @@ export function dingeBauen(stoff: THREE.Material) {
     }), m);
   }
   zierat((x, zz) => h(fern, x, zz));
+  radZierat(M, (x, zz, f, m) => h(fern, x, zz).stempeln(f.fertig(), m));
   const netze = (m: Map<string, Haufen>) => [...m.values()].map((q) => { const n = new THREE.Mesh(q.fertig(), stoff); n.castShadow = n.receiveShadow = true; n.matrixAutoUpdate = false; return n; });
   const erg = { fern: netze(fern), nah: netze(nah) };
   for (const g of VOR.values()) g.dispose(); VOR.clear();

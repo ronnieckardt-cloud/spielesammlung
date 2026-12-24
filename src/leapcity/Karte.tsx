@@ -2,17 +2,18 @@ import { useEffect, useRef } from 'react';
 import type { Ort } from './orte';
 import { GRENZE, HAEUSER, ILM, PLAETZE, STRASSEN } from './stadt';
 
-export type Zeichen = Ort & { art: 'held' | 'ziel' | 'geschichte' | 'rennen' | 'sprung' | 'ereignis' | 'blatt' | 'aussicht' | 'marke' | 'wurst' | 'eis' | 'laden' | 'kuer' };
+export type Zeichen = Ort & { art: 'held' | 'ziel' | 'geschichte' | 'rennen' | 'sprung' | 'ereignis' | 'blatt' | 'aussicht' | 'marke' | 'wurst' | 'eis' | 'laden' | 'kuer' | 'sektion' | 'linie' | 'kappe' };
 /** Farbe, Zeichen, Größe. Jede Art hat ihr eigenes Zeichen, die Farbe allein sagt nichts. */
 const ZEICHEN: Record<Exclude<Zeichen['art'], 'held'>, [string, string, number]> = {
-  ziel: ['#ffb648', '◆', 22], geschichte: ['#ffb648', '★', 23], rennen: ['#5fd0e8', '◎', 17], sprung: ['#ff8a5c', '⤴', 16], kuer: ['#8a63d8', '↻', 17], ereignis: ['#ff7a5c', '!', 22], blatt: ['#e0a92e', '', 7], aussicht: ['#8fce7a', '▲', 17], marke: ['#d0342c', '✕', 20], wurst: ['#b5532a', 'W', 16], eis: ['#d76f92', 'E', 16], laden: ['#4a78c8', 'K', 16],
+  ziel: ['#ffb648', '◆', 22], geschichte: ['#ffb648', '★', 23], rennen: ['#5fd0e8', '◎', 17], sprung: ['#ff8a5c', '⤴', 16], kuer: ['#8a63d8', '↻', 17], ereignis: ['#ff7a5c', '!', 22], blatt: ['#e0a92e', '', 7], aussicht: ['#8fce7a', '▲', 17], marke: ['#d0342c', '✕', 20], wurst: ['#b5532a', 'W', 16], eis: ['#d76f92', 'E', 16], laden: ['#4a78c8', 'K', 16], sektion: ['#e2824b', 'T', 18], linie: ['#b9a0ff', '⌂', 18], kappe: ['#f2b632', '', 7],
 };
+const klein = (a: Zeichen['art']) => a === 'blatt' || a === 'kappe';
 const W = GRENZE + 22;
 const N = 1100;
 const p = (v: number) => ((v + W) / (2 * W)) * N;
 
 /** Der Stadtplan von Weimar, gezeichnet wie ein alter Kupferstich in Farbe. Norden ist oben; ein Tipp setzt eine eigene Marke. */
-export function Karte({ zeichen, blick, onMarke }: { zeichen: Zeichen[]; blick: number; onMarke: (o: Ort | null) => void }) {
+export function Karte({ zeichen, blick, rad, onMarke }: { zeichen: Zeichen[]; blick: number; rad: boolean; onMarke: (o: Ort | null) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const hat = zeichen.some((z) => z.art === 'marke');
   useEffect(() => {
@@ -50,7 +51,7 @@ export function Karte({ zeichen, blick, onMarke }: { zeichen: Zeichen[]; blick: 
       if (z.art === 'held') { g.save(); g.translate(x, y); g.rotate(blick); g.scale(zeig, zeig); g.fillStyle = '#1d6fd0'; g.strokeStyle = '#fff'; g.lineWidth = 6; g.beginPath(); g.moveTo(28, 0); g.lineTo(-18, 18); g.lineTo(-8, 0); g.lineTo(-18, -18); g.closePath(); g.stroke(); g.fill(); g.restore(); continue; }
       const [farbe, s, r0] = ZEICHEN[z.art];
       const r = r0 * zeig;
-      g.fillStyle = z.art === 'blatt' ? farbe : '#1c242a'; g.strokeStyle = z.art === 'blatt' ? '#fff8e4' : farbe; g.lineWidth = z.art === 'blatt' ? 2 : 4; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = klein(z.art) ? farbe : '#1c242a'; g.strokeStyle = klein(z.art) ? '#fff8e4' : farbe; g.lineWidth = klein(z.art) ? 2 : 4; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
       if (s) { g.fillStyle = farbe; g.font = `800 ${r * 1.25}px system-ui`; g.fillText(s, x, y + 1); }
     }
   }, [zeichen, blick]);
@@ -58,7 +59,7 @@ export function Karte({ zeichen, blick, onMarke }: { zeichen: Zeichen[]; blick: 
     <div className="flex w-full flex-col items-center gap-2">
       <canvas ref={ref} role="img" aria-label="Stadtplan von Weimar" className="aspect-square w-full rounded-2xl" style={{ maxWidth: 'min(100%, 62dvh)' }}
         onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMarke({ x: ((e.clientX - r.left) / r.width) * 2 * W - W, y: 0, z: ((e.clientY - r.top) / r.height) * 2 * W - W }); }} />
-      <p className="text-center text-sm text-white/80">★ Geschichte · ◎ Rennen · ⤴ Sprungprobe · ↻ Kür · ▲ Aussicht · ! Ereignis · W Wurst · E Eis · K Klamotten</p>
+      <p className="text-center text-sm text-white/80">{rad ? '★ Geschichte · T Trial-Sektion · ⌂ Dachlinie · ◎ Rennen · ↻ Show · W Wurst · E Eis · gelbe Punkte: Ventilkappen' : '★ Geschichte · ◎ Rennen · ⤴ Sprungprobe · ↻ Kür · ▲ Aussicht · ! Ereignis · W Wurst · E Eis · K Klamotten'}</p>
       {hat ? <button type="button" className="text-sm text-white underline" style={{ minHeight: 44 }} onClick={() => onMarke(null)}>Eigene Marke entfernen</button> : <p className="text-center text-sm text-white/70">Tippe auf den Plan, um eine Marke zu setzen.</p>}
     </div>
   );

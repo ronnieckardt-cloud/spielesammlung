@@ -1,4 +1,4 @@
-import { FEDERT, SEILE, STANGEN, baeumeNah, dingeNah, seilPunkt, stangenNah, type Ding } from './dinge';
+import { FEDERT, SEILE, obenAuf, STANGEN, baeumeNah, dingeNah, seilPunkt, stangenNah, type Ding } from './dinge';
 import { GRENZE, WASSER, bodenHoehe, dachNeigung, grund, hinaus, imWasser, lokal, nahe, neigung, randHoehe, type Haus } from './stadt';
 
 /**
@@ -12,6 +12,7 @@ import { GRENZE, WASSER, bodenHoehe, dachNeigung, grund, hinaus, imWasser, lokal
  * Schwung nach oben mit, wer auf einem Hang landet, der mit ihm fällt, landet weich und wird schneller. An Stangen schwingt
  * man als Pendel, Markisen werfen zurück, was man an Fall mitbringt, und Baumkronen bremsen.
  */
+import type { Rad } from './rad';
 export type P3 = { x: number; y: number; z: number };
 export type Modus = 'boden' | 'luft' | 'wand' | 'seil' | 'stange';
 export type Held = P3 & {
@@ -43,13 +44,15 @@ export type Held = P3 & {
   /** Steigung unter den Füßen, in Laufrichtung und quer; fürs Bild. */
   hang: number;
   rutscht: boolean;
+  /** Nur auf dem Trial-Rad gesetzt (`rad.ts`), dann gelten dessen Regeln. */
+  rad?: Rad;
 };
 /** `x`/`z` zeigt in der Welt, wohin man will, Länge 0 bis 1. */
-export type Eingabe = { x: number; z: number; knopf: boolean; sturz: boolean };
+export type Eingabe = { x: number; z: number; knopf: boolean; sturz: boolean; /** Nur Rad: Vorderrad hoch. */ hoch?: boolean };
 export const KEINE: Eingabe = { x: 0, z: 0, knopf: false, sturz: false };
 export type Koennen = { sprung: number; luft: number; luftspruenge: number; wand: number; tempo: number };
 export const ANFANG: Koennen = { sprung: 1, luft: 1, luftspruenge: 1, wand: 1, tempo: 1 };
-export type Ereignis = 'sprung' | 'gross' | 'luftsprung' | 'wandsprung' | 'perfekt' | 'landung' | 'gleiten' | 'rolle' | 'wand' | 'dach' | 'satz' | 'feder' | 'seil' | 'seilende' | 'stange' | 'schwung' | 'laub' | 'stampfer' | 'wasser';
+export type Ereignis = 'sprung' | 'gross' | 'luftsprung' | 'wandsprung' | 'perfekt' | 'landung' | 'gleiten' | 'rolle' | 'wand' | 'dach' | 'satz' | 'feder' | 'seil' | 'seilende' | 'stange' | 'schwung' | 'laub' | 'stampfer' | 'wasser' | 'fuss' | 'abgang' | 'stoss' | 'punkt' | 'kissen' | 'hopser';
 
 export const SCHRITT = 1 / 120;
 export const SCHWERE = 27;
@@ -76,12 +79,12 @@ export const hangFaktor = (s: number) => (1 / Math.sqrt(1 + s * s)) * (s > 0 ? 1
 /** Höhe dessen, worauf man stehen kann: Häuser und Dinge. */
 export function standHoehe(x: number, z: number, y: number): number {
   let b = bodenHoehe(x, z, y);
-  for (const d of dingeNah(x, z, 0.25)) if (d.y1 > b && d.y1 <= y) b = d.y1;
+  for (const d of dingeNah(x, z, 0.25)) { const o = obenAuf(d, x, z); if (o > b && o <= y) b = o; }
   return b;
 }
 /** Steigung unter den Füßen; auf Kisten und Mauern steht man eben. */
-function steigung(x: number, z: number, y: number): [number, number] {
-  for (const d of dingeNah(x, z, 0.25)) if (Math.abs(d.y1 - y) < 0.12) return [0, 0];
+export function steigung(x: number, z: number, y: number): [number, number] {
+  for (const d of dingeNah(x, z, 0.25)) if (Math.abs(obenAuf(d, x, z) - y) < 0.12) { if (d.art !== 'rampe') return [0, 0]; const s = (d.y1 - d.y0) / d.b; return [d.c * s, d.s * s]; }
   return neigung(x, z, y);
 }
 
@@ -109,7 +112,7 @@ function ausHaeusern(h: Held): Held['wand'] {
 function ausDingen(h: Held): Ding | null {
   let traf: Ding | null = null;
   for (const k of dingeNah(h.x, h.z, RADIUS)) {
-    if (h.y >= k.y1 - 0.05 || h.y + 1.6 <= k.y0) continue;
+    if (h.y >= obenAuf(k, h.x, h.z) - (k.art === 'rampe' ? 0.35 : 0.05) || h.y + 1.6 <= k.y0) continue;
     const p = hinaus(k, h.x, h.z, RADIUS);
     if (!p) continue;
     traf = k; h.x = p.x; h.z = p.z;
@@ -427,7 +430,7 @@ export function schritt(h: Held, e: Eingabe, k: Koennen, melden: Melden) {
 }
 
 export type Uhr = { rest: number };
-const kopie = (h: Held): Held => ({ ...h, wand: h.wand ? { ...h.wand } : null, seil: h.seil ? { ...h.seil } : null, stange: h.stange ? { ...h.stange } : null });
+export const kopie = (h: Held): Held => ({ ...h, wand: h.wand ? { ...h.wand } : null, seil: h.seil ? { ...h.seil } : null, stange: h.stange ? { ...h.stange } : null, ...(h.rad ? { rad: { ...h.rad } } : {}) });
 /** Ein Bild: beliebig langes `dt`, gerechnet in festen Schritten. */
 export function takt(alt: Held, e: Eingabe, k: Koennen, dtRoh: number, uhr: Uhr): { h: Held; ereignisse: { was: Ereignis; kraft: number }[] } {
   const h = kopie(alt);
