@@ -8,11 +8,14 @@ import { HAEUSER, ILM, KARTE, PLAETZE, PLAETZE_ALT, PLAETZE_NEU, STRASSEN, STRAS
  * Alles, worüber man springt, woran man schwingt und was einen hochwirft — rein. Bild und Bewegung lesen dieselbe Liste: Was man
  * sieht, trägt auch, und was trägt, sieht man.
  */
-export type DingArt = 'kamin' | 'gaube' | 'markise' | 'schirm' | 'stand' | 'bank' | 'kiste' | 'kuebel' | 'mauer' | 'becken' | 'figur' | 'sockel' | 'saeule' | 'karren' | 'stamm' | 'tisch' | 'auto' | 'laterne' | 'theke' | 'palette' | 'container' | 'trommel' | 'balken' | 'rampe' | 'podest' | 'reifen' | 'kissen' | 'stein' | 'rohr' | 'block' | 'pfosten' | 'wagon' | 'wartehaus' | 'ballen' | 'netzstand';
+export const BOLZPLATZ = { x: -663, z: -118, b: 25, t: 15 } as const;
+/** Das Publikum schaut nach Süden: Im Norden steht der Turm der Gedenkstätte, und der ist keine Kulisse. */
+export const BUEHNE = { x: 92, z: -415 } as const;
+export type DingArt = 'kamin' | 'gaube' | 'markise' | 'schirm' | 'stand' | 'bank' | 'kiste' | 'kuebel' | 'mauer' | 'becken' | 'figur' | 'sockel' | 'saeule' | 'karren' | 'stamm' | 'tisch' | 'auto' | 'laterne' | 'theke' | 'palette' | 'container' | 'trommel' | 'balken' | 'rampe' | 'podest' | 'reifen' | 'kissen' | 'stein' | 'rohr' | 'block' | 'pfosten' | 'wagon' | 'wartehaus' | 'ballen' | 'netzstand' | 'tor' | 'buehne';
 export type Ding = Kasten & { art: DingArt; y0: number; y1: number; nr: number; ton: number; haus: number };
 /** Federndes Tuch: wirft hoch, umso höher, je schneller man fällt. */
 export const FEDERT: ReadonlySet<DingArt> = new Set(['markise', 'schirm', 'stand']);
-const MASS: Record<DingArt, [number, number, number]> = { kamin: [0.95, 0.65, 1], gaube: [1.7, 1.5, 1.5], markise: [5, 1.5, 0.35], schirm: [3, 3, 0.4], stand: [3.4, 2.3, 0.35], bank: [1.9, 0.6, 0.5], kiste: [1.1, 1.1, 1], kuebel: [1.4, 1.4, 0.75], mauer: [5, 0.6, 1.1], becken: [5, 5, 0.85], figur: [1, 1, 3.2], sockel: [3, 2.4, 2.5], saeule: [1.5, 1.5, 3.4], karren: [3, 1.6, 1.25], stamm: [0.5, 0.5, 3], tisch: [0.9, 0.9, 0.75], auto: [4.3, 1.8, 1.42], laterne: [0.3, 0.3, 4.4], theke: [2, 0.8, 1.05], palette: [1.4, 1.2, 0.45], container: [6, 2.4, 2.5], trommel: [1.5, 1.5, 1], balken: [5, 0.7, 0.2], rampe: [3.4, 2, 1.1], podest: [2.4, 1.8, 1.2], reifen: [1.2, 1.2, 0.75], kissen: [9, 7, 1.7], stein: [2, 1.7, 1], rohr: [3, 1.5, 1.5], block: [4.4, 0.5, 1.1], pfosten: [0.14, 0.14, 3.2], wagon: [19, 2.9, 3.8], wartehaus: [4.2, 1.7, 2.6], ballen: [1.7, 1.5, 1.5], netzstand: [3, 2.2, 2.4] };
+const MASS: Record<DingArt, [number, number, number]> = { kamin: [0.95, 0.65, 1], gaube: [1.7, 1.5, 1.5], markise: [5, 1.5, 0.35], schirm: [3, 3, 0.4], stand: [3.4, 2.3, 0.35], bank: [1.9, 0.6, 0.5], kiste: [1.1, 1.1, 1], kuebel: [1.4, 1.4, 0.75], mauer: [5, 0.6, 1.1], becken: [5, 5, 0.85], figur: [1, 1, 3.2], sockel: [3, 2.4, 2.5], saeule: [1.5, 1.5, 3.4], karren: [3, 1.6, 1.25], stamm: [0.5, 0.5, 3], tisch: [0.9, 0.9, 0.75], auto: [4.3, 1.8, 1.42], laterne: [0.3, 0.3, 4.4], theke: [2, 0.8, 1.05], palette: [1.4, 1.2, 0.45], container: [6, 2.4, 2.5], trommel: [1.5, 1.5, 1], balken: [5, 0.7, 0.2], rampe: [3.4, 2, 1.1], podest: [2.4, 1.8, 1.2], reifen: [1.2, 1.2, 0.75], kissen: [9, 7, 1.7], stein: [2, 1.7, 1], rohr: [3, 1.5, 1.5], block: [4.4, 0.5, 1.1], pfosten: [0.14, 0.14, 3.2], wagon: [19, 2.9, 3.8], wartehaus: [4.2, 1.7, 2.6], ballen: [1.7, 1.5, 1.5], netzstand: [3, 2.2, 2.4], tor: [4.4, 1.3, 2.1], buehne: [9, 5, 1] };
 /** Höhe der Oberseite an einer Stelle: Eine Rampe steigt mit ihrer Länge (+x) an, alles andere ist oben eben. */
 export function obenAuf(d: Ding, x: number, z: number): number { return d.art !== 'rampe' ? d.y1 : d.y0 + (d.y1 - d.y0) * Math.max(0, Math.min(1, ((x - d.x) * d.c + (z - d.z) * d.s) / d.b + 0.5)); }
 /** Buden zum Einkehren. Wer verkauft, steht hier; der Tresen steht einen Schritt davor. */
@@ -223,6 +226,9 @@ function bauen(): { dinge: Ding[]; stangen: Stange[] } {
   // Belvedere: Kübel mit Orangenbäumen im Halbrund, Bänke an den Wegen
   for (let i = 0; i < 9; i++) { const a = ((-64 + i * 16 - 90) * Math.PI) / 180; stellen('kuebel', -2 + Math.cos(a) * 34, 716 + Math.sin(a) * 34, a, { ton: 1 }); }
   for (const q of VORPLATZ.slice(0, 1)) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) stellen('kuebel', q[0] + s * 17, q[1] - 10 + i * 8, 0, { ton: i });
+  // Der Bolzplatz in Weimar-West und die Bühne, die sich eine Band hinterm Atrium zusammengeklaut hat
+  for (const s of [-1, 1]) stellen('tor', BOLZPLATZ.x + s * (BOLZPLATZ.b / 2 + 0.5), BOLZPLATZ.z, s * Math.PI / 2, {}, 0.2);
+  stellen('buehne', BUEHNE.x, BUEHNE.z, Math.PI, {}, 0.3);
   for (const q of parcoursRecks()) stangen.push({ nr: stangen.length, ...q, fahne: false, reck: true });
   return { dinge: l, stangen };
 }

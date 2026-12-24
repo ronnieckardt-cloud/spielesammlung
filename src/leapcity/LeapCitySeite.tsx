@@ -7,7 +7,7 @@ import { beschaeftigtMelden, neueFassungBeobachten, neueFassungDa, neueFassungLa
 import { AlteStaende, KontoTafel, useKonto } from './Konto';
 import { halterBauen, type Halter, type Sicherungslage } from './halter';
 import { zurueckholen } from './sicherung';
-import { GESCHICHTE, auftragTakt, auftritteVon, ereignis, gelesen, kuerauftrag, laufAnfang, rennauftrag, sektionauftrag, sprungauftrag, zielOrte, type Auftrag, type Lauf, type Meldung, type Passiert, type Zeile } from './auftrag';
+import { ausDerBande, GESCHICHTE, auftragTakt, auftritteVon, ereignis, gelesen, kuerauftrag, laufAnfang, rennauftrag, sektionauftrag, sprungauftrag, zielOrte, type Auftrag, type Lauf, type Meldung, type Passiert, type Zeile } from './auftrag';
 import { KEINE, ROLLZEIT, hindernis, heldAmStart, imBild, landeOrt, takt, tempo, type Eingabe, type Held } from './bewegung';
 import { PAD_AUS, PAD_TASTEN, TASTE, padTakt } from './pad';
 import { padAbwaehlen, padDruck, padSchritt, padZurueck } from './padmenue';
@@ -18,7 +18,7 @@ import { Karte, type Zeichen } from './Karte';
 import { klangBauen, type Klang } from './klang';
 import { Film } from './Film';
 import { Waffen } from './Waffen';
-import { REICH_KNOPF, WAFFEN, kampfTakt, lohn, offen, zielFuer, type Ereignis as Raufmeldung } from './gauner';
+import { ANFUEHRER, REICH_KNOPF, WAFFEN, WERTE, kampfTakt, lohn, offen, zielFuer, type Ereignis as Raufmeldung } from './gauner';
 import { Kleiderschrank } from './Kleiderschrank';
 import type { Garderobe, Outfit, Stueck } from './kleider';
 import { outfitAus } from './kleider';
@@ -56,7 +56,7 @@ const MEDAILLE = ['', 'Bronze', 'Silber', 'Gold'];
 const weit = (a: Ort, b: Ort) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const punkteText = (n: number) => n.toLocaleString('de-DE');
 const flach = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-const wer = (q: Zeile['wer']): { farbe: string; rolle: string } => (q === 'Juno' ? { farbe: '#6fe8ff', rolle: 'am Funk' } : q === 'Flo' ? { farbe: '#ffb648', rolle: 'das bist du' } : q === 'Gangster' || q === 'Punk' ? { farbe: '#ff9d8a', rolle: 'sitzt auf dem Boden' } : steckbrief(q));
+const wer = (q: Zeile['wer']): { farbe: string; rolle: string } => (q === 'Juno' ? { farbe: '#6fe8ff', rolle: 'am Funk' } : q === 'Flo' ? { farbe: '#ffb648', rolle: 'das bist du' } : ausDerBande(q) ? { farbe: '#ff9d8a', rolle: 'sitzt auf dem Boden' } : steckbrief(q));
 const BRUNNEN = [{ x: 2, z: -15 }, { x: -20, z: 200 }];
 /** Auf dem Rad bleibt der Helm auf, egal welche Kappe man anprobiert. */
 const ohneKopf = ({ kopf: _k, kopfton: _t, kopf2: _z, ...o }: Outfit) => o;
@@ -78,7 +78,7 @@ const freieSicht = (h: Ort) => {
 
 type Angebot = { art: 'rennen' | 'sprung' | 'kuer' | 'bude' | 'laden' | 'reden' | 'sektion' | 'extra' | 'bus' | 'tuer'; id: string; titel: string; text: string };
 type Ui = {
-  /** Rauferei: Herzen, Trefferfolge, und ob jemand in Reichweite steht. */ rauf: { herzen: number; voll: number; folge: number; nah: boolean; konter: boolean; offen: number; welle: number; wellen: number } | null;
+  /** Rauferei: Herzen, Trefferfolge, und ob jemand in Reichweite steht. */ rauf: { herzen: number; voll: number; folge: number; nah: boolean; konter: boolean; offen: number; welle: number; wellen: number; /** Der Anführer und wie viel Kraft er noch hat, 0 bis 1. */ chef: { name: string; rest: number } | null } | null;
   kmh: number; stufe: number; xp: number; ziel: string; tipp: string; titel: string; weit: number | null; zaehler: string; frist: number | null; /** Duell: wie viele Buchstaben Flo und der andere schon haben. */ floh: { flo: number; er: number; wer: string } | null; /** Trickprobe: was verlangt ist und was davon schon sitzt. */ liste: { name: string; da: boolean }[] | null; ort: string; taler: number; bissen: { art: Bissen['art']; rest: number } | null;
   modus: Held['modus']; fluss: number; /** Kommt etwas zum Überwinden, und ist es schon in Reichweite? */ vorn: 'weit' | 'nah' | null; /** Jetzt wäre der Augenblick für ROLLE; `lohnt`: Der Fall ist tief genug. */ rollen: { jetzt: boolean; lohnt: boolean } | null; reden: { zeile: Zeile; letzte: boolean; wahl: { text: string; antwort: Zeile }[] | null } | null; angebot: Angebot | null; ladung: number; luftspruenge: number;
   /** Welcher Trick jetzt käme und ob die Zeit bis zum Boden noch reicht; dazu die offene Kür. */
@@ -623,6 +623,8 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
         case 'ansage': ton(e.art === 'hund' ? 'wuff' : 'ansage'); break;
         case 'ausgewichen': ton('luft'); r.salto = 1; if (!einstellungen.reducedMotion) r.lupe = 0.35; rufen('Ausgewichen!'); break;
         case 'aua': ton('aua'); haptik('hart'); r.aua = 1; sz.funken(e.x, e.y, e.z, 'aua'); break;
+        case 'welle': ton('gitarre'); break;
+        case 'benommen': ton('hart'); sz.funken(e.x, e.y - 0.8, e.z, 'aua'); rufen('Er sieht Sterne!'); break;
         case 'klirr': ton('klirr'); sz.funken(e.x, e.y + 1.1, e.z, 'taler'); break;
         case 'wurf': case 'daneben': ton('schwung'); break;
         default:
@@ -828,7 +830,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       const neu: Ui = {
         kmh: kmh(h), stufe: sf.stufe, xp: Math.round((sf.rest / sf.braucht) * 50) / 50, titel: l?.a.titel ?? (r.zufall ? r.zufall.titel : ortsName(h.x, h.z, h.y)), taler: sd.taler, bissen: r.bissen ? { art: r.bissen.art, rest: Math.ceil(r.bissen.rest / 5) * 5 } : null,
         ziel: s?.ziel ?? (r.zufall ? 'Sieh nach, was los ist' : r.marke ? 'Zu deiner Marke' : g ? g.titel : h.rad ? 'Fahr, wohin du willst' : 'Lauf, wohin du willst'), tipp: s?.art === 'lernen' ? s.tipp : s?.art === 'sprung' && !l!.aktiv && !l!.fliegt ? 'Stell dich in den blauen Ring, lade die Federn und triff die Mitte' : s?.art === 'rollen' ? 'Lauf dagegen und schieb es vor dir her' : s?.art === 'sektion' && l!.zahl === 0 && !r.aufzug ? (s.sektion.oben ? 'Rolle über den Steg. Hindernisse überspringst du im Fahren' : 'Stehen, HÜPF halten, mit dem Stick zielen, loslassen') : s?.art === 'parcours' ? parcoursTipp(l!) : s?.art === 'probe' ? (l!.erledigt.length ? '' : s.probe.text) : s?.art === 'lava' ? (l!.zahl ? '' : 'Spring zum Lichtkegel. Den Boden darfst du höchstens viermal berühren') : s?.art === 'zuruf' ? (l!.aktiv ? `Tilda ruft: ${RADTRICKS[gerufen(l!)!.art].name}!` : 'Spring los, dann ruft Tilda') : s?.art === 'duell' ? duellTipp(l!) : s?.art === 'kuer' ? (l!.aktiv ? '' : `Spring los, dann läuft die Uhr. Drei Sterne ab ${punkteText(s.marken[2])}`) : '',
-        rauf: s?.art === 'rauferei' && l!.kampf ? { herzen: l!.kampf.herzen, voll: l!.kampf.voll, folge: l!.kampf.folge, nah: raufNah(), konter: l!.kampf.konter > 0, offen: offen(l!.kampf), welle: l!.zahl + 1, wellen: s.truppen.length } : null,
+        rauf: s?.art === 'rauferei' && l!.kampf ? { herzen: l!.kampf.herzen, voll: l!.kampf.voll, folge: l!.kampf.folge, nah: raufNah(), konter: l!.kampf.konter > 0, offen: offen(l!.kampf), welle: l!.zahl + 1, wellen: s.truppen.length, chef: ((g) => (g ? { name: ANFUEHRER[g.art]!, rest: Math.ceil((g.leben / WERTE[g.art].leben) * 10) / 10 } : null))(l!.kampf.leute.find((q) => ANFUEHRER[q.art] && q.zustand !== 'sitzt')) } : null,
         floh: s?.art === 'duell' ? { flo: l!.duell?.flo ?? 0, er: l!.duell?.er ?? 0, wer: s.rivale.wer } : null, liste: s?.art === 'probe' ? s.probe.folge.map((q, i) => ({ name: q.name, da: l!.erledigt.includes(i) })) : null,
         weit: z ? Math.round(weit(h, z) / 5) * 5 : null,
         zaehler: s?.art === 'kuer' ? punkteText(l!.zahl) : s?.art === 'ringe' ? `${l!.zahl} / ${s.ringe.length}` : s?.art === 'sektion' ? `${l!.zahl} / ${s.sektion.tore.length}` : s?.art === 'suchen' ? `${l!.erledigt.length} / ${s.orte.length}` : s?.art === 'retten' ? `${l!.erledigt.length} / ${s.von.length}` : s?.art === 'rollen' ? `${l!.zahl} / ${s.anzahl}` : s?.art === 'parcours' ? `${l!.zahl} / ${s.parcours.tore.length}` : s?.art === 'probe' ? `${l!.erledigt.length} / ${s.probe.folge.length}` : s?.art === 'lava' ? `${l!.zahl} / ${s.lava.daecher.length - 1}` : s?.art === 'zuruf' ? `${l!.zahl}` : s?.art === 'lernen' && s.anzahl > 1 ? `${Math.min(s.anzahl, Math.floor(l!.zahl))} / ${s.anzahl}` : '',
@@ -849,7 +851,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     window.addEventListener('keydown', ab); window.addEventListener('keyup', auf); document.addEventListener('visibilitychange', sicht);
     // Für Bildschirmfotos: springt ohne neues Laden in eine andere Lage.
     if (start) G.__leapSetze = (q) => { Object.assign(start, { halt: undefined, stick: undefined, knopf: undefined, ueber: undefined, trick: undefined, dunkel: undefined, hand: undefined, hoch: undefined, korb: undefined }, q); r.aufzug = null; if (q.stand) setStand(standBereinigen({ ...standRef.current, ...q.stand })); if (q.held) r.held = heldAmStart({ y: 0, modus: 'boden', ...q.held }); { const w = q.rad ?? /^[klmtv]\d|^[klmtvqz]-/.test(q.lauf ?? ''); if (w || r.held.rad || q.rad === false) { const alt = r.held; umsteigen(w); r.held = { ...r.held, ...(q.held ?? {}), y: alt.y, ...(w ? { rad: { ...neuesRad(radnummer(standRef.current)), ...(q.held?.rad ?? {}) } } : {}) }; } } r.gier = q.gier ?? r.gier; r.nick = q.nick ?? r.nick; r.tag = q.tag ?? r.tag; r.regen = q.regen ?? 0; r.schau = q.gier !== undefined ? -1e9 : 9; r.zeit = 0; r.rolleAb = r.ueberAb = -9; r.lauf = null; if (q.lauf) { const a = [...GESCHICHTE, ...RADGESCHICHTE, ...[...SEKTIONEN, ...LINIEN].map(sektionauftrag), ...RADRENNEN.map(radrennauftrag), ...RADSHOWS.map(showauftrag), ...EXTRAS.map((g) => g.auftrag())].find((g) => g.id === q.lauf) ?? sprungauftrag(SPRUENGE.find((g) => g.id === q.lauf)!); beginnen(a); if (q.tag !== undefined) r.tag = q.tag; r.lauf = { ...laufAnfang(a), stufe: q.stufe ?? 0 }; if (q.held) { r.aufzug = null; r.held = { ...r.held, ...q.held, ...(r.held.rad ? { rad: { ...r.held.rad, ...(q.held.rad ?? {}) } } : {}) }; r.gier = q.gier ?? r.gier; } } if (q.ereignis !== undefined) { const a = ereignis(q.ereignis, r.held); beginnen(a); } if (q.tafel !== undefined) setTafel(q.tafel); };
-    if (start) { G.__leapStand = () => ({ held: r.held, lauf: r.lauf && { id: r.lauf.a.id, stufe: r.lauf.stufe, zahl: r.lauf.zahl, art: r.lauf.a.stufen[r.lauf.stufe]?.art, fuss: r.lauf.fuss, uhr: r.lauf.uhr, ziele: zielOrte(r.lauf) }, stand: standRef.current, zeit: r.zeit, tag: r.tag, gier: r.gier, aufzug: r.aufzug?.t ?? null, lande: r.lande, knopf: r.knopf, zufall: r.zufall?.titel, kuer: r.kuer, bissen: r.bissen, stueck: klang.current?.stueck() }); }
+    if (start) { G.__leapStand = () => ({ held: r.held, lauf: r.lauf && { id: r.lauf.a.id, stufe: r.lauf.stufe, zahl: r.lauf.zahl, kampf: r.lauf.kampf, art: r.lauf.a.stufen[r.lauf.stufe]?.art, fuss: r.lauf.fuss, uhr: r.lauf.uhr, ziele: zielOrte(r.lauf) }, stand: standRef.current, zeit: r.zeit, tag: r.tag, gier: r.gier, aufzug: r.aufzug?.t ?? null, lande: r.lande, knopf: r.knopf, zufall: r.zufall?.titel, kuer: r.kuer, bissen: r.bissen, stueck: klang.current?.stueck() }); }
     return () => { weg = true; cancelAnimationFrame(bild); aufraeumen(); window.removeEventListener('keydown', ab); window.removeEventListener('keyup', auf); document.removeEventListener('visibilitychange', sicht); szene.current?.aufraeumen(); szene.current = null; klang.current?.ende(); klang.current = null; };
     // Die Schleife lebt so lang wie die Seite; alles Veränderliche liegt in Refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1094,7 +1096,8 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
               {ui.rad?.fuss != null && !ui.reden && <p className="mt-2 flex items-center gap-1.5 self-start rounded-lg px-2.5 py-1.5 text-sm font-bold text-white" style={{ background: 'rgba(8,20,28,.62)' }} aria-label={`${ui.rad.fuss} von ${FUSS_MAX} Füßen`}>Füße {Array.from({ length: FUSS_MAX }, (_, i) => <span key={i} className="grid size-5 place-items-center rounded text-[13px] font-black leading-none" style={{ background: i < ui.rad!.fuss! ? '#ff7a5c' : 'rgba(255,255,255,.16)', color: '#17232a' }}>{i < ui.rad!.fuss! ? '✕' : ''}</span>)}</p>}
               {ui.rauf && !ui.reden && <div className="mt-2 flex items-center gap-3 self-start rounded-xl px-3 py-2 text-white" style={{ background: 'rgba(8,20,28,.72)' }}>
                 <span className="flex gap-1" role="img" aria-label={`${ui.rauf.herzen} von ${ui.rauf.voll} Herzen`}>{Array.from({ length: ui.rauf.voll }, (_, i) => <svg key={i} viewBox="0 0 24 24" className="size-6"><path d="M12 21C5 15.5 2.5 12 2.5 8.2A5.2 5.2 0 0112 5.3a5.2 5.2 0 019.5 2.9C21.5 12 19 15.5 12 21z" fill={i < ui.rauf!.herzen ? '#ff6a5c' : 'none'} stroke={i < ui.rauf!.herzen ? '#ff6a5c' : 'rgba(255,255,255,.55)'} strokeWidth="2" /></svg>)}</span>
-                <span className="text-sm font-bold leading-tight">Noch {ui.rauf.offen}{ui.rauf.wellen > 1 && <span className="block text-xs font-semibold text-white/80">Truppe {ui.rauf.welle} von {ui.rauf.wellen}</span>}</span>
+                <span className="text-sm font-bold leading-tight">Noch {ui.rauf.offen}{ui.rauf.wellen > 1 && <span className="block whitespace-nowrap text-xs font-semibold text-white/80">Truppe {ui.rauf.welle}/{ui.rauf.wellen}</span>}</span>
+                {ui.rauf.chef && <span className="w-24 text-xs font-bold leading-tight">{ui.rauf.chef.name}<span className="mt-1 block h-2 overflow-hidden rounded-full bg-white/25"><span className="block h-full rounded-full bg-[#ff8a5c]" style={{ width: `${ui.rauf.chef.rest * 100}%` }} /></span></span>}
                 {ui.rauf.folge > 1 && <span className="text-lg font-black tabular-nums text-[#ffb648]">{ui.rauf.folge}×</span>}
               </div>}
               {ui.floh && !ui.reden && <div className="mt-2 flex flex-col gap-1 self-start rounded-xl px-3 py-2 text-white" style={{ background: 'rgba(8,20,28,.72)' }}>{([['Flo', ui.floh.flo], [ui.floh.wer, ui.floh.er]] as const).map(([w, n]) => <p key={w} className="flex items-center gap-1.5 text-sm font-bold" aria-label={`${w}: ${n} von 4 Buchstaben`}><span className="w-12">{w}</span>{WORT.split('').map((b, i) => <span key={b} className="grid size-6 place-items-center rounded text-[15px] font-black leading-none" style={{ background: i < n ? '#ffb648' : 'rgba(255,255,255,.14)', color: i < n ? '#17232a' : 'rgba(255,255,255,.35)' }}>{i < n ? b : '·'}</span>)}</p>)}</div>}

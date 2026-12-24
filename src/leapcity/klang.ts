@@ -4,7 +4,7 @@ import { noten, STUECKE, type Instrument, type Note, type Stueck } from './musik
  * Klang von LEAP CITY: alles gerechnet, keine Tondatei. `musik.ts` schreibt die Noten, hier werden sie gespielt — Trommeln aus
  * vorberechneten Proben, Tasten und Bass aus Schwingungen, darüber das Knistern einer Schallplatte.
  */
-type Laut = 'hau' | 'bong' | 'klirr' | 'wuff' | 'luft' | 'los' | 'laden' | 'feder' | 'gleiten' | 'stange' | 'schwung' | 'laub' | 'taler' | 'kauf' | 'essen' | 'huf' | 'rollen' | 'seite' | 'scratch' | 'turmuhr' | 'seil' | 'perfekt' | 'sprung' | 'landung' | 'stuetz' | 'griff' | 'sauber' | 'hart' | 'aua' | 'ansage' | 'kern' | 'ring' | 'geschafft' | 'schade' | 'knopf' | 'platsch' | 'wand' | 'huepf' | 'punkt' | 'fuss' | 'abgang' | 'stoss' | 'kissen' | 'pfiff' | 'aufzug';
+type Laut = 'gitarre' | 'hau' | 'bong' | 'klirr' | 'wuff' | 'luft' | 'los' | 'laden' | 'feder' | 'gleiten' | 'stange' | 'schwung' | 'laub' | 'taler' | 'kauf' | 'essen' | 'huf' | 'rollen' | 'seite' | 'scratch' | 'turmuhr' | 'seil' | 'perfekt' | 'sprung' | 'landung' | 'stuetz' | 'griff' | 'sauber' | 'hart' | 'aua' | 'ansage' | 'kern' | 'ring' | 'geschafft' | 'schade' | 'knopf' | 'platsch' | 'wand' | 'huepf' | 'punkt' | 'fuss' | 'abgang' | 'stoss' | 'kissen' | 'pfiff' | 'aufzug';
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
 export function klangBauen() {
@@ -135,6 +135,8 @@ export function klangBauen() {
     sauber: (t, k) => { zisch(effekte, t, 0.34, 0.16 + k * 0.1, 420, 1500, 0.6); ton(effekte, 95, t, 0.1, 0.14, 'sine', 55); ton(effekte, 80, t + 0.17, 0.1, 0.12, 'sine', 50); ton(effekte, 784, t + 0.24, 0.16, 0.05, 'sine'); },
     hart: (t, k) => { ton(effekte, 110, t, 0.32, 0.36 + k * 0.14, 'sine', 34); zisch(effekte, t, 0.2, 0.3, 800, 160); zisch(effekte, t + 0.22, 0.2, 0.08, 500, 900, 0.8); },
     aua: (t) => { ton(effekte, 160, t, 0.22, 0.32, 'sawtooth', 60); zisch(effekte, t, 0.16, 0.25, 900, 250); },
+    // Ein kräftiger Quintgriff, etwas verstimmt: Zoff übt noch.
+    gitarre: (t) => { for (const [h, l] of [[110, 0.13], [165.6, 0.1], [221.5, 0.09], [330, 0.05]] as const) { ton(effekte, h, t, 0.75, l, 'sawtooth', h * 0.985); ton(effekte, h * 1.006, t, 0.6, l * 0.6, 'square'); } zisch(effekte, t, 0.12, 0.16, 2600, 700, 1.2); },
     ansage: (t) => { ton(effekte, 740, t, 0.09, 0.07, 'square'); ton(effekte, 880, t + 0.1, 0.12, 0.07, 'square'); },
     kern: (t) => [0, 4, 7, 12].forEach((n, i) => ton(effekte, midi(76 + n), t + i * 0.06, 0.35, 0.1, 'triangle')),
     ring: (t, k) => ton(effekte, midi(72 + (k % 12)), t, 0.32, 0.15, 'triangle'),

@@ -5126,6 +5126,10 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 - `gauner.ts` (rein, mit Testspieler): Jeder Angriff kündigt sich an, höchstens zwei holen zugleich aus. **SCHLAG** ist der ÜBER-Knopf, sobald jemand in
   Reichweite steht; **SPRUNG** bei einem Ausrufezeichen heißt ausweichen, danach zählt der nächste Treffer doppelt.
 - **Nur draufhauen reicht nicht** (`wankt`): Nach ein, zwei Treffern hält jeder stand und holt trotzdem aus. Vorher standen alle im Dauertaumeln.
+- **Zwei Anführer** (`ANFUEHRER`): `chef` rennt geradeaus los (roter Streifen am Boden) und ist danach benommen, wer ihm ausweicht, hat freie Bahn.
+  `zoff` schickt Schallwellen über den Boden (`wellen`), die nur am Boden treffen. Beide benutzen die Figuren von `glatze` und `punk`.
+- Vier Fälle: Kunstraub, Junokopf, Bolzplatz (Weimar-West, `BOLZPLATZ`), Dreieinhalb Dosen (Punkband, `BUEHNE`). Die Bühne schaut nach Norden, damit der Turm der
+  Gedenkstätte nie hinter ihr steht. Sprecher aus einer Bande gehören in `Bande` (`auftrag.ts`).
 - Wer genug hat, sitzt mit Sternen über dem Kopf. Hunde werden verscheucht. Verlieren kostet nichts, Flo steht wieder am Eingang.
 - Waffen (`WAFFEN`, Tafel „Rucksack“ in der Pause): Pfanne, Holzschwert, Theaterdegen, Stab. Alles Zeichentrick, nichts mit Klinge oder Schuss.
 - Plätze für Raufereien brauchen 9 m freie Fläche **ohne Bäume**: Eine Tanne verdeckt sonst alles. `faelle.test.ts` spielt jeden Fall durch.
@@ -5178,7 +5182,7 @@ nirgends eine Kopie. Seitdem liegt der Stand an drei Orten (`halter.ts`): kleine
 
 ### Bestellt von Ronni und Flo, noch nicht gebaut
 
-- **Weitere Fälle:** Bisher gibt es zwei: den Kunstraub und den geklauten Junokopf. **Nie Schusswaffen, nie Blut.** Der geplante Faden-Modus ist gestrichen: Springen und Hangeln reicht.
+- **Weitere Fälle:** Bisher gibt es vier. **Nie Schusswaffen, nie Blut.** Der geplante Faden-Modus ist gestrichen: Springen und Hangeln reicht.
 - **Gegner** (alle sind gebaut und kommen in den Fällen vor): Skinheads (Glatze, Bomberjacke, Stiefel, ab und zu ein bulliger Hund, der angreift; **keine** verbotenen Zeichen), Punks aus der
   Gerberstraße (werfen Flaschen), Autonome in Schwarz, Gangster aus Weimar-West (Trainingsanzug, Bauchtasche, Kette, Messer). Man erkennt sie an
   Kleidung und Haltung, **nie an Hautfarbe oder Herkunft**: Jede Gruppe ist gemischt. Auch der Hund wird nur vertrieben, nie verletzt.

@@ -14,7 +14,7 @@ function kampf(arten: readonly GegnerArt[], o: { reaktion: number; weicht?: bool
   const alle: Ereignis[] = [];
   let [hoch, naechster, t, meiste] = [0, 0, 0, 0];
   for (; t < (o.sek ?? 90) && offen(k) > 0 && k.herzen > 0; t += dt) {
-    const droht = k.leute.find((g) => g.zustand === 'ansage' && g.uhr >= o.reaktion && Math.hypot(g.x - h.x, g.z - h.z) < WERTE[g.art].reich + 1) ?? k.flaschen.find((q) => Math.hypot(q.x - h.x, q.z - h.z) < 5);
+    const droht = k.leute.find((g) => g.zustand === 'ansage' && g.uhr >= o.reaktion && Math.hypot(g.x - h.x, g.z - h.z) < WERTE[g.art].reich + 1) ?? k.flaschen.find((q) => Math.hypot(q.x - h.x, q.z - h.z) < 5) ?? k.wellen.find((q) => { const d = Math.hypot(q.x - h.x, q.z - h.z) - q.r; return !q.traf && d > 0 && d < 1.6; });
     const sprung = o.weicht !== false && !!droht && h.modus === 'boden' && hoch <= 0;
     const schlag = o.haut !== false && !sprung && h.modus === 'boden' && t > naechster && k.leute.some((g) => Math.hypot(g.x - h.x, g.z - h.z) < 4.6 && g.zustand !== 'sitzt');
     if (schlag) naechster = t + 0.34;
@@ -31,6 +31,24 @@ function kampf(arten: readonly GegnerArt[], o: { reaktion: number; weicht?: bool
 describe('Raufereien', () => {
   it('schafft ein aufmerksamer Spieler jede einzelne Bande', () => {
     for (const art of ['gangster', 'glatze', 'autonom', 'punk', 'hund'] as const) { const q = kampf([art, art, art], { reaktion: 0.3 }); expect(q.gewonnen, `${art} nach ${q.t.toFixed(0)} s, ${q.k.herzen} Herzen`).toBe(true); expect(q.t).toBeLessThan(60); }
+  });
+  it('macht jeden Anführer schwer, aber schaffbar — und nur für den, der springt', () => {
+    for (const art of ['chef', 'zoff'] as const) {
+      const [klug, stur] = [true, false].map((weicht) => kampf([art], { reaktion: 0.3, weicht }));
+      expect(klug!.gewonnen, `${art}: ${klug!.k.herzen} Herzen nach ${klug!.t.toFixed(0)} s`).toBe(true);
+      expect(klug!.t).toBeGreaterThan(5); expect(klug!.t).toBeLessThan(60);
+      expect(stur!.k.herzen, art).toBeLessThan(klug!.k.herzen);
+      for (const takt of [1 / 30, 1 / 120]) expect(kampf([art], { reaktion: 0.3, takt }).gewonnen, `${art} ${takt}`).toBe(true);
+    }
+  });
+  it('lässt eine Schallwelle nur am Boden treffen, und jede nur einmal', () => {
+    const lauf = (y: number) => { let k: Kampf = { ...kampfAnfang(), schutz: 0, wellen: [{ x: 14, y: 0, z: 27, r: 0.5, traf: false }] }; const h = { ...flo(), y, modus: y ? 'luft' : 'boden' }; for (let i = 0; i < 120; i++) k = kampfTakt(k, h, NICHTS, 1 / 60).k; return k; };
+    expect(lauf(0).herzen).toBe(4); expect(lauf(1).herzen).toBe(5); expect(lauf(0).wellen).toHaveLength(0);
+  });
+  it('macht den Chef benommen, wenn er ins Leere rennt', () => {
+    let k = truppe(kampfAnfang(), ['chef'], ORT, flo()); let h = flo(); let [ab, lang] = [false, 0];
+    for (let i = 0; i < 900 && lang < 1; i++) { const q = kampfTakt(k, h, NICHTS, 1 / 60); k = q.k; if (k.leute[0]!.zustand === 'schlag') h = { ...h, x: 22, z: 40 }; if (q.ereignisse.some((e) => e.was === 'benommen')) ab = true; if (ab && k.leute[0]!.zustand === 'taumelt') lang += 1 / 60; }
+    expect(ab).toBe(true); expect(lang).toBeGreaterThan(0.9);
   });
   it('kündigt jeden Schlag an, und nie holen mehr als zwei zugleich aus', () => {
     const q = kampf(['gangster', 'gangster', 'glatze', 'autonom', 'autonom', 'punk'], { reaktion: 0.3, haut: false, weicht: false });

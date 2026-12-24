@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Form } from './form3d';
+import { BOLZPLATZ } from './dinge';
 import { HAEUSER, TEICHE, grund, type Haus } from './stadt';
 
 /** Was mit der größeren Karte dazukam: Züge, Wartehäuschen, Strohballen, Streifenwagen, Gleise, Beckenrand, Säulen am Schloss Belvedere. */
@@ -64,11 +65,37 @@ function ballen(f: Form, M: Marken, b: number, t: number, h: number) {
 function netzstand(f: Form, M: Marken, b: number, h: number) {
   f.marke = M.metall; for (const x of [-1, 1]) f.rolle(0.05, 0.05, h, '#5f6d6a', [x * (b / 2 - 0.05), h / 2, 0], [0, 0, 0], 8); f.rolle(0.05, 0.05, b, '#5f6d6a', [0, h - 0.05, 0], [0, 0, T], 8);
 }
+/** Ein Tor vom Bolzplatz: vorn = +z. Das Netz ist aus Ketten, wie auf jedem Hof. */
+function tor(f: Form, M: Marken, b: number, t: number, h: number) {
+  f.marke = M.metall; const w = '#eceae2';
+  for (const x of [-1, 1]) { f.rolle(0.055, 0.055, h, w, [x * (b / 2 - 0.06), h / 2, t / 2 - 0.08], [0, 0, 0], 10).rolle(0.035, 0.035, h, '#9aa2a4', [x * (b / 2 - 0.06), h / 2, -t / 2 + 0.05], [0, 0, 0], 8).kasten(x * (b / 2 - 0.06), h - 0.05, 0, 0.05, 0.05, t - 0.1, '#9aa2a4'); for (let i = 0; i < 4; i++) f.kasten(x * (b / 2 - 0.06), h / 2, -t / 2 + 0.2 + i * 0.27, 0.014, h, 0.014, '#7d8688'); }
+  f.rolle(0.055, 0.055, b, w, [0, h - 0.05, t / 2 - 0.08], [0, 0, T], 10).rolle(0.035, 0.035, b, '#9aa2a4', [0, h - 0.05, -t / 2 + 0.05], [0, 0, T], 8);
+  for (let i = 0; i < 17; i++) f.kasten(-b / 2 + 0.25 + i * ((b - 0.5) / 16), h / 2, -t / 2 + 0.05, 0.014, h, 0.014, '#7d8688');
+  for (let i = 1; i < 8; i++) f.kasten(0, (i * h) / 8, -t / 2 + 0.05, b - 0.12, 0.014, 0.014, '#7d8688');
+}
+/** Die zusammengeklaute Bühne: Paletten, Lautsprecher aus drei verschiedenen Läden, Pauke aus dem Theater, Lichterkette. Vorn = +z. */
+function buehne(f: Form, M: Marken, b: number, t: number, h: number) {
+  f.marke = M.holz; for (let i = 0; i < 18; i++) f.kasten(-b / 2 + 0.25 + i * 0.5, h - 0.05, 0, 0.46, 0.1, t, i % 3 ? '#a27a4c' : '#8a6438');
+  for (let i = 0; i < 6; i++) f.kasten(-b / 2 + 0.75 + i * 1.5, h / 2 - 0.05, t / 2 - 0.12, 1.36, 0.1, 0.1, '#7a5630').kasten(-b / 2 + 0.75 + i * 1.5, h / 2 - 0.3, t / 2 - 0.12, 1.36, 0.1, 0.1, '#8a6438'); f.kasten(0, h / 2 - 0.05, 0, b - 0.3, h - 0.12, t - 0.4, '#2b2320');
+  // Boxentürme links und rechts
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const y = h + 0.5 + i * 0.98; const x = s * (b / 2 - 0.75) + (i % 2 ? 0.05 : -0.03); f.marke = M.matt; f.kasten(x, y, -0.5, 1.2, 0.95, 0.9, ['#1b1c20', '#4a2028', '#24343c'][i]!); for (const [q, r] of [[-0.26, 0.24], [0.28, 0.17]] as const) f.rolle(r, r, 0.03, '#0c0d0f', [x + q, y, -0.04], [T, 0, 0], 18).rolle(r * 0.4, r * 0.4, 0.05, '#8d9599', [x + q, y, -0.03], [T, 0, 0], 12); }
+  // Schlagzeug, hinten die Pauke
+  f.marke = M.lack; f.rolle(0.46, 0.46, 0.5, '#2f9e8f', [0, h + 0.5, -0.7], [T, 0, 0], 26).rolle(0.24, 0.24, 0.26, '#2f9e8f', [-0.42, h + 1.08, -0.72], [0.25, 0, 0], 20).rolle(0.24, 0.24, 0.26, '#2f9e8f', [0.42, h + 1.08, -0.72], [0.25, 0, 0], 20);
+  f.marke = M.matt; f.rolle(0.43, 0.43, 0.02, '#efe9da', [0, h + 0.5, -0.44], [T, 0, 0], 26); for (const [i, q] of [1, 1, 1, 0.5].entries()) f.kasten(-0.24 + i * 0.16, h + 0.4 + q * 0.12, -0.425, 0.12, 0.24 * q, 0.01, '#e8357f').kasten(-0.24 + i * 0.16, h + 0.4 + q * 0.12, -0.42, 0.12, 0.05, 0.01, '#1b1c20');
+  f.marke = M.metall; for (const s of [-1, 1]) f.rolle(0.018, 0.018, 1.5, '#b9c0c2', [s * 0.95, h + 0.75, -0.9], [0, 0, 0], 6).rolle(0.3, 0.3, 0.015, '#d9a93c', [s * 0.95, h + 1.5, -0.9], [0.2, 0, s * 0.15], 22); f.kugel(0.62, '#b8713a', [2, h + 0.62, -1.3], [1, 0.85, 1], [0, 0, 0], 20); f.marke = M.matt; f.rolle(0.62, 0.62, 0.04, '#efe9da', [2, h + 0.76, -1.3], [0, 0, 0], 26);
+  // Mikrofon, dahinter ein Bettlaken als Vorhang, darüber die Lichterkette
+  f.marke = M.metall; f.rolle(0.016, 0.016, 1.45, '#8d9599', [0, h + 0.72, 1.3], [0, 0, 0], 6).rolle(0.2, 0.2, 0.03, '#55595c', [0, h + 0.02, 1.3], [0, 0, 0], 16).kugel(0.05, '#33383b', [0, h + 1.5, 1.33], [1, 1.2, 1], [0, 0, 0], 12);
+  for (const s of [-1, 1]) f.rolle(0.045, 0.045, 3.9, '#5f6d6a', [s * (b / 2 - 0.15), h + 1.95, -t / 2 + 0.2], [0, 0, 0], 8); f.rolle(0.045, 0.045, b, '#5f6d6a', [0, h + 3.9, -t / 2 + 0.2], [0, 0, T], 8);
+  f.marke = M.stoff; for (let i = 0; i < 24; i++) f.rolle(0.19, 0.19, 3.5, ['#6a2f5e', '#7a3869'][i % 2]!, [-b / 2 + 0.45 + i * 0.353, h + 2.1, -t / 2 + 0.2 + (i % 2) * 0.08], [0, 0, 0], 8);
+  f.marke = M.licht; for (let i = 0; i < 19; i++) { const q = i / 18; f.kugel(0.075, ['#ffd23f', '#ff6a5c', '#57e0ff'][i % 3]!, [-b / 2 + 0.2 + q * (b - 0.4), h + 3.86 - Math.sin(q * Math.PI * 3) ** 2 * 0.3, -t / 2 + 0.42], [1, 1.15, 1], [0, 0, 0], 10); }
+}
 /** Baut das Modell zu einer der neuen Dingarten; `false`, wenn es keine ist. */
 export function neuDing(art: string, M: Marken, ton: number, b: number, t: number, h: number): { name: string; bau: (f: Form) => void } | null {
   if (art === 'wagon') return { name: `wagon${ton}`, bau: (f) => wagon(f, M, ton, b, t, h) };
   if (art === 'wartehaus') return { name: 'wartehaus', bau: (f) => wartehaus(f, M, b, t, h) };
   if (art === 'ballen') return { name: 'ballen', bau: (f) => ballen(f, M, b, t, h) };
+  if (art === 'tor') return { name: 'tor', bau: (f) => tor(f, M, b, t, h) };
+  if (art === 'buehne') return { name: 'buehne', bau: (f) => buehne(f, M, b, t, h) };
   if (art === 'netzstand') return { name: 'netzstand', bau: (f) => netzstand(f, M, b, h) };
   return null;
 }
@@ -105,6 +132,12 @@ export function neuZierat(M: Marken, an: (h: Haus, bau: (f: Form) => void) => vo
   });
   const pz = HAUS('Polizei');
   an(pz, (f) => { const v = pz.t / 2; const y = pz.y0; f.marke = M.licht; for (const s of [-1, 1]) f.kasten(s * 1.9, y + 3.1, v + 0.3, 0.3, 0.5, 0.3, '#3f86ff'); f.marke = M.stein; for (let i = 0; i < 3; i++) f.kasten(0, y + 0.08 + i * 0.15, v + 0.9 - i * 0.3, 4.2 - i * 0.4, 0.15, 2 - i * 0.5, '#a79d8b'); });
+  // Bolzplatz: weiße Linien auf dem Hof, der Mittelkreis ist nicht ganz rund. Den haben Kinder gemalt.
+  frei(BOLZPLATZ.x, BOLZPLATZ.z, (f) => {
+    const { x, z, b, t } = BOLZPLATZ; const y = grund(x, z) + 0.022; const w = '#e9e6da'; f.marke = M.matt;
+    for (const s of [-1, 1]) { f.kasten(x, y, z + (s * t) / 2, b, 0.02, 0.1, w).kasten(x + (s * b) / 2, y, z, 0.1, 0.02, t, w).kasten(x + s * (b / 2 - 3.4), y, z, 0.1, 0.02, 7.6, w); for (const q of [-1, 1]) f.kasten(x + s * (b / 2 - 1.7), y, z + q * 3.8, 3.4, 0.02, 0.1, w); }
+    f.kasten(x, y, z, 0.1, 0.02, t, w); for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2; const r = 2.4 + Math.sin(a * 3) * 0.07; f.kasten(x + Math.cos(a) * r, y, z + Math.sin(a) * r, 0.1, 0.02, 0.54, w, -a); }
+  });
   // Schwanseebad: heller Beckenrand, Bahnleinen, Leitern
   const bad = TEICHE.find((q) => q.name === 'Schwanseebad')!;
   frei(bad.x, bad.z, (f) => {

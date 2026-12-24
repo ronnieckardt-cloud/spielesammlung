@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { GESCHICHTE, auftragTakt, laufAnfang, zurFlucht, type Lauf } from './auftrag';
+import { GESCHICHTE, ausDerBande, auftragTakt, laufAnfang, zurFlucht, type Lauf } from './auftrag';
 import { heldAmStart } from './bewegung';
-import { dingeNah } from './dinge';
+import { BOLZPLATZ, DINGE, baeumeNah, dingeNah } from './dinge';
 import { EXTRAS } from './extras';
 import { FAELLE, REVIERE } from './faelle';
 import { WERTE, kampfTakt, offen } from './gauner';
@@ -20,7 +20,7 @@ describe('Fälle der Kommissare', () => {
     }
   });
   it('beginnen an einem eigenen Platz, den kein anderes Angebot verdeckt', () => { for (const q of FAELLE) { for (const g of GESCHICHTE) expect(Math.hypot(g.start.x - q.auftrag.start.x, g.start.z - q.auftrag.start.z), g.id).toBeGreaterThan(8); for (const e of EXTRAS) if (e.id !== q.id) expect(Math.hypot(e.ort.x - q.auftrag.start.x, e.ort.z - q.auftrag.start.z), e.id).toBeGreaterThan(8); } });
-  it('kennen jeden, der spricht', () => { for (const q of FAELLE) for (const s of q.auftrag.stufen) if (s.art === 'reden') for (const z of s.zeilen) if (!['Flo', 'Juno', 'Gangster', 'Punk'].includes(z.wer)) expect(steckbrief(z.wer as 'Brandt')?.rolle, z.wer).toBeTruthy(); });
+  it('kennen jeden, der spricht', () => { for (const q of FAELLE) for (const s of q.auftrag.stufen) if (s.art === 'reden') for (const z of s.zeilen) if (!['Flo', 'Juno'].includes(z.wer) && !ausDerBande(z.wer)) expect(steckbrief(z.wer as 'Brandt')?.rolle, z.wer).toBeTruthy(); });
   it('lassen sich von vorn bis hinten durchspielen', () => {
     for (const q of FAELLE) {
       let l: Lauf = laufAnfang(q.auftrag);
@@ -30,6 +30,7 @@ describe('Fälle der Kommissare', () => {
         const s = l.a.stufen[l.stufe]!;
         if (s.art === 'hin' || s.art === 'rauferei') { if (!l.aktiv) h = platz(s.ort); }
         else if (s.art === 'suchen') h = platz(s.orte.find((_, i) => !l.erledigt.includes(i))!);
+        else if (s.art === 'ringe') { const q = s.ringe[l.zahl]!; h = platz({ ...q, y: q.y - 1 }); }
         else if (s.art === 'jagd') { const d = l.drohne ?? s.weg[0]!; h = platz({ x: d.x, y: d.y, z: d.z }); }
         if (s.art === 'reden') { l = { ...laufAnfang(l.a), stufe: l.stufe + 1 }; fertig = l.stufe >= l.a.stufen.length; continue; }
         if (l.kampf && offen(l.kampf)) { const g = l.kampf.leute.find((w) => w.zustand !== 'sitzt')!; h = { ...h, x: h.x + Math.max(-0.1, Math.min(0.1, g.x - h.x)), z: h.z + Math.max(-0.1, Math.min(0.1, g.z - h.z)) }; const k = kampfTakt({ ...l.kampf, schutz: 1 }, h, { schlag: n % 20 === 0, sprung: false, waffe: 'stab', schwer: 1 }, 1 / 60); l = { ...l, kampf: k.k }; h = k.h; }
@@ -59,4 +60,13 @@ describe('Fälle der Kommissare', () => {
     const v = verschmelzen({ ...a, stempel: 2 }, { ...STAND_NEU, begonnen: true, waffen: ['stab'], stempel: 1 });
     expect(v.faelle).toEqual(['f-kunstraub']); expect([...v.waffen].sort()).toEqual(['pfanne', 'stab']);
   });
+});
+describe('Bolzplatz und Bühne', () => {
+  it('stehen wirklich da: zwei Tore, eine Bühne, und davor ist Platz', () => {
+    expect(DINGE.filter((d) => d.art === 'tor' && Math.hypot(d.x - BOLZPLATZ.x, d.z - BOLZPLATZ.z) < 14)).toHaveLength(2);
+    expect(DINGE.filter((d) => d.art === 'buehne')).toHaveLength(1);
+    // Das Spielfeld selbst ist leer.
+    for (let x = -BOLZPLATZ.b / 2 + 0.5; x < BOLZPLATZ.b / 2; x += 1.5) for (let z = -BOLZPLATZ.t / 2 + 0.5; z < BOLZPLATZ.t / 2; z += 1.5) expect(nahe(BOLZPLATZ.x + x, BOLZPLATZ.z + z, 0.3).length + dingeNah(BOLZPLATZ.x + x, BOLZPLATZ.z + z, 0.2).length + baeumeNah(BOLZPLATZ.x + x, BOLZPLATZ.z + z, 0.5).length, `${x},${z}`).toBe(0);
+  });
+  it('verlangen nichts, was die Uhr nicht hergibt', () => { for (const q of FAELLE) q.auftrag.stufen.forEach((s, i) => { if (s.art === 'hin' && s.frist) { const v = q.auftrag.stufen.slice(0, i).reverse().find((k) => 'ort' in k && k.ort) as { ort: { x: number; z: number } }; expect(Math.hypot(v.ort.x - s.ort.x, v.ort.z - s.ort.z) / s.frist, `${q.id} ${s.ziel}`).toBeLessThan(5.6); } }); });
 });

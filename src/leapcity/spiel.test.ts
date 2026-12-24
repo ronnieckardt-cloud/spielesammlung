@@ -1,3 +1,4 @@
+import { ausDerBande } from './auftrag';
 import { describe, expect, it } from 'vitest';
 import { GESCHICHTE, auftragTakt, auftritteVon, ereignis, gelesen, laufAnfang, rennauftrag, sprungauftrag, zielOrte, type Auftrag, type Passiert } from './auftrag';
 import { heldAmStart, type Held } from './bewegung';
@@ -158,7 +159,7 @@ describe('Spielstand', () => {
   it('kennt jede Figur, die in einem Auftrag spricht oder auftritt', () => {
     const alle = [...GESCHICHTE, ...Array.from({ length: 12 }, (_, i) => ereignis(i, heldAmStart()))];
     for (const a of alle) a.stufen.forEach((s, stufeNr) => {
-      if (s.art === 'reden') for (const z of [...s.zeilen, ...(s.wahl ?? []).map((w) => w.antwort)]) if (z.wer !== 'Flo' && z.wer !== 'Juno' && z.wer !== 'Gangster' && z.wer !== 'Punk') expect(steckbrief(z.wer)?.rolle, `${a.id}: ${z.wer}`).toBeTruthy();
+      if (s.art === 'reden') for (const z of [...s.zeilen, ...(s.wahl ?? []).map((w) => w.antwort)]) if (z.wer !== 'Flo' && z.wer !== 'Juno' && !ausDerBande(z.wer)) expect(steckbrief(z.wer)?.rolle, `${a.id}: ${z.wer}`).toBeTruthy();
       expect(() => auftritteVon({ ...laufAnfang(a), stufe: stufeNr }, null, 0), `${a.id} Stufe ${stufeNr}`).not.toThrow();
       expect(() => auftritteVon(null, a, 0)).not.toThrow();
     });
