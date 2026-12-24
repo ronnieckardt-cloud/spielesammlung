@@ -429,7 +429,19 @@ export function schritt(h: Held, e: Eingabe, k: Koennen, melden: Melden) {
   }
 }
 
-export type Uhr = { rest: number };
+export type Uhr = { rest: number; /** Lage vor dem letzten Schritt, fürs Bild. */ vor?: { x: number; y: number; z: number; blick: number } };
+/**
+ * Wo die Figur im Bild steht: zwischen dem vorletzten und dem letzten Rechenschritt, je nachdem, wie viel Zeit seitdem übrig ist.
+ * Ohne das rückte sie je Bild mal einen und mal drei Schritte weiter, und mit ihr die Kamera — das ganze Bild zitterte.
+ */
+export function imBild(h: Held, uhr: Uhr): Held {
+  const v = uhr.vor;
+  // Weit weg heißt versetzt, nicht gelaufen: Dann springt auch das Bild.
+  if (!v || Math.hypot(h.x - v.x, h.y - v.y, h.z - v.z) > 0.8) return h;
+  const t = Math.min(1, uhr.rest / SCHRITT);
+  const dreh = Math.atan2(Math.sin(h.blick - v.blick), Math.cos(h.blick - v.blick));
+  return { ...h, x: v.x + (h.x - v.x) * t, y: v.y + (h.y - v.y) * t, z: v.z + (h.z - v.z) * t, blick: v.blick + dreh * t };
+}
 export const kopie = (h: Held): Held => ({ ...h, wand: h.wand ? { ...h.wand } : null, seil: h.seil ? { ...h.seil } : null, stange: h.stange ? { ...h.stange } : null, ...(h.rad ? { rad: { ...h.rad } } : {}) });
 /** Ein Bild: beliebig langes `dt`, gerechnet in festen Schritten. */
 export function takt(alt: Held, e: Eingabe, k: Koennen, dtRoh: number, uhr: Uhr): { h: Held; ereignisse: { was: Ereignis; kraft: number }[] } {
@@ -438,6 +450,7 @@ export function takt(alt: Held, e: Eingabe, k: Koennen, dtRoh: number, uhr: Uhr)
   uhr.rest += Math.min(0.05, Math.max(0, dtRoh));
   while (uhr.rest >= SCHRITT) {
     uhr.rest -= SCHRITT;
+    uhr.vor = { x: h.x, y: h.y, z: h.z, blick: h.blick };
     schritt(h, e, k, (was, kraft = 0) => { if (was !== 'laub' || !ereignisse.some((q) => q.was === 'laub')) ereignisse.push({ was, kraft }); });
     if (ereignisse.some((q) => q.was === 'wasser')) return { h: ausDemWasser(h), ereignisse };
   }

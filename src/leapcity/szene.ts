@@ -38,7 +38,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const szene = new THREE.Scene();
-  const kamera = new THREE.PerspectiveCamera(66, 1, 0.15, 2600);
+  const kamera = new THREE.PerspectiveCamera(66, 1, 0.3, 2600);
   const u = uniBauen();
   const licht = lichtBauen(renderer, szene, u);
   const { kuppel, sonne, strahlen } = licht;

@@ -19,17 +19,17 @@ const DACHTON = ['#944a33', '#74442f', '#5c6168', '#83b39c'];
 export function dingStoff3(u: Uni): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, envMapIntensity: 0.55, side: THREE.DoubleSide });
   einbauen(m, u, 'attribute float marke; varying float vMk; varying vec3 vOrt3;', 'vMk = marke; vOrt3 = position;', 'varying float vMk;', /* glsl */ `
-float mk = floor(vMk + .5); vec3 W = vWelt; float fw = fwidth(W.x) + fwidth(W.y) + fwidth(W.z); float nah = clamp(1.6 - fw * 14., 0., 1.); vec2 Q = abs(vWeltN.y) > .6 ? W.xz : vec2(abs(vWeltN.x) > .6 ? W.z : W.x, W.y);
+float mk = floor(vMk + .5); vec3 W = vWelt; float fw = fwidth(W.x) + fwidth(W.y) + fwidth(W.z); float nah = clamp(1.6 - fw * 14., 0., 1.), nahR = clamp(1.7 - fw * 34., 0., 1.), nahF = clamp(1.7 - fw * 70., 0., 1.); vec2 Q = abs(vWeltN.y) > .6 ? W.xz : vec2(abs(vWeltN.x) > .6 ? W.z : W.x, W.y);
 float fl = viel(Q * 2.3); vec3 k = vec3(1.);
-if (mk == 0.) { k *= .82 + .32 * fl + (rausch(Q * 31.) - .5) * .12 * nah; gRau = .9; }
+if (mk == 0.) { k *= .82 + .32 * fl + (rausch(Q * 31.) - .5) * .12 * nahR; gRau = .9; }
 else if (mk == 1.) { gGlas = .9; gRau = .08; k *= .6; }
 else if (mk == 2.) { k *= .75 + .4 * fl; gRau = .42; }
-else if (mk == 3.) { float g = sin(Q.x * 420.) * sin(Q.y * 420.); k *= .9 + .12 * fl + g * .05 * nah; gRau = .95; }
-else if (mk == 5.) { k *= .74 + .42 * fl + (rausch(Q * 44.) - .5) * .16 * nah; k = mix(k, k * vec3(.62,.7,.5), smoothstep(.55, .8, viel(Q * 1.1 + 4.)) * .6); gHoch += rausch(Q * 18.) * .008 * nah; gRau = .88; }
+else if (mk == 3.) { float g = sin(Q.x * 420.) * sin(Q.y * 420.); k *= .9 + .12 * fl + g * .05 * clamp(1.6 - fw * 420., 0., 1.); gRau = .95; }
+else if (mk == 5.) { k *= .74 + .42 * fl + (rausch(Q * 44.) - .5) * .16 * nahF; k = mix(k, k * vec3(.62,.7,.5), smoothstep(.55, .8, viel(Q * 1.1 + 4.)) * .6); gHoch += rausch(Q * 18.) * .008 * nahR; gRau = .88; }
 else if (mk == 6.) { float p = smoothstep(.42, .72, viel(Q * 2.1 + W.y)); k = mix(vec3(1.), vec3(1.6,3.6,3.4), p * .55) * (.8 + .4 * fl); gRau = mix(.38, .75, p); }
 else if (mk == 7.) { gGlas = 1.; gRau = .06; gHoch += viel(Q * 5. + uZeit * .7) * .03; }
-else if (mk == 8.) { k *= .55 + .9 * rausch(Q * 17.) * (.6 + .6 * rausch(Q * 41.)); gHoch += rausch(Q * 21.) * .05 * nah; gRau = .8; }
-else if (mk == 9.) { float ma = rausch(vec2(Q.x * 3., Q.y * 40.)) * .6 + rausch(vec2(Q.x * 40., Q.y * 3.)) * .4; k *= .72 + .5 * ma; gHoch += ma * .004 * nah; gRau = .78; }
+else if (mk == 8.) { k *= .55 + .9 * mix(.5, rausch(Q * 17.), nah) * (.6 + .6 * mix(.5, rausch(Q * 41.), nahF)); gHoch += rausch(Q * 21.) * .035 * nahR; gRau = .8; }
+else if (mk == 9.) { float ma = rausch(vec2(Q.x * 3., Q.y * 40.)) * .6 + rausch(vec2(Q.x * 40., Q.y * 3.)) * .4; ma = mix(.5, ma, nahF); k *= .72 + .5 * ma; gHoch += ma * .004; gRau = .78; }
 else if (mk == 10.) { gRau = .26; k *= .95 + .08 * fl; gGlas = .35; }
 else if (mk == 11.) { vec2 z = Q / vec2(.2, .17); z.x += mod(floor(z.y), 2.) * .5; vec2 f = fract(z); k *= (.72 + .5 * h1(floor(z))) * mix(1., .6 + .4 * smoothstep(0., .25, f.y), nah); gHoch += (1. - f.y) * .015 * nah; gRau = .85; }
 diffuseColor.rgb *= k * mix(1., .75, uNass * step(mk, 9.5) * (1. - step(.5, gGlas))); gRau = mix(gRau, gRau * .55, uNass);`, /* glsl */ `
