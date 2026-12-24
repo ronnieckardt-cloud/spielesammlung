@@ -2,18 +2,18 @@
  * Die Musik von Weimar als Straßen-Beat — rein, ohne Ton. Unter jedem Stück liegt ein Werk, das zur Stadt gehört und längst frei ist:
  * Bach war hier Organist, Beethoven hat Schillers „Freude“ vertont. Diese Datei schreibt nur Noten; `klang.ts` spielt sie.
  */
-export type Stueck = 'altstadt' | 'theater' | 'park' | 'nacht' | 'kampf';
+export type Stueck = 'altstadt' | 'theater' | 'park' | 'nacht' | 'jagd';
 export type Instrument = 'kick' | 'snare' | 'hat' | 'offen' | 'schnipp' | 'bass' | 'tasten' | 'zupf' | 'flaeche' | 'orgel' | 'pfeife';
 /** `s` und `d` in Schlägen, `n` als MIDI-Nummer, `l` Lautstärke 0 bis 1. */
 export type Note = { s: number; i: Instrument; n: number; d: number; l: number };
 export type Lage = { /** Schwung 0 bis 1: Je schneller Flo unterwegs ist, desto voller der Beat. */ schwung: number };
-export const NAMEN: Record<Stueck, string> = { altstadt: 'Bach im Hinterhof', theater: 'Götterfunken', park: 'Sonntag an der Ilm', nacht: 'Nachtwächter', kampf: 'Toccata auf Beton' };
+export const NAMEN: Record<Stueck, string> = { altstadt: 'Bach im Hinterhof', theater: 'Götterfunken', park: 'Sonntag an der Ilm', nacht: 'Nachtwächter', jagd: 'Toccata auf Beton' };
 export const STUECKE: Record<Stueck, { bpm: number; /** Schläge je Takt. */ schlaege: number; takte: number; swing: number }> = {
   altstadt: { bpm: 88, schlaege: 4, takte: 16, swing: 0.17 },
   theater: { bpm: 94, schlaege: 4, takte: 16, swing: 0.12 },
   park: { bpm: 80, schlaege: 3, takte: 16, swing: 0 },
   nacht: { bpm: 82, schlaege: 4, takte: 16, swing: 0.14 },
-  kampf: { bpm: 100, schlaege: 4, takte: 8, swing: 0.06 },
+  jagd: { bpm: 100, schlaege: 4, takte: 8, swing: 0.06 },
 };
 // Präludium C-Dur, BWV 846: je Takt Bass, Mittelstimme und drei obere Töne
 const PRAELUDIUM = [[60, 64, 67, 72, 76], [60, 62, 69, 74, 77], [59, 62, 67, 74, 77], [60, 64, 67, 72, 76], [60, 64, 69, 76, 81], [60, 62, 66, 69, 74], [59, 62, 67, 74, 79], [59, 60, 64, 67, 72], [57, 60, 64, 67, 72], [50, 57, 62, 66, 72], [55, 59, 62, 67, 71], [55, 58, 64, 67, 73], [53, 57, 62, 69, 74], [53, 56, 62, 65, 71], [52, 55, 60, 67, 72], [43, 50, 55, 59, 65]] as const;
@@ -33,7 +33,7 @@ const JESUS_AKK = [[43, 59, 62, 66], [40, 59, 62, 67], [36, 60, 64, 71], [38, 60
 // Toccata und Fuge d-Moll, BWV 565: der Ruf vom Anfang und das Thema der Fuge
 const RUF: readonly (readonly [number, number, number])[] = [[0, 81, 0.12], [0.125, 79, 0.12], [0.25, 81, 1.4], [2, 79, 0.12], [2.125, 77, 0.12], [2.25, 76, 0.12], [2.375, 74, 0.12], [2.5, 73, 0.45], [3, 74, 0.95]];
 const FUGE = [81, 79, 81, 77, 81, 76, 81, 74, 81, 73, 81, 74, 81, 76, 81, 77];
-const KAMPF_AKK = [[38, 57, 62, 65], [38, 57, 62, 65], [34, 58, 62, 65], [33, 57, 61, 67]] as const;
+const JAGD_AKK = [[38, 57, 62, 65], [38, 57, 62, 65], [34, 58, 62, 65], [33, 57, 61, 67]] as const;
 
 /** Ein fester Würfel aus zwei Zahlen: kleine Unregelmäßigkeiten, die jedes Mal gleich ausfallen. */
 const streu = (a: number, b: number) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -100,8 +100,8 @@ export function noten(stueck: Stueck, nr: number, lage: Lage): Note[] {
       if (k > 0.3 && !neu) for (let i = 0; i < 6; i++) n('hat', 3 + i / 6, 42, 0.05, 0.16 + i * 0.03, true);
       break;
     }
-    case 'kampf': {
-      const a = KAMPF_AKK[takt % 4]!;
+    case 'jagd': {
+      const a = JAGD_AKK[takt % 4]!;
       if (takt === 0 || takt === 4) for (const [s, note, d] of RUF) { n('orgel', s, note - (takt ? 12 : 0), d, 0.75, true); n('orgel', s, note - 12 - (takt ? 12 : 0), d, 0.6, true); }
       else FUGE.forEach((note, i) => n('orgel', i / 4, note - (takt % 2 ? 12 : 0) + (takt % 4 === 3 && note === 77 ? -1 : 0), 0.2, i % 2 ? 0.55 : 0.38));
       for (const s of [0, 0.75, 1.5, 2.5, 3.25]) n('bass', s, a[0], 0.5, 0.95);
@@ -114,9 +114,9 @@ export function noten(stueck: Stueck, nr: number, lage: Lage): Note[] {
   }
   return l.filter((q) => q.s < S.schlaege).sort((x, y) => x.s - y.s);
 }
-/** Welches Stück gerade passt. Tag und Ort bestimmen es, ein Kampf geht immer vor. */
-export function stueckFuer(o: { x: number; z: number; nacht: boolean; kampf: boolean; park: boolean }): Stueck {
-  if (o.kampf) return 'kampf';
+/** Welches Stück gerade passt. Tag und Ort bestimmen es, eine Jagd gegen die Uhr geht immer vor. */
+export function stueckFuer(o: { x: number; z: number; nacht: boolean; jagd: boolean; park: boolean }): Stueck {
+  if (o.jagd) return 'jagd';
   if (o.nacht) return 'nacht';
   if (o.park) return 'park';
   return o.x < -175 ? 'theater' : 'altstadt';

@@ -3,6 +3,7 @@ import type { Held } from './bewegung';
 import { Form, ton } from './form3d';
 import type { Lack, Radmodell } from './raeder';
 import { mitSonne, type Uni } from './stoffe3d';
+import { POGOTAKT } from './rad';
 import type { TrickArt } from './tricks';
 
 /**
@@ -236,22 +237,27 @@ export function radBauen(m: Radmodell, l: Lack, u: Uni) {
     const tief = Math.max(-0.15, Math.min(1.05, hocke + stoss * 0.75));
     // --- Lage im Raum ---
     const lieg = rd.liegt > 0 ? Math.min(1, (1.2 - rd.liegt) * 5) * Math.min(1, rd.liegt * 5) : 0;
-    e1.set(-(rd.nick + rd.hoch), T - h.blick, rd.neig + lieg * 1.38, 'YXZ');
+    e1.set(-(rd.nick + rd.hoch - rd.vorn), T - h.blick, rd.neig + lieg * 1.38, 'YXZ');
     lage.dreh.setFromEuler(e1);
     lage.ort.set(h.x, h.y + yVersatz + 0.005 + lieg * 0.1, h.z);
     // Das Hinterrad bleibt am Boden, wenn das Vorderrad steigt.
     if (rd.hoch > 0) { const s = Math.sin(rd.hoch) * a; const c = (1 - Math.cos(rd.hoch)) * a; lage.ort.y += s; lage.ort.x -= Math.cos(h.blick) * c; lage.ort.z -= Math.sin(h.blick) * c; }
-    let [bar, whip] = [0, 0];
+    // Beim Stoppie steht das Vorderrad, und das Heck steigt. Beim Hüpfen verlässt das Hinterrad kurz den Boden.
+    if (rd.vorn > 0) { const s = Math.sin(rd.vorn) * a; const c = (1 - Math.cos(rd.vorn)) * a; lage.ort.y += s; lage.ort.x += Math.cos(h.blick) * c; lage.ort.z += Math.sin(h.blick) * c; }
+    const hops = rd.pogo > 0 ? Math.abs(Math.sin((rd.pogo / POGOTAKT) * Math.PI)) * Math.min(1, rd.pogo * 3) : 0;
+    lage.ort.y += hops * 0.13;
+    let [bar, whip, weg] = [0, 0, 0];
     lage.los.hand = lage.los.fuss = 0;
     if (trick) {
       const t = Math.min(1, trick.t);
       const e = (0.25 * t + 0.75 * weich(t)) * Math.PI * 2;
       const frei = Math.min(1, Math.sin(t * Math.PI) * 2.2);
-      if (trick.art === 'griff') { bar = e; lage.los.hand = frei; }
-      else if (trick.art === 'cork') { whip = e * trick.seite; lage.los.fuss = frei; }
-      else {
+      if (trick.art === 'griff' || trick.art === 'voll') { bar = e; lage.los.hand = frei; }
+      if (trick.art === 'cork' || trick.art === 'strecke' || trick.art === 'doppel') { whip = e * trick.seite * (trick.art === 'doppel' ? 2 : 1); lage.los.fuss = frei; }
+      if (trick.art === 'halten') weg = Math.min(1, Math.sin(t * Math.PI) * 1.15);
+      if (trick.art === 'schraube' || trick.art === 'voll' || trick.art === 'salto' || trick.art === 'rueck' || trick.art === 'strecke') {
         // Um den Schwerpunkt, nicht um die Reifen
-        if (trick.art === 'schraube') q1.setFromAxisAngle(v1.set(0, 1, 0), -trick.seite * e); else q1.setFromAxisAngle(v1.set(1, 0, 0), trick.art === 'salto' ? e : -e);
+        if (trick.art === 'schraube' || trick.art === 'voll') q1.setFromAxisAngle(v1.set(0, 1, 0), -trick.seite * e); else q1.setFromAxisAngle(v1.set(1, 0, 0), trick.art === 'salto' ? e : -e);
         v1.set(0, 0.8, 0); v2.copy(v1).applyQuaternion(q1); v1.sub(v2).applyQuaternion(lage.dreh); lage.ort.add(v1); lage.dreh.multiply(q1);
         hocke += (0.62 - hocke) * (1 - Math.exp(-12 * dt));
       }
@@ -275,6 +281,10 @@ export function radBauen(m: Radmodell, l: Lack, u: Uni) {
     if (lage.los.hand > 0) [1, -1].forEach((s, i) => { v2.set(s * 0.4, griffY + 0.2, klemme[2] - 0.12); lage.griffe[i]!.set(s * (breit - 0.062), griffY, klemme[2] - 0.028).lerp(v2, lage.los.hand); });
     const wh = Math.min(1, rd.hoch / 0.8);
     lage.huefte.set(0, lager[1] + 0.085 + 0.727 * (0.95 - 0.43 * tief) - wh * 0.06, lager[2] - 0.1 - 0.15 * tief - wh * 0.12 + (luft ? 0.03 : 0));
+    if (rd.vorn > 0) { lage.huefte.z -= 0.14 * rd.vorn; lage.huefte.y += 0.05 * rd.vorn; }
+    lage.huefte.y -= (1 - hops) * Math.min(1, rd.pogo * 3) * 0.07;
+    // Superman: Flo hängt nur noch an den Griffen und streckt sich hinter dem Rad aus.
+    if (weg > 0) { lage.huefte.lerp(v2.set(0, griffY + 0.16, klemme[2] - 0.96), weg); [1, -1].forEach((s, i) => lage.pedale[i]!.lerp(v2.set(s * 0.1, griffY + 0.2, klemme[2] - 1.82), weg)); lage.los.fuss = weg; }
     lage.kipp = -rd.neig * 0.45;
     void q2;
     erst = false; art = m.form.rad; void art;

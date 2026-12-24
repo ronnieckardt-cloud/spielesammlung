@@ -101,7 +101,7 @@ describe('Flo', () => {
       if (!r.was.includes('stange')) continue;
       gehangen++;
       // Loslassen und noch einmal tippen: Dann fliegt er ab.
-      const e = lauf(r.h, 0.4, (_, t) => ({ knopf: t > 0.1 }));
+      const e = lauf(r.h, 1.2, (_, t) => ({ knopf: t > 0.1 }));
       if (r.h.modus !== 'stange' || e.was.includes('schwung')) geflogen++;
     }
     expect(gehangen).toBeGreaterThan(40);
@@ -133,16 +133,18 @@ describe('Flo', () => {
     expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeLessThan(1.6);
   });
   it('steckt nach blindem Herumlaufen nie in einem Haus', () => {
-    let h: Held = markt;
-    const uhr = { rest: 0 };
-    let n = 7;
-    const w = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
-    let e: Eingabe = KEINE;
-    for (let i = 0; i < 9000; i++) {
-      if (i % 20 === 0) { const a = w() * 6.28; e = { x: Math.cos(a), z: Math.sin(a), knopf: w() < 0.55, sturz: w() < 0.06 }; }
-      h = takt(h, e, ANFANG, 1 / 30, uhr).h;
-      expect(Number.isFinite(h.x + h.y + h.z + h.vx + h.vy + h.vz)).toBe(true);
-      for (const q of nahe(h.x, h.z, -0.12)) expect(h.y > dachHoehe(q, ...lokal(q, h.x, h.z)) - 0.9 || h.y + 1.6 < q.y0 + 0.2, `Haus ${q.nr} bei ${h.x.toFixed(1)},${h.y.toFixed(1)},${h.z.toFixed(1)}`).toBe(true);
+    for (const saat of [7, 7919, 15838, 39595, 47514]) {
+      let h: Held = markt;
+      const uhr = { rest: 0 };
+      let n = saat;
+      const w = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
+      let e: Eingabe = KEINE;
+      for (let i = 0; i < 5000; i++) {
+        if (i % 20 === 0) { const a = w() * 6.28; e = { x: Math.cos(a), z: Math.sin(a), knopf: w() < 0.55, rolle: w() < 0.06, ueber: w() < 0.3 }; }
+        h = takt(h, e, ANFANG, 1 / 30, uhr).h;
+        if (!Number.isFinite(h.x + h.y + h.z + h.vx + h.vy + h.vz)) throw new Error('keine Zahl');
+        for (const q of nahe(h.x, h.z, -0.12)) if (!(h.y > dachHoehe(q, ...lokal(q, h.x, h.z)) - 0.9 || h.y + 1.6 < q.y0 + 0.2)) throw new Error(`Haus ${q.nr} bei ${h.x.toFixed(1)},${h.y.toFixed(1)},${h.z.toFixed(1)}, ${h.modus}`);
+      }
     }
   });
   it('kommt von jedem Platz zu jedem anderen', () => {
@@ -159,8 +161,8 @@ describe('Lose Dinge', () => {
     let k = koerperAmStart();
     expect(k.length).toBeGreaterThan(50);
     const q = k.find((w) => w.art === 'ball' && Math.hypot(w.x, w.z) < 420)!;
-    const held = { x: q.x - 1.2, y: q.y - 0.4, z: q.z, vx: 12, vy: 0, vz: 0 };
-    let r = koerperTakt(k, held, 1 / 30, 1);
+    const held = { x: q.x - 0.6, y: q.y - 0.3, z: q.z, vx: 12, vy: 0, vz: 0 };
+    let r = koerperTakt(k, held, 1 / 30);
     expect(r.stoesse.length).toBeGreaterThan(0);
     k = r.k;
     for (let i = 0; i < 900; i++) { r = koerperTakt(k, { x: k[q.nr]!.x + 20, y: 0, z: k[q.nr]!.z, vx: 0, vy: 0, vz: 0 }, 1 / 30); k = r.k; for (const w of k) expect(Number.isFinite(w.x + w.y + w.z)).toBe(true); }
@@ -177,7 +179,7 @@ describe('Bild', () => {
     const uhr: Uhr = { rest: 0.0041 };
     let alt = imBild(h, uhr);
     const wege: number[] = [];
-    for (let i = 0; i < 55; i++) { h = takt(h, { x: 0, z: -1, knopf: false, sturz: false }, ANFANG, glatt((i % 3 === 0 ? 16 : 17) / 1000), uhr).h; const b = imBild(h, uhr); if (i > 30) wege.push(Math.hypot(b.x - alt.x, b.z - alt.z)); alt = b; }
+    for (let i = 0; i < 55; i++) { h = takt(h, { x: 0, z: -1, knopf: false }, ANFANG, glatt((i % 3 === 0 ? 16 : 17) / 1000), uhr).h; const b = imBild(h, uhr); if (i > 30) wege.push(Math.hypot(b.x - alt.x, b.z - alt.z)); alt = b; }
     expect(Math.max(...wege) / Math.min(...wege)).toBeLessThan(1.02);
   });
   it('gleitet auch bei krummen Bildzeiten, statt zu springen', () => {
@@ -185,7 +187,7 @@ describe('Bild', () => {
     const uhr: Uhr = { rest: 0 };
     let alt = imBild(h, uhr);
     const tempi: number[] = [];
-    for (let i = 0; i < 55; i++) { const dt = 0.014 + 0.007 * ((i * 7) % 5) / 5; h = takt(h, { x: 0, z: -1, knopf: false, sturz: false }, ANFANG, dt, uhr).h; const b = imBild(h, uhr); if (i > 30) tempi.push(Math.hypot(b.x - alt.x, b.z - alt.z) / dt); alt = b; }
+    for (let i = 0; i < 55; i++) { const dt = 0.014 + 0.007 * ((i * 7) % 5) / 5; h = takt(h, { x: 0, z: -1, knopf: false }, ANFANG, dt, uhr).h; const b = imBild(h, uhr); if (i > 30) tempi.push(Math.hypot(b.x - alt.x, b.z - alt.z) / dt); alt = b; }
     expect(Math.max(...tempi) / Math.min(...tempi)).toBeLessThan(1.05);
   });
   it('zeigt einen Versetzten sofort am neuen Ort', () => { const h = heldAmStart({ x: 50, z: 0, modus: 'boden' }); expect(imBild(h, { rest: 0, vor: { x: 0, y: 0, z: 0, blick: 0 } })).toBe(h); });

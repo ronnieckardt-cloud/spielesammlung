@@ -3,13 +3,12 @@ import { GESCHICHTE, auftragTakt, kuerauftrag, laufAnfang } from './auftrag';
 import { heldAmStart, type Ereignis } from './bewegung';
 import { kuerLauf } from './bot';
 import { dingeNah } from './dinge';
-import { KAMPF_LEER } from './kampf';
 import { BUDEN, KUEREN, RENNEN, SPRUENGE } from './orte';
 import { PERSONEN, personOrt } from './personen';
 import { nahe } from './stadt';
-import { FERTIG, KUER_LEER, MAL_MAX, OFFEN, TRICKARTEN, TRICKS, kuerLohn, kuerSterne, kuerTakt, malVon, passt, topf, trickAus, type Kuer, type KuerEreignis, type TrickArt } from './tricks';
+import { FERTIG, KUER_LEER, MAL_MAX, OFFEN, GROSSE, HALTEN, RADTRICKS, TRICKARTEN, TRICKS, kuerLohn, kuerSterne, kuerTakt, malVon, passt, topf, trickAus, trickWisch, type Kuer, type KuerEreignis, type TrickArt } from './tricks';
 
-const [LUFT, BODEN, WAND] = [{ modus: 'luft', stampft: false }, { modus: 'boden', stampft: false }, { modus: 'wand', stampft: false }] as const;
+const [LUFT, BODEN, WAND] = [{ modus: 'luft', rollt: 0 }, { modus: 'boden', rollt: 0 }, { modus: 'wand', rollt: 0 }] as const;
 const dt = 1 / 60;
 /** Lässt Zeit vergehen; getippt wird nur im ersten Bild. */
 function lauf(k: Kuer, h: Parameters<typeof kuerTakt>[1], sek: number, art: TrickArt | null = null, bewegt: Ereignis[] = []) {
@@ -22,6 +21,29 @@ const dreh = (k: Kuer, art: TrickArt) => lauf(k, LUFT, TRICKS[art].dauer + 0.05,
 describe('Tricks', () => {
   it('liest den Trick aus der Stickrichtung', () => {
     expect([trickAus(0, 0), trickAus(1, 0), trickAus(-1, 0), trickAus(0, 1), trickAus(0, -1), trickAus(0.7, 0.7), trickAus(0.7, -0.7)].map((q) => `${q.art}${q.seite}`)).toEqual(['griff1', 'salto1', 'rueck1', 'schraube1', 'schraube-1', 'cork1', 'cork-1']);
+  });
+  it('liest den großen Trick aus der Wischrichtung', () => {
+    expect([trickWisch(3, -40), trickWisch(-4, 40), trickWisch(40, 5), trickWisch(-40, 5)].map((q) => `${q.art}${q.seite}`)).toEqual(['doppel1', 'strecke1', 'voll1', 'voll-1']);
+  });
+  it('gibt den großen Tricks mehr je Sekunde als den schnellen', () => {
+    for (const l of [TRICKS, RADTRICKS]) { const je = (a: TrickArt) => l[a].punkte / l[a].dauer; const schnell = TRICKARTEN.reduce((n, a) => n + je(a), 0) / TRICKARTEN.length; for (const a of GROSSE) expect(je(a), l[a].name).toBeGreaterThan(schnell); }
+  });
+  it('hält, solange der Finger liegt, und zählt jede Sekunde', () => {
+    const halte = (sek: number) => { let k = KUER_LEER; for (let t = 0; t < sek + 0.8; t += dt) k = kuerTakt(k, LUFT, { druck: t === 0 ? { art: 'halten', seite: 1 } : null, bewegt: [], haelt: t < sek + TRICKS.halten.dauer / 2 }, dt).k; return topf(k); };
+    expect(halte(0)).toBeCloseTo(TRICKS.halten.punkte, -1);
+    expect(halte(1)).toBeCloseTo(TRICKS.halten.punkte + HALTEN, -1);
+    expect(halte(5)).toBe(TRICKS.halten.punkte + 2 * HALTEN);
+    // Wer nicht rechtzeitig loslässt, fällt.
+    let k = dreh(KUER_LEER, 'salto');
+    for (let t = 0; t < 0.6; t += dt) k = kuerTakt(k, LUFT, { druck: t === 0 ? { art: 'halten', seite: 1 } : null, bewegt: [], haelt: true }, dt).k;
+    expect(kuerTakt(k, BODEN, { druck: null, bewegt: [], haelt: true }, dt).ereignisse).toEqual([{ was: 'sturz', verloren: 100 }]);
+  });
+  it('bringt von der Wand mehr, gilt aber als derselbe Trick', () => {
+    const k = lauf(KUER_LEER, LUFT, dt, null, ['wandsprung']).k;
+    const e = lauf(k, LUFT, 0.7, 'salto');
+    expect(e.k.teile).toEqual([{ id: 'w-salto', name: 'Salto vorwärts von der Wand', punkte: 140 }]);
+    const zwei = dreh(e.k, 'salto');
+    expect([malVon(zwei), zwei.teile[1]!.punkte]).toEqual([1, 50]);
   });
   it('bringt für längere Tricks mehr', () => {
     const l = TRICKARTEN.map((a) => TRICKS[a]);
@@ -48,7 +70,7 @@ describe('Tricks', () => {
   });
   it('kennt den Notausgang: Wand und Stampfer kosten nur den Trick', () => {
     const k = lauf(dreh(KUER_LEER, 'salto'), LUFT, 0.3, 'cork').k;
-    for (const h of [WAND, { modus: 'luft', stampft: true } as const]) { const e = lauf(k, h, dt); expect(e.alle).toEqual([]); expect(e.k.trick).toBeNull(); expect(topf(e.k)).toBe(100); }
+    for (const h of [WAND, { modus: 'luft', rollt: 0.3 } as const]) { const e = lauf(k, h, dt); expect(e.alle).toEqual([]); expect(e.k.trick).toBeNull(); expect(topf(e.k)).toBe(100); }
   });
   it('belohnt Abwechslung und halbiert Wiederholungen', () => {
     const dreimal = dreh(dreh(dreh(KUER_LEER, 'salto'), 'salto'), 'salto');
@@ -68,8 +90,10 @@ describe('Tricks', () => {
   });
   it('verliert die Kür im Fluss', () => { expect(lauf(dreh(KUER_LEER, 'salto'), BODEN, dt, null, ['wasser']).alle).toEqual([{ was: 'sturz', verloren: 100 }]); });
   it('deckelt Vielfaches und Lohn', () => {
-    const viele: Ereignis[] = ['wand', 'wandsprung', 'stange', 'seil', 'feder', 'perfekt', 'satz', 'gleiten', 'stampfer'];
-    expect(malVon(lauf(dreh(KUER_LEER, 'salto'), WAND, dt, null, viele).k)).toBe(MAL_MAX);
+    const viele: Ereignis[] = ['wand', 'wandsprung', 'stange', 'seil', 'feder', 'perfekt', 'satz', 'gleiten', 'sauber'];
+    // Ein einziger Trick zieht nur zwei Kunststücke mit der Stadt mit. Erst mit dreien geht es bis ganz nach oben.
+    expect(malVon(lauf(dreh(KUER_LEER, 'salto'), WAND, dt, null, viele).k)).toBe(3);
+    expect(malVon(lauf(dreh(dreh(dreh(KUER_LEER, 'salto'), 'rueck'), 'cork'), WAND, dt, null, viele).k)).toBe(MAL_MAX);
     expect(kuerLohn(1e6)).toEqual({ taler: 3, xp: 10 });
   });
   it('sagt, ob die Zeit noch reicht', () => { expect([passt('griff', 0.35), passt('cork', 0.35)]).toEqual([true, false]); });
@@ -105,7 +129,7 @@ describe('Kürplätze', () => {
     const a = kuerauftrag(KUEREN[0]!);
     const boden = heldAmStart({ modus: 'boden' }); const luft = heldAmStart({ modus: 'luft', y: 3 });
     let l = laufAnfang(a);
-    const t = (h: typeof boden, p: Parameters<typeof auftragTakt>[3], sek: number) => { const e = auftragTakt(l, h, KAMPF_LEER(), p, sek); l = e.l; return e.meldung; };
+    const t = (h: typeof boden, p: Parameters<typeof auftragTakt>[2], sek: number) => { const e = auftragTakt(l, h, p, sek); l = e.l; return e.meldung; };
     t(boden, {}, 5); expect(l.uhr).toBe(0);
     t(luft, {}, 0.1); t(luft, { kuer: 3000 }, 39); expect([l.zahl, l.uhr]).toEqual([3000, 39]);
     expect(t(luft, { offen: true }, 2)).toBeNull();

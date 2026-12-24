@@ -1,4 +1,5 @@
 import { rng } from '../core/rng';
+import { parcoursRecks, parcoursTeile } from './parkour';
 import { LINIENHAEUSER, radTeile } from './radbau';
 import { GRENZE, HAEUSER, ILM, PLAETZE, RAND, STRASSEN, abstand, bodenHoehe, dachHoehe, einsortieren, grund, haus, nahe, richtung, strahl, trifft, welt, type Haus, type Kasten, bahnRand } from './stadt';
 
@@ -6,11 +7,11 @@ import { GRENZE, HAEUSER, ILM, PLAETZE, RAND, STRASSEN, abstand, bodenHoehe, dac
  * Alles, worüber man springt, woran man schwingt und was einen hochwirft — rein. Bild und Bewegung lesen dieselbe Liste: Was man
  * sieht, trägt auch, und was trägt, sieht man.
  */
-export type DingArt = 'kamin' | 'gaube' | 'markise' | 'schirm' | 'stand' | 'bank' | 'kiste' | 'kuebel' | 'mauer' | 'becken' | 'figur' | 'sockel' | 'saeule' | 'karren' | 'stamm' | 'tisch' | 'auto' | 'laterne' | 'theke' | 'palette' | 'container' | 'trommel' | 'balken' | 'rampe' | 'podest' | 'reifen' | 'kissen' | 'stein' | 'rohr';
+export type DingArt = 'kamin' | 'gaube' | 'markise' | 'schirm' | 'stand' | 'bank' | 'kiste' | 'kuebel' | 'mauer' | 'becken' | 'figur' | 'sockel' | 'saeule' | 'karren' | 'stamm' | 'tisch' | 'auto' | 'laterne' | 'theke' | 'palette' | 'container' | 'trommel' | 'balken' | 'rampe' | 'podest' | 'reifen' | 'kissen' | 'stein' | 'rohr' | 'block' | 'pfosten';
 export type Ding = Kasten & { art: DingArt; y0: number; y1: number; nr: number; ton: number; haus: number };
 /** Federndes Tuch: wirft hoch, umso höher, je schneller man fällt. */
 export const FEDERT: ReadonlySet<DingArt> = new Set(['markise', 'schirm', 'stand']);
-const MASS: Record<DingArt, [number, number, number]> = { kamin: [0.95, 0.65, 1], gaube: [1.7, 1.5, 1.5], markise: [5, 1.5, 0.35], schirm: [3, 3, 0.4], stand: [3.4, 2.3, 0.35], bank: [1.9, 0.6, 0.5], kiste: [1.1, 1.1, 1], kuebel: [1.4, 1.4, 0.75], mauer: [5, 0.6, 1.1], becken: [5, 5, 0.85], figur: [1, 1, 3.2], sockel: [3, 2.4, 2.5], saeule: [1.5, 1.5, 3.4], karren: [3, 1.6, 1.25], stamm: [0.5, 0.5, 3], tisch: [0.9, 0.9, 0.75], auto: [4.3, 1.8, 1.42], laterne: [0.3, 0.3, 4.4], theke: [2, 0.8, 1.05], palette: [1.4, 1.2, 0.45], container: [6, 2.4, 2.5], trommel: [1.5, 1.5, 1], balken: [5, 0.7, 0.2], rampe: [3.4, 2, 1.1], podest: [2.4, 1.8, 1.2], reifen: [1.2, 1.2, 0.75], kissen: [9, 7, 1.7], stein: [2, 1.7, 1], rohr: [3, 1.5, 1.5] };
+const MASS: Record<DingArt, [number, number, number]> = { kamin: [0.95, 0.65, 1], gaube: [1.7, 1.5, 1.5], markise: [5, 1.5, 0.35], schirm: [3, 3, 0.4], stand: [3.4, 2.3, 0.35], bank: [1.9, 0.6, 0.5], kiste: [1.1, 1.1, 1], kuebel: [1.4, 1.4, 0.75], mauer: [5, 0.6, 1.1], becken: [5, 5, 0.85], figur: [1, 1, 3.2], sockel: [3, 2.4, 2.5], saeule: [1.5, 1.5, 3.4], karren: [3, 1.6, 1.25], stamm: [0.5, 0.5, 3], tisch: [0.9, 0.9, 0.75], auto: [4.3, 1.8, 1.42], laterne: [0.3, 0.3, 4.4], theke: [2, 0.8, 1.05], palette: [1.4, 1.2, 0.45], container: [6, 2.4, 2.5], trommel: [1.5, 1.5, 1], balken: [5, 0.7, 0.2], rampe: [3.4, 2, 1.1], podest: [2.4, 1.8, 1.2], reifen: [1.2, 1.2, 0.75], kissen: [9, 7, 1.7], stein: [2, 1.7, 1], rohr: [3, 1.5, 1.5], block: [4.4, 0.5, 1.1], pfosten: [0.14, 0.14, 3.2] };
 /** Höhe der Oberseite an einer Stelle: Eine Rampe steigt mit ihrer Länge (+x) an, alles andere ist oben eben. */
 export function obenAuf(d: Ding, x: number, z: number): number { return d.art !== 'rampe' ? d.y1 : d.y0 + (d.y1 - d.y0) * Math.max(0, Math.min(1, ((x - d.x) * d.c + (z - d.z) * d.s) / d.b + 0.5)); }
 /** Buden zum Einkehren. Wer verkauft, steht hier; der Tresen steht einen Schritt davor. */
@@ -18,7 +19,7 @@ export const BUDENORTE = [{ id: 'b-wurst', art: 'wurst', x: 17, z: 16, blick: -2
 
 export type Baum = { x: number; y: number; z: number; /** Kronenhalbmesser. */ r: number; /** Höhe der Kronenmitte über dem Boden. */ h: number; art: 0 | 1 | 2 | 3; nr: number };
 /** Stange an einer Hauswand: Ausleger eines Zunftschilds oder Fahnenmast. Man schwingt quer dazu, also die Straße entlang. */
-export type Stange = { nr: number; x: number; y: number; z: number; /** Von der Wand weg. */ ax: number; az: number; lang: number; fahne: boolean; ton: number };
+export type Stange = { nr: number; x: number; y: number; z: number; /** Von der Wand weg. */ ax: number; az: number; lang: number; fahne: boolean; ton: number; /** Steht frei auf zwei Pfosten statt an einer Wand. */ reck?: boolean };
 export const DAECHER: readonly Haus[] = HAEUSER.filter((h) => h.art !== 'bruecke' && h.art !== 'schuppen');
 export const first = (h: Haus) => dachHoehe(h, 0, 0);
 
@@ -157,6 +158,9 @@ function bauen(): { dinge: Ding[]; stangen: Stange[] } {
   for (const b of BAEUME) if (b.r > 1.5 && Math.max(Math.abs(b.x), Math.abs(b.z)) < GRENZE + 3) legen('stamm', b.x, b.z, b.y - 0.3, b.nr, { b: 0.3 + b.r * 0.09, t: 0.3 + b.r * 0.09, h: b.h - b.r * 0.4 + 0.3 });
   // Fürs Trial-Rad. Ganz am Ende, damit alles andere seinen Platz und seine Nummer behält.
   for (const q of radTeile()) legen(q.art, q.x, q.z, q.y0, q.w, { b: q.b, t: q.t, h: q.y1 - q.y0, ton: q.ton, haus: -2 });
+  // Und zuletzt die Parcours, aus demselben Grund.
+  for (const q of parcoursTeile()) legen(q.art, q.x, q.z, q.y0, q.w, { b: q.b, t: q.t, h: q.y1 - q.y0, ton: q.ton });
+  for (const q of parcoursRecks()) stangen.push({ nr: stangen.length, ...q, fahne: false, reck: true });
   return { dinge: l, stangen };
 }
 const alles = bauen();

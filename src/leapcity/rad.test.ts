@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { auftragTakt, laufAnfang, sektionauftrag, type Lauf, type Passiert } from './auftrag';
 import { heldAmStart, standHoehe, type Eingabe, type Ereignis, type Held } from './bewegung';
 import { DINGE, dingeNah, obenAuf } from './dinge';
-import { KAMPF_LEER } from './kampf';
 import { BUDEN } from './orte';
 import { PERSONEN, steckbrief } from './personen';
 import { ABGANG, FAHRT, KIPPZONE, RAD_ANFANG, aufsRad, neuesRad, radLandeOrt, radTakt } from './rad';
@@ -15,7 +14,7 @@ import { STAND_NEU, radGehoert, radKaufen, radNehmen, radOutfit, radWerte, stand
 import { bodenHoehe, grund, nahe } from './stadt';
 import { KUER_LEER, RADTRICKS, kuerTakt } from './tricks';
 
-const RUHE: Eingabe = { x: 0, z: 0, knopf: false, sturz: false };
+const RUHE: Eingabe = { x: 0, z: 0, knopf: false };
 /** Freie Fläche auf dem Markt, Blick nach Osten. */
 const markt = (dazu: Partial<Held> = {}): Held => heldAmStart({ x: -6, y: grund(-6, 11), z: 11, modus: 'boden', blick: 0, dauer: 9, rad: neuesRad(), ...dazu });
 function fahre(h: Held, sek: number, e: (t: number, h: Held) => Partial<Eingabe>, k = RAD_ANFANG, dt = 1 / 60) {
@@ -103,7 +102,7 @@ describe('Hinterrad', () => {
   });
   it('hält den Punktetopf offen', () => {
     let k = KUER_LEER;
-    for (let t = 0; t < 3; t += 0.05) k = kuerTakt(k, { modus: 'boden', stampft: false }, { druck: null, bewegt: [], rollt: t }, 0.05, RADTRICKS).k;
+    for (let t = 0; t < 3; t += 0.05) k = kuerTakt(k, { modus: 'boden', rollt: 0 }, { druck: null, bewegt: [], rollt: { id: 'wheelie', name: 'Wheelie', zeit: t } }, 0.05, RADTRICKS).k;
     expect(k.teile.map((q) => q.name)).toEqual(['Wheelie']);
     expect(k.teile[0]!.punkte).toBeGreaterThan(80);
   });
@@ -126,7 +125,7 @@ describe('Trial-Sektionen', () => {
   });
   const q = SEKTIONEN[0]!;
   const am = (zahl: number): Held => { const o = stelle(q, zahl); return heldAmStart({ x: o.x, y: o.y, z: o.z, modus: 'boden', rad: neuesRad() }); };
-  const schritt = (l: Lauf, h: Held, p: Passiert = {}) => auftragTakt(l, h, KAMPF_LEER(), p, 0.02);
+  const schritt = (l: Lauf, h: Held, p: Passiert = {}) => auftragTakt(l, h, p, 0.02);
   it('zählt Tore der Reihe nach und den Fuß am Boden', () => {
     let l = laufAnfang(sektionauftrag(q));
     expect(schritt(l, am(2)).l.zahl).toBe(0);

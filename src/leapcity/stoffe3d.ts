@@ -16,6 +16,8 @@ export function uniBauen() {
     uSonne: { value: new THREE.Vector3(0, 1, 0) },
     /** Wo die Figur steht: Was zwischen ihr und der Kamera ist, wird durchlässig. */
     uHeld: { value: new THREE.Vector3(0, -99, 0) },
+    /** Winter: wie hoch der Schnee liegt (0 bis 1), und die Stadt von oben gesehen. Wo etwas drüber ist, bleibt es trocken. */
+    uSchnee: { value: 0 }, uOben: { value: null as THREE.Texture | null }, uOm: { value: new THREE.Matrix4() },
   };
 }
 export const HIMMEL = /* glsl */ `
@@ -33,12 +35,20 @@ float kante(float a, float b, float x, float w){ return smoothstep(a - w, a + w,
  * Lässt die Sonne nur dort scheinen, wo kein Haus davorsteht — über die ganze Stadt, nicht nur im Umkreis der Schattenkarte.
  * Dazu ziehen Wolkenschatten über die Dächer.
  */
-export function mitSonne<M extends THREE.MeshStandardMaterial>(m: M, u: Uni, /** Löst sich im Punktraster auf, wenn es die Sicht auf die Figur versperrt oder der Linse näher kommt als so viele Meter. */ weicht = 0): M {
+/** Schnee liegt, wo der Himmel hinsieht. `offen` fragt das Bild der Stadt von oben, `decke` nimmt die Neigung dazu. */
+const SCHNEE = /* glsl */ `
+uniform float uSchnee; uniform sampler2D uOben; uniform mat4 uOm;
+float offen(){ vec3 p = (uOm * vec4(vSw, 1.)).xyz; if (any(greaterThan(abs(p - .5), vec3(.5)))) return 1.; float z = p.z - .0125; vec2 e = vec2(.7 / float(textureSize(uOben, 0).x), 0.); return (step(z, texture2D(uOben, p.xy + e.xy).r) + step(z, texture2D(uOben, p.xy - e.xy).r) + step(z, texture2D(uOben, p.xy + e.yx).r) + step(z, texture2D(uOben, p.xy - e.yx).r)) * .25; }
+float decke(){ if (uSchnee < .01) return 0.; vec3 n = normalize(vSn); float r = swr(vSw.xz * 1.3 + vSw.y * .7) * .6 + swr(vSw.xz * 5.1 + vSw.y * 3.) * .4; return smoothstep(.34, .56, n.y + (r - .5) * .34) * uSchnee; }
+const vec3 WEISS = vec3(.62, .67, .75);
+`;
+/** `selbst`: Der Werkstoff kennt den Schnee schon oder bekommt keinen, wie Leute, Räder und Wasser. */
+export function mitSonne<M extends THREE.MeshStandardMaterial>(m: M, u: Uni, /** Löst sich im Punktraster auf, wenn es die Sicht auf die Figur versperrt oder der Linse näher kommt als so viele Meter. */ weicht = 0, schnee: 'liegt' | 'laub' | 'selbst' = 'selbst'): M {
   const [alt, schluessel] = [m.onBeforeCompile, m.customProgramCacheKey];
-  m.customProgramCacheKey = () => `${schluessel.call(m)}|sonne${weicht ? `|weicht${weicht}` : ''}`;
+  m.customProgramCacheKey = () => `${schluessel.call(m)}|sonne${weicht ? `|weicht${weicht}` : ''}|${schnee}`;
   m.onBeforeCompile = (s, r) => {
     alt.call(m, s, r);
-    Object.assign(s.uniforms, { uSs: u.uSs, uSm: u.uSm, uSan: u.uSan, uWolk: u.uWolk, uWz: u.uZeit, uHeldO: u.uHeld });
+    Object.assign(s.uniforms, { uSs: u.uSs, uSm: u.uSm, uSan: u.uSan, uWolk: u.uWolk, uWz: u.uZeit, uHeldO: u.uHeld, uSchnee: u.uSchnee, uOben: u.uOben, uOm: u.uOm });
     if (weicht) s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 { vec3 zk = uHeldO - cameraPosition, zp = vSw - cameraPosition; float t = clamp(dot(zp, zk) / max(.01, dot(zk, zk)), 0., 1.); float dicht = max(1.02 * (1. - smoothstep(${(weicht * 0.4).toFixed(2)}, ${weicht.toFixed(2)}, length(zp))), .93 * (1. - smoothstep(.4, 1.05, length(zp - zk * t))) * (1. - smoothstep(.7, .84, t)));
   if (dicht > .01 && dot(zk, zk) < 900. && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))) < dicht) discard; }`);
@@ -54,7 +64,12 @@ float stadtSonne(){
   // Neun Nachbarn, nach Abstand gewichtet: Die Kante ist glatt und bleibt in der Bewegung ruhig, anders als mit gewürfelten Proben.
   float gr = float(textureSize(uSs, 0).x); vec2 q = p.xy * gr, f = fract(q); vec2 o = (floor(q) + .5) / gr; float z = p.z - .00042; vec3 gx = vec3(1. - f.x, 1., f.x), gy = vec3(1. - f.y, 1., f.y); float l = 0.;
   for (int b = 0; b < 3; b++) for (int a = 0; a < 3; a++) l += gx[a] * gy[b] * step(z, textureLod(uSs, o + vec2(float(a) - 1., float(b) - 1.) / gr, 0.).r);
-  return wolke * l * .25; }`).replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= stadtSonne();\n#ifdef GSCHATT\ndirectLight.color *= gSchatt;\n#endif\n'));
+  return wolke * l * .25; }
+${SCHNEE}`).replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= stadtSonne();\n#ifdef GSCHATT\ndirectLight.color *= gSchatt;\n#endif\n'));
+    // Der Schnee deckt Farbe und Fugen zu, glättet die Oberfläche und schluckt, was darunter glänzt.
+    if (schnee !== 'selbst') s.fragmentShader = s.fragmentShader.replace('#include <clearcoat_normal_fragment_begin>', `float sd = decke()${schnee === 'liegt' ? ' * offen()' : ' * .8'};
+if (sd > .01) { float sk = swr(vSw.xz * 2.1) * .5 + swr(vSw.xz * 7.3) * .5; diffuseColor.rgb = mix(diffuseColor.rgb, WEISS * (.9 + .14 * sk), sd); roughnessFactor = mix(roughnessFactor, .82, sd); metalnessFactor *= 1. - sd; normal = normalize(mix(normal, nonPerturbedNormal, sd * .92)); }
+#include <clearcoat_normal_fragment_begin>`).replace('#include <lights_physical_fragment>', 'totalEmissiveRadiance *= 1. - sd;\n#include <lights_physical_fragment>');
   };
   return m;
 }
@@ -89,14 +104,28 @@ function nadelBild(g: CanvasRenderingContext2D, r: () => number) {
   for (const [t, l] of [[0.12, 96], [0.27, 104], [0.42, 92], [0.57, 74], [0.71, 54], [0.84, 34]] as const) for (const s of [-1, 1]) { const x = 6 + t * 240; nadeln(x, 128, x + l * 0.68, 128 + s * l * 0.86, 21, 17); }
   nadeln(4, 128, 250, 128, 24, 34);
 }
+/** Kahle Zweige, die sich verästeln; auf jedem liegt ein Strich Schnee. */
+function zweigBild(g: CanvasRenderingContext2D, r: () => number) {
+  g.lineCap = 'round';
+  const ast = (x: number, y: number, a: number, l: number, d: number) => {
+    const [x1, y1] = [x + Math.cos(a) * l, y + Math.sin(a) * l];
+    const [mx, my] = [(x + x1) / 2 + (r() - 0.5) * l * 0.3, (y + y1) / 2 + (r() - 0.5) * l * 0.3];
+    const h = 0.75 + r() * 0.4;
+    g.strokeStyle = `rgb(${Math.round(92 * h)},${Math.round(76 * h)},${Math.round(64 * h)})`; g.lineWidth = d + 1.1; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my, x1, y1); g.stroke();
+    if (r() < 0.75) { g.strokeStyle = 'rgba(236,242,250,.95)'; g.lineWidth = Math.max(1.1, d * 0.6); g.beginPath(); g.moveTo(x, y - d * 0.5); g.quadraticCurveTo(mx, my - d * 0.5, x1, y1 - d * 0.5); g.stroke(); }
+    if (d < 0.9) return;
+    for (let i = 0, n = 2 + (r() < 0.6 ? 1 : 0); i < n; i++) { const t = 0.45 + r() * 0.55; ast(x + (x1 - x) * t, y + (y1 - y) * t, a + (r() - 0.5) * 1.7, l * (0.55 + r() * 0.25), d * 0.62); }
+  };
+  for (let i = 0; i < 6; i++) ast(128, 128, i * 1.047 + r() * 0.6, 46 + r() * 14, 3.6);
+}
 /** Laub: Karten mit gemalten Blättern. Die Normalen zeigen aus der Krone heraus, darum wirkt sie weich statt zackig. */
-export function laubStoff(u: Uni, art: 'laub' | 'nadeln' = 'laub'): THREE.MeshStandardMaterial {
+export function laubStoff(u: Uni, art: 'laub' | 'nadeln' | 'kahl' = 'laub'): THREE.MeshStandardMaterial {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d')!;
   let z = 11;
   const r = () => { z = (z * 16807) % 2147483647; return z / 2147483647; };
-  if (art === 'nadeln') nadelBild(g, r); else {
+  if (art === 'nadeln') nadelBild(g, r); else if (art === 'kahl') zweigBild(g, r); else {
   g.strokeStyle = '#4a3a28'; g.lineWidth = 3;
   for (let i = 0; i < 9; i++) { const a = i * 0.7 + r(); g.beginPath(); g.moveTo(128, 128); g.quadraticCurveTo(128 + Math.cos(a) * 60, 128 + Math.sin(a) * 60 + 10, 128 + Math.cos(a + 0.3) * 105, 128 + Math.sin(a + 0.3) * 105); g.stroke(); }
   for (let i = 0; i < 230; i++) {
@@ -113,10 +142,12 @@ export function laubStoff(u: Uni, art: 'laub' | 'nadeln' = 'laub'): THREE.MeshSt
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   const m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.8, envMapIntensity: 0.35, vertexColors: true });
-  m.customProgramCacheKey = () => 'weblaub';
+  m.customProgramCacheKey = () => (art === 'kahl' ? 'webkahl' : 'weblaub');
   m.onBeforeCompile = (s) => {
     s.uniforms['uZeit'] = u.uZeit;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZeit;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float w = uZeit * 1.3 + instanceMatrix[3].x + position.x * 1.7; transformed += vec3(sin(w), sin(w * 1.7) * .4, cos(w * 1.2)) * .035; }');
+    // Kahle Zweige kennen kein Gold und Rot, nur heller und dunkler.
+    if (art === 'kahl') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= .55 + dot(vColor.rgb, vec3(.9));');
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
       // Gegenlicht scheint durch die Blätter.
       .replace('#include <alphatest_fragment>', `// Dicht vor der Linse löst sich das Laub im Punktraster auf, sonst versperrt ein einziger Zweig das Bild.
@@ -127,7 +158,7 @@ export function laubStoff(u: Uni, art: 'laub' | 'nadeln' = 'laub'): THREE.MeshSt
 reflectedLight.directDiffuse += directionalLights[0].color * pow(max(0., dot(normalize(vViewPosition), -directionalLights[0].direction)), 3.) * diffuseColor.rgb * .35;
 #endif`);
   };
-  return mitSonne(m, u);
+  return mitSonne(m, u, 0, art === 'laub' ? 'selbst' : 'laub');
 }
 /** Krone aus gekreuzten Karten auf einer lockeren Kugelschale. */
 export function kroneForm(saat: number): THREE.BufferGeometry {

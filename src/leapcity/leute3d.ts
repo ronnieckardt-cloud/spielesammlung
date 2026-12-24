@@ -173,6 +173,7 @@ fg *= mix(.42, 1., vE); fg *= 1. - .25 * uNass * step(.5, vT); diffuseColor.rgb 
   leer.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
   const netz = (g: THREE.BufferGeometry, l: number, name: string) => { const v = EINWOHNER.some((q) => q.id === name) ? VIELE[l]! : name === 'Kutscher' || name === 'Dachdecker' ? 3 : 1; const anim = new THREE.InstancedBufferAttribute(new Float32Array(v * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('anim', anim); const n = new THREE.InstancedMesh(g, stoff, v); n.customDepthMaterial = tiefe; n.frustumCulled = false; n.castShadow = l < 2; n.receiveShadow = true; n.count = 0; szene.add(n); return { n, anim }; };
   const weg = { wert: false };
+  const [dm, dn, dx, dy, dz, achse] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   return {
     ab,
     /** Baut die groben Fassungen sofort, die feinen kommen nach und nach dazu. */
@@ -195,7 +196,7 @@ fg *= mix(.42, 1., vE); fg *= 1. - .25 * uNass * step(.5, vT); diffuseColor.rgb 
     },
     anfang() { for (const g of gruppen.values()) g.zahl = [0, 0, 0]; },
     /** Stellt eine Person hin. `bild` ist das laufende Bild im Ablauf, `farbe` ihre Farbzeile. */
-    setzen(id: string, x: number, y: number, z: number, blick: number, ablauf: AblaufName, bildNr: number, farbe: number, entfernt: number, groesse = 1) {
+    setzen(id: string, x: number, y: number, z: number, blick: number, ablauf: AblaufName, bildNr: number, farbe: number, entfernt: number, groesse = 1, dreh?: { um: 'x' | 'y' | 'schraeg'; w: number }) {
       const g = gruppen.get(id); if (!g) return;
       const benannt = benanntIst(g.t);
       const l0 = entfernt < (benannt ? 17 : 9.5) ? 0 : entfernt < (benannt ? 45 : 30) ? 1 : 2;
@@ -209,6 +210,8 @@ fg *= mix(.42, 1., vE); fg *= 1. - .25 * uNass * step(.5, vT); diffuseColor.rgb 
       // Vorn ist +z; `blick` zählt von +x aus.
       const m = n.instanceMatrix.array as Float32Array;
       m.set([-si * -s, 0, co * -s, 0, 0, s, 0, 0, co * s, 0, si * s, 0, x, y, z, 1], i * 16);
+      // Um die Hüfte, nicht um die Füße: Dann sieht ein Salto wie ein Salto aus.
+      if (dreh?.w) { dm.makeBasis(dx.set(si, 0, -co), dy.set(0, 1, 0), dz.set(co, 0, si)); achse.set(dreh.um === 'y' ? 0 : 1, dreh.um === 'x' ? 0 : dreh.um === 'y' ? 1 : -0.9, 0).normalize(); dm.multiply(dn.makeRotationAxis(achse, dreh.w)).scale(dx.set(s, s, s)); dy.set(0, -G.huefte, 0).applyMatrix4(dm); dm.setPosition(x + dy.x, y + G.huefte * s + dy.y, z + dy.z); dm.toArray(m, i * 16); }
       const a = ab[ablauf];
       anim.setXYZW(i, a.ab, a.bilder, ((bildNr % a.bilder) + a.bilder) % a.bilder, ersteZeile.get(id)! + (farbe % g.t.farben.length));
     },

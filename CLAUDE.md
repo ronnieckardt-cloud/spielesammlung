@@ -5049,8 +5049,8 @@ getestet: `raum.ts` (Grundrisse, Besetzung), `kraefte.ts`, `logik.ts`, `bot.ts`.
 
 ## LEAP CITY — Parkour durch Weimar (`src/leapcity/`)
 
-Offene Stadt in 3-D: Flo springt mit Federsohlen über Dächer, die Wände hoch und von First zu First, oder fährt Trial-Rad. Eigener Bereich (`#/leapcity`), **kein**
-`GameApi`-Spiel. Zehn Kapitel, 50 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, Rennen, kleine Ereignisse, 250 Taler, Kleiderschrank.
+Offene Stadt in 3-D: Flo überwindet Mauern, klettert Hauswände hoch, zieht sich an Dachkanten und springt mit Federsohlen von First zu First, oder er fährt Trial-Rad. Eigener Bereich (`#/leapcity`), **kein**
+`GameApi`-Spiel. Zehn Kapitel, 50 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, 6 Parcours, 20 Trickproben, 8 Lavaketten, 4 Duelle F-L-O-H, Rennen, kleine Ereignisse, drei Aufgaben je Tag, 250 Taler, Kleiderschrank.
 
 **Weimar ist frei nachempfunden**, zusammengerückt und nicht maßstäblich, damit man von Dach zu Dach kommt. Goethe, Schiller, Anna Amalia
 und Liszt sind ausdrücklich **Darsteller**. Zitate sind gemeinfrei. Echte Marken gibt es nicht: Ronni nannte Fahrrad- und Schuhmarken,
@@ -5060,7 +5060,9 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 | Datei | Zweck |
 |---|---|
 | `stadt.ts`, `dinge.ts`, `orte.ts` | Grundriss, alles Bekletterbare, alles zu Findende — rein |
-| `bewegung.ts`, `kampf.ts`, `koerper.ts`, `leben.ts` | Springen, Roboter, rollende Dinge, Verkehr und Leute — rein, getestet |
+| `bewegung.ts`, `koerper.ts`, `leben.ts` | Laufen, Überwinden, Klettern, Hängen, Rollen; rollende Dinge, Verkehr und Leute — rein, getestet |
+| `parkour.ts` | Die sechs Parcours: Blöcke, Podeste, Recks — rein, vom Testläufer bewiesen |
+| `proben.ts`, `duell.ts`, `heute.ts`, `extras.ts`, `geste.ts` | Trickproben, Lava, Zuruf; F-L-O-H; Aufgaben des Tages; alles zusammen als eine Liste; Wisch auf TRICK — rein (`proben.test.ts`) |
 | `auftrag.ts`, `personen.ts`, `kleider.ts`, `stand.ts`, `bot.ts` | Geschichte, Figuren, Garderobe, Spielstand, Testspieler — rein, getestet |
 | `tricks.ts` | Freestyle: fünf Tricks, offener Topf, Vielfaches — rein, getestet |
 | `musik.ts`, `klang.ts` | Noten (rein, getestet) und ihr Klang |
@@ -5072,20 +5074,31 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 - **Die Seite selbst wird erst beim Antippen geladen** (`lazy` in `App.tsx`): Der Stadtplan rechnet beim Laden, das bremste sonst jeden Start der App.
 - **Körper sind aus Abstandsfeldern modelliert**, nicht aus Kugeln gesteckt; nur so gehen Schulter, Achsel und Stoff ineinander über. `Haufen`,
   Netze und Denkmäler füllen gleich die Felder der Grafikkarte. Aufbau der Stadt rund 3 s statt 8.
-- **Niemand wird angefahren oder geschlagen.** Gegner sind verstellte Wartungsroboter, sie zerfallen in Zahnräder.
-- **Tricks:** In der Luft wird KICK zu TRICK, der Stick wählt. Alles liegt in einem offenen Topf, der erst nach gut einer Sekunde ruhig am Boden
-  zählt; wer mitten im Trick aufsetzt, verliert ihn. Wand und Stampfer brechen nur den Trick ab. Wiederholungen halbieren sich, Verschiedenes
+- **Kein Kampf.** Ronni: „eher klettern, hüpfen, springen über Mauern … kicken und schlagen und stampfen müsste da eigentlich nicht rein.“ Roboter, Schläge, Stampfer und
+  Herzen sind weg und kommen nicht wieder. Niemand wird angefahren.
+- **Parkour ist eine Wahl, kein Automatismus:** Von allein steigt Flo nur irgendwie über etwas und verliert Tempo, auf Breites steigt er hinauf. **ÜBER** (bis 0,55 s zu früh erlaubt) nimmt
+  es im Stil und macht schneller. Welcher Griff, entscheidet `ueberwinden`: Hürde, Katzensprung, Flanke, Lazy, Dash, ab 1,75 m ein Klimmzug.
+- An der Wand trägt der Anlauf ein Stück, dann geht es Griff für Griff zur Kante. Dort hängt er: Stick zur Wand zieht hoch, zur Seite hangelt, RUNTER lässt los.
+- **Zwei Mauern hintereinander nimmt er nie gleich** (`zuletzt`), und an der Stange fliegt er immer dorthin, wohin der Stick zeigt: Ein Tipp im falschen Augenblick wartet
+  auf den nächsten Schwung (`los`).
+- Der blinde Zufallslauf in `bewegung.test.ts` hat gefunden, dass Flo beim Hängen in einem Nachbardach steckte. Bei jeder neuen Bewegung mit mehr Saaten laufen lassen.
+- **ROLLE** kurz vor dem Boden behält das Tempo, ohne sie kostet jeder tiefe Fall Schwung (`sauber`, `rolle`, `hart`). Auf „Leicht“ rollt er von selbst. Auf Schmalem bleibt er stehen, wenn der Stick
+  vorher los ist (`praezise`).
+- **Parcours-Zeiten:** Gold gibt es nur mit ÜBER, darüberklettern bringt Silber (Test über alle sechs). Nach einem Reck braucht es rund 16 m freien Auslauf, sonst fliegt man über das Nächste hinweg.
+- **Jeder Startplatz hält 8 m Abstand zu allen anderen** (Test): Sonst verdeckt ein Angebot das andere, oder ein Kapitel beginnt von allein.
+- **Tricks:** In der Luft wird ÜBER zu TRICK, der Stick wählt; ein Wisch macht daraus einen großen, Halten den Adler. Alles liegt in einem offenen Topf, der erst nach gut einer Sekunde ruhig am Boden
+  zählt; wer mitten im Trick aufsetzt, verliert ihn. Wand und ROLLE brechen nur den Trick ab. Auch Kunststücke mit der Stadt zählen (`STADT`), ohne einen Trick aber höchstens mal drei. Wiederholungen halbieren sich, Verschiedenes
   vervielfacht. Der Knopf ist gefüllt, solange die Zeit reicht (`passt`, nicht auf Schwer). Gemessen (`kuerLauf`): stur weniger als 40 Prozent.
 - **`mitSonne(m, u, weicht)`** löst Dinge und Leute im Punktraster auf, die zwischen Kamera und Flo stehen. Schatten von Simsen, Läden und
   Nischen rechnet die Fassade selbst (`wurf`), dafür braucht es keine Dreiecke.
-- **Musik:** Bach und Beethoven über Hip-Hop-Schlagzeug, je Viertel ein Stück, nachts und im Kampf ein anderes; gewechselt wird auf der Eins.
+- **Musik:** Bach und Beethoven über Hip-Hop-Schlagzeug, je Viertel ein Stück, nachts und gegen die Uhr ein anderes; gewechselt wird auf der Eins.
   Hören kann ich sie nicht, nur messen. Die erste Mischung hatte fast alles unter 150 Hz, das gibt ein iPhone-Lautsprecher gar nicht wieder.
   *Merksatz:* Musik für Handys nach dem Anteil **über** 250 Hz beurteilen.
 - Wer in einem Kapitel spricht, braucht einen `steckbrief`. Drei fehlten, und das Spiel wäre in Kapitel 2 stehen geblieben (Test).
 - Beim Reden rücken beide Figuren ins Bild (`partner`), in der Umkleide sucht sich die Kamera eine Richtung ohne Marktstand (`freieSicht`).
 - Links unten liegt nichts Antippbares: Dort läuft der Daumen.
 - **Nicht geprüft:** Bildrate auf einem echten iPad. Auf Stufe 0 je nach Platz 450.000 bis 950.000 Dreiecke, 200 Aufrufe, etwa 8 ms Rechnung je Bild.
-- Prüfhaken: `__leapStart = { spiel, held, lauf, stufe, trick, tag, regen, uhr, stand, tafel … }`, `__leapSetze(q)`, `__leapStand()`, `__leapQualitaet`,
+- Prüfhaken: `__leapStart = { spiel, held, lauf, stufe, trick, ueber, stick, tag, regen, uhr, stand, tafel … }`, `__leapSetze(q)`, `__leapStand()`, `__leapQualitaet`,
   `__leapInfo = {}`, `__leapNah`.
 
 ### Flos Gesicht
@@ -5131,6 +5144,7 @@ Helme. **Auf dem Rad immer Helm, zu Fuß immer Kappe.** Vorgabe ist ein 20-Zoll-
   derselbe Knopf ein Hüpfer. Rot mit Kreuz heißt: Das geht nur mit einem Fuß am Boden.
 - Wer beide Daumen zugleich hebt, meint trotzdem den gezielten Sprung (`gezielt`, 170 ms).
 - In der Luft lenkt der Stick, er schiebt nicht. Sonst war Dauerhüpfen mit 70 km/h schneller als Fahren.
+- **WHEELIE** wird im Stand zu POGO (Hüpfen auf dem Hinterrad) und beim Bremsen zu STOPPIE.
 - Eine Sektion: Tore der Reihe nach, jeder Fuß kostet einen Stern, beim fünften geht es von vorn los. Drei Sterne überall bringen den goldenen Floh.
 - **Jedes Tor hat mindestens acht verschiedene Absprünge, die sitzen** (`absprünge`). Neue Hindernisse erst mit dem Testfahrer prüfen: Zwei standen
   im Weg von Sprungproben und Küren zu Fuß, das fand nur der Test.

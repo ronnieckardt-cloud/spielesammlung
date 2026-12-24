@@ -25,7 +25,7 @@ export type Rollt = { nr: number; art: Rollart; kraft: number; x: number; y: num
 type Laeufer = { x: number; y: number; z: number; vx: number; vy: number; vz: number };
 
 /** Ein Schritt für alles in der Nähe. Weit Entferntes wartet: Dort sieht es niemand. */
-export function koerperTakt(alle: Koerper[], held: Laeufer | null, dtRoh: number, tritt = 0): { k: Koerper[]; stoesse: Rollt[] } {
+export function koerperTakt(alle: Koerper[], held: Laeufer | null, dtRoh: number): { k: Koerper[]; stoesse: Rollt[] } {
   const stoesse: Rollt[] = [];
   const dt = Math.min(0.05, dtRoh) / 2;
   const k = alle.map((q) => ({ ...q }));
@@ -35,13 +35,13 @@ export function koerperTakt(alle: Koerper[], held: Laeufer | null, dtRoh: number
     if (held && Math.abs(q.y - held.y - 0.8) < 1.1 + w.r) {
       const [dx, dz] = [q.x - held.x, q.z - held.z];
       const d = Math.hypot(dx, dz) || 1;
-      const reich = w.r + 0.45 + (tritt > 0 ? 1.1 : 0);
+      const reich = w.r + 0.45;
       if (d < reich) {
         const [nx, nz] = [dx / d, dz / d];
         const zu = Math.max(0, (held.vx - q.vx) * nx + (held.vz - q.vz) * nz);
-        const stoss = Math.min(24, zu * (1.35 / (0.7 + w.masse * 0.3)) + 0.6 + (n === 0 ? tritt : 0) * (13 / (0.6 + w.masse * 0.4)));
-        q.vx += nx * stoss; q.vz += nz * stoss; q.vy += Math.min(8, stoss * (tritt > 0 ? 0.55 : 0.22) / (0.6 + w.masse * 0.4));
-        if (!tritt || d < w.r + 0.45) { q.x = held.x + nx * (w.r + 0.46); q.z = held.z + nz * (w.r + 0.46); }
+        const stoss = Math.min(24, zu * (1.35 / (0.7 + w.masse * 0.3)) + 0.6);
+        q.vx += nx * stoss; q.vz += nz * stoss; q.vy += Math.min(8, stoss * 0.22 / (0.6 + w.masse * 0.4));
+        q.x = held.x + nx * (w.r + 0.46); q.z = held.z + nz * (w.r + 0.46);
         { const v = Math.hypot(q.vx, q.vz); if (v > 26) { q.vx *= 26 / v; q.vz *= 26 / v; } }
         q.ruht = false;
         if (stoss > 3) stoesse.push({ nr: q.nr, art: q.art, kraft: Math.min(1, stoss / 16), x: q.x, y: q.y, z: q.z });

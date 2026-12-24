@@ -8,7 +8,7 @@ const z = rng('leapcity-orte');
 export const platz = (name: string): Ort => { const p = PLAETZE.find((q) => q.name === name)!; return { x: p.x, y: bodenHoehe(p.x, p.z, 1.5), z: p.z }; };
 export const amBoden = (x: number, zz: number): Ort => ({ x, y: Math.max(grund(x, zz), bodenHoehe(x, zz, 1.5)), z: zz });
 export const aufDach = (h: Haus): Ort => ({ x: h.x, y: first(h), z: h.z });
-const freiesDach = (h: Haus) => !dingeNah(h.x, h.z, 0.7).some((d) => d.y1 > first(h));
+export const freiesDach = (h: Haus) => !dingeNah(h.x, h.z, 0.7).some((d) => d.y1 > first(h));
 
 /** Fünfzig goldene Ginkgoblätter: auf Firsten, an Seilen, unter Stangen, auf Türmen und im Park. */
 export const BLAETTER: readonly (Ort & { id: string })[] = (() => {
@@ -71,7 +71,7 @@ export type Rennen = { id: string; name: string; start: Ort; ringe: Ort[]; gold:
 const rennen = (id: string, name: string, punkte: readonly Ort2[], tempo = 10.5): Rennen => {
   const start = amBoden(...punkte[0]!);
   const ringe = strecke(punkte);
-  const lang = ringe.reduce((s, r, i) => { const v = i ? ringe[i - 1]! : start; return s + Math.hypot(r.x - v.x, r.z - v.z) + Math.max(0, r.y - v.y) * 0.9; }, 0);
+  const lang = ringe.reduce((s, r, i) => { const v = i ? ringe[i - 1]! : start; return s + Math.hypot(r.x - v.x, r.z - v.z) + Math.max(0, r.y - v.y) * 1.8; }, 0);
   return { id, name, start, ringe, gold: Math.round(lang / tempo) };
 };
 export const RENNEN: readonly Rennen[] = [
