@@ -4,6 +4,8 @@ import { FAELLE } from './faelle';
 import { WAFFEN, type WaffeId } from './gauner';
 import { GARDEROBE_NEU, KLEIDER, outfitAus, type Garderobe, type Gewinn, type Outfit, type Platz, type Stueck } from './kleider';
 import { AUSSICHTEN, BLAETTER, KUEREN, RENNEN, SEITEN, SPRUENGE } from './orte';
+import { HAUSMISSIONEN } from './hausmission';
+import { SCHAETZE } from './raeume';
 import { HEUTE_LEER, type Heute } from './heute';
 import { PARCOURS } from './parkour';
 import { LAVA, PROBEN, RADPROBEN, RIVALEN, ZURUFE } from './proben';
@@ -39,11 +41,11 @@ export type Stand = {
   /** Kennung dieses Durchgangs, welche Durchgänge er ersetzt, und wann zuletzt gespeichert wurde (siehe `sicherung.ts`). */
   spiel: string; ersetzt: string[]; stempel: number;
   begonnen: boolean; geschichte: number; xp: number; taler: number; schwer: Schwere; blaetter: string[]; seiten: string[]; aussichten: string[]; rennen: Record<string, number>; spruenge: Record<string, number>; kueren: Record<string, number>; proben: string[]; lava: Record<string, number>; /** Medaillen auf den sechs Parcours. */ parcours: Record<string, number>; /** Gewonnene F-L-O-H-Duelle. */ duelle: string[]; heute: Heute; /** Beste einzelne Kür. */ kuer: number; ereignisse: number; gegessen: number;
-  /** Gelöste Fälle der Kommissarin. */ faelle: string[]; /** Was im Rucksack steckt, und was davon in der Hand. */ waffen: WaffeId[]; waffe: WaffeId; faehig: FaehigkeitId[]; besitz: string[]; an: Garderobe; /** Seit Flos neuem Aussehen 2: Sonst käme die alte Ausstattung nie wieder in Frage. */ look: 2; zeit: number; musik: number; effekte: number; blick: number; rad: Radstand;
+  /** Gelöste Fälle der Kommissarin. */ faelle: string[]; /** Geschaffte Aufgaben in den Häusern, und was man dort entdeckt hat. */ haeuser: string[]; schaetze: string[]; /** Was im Rucksack steckt, und was davon in der Hand. */ waffen: WaffeId[]; waffe: WaffeId; faehig: FaehigkeitId[]; besitz: string[]; an: Garderobe; /** Seit Flos neuem Aussehen 2: Sonst käme die alte Ausstattung nie wieder in Frage. */ look: 2; zeit: number; musik: number; effekte: number; blick: number; rad: Radstand;
 };
 /** Flos Ausstattung aus der ersten Fassung. */
 const ERSTE: Garderobe = { oben: 'o-tee', hose: 'h-weit', schuh: 's-weiss', kopf: 'k-cap', ruck: 'r-ohne' };
-export const STAND_NEU: Stand = { spiel: 'erstes', ersetzt: [], stempel: 0, look: 2, begonnen: false, geschichte: 0, xp: 0, taler: 0, schwer: 1, blaetter: [], seiten: [], aussichten: [], rennen: {}, spruenge: {}, kueren: {}, faelle: [], waffen: [], waffe: 'faust', proben: [], lava: {}, parcours: {}, duelle: [], heute: HEUTE_LEER, kuer: 0, ereignisse: 0, gegessen: 0, faehig: [], besitz: [], an: GARDEROBE_NEU, zeit: 0.32, musik: 0.6, effekte: 0.8, blick: 1, rad: RADSTAND_NEU };
+export const STAND_NEU: Stand = { spiel: 'erstes', ersetzt: [], stempel: 0, look: 2, begonnen: false, geschichte: 0, xp: 0, taler: 0, schwer: 1, blaetter: [], seiten: [], aussichten: [], rennen: {}, spruenge: {}, kueren: {}, faelle: [], haeuser: [], schaetze: [], waffen: [], waffe: 'faust', proben: [], lava: {}, parcours: {}, duelle: [], heute: HEUTE_LEER, kuer: 0, ereignisse: 0, gegessen: 0, faehig: [], besitz: [], an: GARDEROBE_NEU, zeit: 0.32, musik: 0.6, effekte: 0.8, blick: 1, rad: RADSTAND_NEU };
 
 // --- Was man sich verdienen kann ---
 const zaehle = (r: Record<string, number>, ab: number) => Object.values(r).filter((n) => n >= ab).length;
@@ -109,7 +111,7 @@ export function standBereinigen(roh: unknown): Stand {
     spiel: kennung(q.spiel) ? q.spiel : 'erstes', ersetzt: Array.isArray(q.ersetzt) ? q.ersetzt.filter(kennung).slice(-40) : [], stempel: zahl(q.stempel, 1e14, 0),
     look: 2, begonnen: q.begonnen === true, geschichte: Math.floor(zahl(q.geschichte, GESCHICHTE.length, 0)), xp: Math.floor(zahl(q.xp, 1e6, 0)), taler: Math.floor(zahl(q.taler, 1e6, 0)), schwer: Math.round(zahl(q.schwer, 2, 1)) as Schwere,
     blaetter: liste(q.blaetter, BLAETTER.map((k) => k.id)), seiten: liste(q.seiten, SEITEN.map((k) => k.id)), aussichten: liste(q.aussichten, AUSSICHTEN.map((k) => k.id)), rennen: wertung(q.rennen, RENNEN.map((r) => r.id)), spruenge: wertung(q.spruenge, SPRUENGE.map((r) => r.id)), kueren: wertung(q.kueren, KUEREN.map((r) => r.id)), proben: liste(q.proben, PROBEN.map((r) => r.id)), lava: wertung(q.lava, LAVA.map((r) => r.id)), parcours: wertung(q.parcours, PARCOURS.map((w) => w.id)), duelle: liste(q.duelle, RIVALEN.map((r) => r.id)), heute: heuteLesen(q.heute), kuer: Math.floor(zahl(q.kuer, 1e6, 0)),
-    faelle: liste(q.faelle, FAELLE.map((w) => w.id)), waffen: liste(q.waffen, Object.keys(WAFFEN).filter((w) => w !== 'faust')) as WaffeId[], waffe: 'faust',
+    faelle: liste(q.faelle, FAELLE.map((w) => w.id)), haeuser: liste(q.haeuser, HAUSMISSIONEN.map((w) => w.id)), schaetze: liste(q.schaetze, SCHAETZE.map((w) => w.id)), waffen: liste(q.waffen, Object.keys(WAFFEN).filter((w) => w !== 'faust')) as WaffeId[], waffe: 'faust',
     ereignisse: Math.floor(zahl(q.ereignisse, 1e6, 0)), gegessen: Math.floor(zahl(q.gegessen, 1e6, 0)), faehig: liste(q.faehig, FAEHIGKEITEN.map((f) => f.id)) as FaehigkeitId[], besitz: liste(q.besitz, KLEIDER.filter((k) => k.preis).map((k) => k.id)), an: { ...GARDEROBE_NEU },
     zeit: zahl(q.zeit, 1, STAND_NEU.zeit), musik: zahl(q.musik, 1, STAND_NEU.musik), effekte: zahl(q.effekte, 1, STAND_NEU.effekte), blick: zahl(q.blick, 2, 1), rad: radBereinigen(q.rad, zahl, liste, wertung),
   };

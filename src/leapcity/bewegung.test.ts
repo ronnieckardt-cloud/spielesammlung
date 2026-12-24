@@ -5,7 +5,7 @@ import { rennen } from './bot';
 import { BAEUME, DAECHER, DINGE, SEILE, STANGEN, dingeNah, first } from './dinge';
 import { koerperAmStart, koerperTakt } from './koerper';
 import { SZENEN } from './orte';
-import { ILM, PLAETZE, PLAETZE_ALT, STRASSEN, WASSER, abstand, bodenHoehe, dachHoehe, grund, imWasser, lokal, nahe, strahl, welt } from './stadt';
+import { HAEUSER, ILM, PLAETZE, PLAETZE_ALT, STRASSEN, WASSER, abstand, bodenHoehe, dachHoehe, grund, imWasser, lokal, nahe, strahl, welt } from './stadt';
 
 const lauf = (h: Held, s: number, e: (h: Held, t: number) => Partial<Eingabe>, dt = 1 / 60) => {
   const uhr = { rest: 0 };
@@ -191,4 +191,14 @@ describe('Bild', () => {
     expect(Math.max(...tempi) / Math.min(...tempi)).toBeLessThan(1.05);
   });
   it('zeigt einen Versetzten sofort am neuen Ort', () => { const h = heldAmStart({ x: 50, z: 0, modus: 'boden' }); expect(imBild(h, { rest: 0, vor: { x: 0, y: 0, z: 0, blick: 0 } })).toBe(h); });
+});
+
+describe('Landen auf Dächern', () => {
+  it('wirft niemanden vom Dach, auch nicht nach einem tiefen Fall', () => {
+    for (const k of HAEUSER.filter((q) => q.name || q.nr % 6 === 0)) for (const hoch of [3, 6, 11]) {
+      let h = heldAmStart({ x: k.x + 0.5, z: k.z + 0.5, y: bodenHoehe(k.x, k.z) + hoch });
+      const uhr = { rest: 0 };
+      for (let i = 0; i < 80; i++) { const v = h; h = takt(h, KEINE, ANFANG, 1 / 60, uhr).h; expect(Math.hypot(h.x - v.x, h.z - v.z), `${k.nr} ${k.name ?? ''} ${k.dach} ${hoch}`).toBeLessThan(1.5); }
+    }
+  });
 });

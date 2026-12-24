@@ -1,5 +1,5 @@
 import { FEDERT, SEILE, obenAuf, STANGEN, baeumeNah, dingeNah, seilPunkt, stangenNah, type Ding } from './dinge';
-import { WASSER, bodenHoehe, dachNeigung, grund, hinaus, imLand, imWasser, lokal, nahe, neigung, randHoehe, untergetaucht, zumRand, type Haus } from './stadt';
+import { WASSER, bodenHoehe, dachNeigung, deckeUeber, grund, hinaus, imLand, imWasser, lokal, nahe, neigung, randHoehe, untergetaucht, zumRand, type Haus } from './stadt';
 
 /**
  * Flos Bewegung — rein, getestet, das Herz des Spiels.
@@ -85,6 +85,8 @@ export const V_MAX = 60;
 /** So lange dauert volles Aufladen. */
 export const LADEZEIT = 0.5;
 export const RADIUS = 0.45;
+/** So viel Platz braucht Flo über den Füßen. */
+const KOPF = 1.75;
 /** Abspringen so kurz nach dem Aufsetzen zählt als perfekt. */
 const TAKTZEIT = 0.2;
 /** So lange nach der Kante darf man noch abspringen, und so lange vor dem Boden schon tippen. */
@@ -128,6 +130,8 @@ export function steigung(x: number, z: number, y: number): [number, number] {
   return neigung(x, z, y);
 }
 
+/** Ist über einer Kante Platz? Im Haus liegt manches Regal gleich unter der Decke, da zieht sich niemand hinauf. */
+const obenFrei = (h: Held, oben: number) => deckeUeber(h.x, h.z, h.y) > oben + 1;
 function ausHaeusern(h: Held): Held['wand'] {
   let wand: Held['wand'] = null;
   // Mehrmals: Aus dem einen Haus geschoben, kann man noch im nächsten stehen.
@@ -136,6 +140,8 @@ function ausHaeusern(h: Held): Held['wand'] {
     for (const k of nahe(h.x, h.z, RADIUS)) {
       // Unter einer Brücke ist Luft; über der Dachfläche auch. Kleine Stufen nimmt man im Gehen.
       if (h.y + 1.6 < k.y0 || h.y >= randHoehe(k, h.x, h.z) - (h.modus === 'boden' ? 0.38 : 0.04)) continue;
+      // Wer eben noch über dem Dach war, landet darauf. Ohne das warf ein schneller Fall einen seitlich aus dem Haus.
+      if (h.modus === 'luft' && h.vy < 0 && h.y - h.vy * SCHRITT >= randHoehe(k, h.x - h.vx * SCHRITT, h.z - h.vz * SCHRITT) - 0.04) continue;
       const p = hinaus(k, h.x, h.z, RADIUS, runde > 1);
       if (!p) continue;
       da = true;
@@ -523,6 +529,8 @@ export function schritt(h: Held, e: Eingabe, k: Koennen, melden: Melden) {
   if (v > V_MAX) { h.vx *= V_MAX / v; h.vy *= V_MAX / v; h.vz *= V_MAX / v; }
   const fall = h.vy;
   h.x += h.vx * dt; h.y += h.vy * dt; h.z += h.vz * dt;
+  // Im Haus stößt man sich den Kopf: Es geht nicht höher, aber seitlich fliegt man weiter.
+  { const d = deckeUeber(h.x, h.z, h.y - Math.max(0, h.vy * dt)) - KOPF; if (h.y > d) { h.y = d; h.vy = Math.min(0, h.vy); h.schub = 0; } }
   // Hinter dem Stadtrand ist nur noch Wald.
   if (zumRand(h.x, h.z) < 0) { const [x, z] = imLand(h.x, h.z); if (x !== h.x) h.vx = 0; if (z !== h.z) h.vz = 0; [h.x, h.z] = [x, z]; }
   if (h.modus === 'luft' && Math.hypot(h.vx, h.vz) > 2) h.blick = Math.atan2(h.vz, h.vx);
@@ -553,7 +561,7 @@ export function schritt(h: Held, e: Eingabe, k: Koennen, melden: Melden) {
     const w = h.wand!;
     const k2 = w.haus;
     const oben = randHoehe(k2, h.x - w.nx * RADIUS, h.z - w.nz * RADIUS);
-    if (h.y + GRIFF >= oben) {
+    if (h.y + GRIFF >= oben && obenFrei(h, oben)) {
       h.wand = null; h.vx = h.vy = h.vz = 0;
       h.kante = { haus: k2, nx: w.nx, nz: w.nz, oben, zieht: 0, x: h.x, z: h.z };
       wechsel('kante'); melden('kante');
@@ -571,10 +579,10 @@ export function schritt(h: Held, e: Eingabe, k: Koennen, melden: Melden) {
     if (zu > 3 || rein > 0.3) {
       const oben = randHoehe(wand.haus, h.x, h.z, 0.35);
       // Die Kante um Haaresbreite verfehlt: Er zieht sich im Flug hoch und behält den Schwung.
-      if (oben - h.y < 0.75 && zu > 2) { h.x -= wand.nx * (RADIUS + 0.35); h.z -= wand.nz * (RADIUS + 0.35); h.y = randHoehe(wand.haus, h.x, h.z) + 0.03; h.vx = vor.x * 0.85; h.vz = vor.z * 0.85; h.vy = 3; h.satz = 0.4; h.wandpause = 0.1; melden('satz'); return; }
+      if (oben - h.y < 0.75 && zu > 2 && obenFrei(h, oben)) { h.x -= wand.nx * (RADIUS + 0.35); h.z -= wand.nz * (RADIUS + 0.35); h.y = randHoehe(wand.haus, h.x, h.z) + 0.03; h.vx = vor.x * 0.85; h.vz = vor.z * 0.85; h.vy = 3; h.satz = 0.4; h.wandpause = 0.1; melden('satz'); return; }
       // Armsprung: mit den Händen an die Kante, mit den Füßen gegen die Wand.
       const genau = randHoehe(wand.haus, h.x - wand.nx * RADIUS, h.z - wand.nz * RADIUS);
-      if (genau - h.y < GRIFF + 0.35 && h.vy < 9 && h.y + 0.3 > bodenHoehe(h.x, h.z, h.y + 0.6)) {
+      if (genau - h.y < GRIFF + 0.35 && obenFrei(h, genau) && h.vy < 9 && h.y + 0.3 > bodenHoehe(h.x, h.z, h.y + 0.6)) {
         const weit = zu > 4 && h.dauer > 0.22;
         h.vx = h.vy = h.vz = 0;
         h.kante = { haus: wand.haus, nx: wand.nx, nz: wand.nz, oben: genau, zieht: 0, x: h.x, z: h.z };
