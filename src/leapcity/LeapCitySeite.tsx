@@ -5,6 +5,8 @@ import type { GameProps } from '../core/types';
 import { leapCityLesen, leapCitySchreiben } from '../shell/speicher';
 import { GESCHICHTE, auftragTakt, auftritteVon, ereignis, gelesen, kuerauftrag, laufAnfang, rennauftrag, sektionauftrag, sprungauftrag, zielOrte, type Auftrag, type Lauf, type Meldung, type Passiert, type Zeile } from './auftrag';
 import { KEINE, ROLLZEIT, hindernis, heldAmStart, imBild, landeOrt, takt, tempo, type Eingabe, type Held } from './bewegung';
+import { PAD_AUS, PAD_TASTEN, TASTE, padTakt } from './pad';
+import { padAbwaehlen, padDruck, padSchritt, padZurueck } from './padmenue';
 import { DINGE, HALTESTELLEN, haltOrt, type Halt } from './dinge';
 import { Fundbuch, Gaestebuch } from './Fundbuch';
 import { Garage, type Radprobe } from './Garage';
@@ -76,8 +78,8 @@ type Ui = {
 };
 type Meld = { nr: number; text: string; klein?: string; gross?: boolean };
 
-const Knopf = ({ children, onClick, stark, disabled }: { children: ReactNode; onClick: () => void; stark?: boolean; disabled?: boolean }) => (
-  <button type="button" disabled={disabled} onClick={onClick} className="w-full rounded-xl px-5 text-left text-lg font-semibold transition-transform active:scale-[.97] disabled:opacity-40" style={{ minHeight: 52, touchAction: 'manipulation', background: stark ? '#ffb648' : 'rgba(12,28,36,.72)', color: stark ? '#17232a' : '#fff', border: stark ? 'none' : '1px solid rgba(255,255,255,.16)' }}>{children}</button>
+const Knopf = ({ children, onClick, stark, zu, disabled }: { children: ReactNode; onClick: () => void; stark?: boolean; /** Den nimmt B am Controller. */ zu?: boolean; disabled?: boolean }) => (
+  <button type="button" disabled={disabled} data-haupt={stark ? 'ja' : undefined} data-pad={zu ? 'zu' : undefined} onClick={onClick} className="w-full rounded-xl px-5 text-left text-lg font-semibold transition-transform active:scale-[.97] disabled:opacity-40" style={{ minHeight: 52, touchAction: 'manipulation', background: stark ? '#ffb648' : 'rgba(12,28,36,.72)', color: stark ? '#17232a' : '#fff', border: stark ? 'none' : '1px solid rgba(255,255,255,.16)' }}>{children}</button>
 );
 const Radzeichen = ({ className }: { className?: string }) => <svg viewBox="0 0 32 32" className={className} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="7.500" cy="21.500" r="5.500" /><circle cx="24.500" cy="21.500" r="5.500" /><path d="M7.500 21.500l7 0.500 6.500-9.500-8.500 2.500zM12.500 15l2 7M24.500 21.500L20 9.500h4M10.500 13.500h4" /></svg>;
 const Schuhzeichen = ({ className }: { className?: string }) => <svg viewBox="0 0 32 32" className={className} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9c4 2 7 1 9-2l6 6c3 2 8 2 9 6v2H4zM15 11l3-2M18 14l3-2" /><path d="M7 21v2h5v2H7M17 21v2h5v2h-5" /></svg>;
@@ -89,6 +91,9 @@ const Muenze = ({ className }: { className?: string }) => <svg viewBox="0 0 24 2
  */
 export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: GameProps['settings']; onZurueck: () => void }) {
   const leinwand = useRef<HTMLCanvasElement>(null);
+  const huelle = useRef<HTMLDivElement>(null);
+  /** Sobald ein Controller mitspielt, stehen seine Buchstaben an den Knöpfen. */
+  const [mitPad, setMitPad] = useState(false);
   const szene = useRef<Szene | null>(null);
   const klang = useRef<Klang | null>(null);
   const pfeil = useRef<HTMLDivElement>(null);
@@ -112,7 +117,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   const r = useRef({
     held: heldAmStart(), uhr: { rest: 0 }, wagen: verkehrAmStart(), koerper: koerperAmStart(), lauf: null as Lauf | null, zeile: 0, antwort: null as Zeile | null, zeit: 0, tag: 0.05, regen: 0, dunkel: 0, sterne: 0,
     gier: 0, nick: -0.08, schau: 9, kopfNah: false, stick: { id: -1, x0: 0, y0: 0, x: 0, y: 0 }, /** Letzte Stellung des Sticks, und wann er und wann der Sprungknopf losgelassen wurden. */ gezielt: { x: 0, y: 0, wann: -1e9, los: 0 }, blick: { id: -1, x: 0, y: 0 }, knopf: false, knopfId: -1, /** Wann ÜBER und ROLLE zuletzt getippt wurden: Beides darf ein wenig zu früh kommen. */ ueberAb: -9, rolleAb: -9, hartGelandet: 0, hart: 0, salto: 0, rolle: 0, geladen: false,
-    tasten: new Set<string>(), ereignisNr: Math.floor(stand.ereignisse) + 1, ereignisIn: 45, zufall: null as Auftrag | null, zufallRest: 0, heute: stand.heute, heuteSeit: 0, marke: null as Ort | null, aua: 0, gefunden: new Set([...stand.blaetter, ...stand.seiten, ...stand.rad.kappen]), sperre: null as string | null, meldNr: 0,
+    tasten: new Set<string>(), pad: PAD_AUS, ereignisNr: Math.floor(stand.ereignisse) + 1, ereignisIn: 45, zufall: null as Auftrag | null, zufallRest: 0, heute: stand.heute, heuteSeit: 0, marke: null as Ort | null, aua: 0, gefunden: new Set([...stand.blaetter, ...stand.seiten, ...stand.rad.kappen]), sperre: null as string | null, meldNr: 0,
     talerWeg: new Set<number>(), talerKette: 0, talerUhr: 0, bissen: null as Bissen | null, hand: 0, gesprochen: {} as Partial<Record<PersonId, number>>, plauschBei: null as PersonId | null, gekauft: {} as Passiert, schwung: 0, lande: null as ReturnType<typeof landeOrt>, landeBei: { x: 0, z: 0 }, kuer: KUER_LEER as Kuer, trickTaste: false, rollTaste: false, geste: null as Geste | null, gesteId: -1, gesteX: 0, gesteY: 0, lupe: 0, bildNr: 0, fehl: 0, glocke: -1, seite: 0, hoch: false, hochId: -1, aufzug: null as { q: Sektion; t: number } | null, zuFuss: false, winter: false,
   }).current;
   const standRef = useRef(stand);
@@ -219,7 +224,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       setBereit('da');
       alt = performance.now();
       const glatt = bildzeit();
-      const schleife = (t: number) => { if (weg) return; bild = requestAnimationFrame(schleife); const dt = Math.max(0.001, Math.min(0.05, glatt((t - alt) / 1000))); alt = t; if (document.hidden) return; schritt(dt, start); if (t > naechsteUi) { naechsteUi = t + 120; uiBauen(); } };
+      const schleife = (t: number) => { if (weg) return; bild = requestAnimationFrame(schleife); const dt = Math.max(0.001, Math.min(0.05, glatt((t - alt) / 1000))); alt = t; if (document.hidden) return; padLesen(dt); schritt(dt, start); if (t > naechsteUi) { naechsteUi = t + 120; uiBauen(); } };
       bild = requestAnimationFrame(schleife);
       aufraeumen = () => ro.disconnect();
     }).catch(() => setBereit('fehler'));
@@ -233,6 +238,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       // Wer beide Daumen zugleich hebt, meint den Sprung, auf den er gerade gezielt hat.
       if (s.id < 0 && !r.knopf && r.held.modus === 'boden' && r.held.ladung > 0.05 && Math.abs(r.gezielt.los - r.gezielt.wann) < 170) [q, h] = [r.gezielt.x, -r.gezielt.y];
       if (T.has('KeyA') || T.has('ArrowLeft')) q -= 1; if (T.has('KeyD') || T.has('ArrowRight')) q += 1; if (T.has('KeyW') || T.has('ArrowUp')) h += 1; if (T.has('KeyS') || T.has('ArrowDown')) h -= 1;
+      q += r.pad.links[0]; h -= r.pad.links[1];
       if (start?.stick) [q, h] = start.stick;
       const l = Math.hypot(q, h); if (l > 1) { q /= l; h /= l; }
       return [q, h];
@@ -242,6 +248,36 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       const [cg, sg] = [Math.cos(r.gier), Math.sin(r.gier)];
       return { x: cg * h - sg * q, z: sg * h + cg * q, knopf: r.knopf || r.tasten.has('Space') || !!start?.knopf, rolle: r.zeit - r.rolleAb < 0.11 || (standRef.current.schwer === 0 && !!r.lande && r.held.modus === 'luft' && r.held.vy < -19 && r.lande.zeit < 0.2), ueber: r.zeit - r.ueberAb < 0.55 || !!start?.ueber, sofort: r.lauf?.a.stufen[r.lauf.stufe]?.art !== 'sprung', hoch: r.hoch || r.tasten.has('KeyE') || !!start?.hoch };
     };
+
+    /** Controller: Im Spiel drückt er dieselben Tasten wie die Tastatur, in Menüs und Gesprächen wandert er von Knopf zu Knopf. */
+    function padLesen(dt: number) {
+      const roh = navigator.getGamepads ? [...navigator.getGamepads()].find((q) => q?.connected && q.buttons.length >= 10) ?? null : null;
+      if (!roh && !r.pad.an) return;
+      const p = (r.pad = padTakt(r.pad, roh, dt));
+      const w = huelle.current;
+      for (const i of p.losgelassen) for (const c of PAD_TASTEN[i] ?? []) r.tasten.delete(c);
+      if (!w) return;
+      if (p.neu.size || p.schritt) setMitPad(true);
+      const st = r.lauf?.a.stufen[r.lauf.stufe];
+      const redet = st?.art === 'reden' && (!st.ort || weit(r.held, st.ort) < 9);
+      if (!spieltRef.current || tafelRef.current || redet || r.plauschBei) {
+        r.pad = { ...p, links: [0, 0] };
+        if (p.schritt) padSchritt(w, p.schritt);
+        if (p.neu.has(TASTE.a)) padDruck(w);
+        else if (p.neu.has(TASTE.b) || (tafelRef.current && p.neu.has(TASTE.menue))) padZurueck(w);
+        return;
+      }
+      padAbwaehlen();
+      for (const i of p.neu) for (const c of PAD_TASTEN[i] ?? []) r.tasten.add(c);
+      const knopf = (n: string) => w.querySelector<HTMLButtonElement>(`[data-pad="${n}"]`)?.click();
+      if (p.neu.has(TASTE.y)) knopf('los');
+      if (p.neu.has(TASTE.menue) || p.neu.has(TASTE.mitte)) knopf('pause');
+      if (p.neu.has(TASTE.hoch) || p.neu.has(TASTE.zurueck)) knopf('plan');
+      if (p.neu.has(TASTE.runter)) knopf('wechseln');
+      // Rechter Stick: kleine Ausschläge fein, große schnell.
+      const [x, y] = p.rechts; const l = Math.hypot(x, y);
+      if (l > 0) drehen(x * l * 430 * dt, y * l * 330 * dt);
+    }
 
     function schritt(dtRoh: number, haken: Haken['__leapStart']) {
       const s = szene.current;
@@ -877,15 +913,16 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   const schwerewahl = (an: Schwere | null, nehmenDas: (n: Schwere) => void) => SCHWEREN.map((q, i) => <button key={q.name} type="button" onClick={() => nehmenDas(i as Schwere)} aria-pressed={an === i} className="w-full rounded-xl p-3 text-left" style={{ background: an === i ? 'rgba(255,182,72,.22)' : 'rgba(255,255,255,.08)', outline: an === i ? '3px solid #ffb648' : 'none' }}><span className="block text-lg font-bold">{an === i ? '✓ ' : ''}{q.name}</span><span className="block text-white/80">{q.text}</span></button>);
   const TITEL: Record<Exclude<Tafel, null>, string> = { pause: 'Pause', karte: 'Stadtplan', koennen: 'Fähigkeiten', kleider: '', fundbuch: 'Fundbuch', optionen: 'Optionen', mitwirkende: 'Über das Spiel', neu: 'Neues Spiel', schwere: 'Wie schwer?', garage: '', gaestebuch: 'Tildas Gästebuch', bus: 'Wohin?' };
   const zurueck = () => { ton('knopf'); setTafel(spielt && tafel !== 'pause' && tafel !== 'karte' && tafel !== 'bus' ? 'pause' : null); setNeuMitRad(false); };
+  const taste = (b: string) => mitPad && <span className="pointer-events-none absolute -right-1 -top-1 grid size-6 place-items-center rounded-full text-[13px] font-black leading-none" style={{ background: '#fff', color: '#14222a' }} aria-hidden="true">{b}</span>;
   const karte = (zeile: Zeile, fuss: ReactNode) => { const w = wer(zeile.wer); return (
-    <div className="pointer-events-auto w-full max-w-xl self-center rounded-2xl p-4 text-white" style={{ background: 'rgba(8,20,28,.92)', borderTop: `4px solid ${w.farbe}` }}>
+    <div data-pad="karte" className="pointer-events-auto w-full max-w-xl self-center rounded-2xl p-4 text-white" style={{ background: 'rgba(8,20,28,.92)', borderTop: `4px solid ${w.farbe}` }}>
       <p className="text-sm font-bold" style={{ color: w.farbe }}>{zeile.wer} <span className="font-normal text-white/70">{w.rolle}</span></p>
       <p className="mt-1 text-lg leading-snug">{zeile.text}</p>
       <div className="mt-3 flex flex-col gap-2">{fuss}</div>
     </div>); };
 
   return (
-    <div className="relative h-full min-h-0 w-full flex-1 overflow-hidden select-none" style={{ background: '#22303a', WebkitTouchCallout: 'none' }}>
+    <div ref={huelle} className="relative h-full min-h-0 w-full flex-1 overflow-hidden select-none" style={{ background: '#22303a', WebkitTouchCallout: 'none' }}>
       <canvas ref={leinwand} className="absolute inset-0 h-full w-full" aria-label="LEAP CITY" />
       {bereit !== 'da' && (
         <div className="absolute inset-0 grid place-items-center p-8 text-center text-white" style={{ background: 'linear-gradient(180deg,#27516b,#d98f4a)' }}>
@@ -926,9 +963,9 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
                   <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold leading-none"><span className="shrink-0">Stufe {ui.stufe}</span><span className="h-1 flex-1 overflow-hidden rounded-full bg-white/15"><span className="block h-full bg-[#b79cff]" style={{ width: `${ui.xp * 100}%` }} /></span></div>
                 </div>
                 <div className="min-w-0 flex-1" />
-                {ui.frei && !ui.reden && <button type="button" aria-label={ui.rad ? 'Absteigen und zu Fuß weiter' : 'Aufs Trial-Rad steigen'} className="pointer-events-auto grid size-12 shrink-0 place-items-center rounded-xl text-white" style={{ background: 'rgba(8,20,28,.62)', touchAction: 'none' }} onClick={wechseln}>{ui.rad ? <Schuhzeichen className="size-7" /> : <Radzeichen className="size-7" />}</button>}
-                <button type="button" aria-label="Stadtplan" className="pointer-events-auto grid size-12 shrink-0 place-items-center rounded-xl text-white" style={{ background: 'rgba(8,20,28,.62)', touchAction: 'none' }} onClick={() => setTafel('karte')}><svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" /></svg></button>
-                <button type="button" aria-label="Pause" className="pointer-events-auto relative grid size-12 shrink-0 place-items-center rounded-xl text-white" style={{ background: 'rgba(8,20,28,.62)', touchAction: 'none' }} onClick={() => setTafel('pause')}><svg viewBox="0 0 24 24" className="size-6" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>{frei > 0 && <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-[#ffb648] text-xs font-bold text-[#17232a]">{frei}</span>}</button>
+                {ui.frei && !ui.reden && <button type="button" data-pad="wechseln" aria-label={ui.rad ? 'Absteigen und zu Fuß weiter' : 'Aufs Trial-Rad steigen'} className="pointer-events-auto grid size-12 shrink-0 place-items-center rounded-xl text-white" style={{ background: 'rgba(8,20,28,.62)', touchAction: 'none' }} onClick={wechseln}>{ui.rad ? <Schuhzeichen className="size-7" /> : <Radzeichen className="size-7" />}</button>}
+                <button type="button" data-pad="plan" aria-label="Stadtplan" className="pointer-events-auto grid size-12 shrink-0 place-items-center rounded-xl text-white" style={{ background: 'rgba(8,20,28,.62)', touchAction: 'none' }} onClick={() => setTafel('karte')}><svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" /></svg></button>
+                <button type="button" data-pad="pause" aria-label="Pause" className="pointer-events-auto relative grid size-12 shrink-0 place-items-center rounded-xl text-white" style={{ background: 'rgba(8,20,28,.62)', touchAction: 'none' }} onClick={() => setTafel('pause')}><svg viewBox="0 0 24 24" className="size-6" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>{frei > 0 && <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-[#ffb648] text-xs font-bold text-[#17232a]">{frei}</span>}</button>
               </div>
               {/* Beim Reden braucht niemand die Zielzeile, dort stehen jetzt zwei Gesichter. */}
               <div className="mt-2 flex max-w-md items-center gap-2.5 rounded-xl px-3 py-2 text-white" style={{ background: 'rgba(8,20,28,.62)', visibility: ui.reden || plausch ? 'hidden' : 'visible' }}>
@@ -951,11 +988,11 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
               <div className="relative min-h-0 flex-1"><p ref={ruf} className="absolute inset-x-0 top-2 text-center text-xl font-black" style={{ opacity: 0, color: '#bff4fb', textShadow: '0 2px 8px rgba(0,0,0,.9), 0 0 3px #000', transition: 'opacity .2s' }} aria-hidden="true" /></div>
 
               {ui.reden ? karte(ui.reden.zeile, ui.reden.wahl ? ui.reden.wahl.map((w) => <Knopf key={w.text} onClick={() => redenWeiter(w.antwort)}>{w.text}</Knopf>) : <Knopf stark onClick={() => redenWeiter()}>Weiter</Knopf>)
-                : plausch ? karte(plausch, <div className="grid grid-cols-2 gap-2"><Knopf stark onClick={plauschWeiter}>Mehr</Knopf><Knopf onClick={() => { r.plauschBei = null; setPlausch(null); }}>Tschüss</Knopf></div>)
+                : plausch ? karte(plausch, <div className="grid grid-cols-2 gap-2"><Knopf stark onClick={plauschWeiter}>Mehr</Knopf><Knopf zu onClick={() => { r.plauschBei = null; setPlausch(null); }}>Tschüss</Knopf></div>)
                   : (
                     <div className="flex flex-col items-end gap-2">
                       {/* Rechts über den Knöpfen: Links läuft der Daumen, dort darf nichts aufgehen. */}
-{ui.angebot && <button type="button" className="pointer-events-auto max-w-[15.5rem] rounded-xl px-3.5 py-2 text-left leading-tight" style={{ minHeight: 52, background: '#ffb648', color: '#17232a', touchAction: 'manipulation', boxShadow: '0 3px 14px rgba(0,0,0,.35)' }} onClick={() => annehmen(ui.angebot!)}><span className="block text-base font-black">{ui.angebot.titel}</span><span className="block text-[13px] font-semibold">{ui.angebot.text}</span></button>}
+{ui.angebot && <button type="button" data-pad="los" className="pointer-events-auto relative max-w-[15.5rem] rounded-xl px-3.5 py-2 text-left leading-tight" style={{ minHeight: 52, background: '#ffb648', color: '#17232a', touchAction: 'manipulation', boxShadow: '0 3px 14px rgba(0,0,0,.35)' }} onClick={() => annehmen(ui.angebot!)}><span className="block text-base font-black">{ui.angebot.titel}</span><span className="block text-[13px] font-semibold">{ui.angebot.text}</span>{taste('Y')}</button>}
                       <div className="pointer-events-none relative w-[200px] shrink-0" style={{ height: ui.modus === 'luft' ? 172 : 112 }}>
                         {/* Der Ring um den Knopf füllt sich mit der Spannung der Federn. */}
                         <svg viewBox="0 0 120 120" className="pointer-events-none absolute -bottom-2 -right-2 size-[120px] -rotate-90" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="none" stroke="#ffb648" strokeWidth="7" strokeLinecap="round" strokeDasharray={`${ui.ladung * 352} 352`} opacity={ui.ladung > 0.05 ? 1 : 0} /></svg>
@@ -963,10 +1000,10 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
                           onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); r.knopf = true; r.knopfId = e.pointerId; knopfZug.current = { x: e.clientX, y: e.clientY }; }}
                           onPointerMove={(e) => { if (e.pointerId !== r.knopfId) return; drehen(e.clientX - knopfZug.current.x, e.clientY - knopfZug.current.y); knopfZug.current = { x: e.clientX, y: e.clientY }; }}
                           onPointerUp={() => { r.knopf = false; r.knopfId = -1; r.gezielt.los = performance.now(); }} onPointerCancel={() => { r.knopf = false; r.knopfId = -1; }} onContextMenu={(e) => e.preventDefault()}>
-                          {ui.rad ? (ui.rad.liegt ? '…' : ui.modus === 'luft' ? 'LADEN' : ui.ladung > 0.05 ? 'LOS!' : 'HÜPF') : ui.modus === 'boden' || ui.modus === 'ueber' ? (ui.ladung > 0.05 ? 'LOS!' : 'SPRUNG') : ui.modus === 'wand' ? 'ABSTOSS' : ui.modus === 'kante' ? 'HOCH' : ui.modus === 'seil' || ui.modus === 'stange' ? 'ABSPRUNG' : ui.luftspruenge > 0 ? 'NOCHMAL' : 'SPANNEN'}
+                          {ui.rad ? (ui.rad.liegt ? '…' : ui.modus === 'luft' ? 'LADEN' : ui.ladung > 0.05 ? 'LOS!' : 'HÜPF') : ui.modus === 'boden' || ui.modus === 'ueber' ? (ui.ladung > 0.05 ? 'LOS!' : 'SPRUNG') : ui.modus === 'wand' ? 'ABSTOSS' : ui.modus === 'kante' ? 'HOCH' : ui.modus === 'seil' || ui.modus === 'stange' ? 'ABSPRUNG' : ui.luftspruenge > 0 ? 'NOCHMAL' : 'SPANNEN'}{taste('A')}
                         </button>
                         {ui.rad && !ui.trick ? <>
-                          <button type="button" className="pointer-events-auto absolute bottom-1 left-0 grid place-items-center" style={rund(false, '#8fe3a4', false)} onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); r.hoch = true; r.hochId = e.pointerId; }} onPointerUp={() => { r.hoch = false; r.hochId = -1; }} onPointerCancel={() => { r.hoch = false; r.hochId = -1; }} onLostPointerCapture={() => { r.hoch = false; r.hochId = -1; }} onContextMenu={(e) => e.preventDefault()}>{ui.rad.knopf}</button>
+                          <button type="button" className="pointer-events-auto absolute bottom-1 left-0 grid place-items-center" style={rund(false, '#8fe3a4', false)} onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); r.hoch = true; r.hochId = e.pointerId; }} onPointerUp={() => { r.hoch = false; r.hochId = -1; }} onPointerCancel={() => { r.hoch = false; r.hochId = -1; }} onLostPointerCapture={() => { r.hoch = false; r.hochId = -1; }} onContextMenu={(e) => e.preventDefault()}>{ui.rad.knopf}{taste('X')}</button>
                           {/* Waage: Solange der Zeiger im grünen Feld steht, rollt das Hinterrad von allein weiter. */}
                           <svg ref={waage} viewBox="-8 -64 72 72" className="pointer-events-none absolute bottom-[84px] left-0 size-[92px]" style={{ opacity: 0 }} aria-hidden="true"><path d={bogen(0, 1.35)} fill="none" stroke="rgba(8,20,28,.72)" strokeWidth="13" /><path d={bogen(KIPPZONE[1], 1.35)} fill="none" stroke="#ff7a5c" strokeWidth="9" /><path d={bogen(KIPPZONE[0], KIPPZONE[1])} fill="none" stroke="#8fe3a4" strokeWidth="9" /><path d="M0 0H56" stroke="#fff" strokeWidth="4" strokeLinecap="round" /></svg>
                         </> : ui.trick ? <button type="button" className="pointer-events-auto absolute bottom-1 left-0 grid place-items-center" style={{ ...rund(false, '#7fe3f2', ui.trick.passt || ui.trick.haelt), width: 88, height: 88 }}
@@ -975,11 +1012,11 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
                           onPointerUp={(e) => { if (r.geste && e.pointerId === r.gesteId) r.geste.los = true; }} onPointerCancel={(e) => { if (r.geste && e.pointerId === r.gesteId) r.geste.los = true; }} onContextMenu={(e) => e.preventDefault()}>
                           {/* Pfeile am Rand: die großen Tricks. Gefüllt ist, was bis zum Boden noch fertig wird. */}
                           <svg viewBox="0 0 88 88" className="pointer-events-none absolute inset-0" aria-hidden="true">{([['M44 3l8 9H36z', 2], ['M44 79l8-9H36z', 1], ['M3 44l9-8v16z', 0], ['M79 44l-9-8v16z', 0]] as const).map(([d, i]) => <path key={d} d={d} fill={ui.trick!.gross[i] ? (ui.trick!.passt || ui.trick!.haelt ? '#14222a' : '#7fe3f2') : 'none'} stroke={ui.trick!.passt || ui.trick!.haelt ? '#14222a' : '#7fe3f2'} strokeWidth="1.6" strokeLinejoin="round" />)}</svg>
-                          <span className="leading-tight">TRICK<br /><span className="text-[11px] font-bold">{ui.trick.haelt ? 'halten' : ui.trick.kurz}</span></span></button>
+                          <span className="leading-tight">TRICK<br /><span className="text-[11px] font-bold">{ui.trick.haelt ? 'halten' : ui.trick.kurz}</span></span>{taste('X')}</button>
                           // Am Boden leuchtet ÜBER, sobald etwas in Reichweite ist; an der Kante lässt derselbe Knopf los.
                           : <button type="button" className="pointer-events-auto absolute bottom-1 left-0 grid place-items-center" style={{ ...(ui.modus === 'kante' || ui.modus === 'wand' ? rund(false, '#d9e4ea', false) : rund(false, '#8fe3a4', ui.vorn === 'nah')), ...(ui.modus === 'boden' && !ui.vorn ? { borderStyle: 'dashed', opacity: 0.6 } : {}) }}
-                            onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); if (r.held.modus === 'kante' || r.held.modus === 'wand' || r.held.modus === 'luft') r.rolleAb = r.zeit; else r.ueberAb = r.zeit; }} onContextMenu={(e) => e.preventDefault()}>{ui.modus === 'kante' || ui.modus === 'wand' ? 'RUNTER' : 'ÜBER'}</button>}
-                        {ui.rollen && !ui.reden && <button type="button" className="pointer-events-auto absolute left-9 top-7 grid place-items-center" style={{ ...rund(false, '#8fe3a4', ui.rollen.jetzt), ...(ui.rollen.lohnt ? {} : { opacity: 0.6 }) }} onPointerDown={(e) => { e.preventDefault(); r.rolleAb = r.zeit; e.currentTarget.setPointerCapture(e.pointerId); }} onContextMenu={(e) => e.preventDefault()}>ROLLE</button>}
+                            onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); if (r.held.modus === 'kante' || r.held.modus === 'wand' || r.held.modus === 'luft') r.rolleAb = r.zeit; else r.ueberAb = r.zeit; }} onContextMenu={(e) => e.preventDefault()}>{ui.modus === 'kante' || ui.modus === 'wand' ? 'RUNTER' : 'ÜBER'}{taste(ui.modus === 'kante' || ui.modus === 'wand' ? 'B' : 'X')}</button>}
+                        {ui.rollen && !ui.reden && <button type="button" className="pointer-events-auto absolute left-9 top-7 grid place-items-center" style={{ ...rund(false, '#8fe3a4', ui.rollen.jetzt), ...(ui.rollen.lohnt ? {} : { opacity: 0.6 }) }} onPointerDown={(e) => { e.preventDefault(); r.rolleAb = r.zeit; e.currentTarget.setPointerCapture(e.pointerId); }} onContextMenu={(e) => e.preventDefault()}>ROLLE{taste('B')}</button>}
                       </div>
                     </div>
                   )}
@@ -1039,6 +1076,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
               <h3 className="mt-1 text-xl font-black">Schwierigkeit</h3>
               {schwerewahl(stand.schwer, (n) => { ton('knopf'); setStand({ ...stand, schwer: n }); })}
             </>}
+            {tafel === 'optionen' && <section className="rounded-xl bg-white/[.07] p-3"><h3 className="text-lg font-black">Controller</h3><p className="mt-1 text-[15px] leading-relaxed text-white/85">{mitPad ? 'Verbunden. ' : 'Verbinde ihn in den Bluetooth-Einstellungen und drück hier eine Taste. '}<b>A</b> springen · <b>X</b> drüber, Trick, Wheelie · <b>B</b> Rolle, loslassen · <b>Y</b> annehmen und reden · linker Stick laufen · rechter Stick umsehen · Kreuz hoch: Stadtplan, runter: Rad oder zu Fuß · Menü: Pause</p></section>}
             {tafel === 'mitwirkende' && <><p className="leading-relaxed">LEAP CITY ist ein eigenes Spiel der Spielesammlung, nach einer Idee von Ronni. Das Weimar darin ist frei nachempfunden: Straßen und Häuser sind zusammengerückt, damit man von Dach zu Dach springen kann.</p><p className="leading-relaxed">Goethe, Schiller, Anna Amalia und Liszt treten als Darsteller auf. Die Musik ist auf deinem Gerät gerechnet und baut auf Stücken von Johann Sebastian Bach und Ludwig van Beethoven auf. Die Verse stammen aus Goethes „Zauberlehrling“.</p><p className="text-white/80">3-D-Bibliothek: three.js</p></>}
             {tafel === 'neu' && <><p>Dein bisheriger Spielstand wird überschrieben: Kapitel {Math.min(GESCHICHTE.length, stand.geschichte + 1)}, Stufe {stufe(stand.xp).stufe}, {stand.taler} Taler, {stand.blaetter.length} Blätter, alle Klamotten und Räder.</p><Knopf onClick={() => setTafel(null)}>Doch nicht</Knopf><Knopf stark onClick={() => setTafel('schwere')}>Neu beginnen</Knopf></>}
             {tafel === 'schwere' && <><p className="text-white/80">Du kannst das später in den Optionen ändern.</p>{schwerewahl(null, (n) => losgehen(true, n, neuMitRad))}</>}
