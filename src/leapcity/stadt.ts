@@ -1,4 +1,5 @@
 import { rng } from '../core/rng';
+import { HAUSNAME, INNENWAENDE, drinnen, raumBei, zimmerName } from './raeume';
 
 /**
  * Der Grundriss: eine kleine Altstadt nach dem Vorbild von Weimar — rein, ohne three.js.
@@ -30,7 +31,7 @@ export const KARTE = { x0: -760, x1: 440, z0: -780, z1: 820 } as const;
 /** So breit ist der Wald am Rand, in den man nicht hineinkommt. */
 const SAUM = 42;
 /** Meter bis zum Waldrand, innen positiv. */
-export const zumRand = (x: number, z: number) => Math.min(x - KARTE.x0, KARTE.x1 - x, z - KARTE.z0, KARTE.z1 - z) - SAUM;
+export const zumRand = (x: number, z: number) => drinnen(x) ? 99 : Math.min(x - KARTE.x0, KARTE.x1 - x, z - KARTE.z0, KARTE.z1 - z) - SAUM;
 export const imLand = (x: number, z: number): [number, number] => [Math.max(KARTE.x0 + SAUM, Math.min(KARTE.x1 - SAUM, x)), Math.max(KARTE.z0 + SAUM, Math.min(KARTE.z1 - SAUM, z))];
 /** Liegt etwas in der alten Stadt? */
 export const altstadt = (x: number, z: number, luft = 0) => Math.max(Math.abs(x), Math.abs(z)) < ALT_RAND + luft;
@@ -206,6 +207,7 @@ export const FN = (KARTE.x1 - KARTE.x0) / FELD + 1;
 export const FM = (KARTE.z1 - KARTE.z0) / FELD + 1;
 export const HOEHEN = (() => { const f = new Float32Array(FN * FM); for (let j = 0; j < FM; j++) for (let i = 0; i < FN; i++) f[j * FN + i] = gelaende(i * FELD + KARTE.x0, j * FELD + KARTE.z0); return f; })();
 export function grund(x: number, z: number): number {
+  if (drinnen(x)) return 0;
   const [u, v] = [Math.max(0, Math.min(FN - 1.001, (x - KARTE.x0) / FELD)), Math.max(0, Math.min(FM - 1.001, (z - KARTE.z0) / FELD))];
   const [i, j] = [u | 0, v | 0];
   const [a, b] = [u - i, v - j];
@@ -506,7 +508,13 @@ export function einsortieren<T extends Kasten>(alle: readonly T[]): (x: number, 
   };
 }
 /** Alle Häuser, die einen Umkreis berühren. */
-export const nahe = einsortieren(HAEUSER);
+export const nahe = einsortieren([...HAEUSER, ...INNENWAENDE]);
+/** Nur in Häusern gibt es eine Decke: Unterseite des Nächsten, was über dem Kopf ist. Draußen fliegt man, so hoch man will. */
+export function deckeUeber(x: number, z: number, y: number): number {
+  let d = Infinity;
+  if (drinnen(x)) for (const k of nahe(x, z, 0)) if (k.y0 > y + 1 && k.y0 < d) d = k.y0;
+  return d;
+}
 /** Boden oder Dach unter einem Punkt; nur was unter `y` liegt, trägt. */
 export function bodenHoehe(x: number, z: number, y = Infinity): number {
   let b = grund(x, z);
@@ -570,7 +578,9 @@ export function strahl(ox: number, oy: number, oz: number, dx: number, dy: numbe
 
 export type Viertel = 'Altstadt' | 'Schloss' | 'Park an der Ilm' | 'Theaterviertel' | 'Jakobsviertel' | 'Frauenplan' | 'Am Horn' | 'Südstadt' | 'Bahnhofsviertel' | 'Am Hallenpark' | 'Schwanseeviertel' | 'Weimar-West' | 'Westvorstadt' | 'Villenviertel' | 'Belvedere';
 /** Wo man gerade ist: erst der Platz, dann die Straße, sonst das Viertel. */
-export function ortsName(x: number, z: number): string {
+export function ortsName(x: number, z: number, y = 0): string {
+  const raum = raumBei(x, z);
+  if (raum) return `${HAUSNAME[raum]} · ${zimmerName(x, y, z)}`;
   for (const q of PLAETZE) if (Math.hypot(x - q.x, z - q.z) < q.r + 4) return q.name;
   let best: { d: number; name: string } | null = null;
   for (const s of STRASSEN) { const d = abstand(s.p, x, z).d - s.b / 2; if (d < 5 && (!best || d < best.d)) best = { d, name: s.name }; }

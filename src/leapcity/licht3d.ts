@@ -132,8 +132,16 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
       strahlen.ort.copy(ort); strahlen.farbe.copy(sonne.color).multiplyScalar(0.23 * (1 - nacht * 0.75)); strahlen.kraft = 1 - grauer; strahlen.dunkel = 1;
       return { nacht, ort };
     },
+    /** Drinnen gibt es keinen Himmel: Die Sonne wird zum Fensterlicht für Flo und die Leute, die Räume selbst leuchten ihre Fenster aus (`innenstoff.ts`). */
+    drinnen(h: { x: number; y: number; z: number }, nacht: number) {
+      u.uSan.value = 0; u.uWolk.value = 0; u.uNass.value = 0; nebel.density = 0;
+      sonne.target.position.set(h.x, h.y, h.z); sonne.position.set(h.x - 60, h.y + 170, h.z - 95);
+      sonne.color.setRGB(1, 0.95 - nacht * 0.18, 0.88 - nacht * 0.36); sonne.intensity = 2.1 - nacht * 0.9;
+      fuell.color.setRGB(0.95, 0.97, 1); fuell.intensity = 0.95 - nacht * 0.45; szene.environmentIntensity = 0.28 - nacht * 0.1; strahlen.kraft = 0;
+    },
     /** Das Licht folgt dem Helden in ganzen Bildpunkten der Schattenkarte, damit Schattenkanten weder kriechen noch springen. */
     folgen(x: number, z: number) {
+      u.uSan.value = 1;
       if (Math.hypot(x - mitte.x, z - mitte.z) > 210) { mitte.x = x; mitte.z = z; gebacken = -1; }
       const korn = 92 / 2048;
       quer.set(ort.z, 0, -ort.x).normalize(); auf.crossVectors(ort, quer);

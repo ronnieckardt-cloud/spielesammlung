@@ -27,7 +27,7 @@ export type Lernen = 'laufen' | 'springen' | 'gross' | 'luftsprung' | 'wand' | '
 export type Stufe =
   | { art: 'reden'; ziel: string; ort?: Ort; zeilen: Zeile[]; wahl?: { text: string; antwort: Zeile }[] }
   | { art: 'lernen'; ziel: string; tipp: string; was: Lernen; anzahl: number; orte?: Ort[] }
-  | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; traegt?: 'eis' | 'wurst' | 'paket' | 'bild' | 'kopf' }
+  | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; /** Ein Rätsel: So viele Sekunden lang zeigt kein Licht, wo es hingeht. */ raet?: number; traegt?: 'eis' | 'wurst' | 'paket' | 'bild' | 'kopf' }
   | { art: 'ringe'; ziel: string; ringe: Ort[]; frist?: number }
   | { art: 'suchen'; ziel: string; orte: Ort[]; /** Läuft ab dem ersten Fund. */ frist?: number }
   | { art: 'jagd'; ziel: string; weg: Ort[]; tempo: number; /** Wer flüchtet. Ohne Angabe ist es Veras Drohne. */ wer?: GanoveId }
@@ -398,7 +398,7 @@ export function zielOrte(l: Lauf): Ort[] {
   const s = l.a.stufen[l.stufe];
   if (!s) return [];
   switch (s.art) {
-    case 'hin': return [s.ort];
+    case 'hin': return s.raet && l.uhr < s.raet ? [] : [s.ort];
     case 'reden': return s.ort ? [s.ort] : [];
     case 'ringe': return s.ringe.slice(l.zahl, l.zahl + 1);
     case 'suchen': return s.orte.filter((_, i) => !l.erledigt.includes(i));

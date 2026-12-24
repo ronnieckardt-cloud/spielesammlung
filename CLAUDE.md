@@ -5132,6 +5132,27 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 - Neue Gegner in `GANOVEN` (`typen.ts`); Hosen brauchen auch von weitem ein feines Netz, sonst wachsen die Beine zu Röcken zusammen.
 - Bilder prüfen: `__leapStart = { spiel: true, lauf: 'f-kunstraub', stufe: 3 }`.
 
+### Häuser von innen
+
+Zwei Häuser sind begehbar, nach Fotos und Grundriss gebaut, rund anderthalbmal so groß wie das Vorbild: der **Rokokosaal** der Anna Amalia Bibliothek (`i-saal`)
+und **Goethes Wohnhaus** mit zwölf Zimmern (`i-goethe`). Je Haus eine Aufgabe (`hausmission.ts`) und sechs leuchtende Fundstücke mit einem wahren Satz (`SCHAETZE`).
+
+| Datei | Zweck |
+|---|---|
+| `raeume.ts` | Grundriss, Türen, Möbel, Fundstücke — rein, Test läuft jedes Zimmer ab |
+| `innen3d.ts`, `innenbau.ts`, `moebel3d.ts` | Wände, Regale, Abgüsse, Möbel |
+| `innenstoff.ts`, `gemaelde.ts` | ein Werkstoff mit 24 Mustern, alle Bilder in einer Fläche, selbst gemalt |
+
+- Die Räume liegen in derselben Welt weit im Osten (`x > 900`). Bewegung, Klettern und Kamera gelten unverändert; Regale und Decken sind eben „Häuser“.
+- **Außenwände und Decken sind dick** (Mauerwerk bis y = 40). An dünnen Wänden schob die Auflösung den blinden Zufallsläufer nach draußen.
+- Fensterlicht rechnet der Werkstoff je Zimmer selbst (`uLo`, `uLn`). Keine Lampe dazunehmen: Die Zahl der Lampen zu ändern übersetzt alle Werkstoffe neu.
+- Es steht immer nur ein Haus. Gebaut wird es hinter der schwarzen Blende, rund 350.000 Dreiecke; die Stadt wird solange nicht gezeichnet.
+- `durchDieTuer` schickt Pfeil, Licht und Karte erst zur Tür. Ziele in Häusern nie direkt anzeigen.
+- Rätsel sind `hin` mit `raet`: So viele Sekunden zeigt nichts, wo es hingeht.
+- Kunst nur, was gemeinfrei ist, und immer selbst gemalt. Statuen sind bekleidet.
+- Prüfhaken: `__leapStart = { held: { x: 1190, y: 0, z: 0 } }` (Saal), `{ x: 1190, y: 2.4, z: 396.5 }` (Junozimmer), `lauf: 'i-goethe'`.
+- Dabei gefunden: **Wer schnell auf ein Dach fiel, wurde seitlich hinuntergeschoben** (549 von 789 Fällen). `ausHaeusern` lässt jetzt in Ruhe, wer eben noch darüber war.
+
 ### Der Vorspann
 
 Läuft beim Laden als fertiges Video (`Film.tsx`, `public/film/`), weil das Gerät nebenher die Stadt baut. Wer schon gespielt hat, steigt bei der Stadt ein und
@@ -5162,7 +5183,7 @@ nirgends eine Kopie. Seitdem liegt der Stand an drei Orten (`halter.ts`): kleine
   Gerberstraße (werfen Flaschen), Autonome in Schwarz, Gangster aus Weimar-West (Trainingsanzug, Bauchtasche, Kette, Messer). Man erkennt sie an
   Kleidung und Haltung, **nie an Hautfarbe oder Herkunft**: Jede Gruppe ist gemischt. Auch der Hund wird nur vertrieben, nie verletzt.
 - **Mehr für die Taler:** Ketten, mehr Kleidung, Teile fürs Rad, Kombos zum Freischalten (etwa Kickflip), Kräfte auf Zeit.
-- **Häuser von innen**, nach und nach je eins mit einer Mission darin: Atrium, Langer Jakob, Gerberstraße, Schloss, Rathaus …
+- **Weitere Häuser von innen**, nach und nach je eins mit einer Mission darin: Schloss, Rathaus, Langer Jakob, Gerberstraße …
 - Missionen: Goethes Statue zurückholen, Handschrift aus dem Schloss in die Bibliothek.
 - **Freunde treffen:** Bekannte sollen mit dem vorhandenen Konto (Spielname, Passwort, Code) mitspielen. Wer gleichzeitig in LEAP CITY ist, sieht den
   anderen und kann ihn herausfordern: Treffpunkt im Park, dann Rennen oder Trampolin-Salti. **Die Federsohlen sind dabei aus:** klassischer

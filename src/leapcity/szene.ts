@@ -16,6 +16,8 @@ import type { Wagen } from './leben';
 import { denkmaelerBauen, lebenBauen, type Auftritt } from './leben3d';
 import { lichtBauen } from './licht3d';
 import { BLAETTER, SEITEN, SPRUNGRINGE, TALER, type Ort, type Sprung } from './orte';
+import { innenBauen, type Innen } from './innen3d';
+import { SCHAETZE, raumBei } from './raeume';
 import { bodenHoehe, strahl } from './stadt';
 import { stadtBauen } from './stadt3d';
 import type { Outfit } from './kleider';
@@ -61,8 +63,14 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   const laterne = new THREE.PointLight('#ffd6a0', 0, 16, 1.6);
   szene.add(laterne);
 
+  const vorDerStadt = new Set(szene.children);
   const stadt = await stadtBauen(szene, u, atem);
   denkmaelerBauen(szene, stadt.dingStoff);
+  /** Alles, was draußen steht: Drinnen wird davon nichts gezeichnet. */
+  const draussen = szene.children.filter((q) => !vorDerStadt.has(q));
+  let innen: Innen | null = null;
+  let drinWar = false;
+  let gesehen: boolean[] = [];
   await atem(0.9);
   const leben = lebenBauen(szene, u, stadt.dingStoff);
   let held = heldBauen(outfit, u);
@@ -177,6 +185,9 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   const voegel = new THREE.InstancedMesh(vogelGeo, vogelStoff, SCHWAERME.length * JE + 24); voegel.frustumCulled = false; voegel.castShadow = true; szene.add(voegel);
   const flug = SCHWAERME.map(() => 99);
 
+  // --- Fundstücke in den Häusern: ein aufgeschlagenes, leuchtendes Buch ---
+  const offene = (raum: string, weg: ReadonlySet<string>) => SCHAETZE.filter((q) => q.raum === raum && !weg.has(q.id));
+  const funde = Array.from({ length: 6 }, () => { const g = new THREE.Group(); const f = new Form(); for (const s of [-1, 1]) f.rein(new THREE.BoxGeometry(0.2, 0.03, 0.28), '#fff3cf', [s * 0.098, 0.02, 0], [0, 0, s * 0.28]).rein(new THREE.BoxGeometry(0.22, 0.015, 0.31), '#b5722a', [s * 0.102, -0.005, 0], [0, 0, s * 0.28]); g.add(new THREE.Mesh(f.fertig(), new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.5, 1.35, 1) }))); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.012, 6, 40).rotateX(Math.PI / 2), hell('#ffc45a', 1.9)); g.add(ring); g.rotation.order = 'YXZ'; g.children[0]!.rotation.x = 0.75; g.visible = false; szene.add(g); return g; });
   let stufe = 3;
   const nach = nachbearbeitungBauen(renderer, szene, kamera, (s) => { stufe = s; const an = s >= 2; if (sonne.castShadow !== an) sonne.castShadow = an; }, o.ruhig, '__leapQualitaet', { staerke: 0.4, schwelle: 1.05, vignette: 0.34, nachSzene: () => new TiefenPass(kamera, strahlen) });
 
@@ -205,6 +216,10 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     stadt.jahreszeit(b.winter);
     const { nacht } = licht.stellen(b);
     laterne.intensity = nacht * 14;
+    const drin = b.menue ? null : raumBei(h.x, h.z);
+    if (drin && !innen) { innen = innenBauen(renderer); szene.add(innen.gruppe); }
+    innen?.zeigen(drin, Math.max(0, Math.min(1, 1.12 - nacht)) * (1 - b.regen * 0.25));
+    if (!!drin !== drinWar) { drinWar = !!drin; if (drin) { gesehen = draussen.map((q) => q.visible); for (const q of draussen) q.visible = false; } else draussen.forEach((q, i) => { q.visible = gesehen[i]!; }); kuppel.visible = !drin; kamera.far = drin ? 90 : 3700; kamera.near = drin ? 0.12 : 0.3; erst = true; }
     const faktor = Math.min(1, v3 / 45);
 
     if (h.rad && !rad) aufstellen(radwahl);
@@ -224,7 +239,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     const cn = Math.cos(b.nick);
     k1.set(-Math.cos(b.gier) * cn, -Math.sin(b.nick), -Math.sin(b.gier) * cn);
     nahe += ((b.umkleide?.kopf ? 1 : 0) - nahe) * (erst ? 1 : 1 - Math.exp(-6 * dt));
-    const wunsch = (globalThis as { __leapNah?: number }).__leapNah ?? (b.umkleide ? (h.rad ? 2.1 : 1.9) / (Math.min(b.umkleide.oben, kamera.aspect * b.umkleide.links * (h.rad ? 1.02 : 1.7)) * 0.8 * 2 * Math.tan(0.4538)) * (1 - 0.72 * nahe) : b.menue ? 5.2 : h.rad ? 6 + faktor * 6 + (h.modus === 'luft' ? 0.5 : 0) + (st0?.art === 'sektion' ? 0.7 : 0) : h.modus === 'boden' ? 5.4 + faktor * 2 : h.modus === 'wand' ? 8 : 6.6 + faktor * 5);
+    const wunsch = (globalThis as { __leapNah?: number }).__leapNah ?? (b.umkleide ? (h.rad ? 2.1 : 1.9) / (Math.min(b.umkleide.oben, kamera.aspect * b.umkleide.links * (h.rad ? 1.02 : 1.7)) * 0.8 * 2 * Math.tan(0.4538)) * (1 - 0.72 * nahe) : b.menue ? 5.2 : drin ? (h.modus === 'boden' ? 3.5 : 4.3) + faktor * 2 : h.rad ? 6 + faktor * 6 + (h.modus === 'luft' ? 0.5 : 0) + (st0?.art === 'sektion' ? 0.7 : 0) : h.modus === 'boden' ? 5.4 + faktor * 2 : h.modus === 'wand' ? 8 : 6.6 + faktor * 5);
     const soll = wunsch + (zuZweit - wunsch) * gespraech;
     const s = strahl(zielpunkt.x, zielpunkt.y, zielpunkt.z, k1.x, k1.y, k1.z, soll + 0.6);
     let frei = s ? Math.max(1.1, s.weit - 0.55) : soll;
@@ -245,7 +260,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     const quer = h.modus === 'wand' && h.wand && !o.ruhig && Math.hypot(h.vx, h.vz) > Math.abs(h.vy) ? Math.sign(-h.wand.nx * -Math.sin(b.gier) - h.wand.nz * Math.cos(b.gier)) * -0.14 : 0;
     roll += (quer - roll) * (1 - Math.exp(-3 * dt));
     kamera.rotateZ(roll);
-    const hoch = b.umkleide ? 52 : (kamera.aspect < 0.8 ? 68 : 58) * (1 - gespraech) + 50 * gespraech;
+    const hoch = b.umkleide ? 52 : (kamera.aspect < 0.8 ? (drin ? 76 : 68) : drin ? 66 : 58) * (1 - gespraech) + 50 * gespraech;
     const fov = hoch + (o.ruhig ? 0 : faktor * faktor * 18 + weite);
     kamera.fov += (fov - kamera.fov) * (erst ? 1 : 1 - Math.exp(-4 * dt));
     // Der freie Teil des Bildes liegt nicht in der Mitte: Der Ausschnitt rückt, die Kamera bleibt gerade stehen.
@@ -256,14 +271,15 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     u.uHeld.value.set(h.x, h.y + 1.1, h.z);
 
     // --- Licht folgt dem Helden ---
-    licht.folgen(h.x + Math.cos(b.gier) * 22, h.z + Math.sin(b.gier) * 22);
+    if (drin) licht.drinnen(h, nacht); else licht.folgen(h.x + Math.cos(b.gier) * 22, h.z + Math.sin(b.gier) * 22);
     const boden = bodenHoehe(h.x, h.z, h.y + 0.5);
     const ab = h.y - boden;
     fleck.visible = ab < 40 && h.modus !== 'wand' && boden > -2;
     fleck.position.set(h.x, boden + 0.05, h.z); fleck.scale.setScalar(1 + ab * 0.05); fleck.material.uniforms['k']!.value = 0.85 * Math.max(0.12, 1 - ab / 40);
     // In der Umkleide und im Gespräch wird dasselbe Licht zum Fotolicht: weich von vorn, seitlich über der Kamera.
     const foto = b.umkleide ? 1 : gespraech * 0.7;
-    laterne.intensity += (7 - laterne.intensity) * foto; laterne.color.setRGB(1, 0.67 + 0.24 * foto, 0.35 + 0.45 * foto);
+    if (drin) laterne.intensity = 0.5 + nacht * 2;
+    laterne.intensity += (7 - laterne.intensity) * foto; laterne.color.setRGB(1, (drin ? 0.86 : 0.67) + (drin ? 0.05 : 0.24) * foto, (drin ? 0.7 : 0.35) + (drin ? 0.1 : 0.45) * foto);
     laterne.position.set(h.x - Math.cos(b.gier + foto * 0.55) * (1.6 + foto * 0.7), h.y + 2.6 - foto * 0.6, h.z - Math.sin(b.gier + foto * 0.55) * (1.6 + foto * 0.7));
 
     // --- Landering, Spur, Rolle ---
@@ -289,12 +305,12 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       q.p.forEach((t, i) => { t.x += vx * dt; t.y += vy * dt; t.z += vz * dt; const um = (a: number, c: number, w: number) => ((((a - c + w / 2) % w) + w) % w) + c - w / 2; t.set(um(t.x, kamera.position.x, r), um(t.y, kamera.position.y, hoehe), um(t.z, kamera.position.z, r)); p.setXYZ(i * 2, t.x, t.y, t.z); p.setXYZ(i * 2 + 1, t.x + vx * lang, t.y + vy * lang, t.z + vz * lang); });
       p.needsUpdate = true;
     };
-    striche2(regen, 3, -26, 1, 0.03, o.ruhig || b.winter ? 0 : b.regen * 0.42, 40, 26);
+    striche2(regen, 3, -26, 1, 0.03, drin || o.ruhig || b.winter ? 0 : b.regen * 0.42, 40, 26);
     striche2(wind, 0, 0, 0, 0, 0, 34, 24);
     if (!o.ruhig && v3 > 20 && !b.menue) { const w = Math.min(1, (v3 - 20) / 30); const m = wind.l.material as THREE.LineBasicMaterial; wind.l.visible = true; m.opacity = w * 0.32; const p = wind.l.geometry.attributes['position']!; wind.p.forEach((t, i) => { const um = (a: number, c: number, r: number) => ((((a - c + r / 2) % r) + r) % r) + c - r / 2; t.set(um(t.x, kamera.position.x, 34), um(t.y, kamera.position.y, 24), um(t.z, kamera.position.z, 34)); const nah = Math.hypot(t.x - kamera.position.x, t.y - kamera.position.y, t.z - kamera.position.z) < 4 ? 0 : 0.055; p.setXYZ(i * 2, t.x, t.y, t.z); p.setXYZ(i * 2 + 1, t.x - h.vx * nah, t.y - h.vy * nah, t.z - h.vz * nah); }); p.needsUpdate = true; }
 
     // --- Dinge der Welt ---
-    stadt.stellen(kamera.position, h, stufe);
+    if (!drin) stadt.stellen(kamera.position, h, stufe);
     kamera.getWorldDirection(k0);
     const st = b.lauf?.a.stufen[b.lauf.stufe] ?? null;
     const auftritte: Auftritt[] = auftritteVon(b.lauf, b.naechster, b.uhr, b.menue || b.held.rad ? null : b.held).map((a) => ({ ...a }));
@@ -318,7 +334,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     obj.quaternion.identity();
     ringe.forEach((g, i) => { const q = st?.art === 'ringe' ? st.ringe[b.lauf!.zahl + i] : undefined; g.visible = !!q; if (!q || st?.art !== 'ringe') return; const nr = b.lauf!.zahl + i; const vor = st.ringe[nr + 1] ?? null; const von = nr > 0 ? st.ringe[nr - 1]! : h; g.position.set(q.x, q.y, q.z); g.rotation.y = nr === 0 && vor ? Math.atan2(vor.x - q.x, vor.z - q.z) : Math.atan2(q.x - von.x, q.z - von.z); });
     const mit = st?.art === 'ringe' || st?.art === 'jagd' || st?.art === 'sprung' || (st?.art === 'sektion' && b.lauf!.zahl > 0) ? [] : b.ziele;
-    saeulen.forEach((g, i) => { const q = mit[i]; g.visible = !!q && Math.hypot(q.x - h.x, q.z - h.z) > 5; if (q) g.position.set(q.x, q.y, q.z); });
+    saeulen.forEach((g, i) => { const q = mit[i]; g.visible = !!q && Math.hypot(q.x - h.x, q.z - h.z) > (drin ? 1.6 : 5); if (q) { g.position.set(q.x, q.y, q.z); g.scale.set(drin ? 0.45 : 1, drin ? 0.09 : 1, drin ? 0.45 : 1); } });
     lockend.forEach((g, i) => { const q = b.angebote[i]; g.visible = !!q && Math.hypot(q.x - h.x, q.z - h.z) > 9; if (q) g.position.set(q.x, q.y, q.z); });
     const probe = st?.art === 'sprung' ? [st.sprung] : b.spruenge;
     scheiben.forEach((g, i) => { const q = probe[i]; g.visible = !!q; if (q) { g.position.set(q.nach.x, q.nach.y + 0.12, q.nach.z); g.scale.setScalar(1); } });
@@ -334,8 +350,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
 
     // --- Luft ---
     dampf.stellen(kamera.position, b.uhr, u.uHell.value * (1 - nacht * 0.75));
-    laubfall.stellen(kamera.position, b.uhr, o.ruhig || b.menue || b.winter ? 0 : 1 - b.regen);
-    schneefall.stellen(kamera.position, b.uhr, !b.winter ? 0 : (0.4 + b.regen * 0.6) * (o.ruhig ? 0.35 : 1), nacht);
+    laubfall.stellen(kamera.position, b.uhr, drin || o.ruhig || b.menue || b.winter ? 0 : 1 - b.regen);
+    schneefall.stellen(kamera.position, b.uhr, drin || !b.winter ? 0 : (0.4 + b.regen * 0.6) * (o.ruhig ? 0.35 : 1), nacht);
     vUhr.value = b.uhr;
     // Gezählt wird nur, was nah genug ist: Weit weg sieht eine Taube niemand, rechnen müsste man sie trotzdem.
     let da = 0;
@@ -366,14 +382,15 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     // Der Glockenturm von Buchenwald ist keine Kulisse: weder für einen Vorspann noch hinter einer Rauferei.
     if (mahnmal) mahnmal.visible = !film && !b.lauf?.a.id.startsWith('f-');
     if (film) { kamera.position.set(...film.von); kamera.lookAt(...film.nach); kamera.fov = film.fov; kamera.updateProjectionMatrix(); kuppel.position.copy(kamera.position); for (const g of [lande, absprung, ...saeulen, ...lockend, ...scheiben, ...tore, ...ringe]) g.visible = false; }
-    renderer.toneMappingExposure = 1.06 + nacht * 0.25 + b.dunkel * 0.5;
+    funde.forEach((g, i) => { const q = drin ? offene(drin, b.gefunden)[i] : undefined; g.visible = !!q; if (q) { g.position.set(q.x, q.y + 0.1 + (o.ruhig ? 0 : Math.sin(b.uhr * 2.2 + i) * 0.07), q.z); g.rotation.y = b.uhr * 0.9 + i; } });
+    renderer.toneMappingExposure = drin ? 1.06 + nacht * 0.12 : 1.06 + nacht * 0.25 + b.dunkel * 0.5;
     erst = false;
     nach.rendern(dt, { tempo: Math.max(0, faktor - 0.35) * 0.9, turbo: 0 });
     const info = (globalThis as { __leapInfo?: Record<string, number> }).__leapInfo;
     if (info) { renderer.info.autoReset = false; renderer.info.reset(); renderer.render(szene, kamera); Object.assign(info, { dreiecke: renderer.info.render.triangles, aufrufe: renderer.info.render.calls, stufe: nach.stufe() }); renderer.info.autoReset = true; }
   }
   // Beim App-Wechsel kann der Zeichenkontext verloren gehen; Himmel und Stadtschatten müssen dann neu gerechnet werden.
-  const wieder = () => licht.neuBacken();
+  const wieder = () => { licht.neuBacken(); innen?.neu(); };
   leinwand.addEventListener('webglcontextrestored', wieder);
 
   return {
@@ -412,6 +429,6 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       if (art === 'konfetti') for (const f of ['#ff5d4a', '#ffd23f', '#5ac8a8', '#5aa0ff']) streuen(x, y, zz, 12, f, { v: 5, hoch: 9, s: 0.08, hell: 1.2, dauer: 1.6, g: 9 });
       if (art === 'aua') { streuen(x, y, zz, 8, '#ff7a4a', { v: 4, hoch: 3, s: 0.08 }); ruettel = 0.6; }
     },
-    aufraeumen() { leinwand.removeEventListener('webglcontextrestored', wieder); raufen.aufraeumen(); stadt.aufraeumen(); leben.aufraeumen(); rad?.aufraeumen(); held.aufraeumen(); licht.aufraeumen(); szene.traverse((q) => { const n = q as THREE.Mesh; if (n.geometry) { n.geometry.dispose(); for (const m of [n.material].flat()) m?.dispose(); } }); nach.aufraeumen(); renderer.dispose(); renderer.forceContextLoss(); },
+    aufraeumen() { leinwand.removeEventListener('webglcontextrestored', wieder); raufen.aufraeumen(); innen?.aufraeumen(); stadt.aufraeumen(); leben.aufraeumen(); rad?.aufraeumen(); held.aufraeumen(); licht.aufraeumen(); szene.traverse((q) => { const n = q as THREE.Mesh; if (n.geometry) { n.geometry.dispose(); for (const m of [n.material].flat()) m?.dispose(); } }); nach.aufraeumen(); renderer.dispose(); renderer.forceContextLoss(); },
   };
 }

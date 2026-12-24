@@ -1,5 +1,6 @@
 import { rng } from '../core/rng';
 import { parcoursRecks, parcoursTeile } from './parkour';
+import { MOEBEL } from './raeume';
 import { LINIENHAEUSER, radTeile } from './radbau';
 import { HAEUSER, ILM, KARTE, PLAETZE, PLAETZE_ALT, PLAETZE_NEU, STRASSEN, STRASSEN_ALT, STRASSEN_NEU, VORPLATZ, abstand, altstadt, teichBei, zumRand, type Platz, type Strasse, bodenHoehe, dachHoehe, einsortieren, grund, haus, nahe, randHoehe, richtung, strahl, trifft, welt, type Haus, type Kasten, bahnRand } from './stadt';
 
@@ -238,7 +239,7 @@ export const TISCHE: readonly Sitz[] = DINGE.flatMap((d): Sitz[] => {
   if (d.art === 'bank' && d.nr % 2) { const [x, z] = welt(d, d.nr % 3 === 0 ? 0.4 : -0.35, -0.02); return [{ x, y: d.y0, z, blick: w + Math.PI / 2, hoch: 0.49 }]; }
   return [];
 });
-export const dingeNah = einsortieren(DINGE);
+export const dingeNah = einsortieren<Ding>([...DINGE, ...MOEBEL]);
 export const baeumeNah = einsortieren(BAEUME.map((b) => ({ ...b, b: b.r * 2, t: b.r * 2, c: 1, s: 0 })));
 export const stangenNah = einsortieren(STANGEN.map((q) => ({ x: q.x + (q.ax * q.lang) / 2, z: q.z + (q.az * q.lang) / 2, b: 4, t: 4, c: 1, s: 0, q })));
 
