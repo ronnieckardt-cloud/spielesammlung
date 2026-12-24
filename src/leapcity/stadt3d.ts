@@ -79,6 +79,8 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
   // --- Bäume ---
   const laub = laubStoff(u);
   const nadeln = laubStoff(u, 'nadeln');
+  const kahl = laubStoff(u, 'kahl');
+  let winter = false;
   const maß = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); const b = g.boundingBox!; return Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2; };
   const formen = [1, 2, 3].map((s) => [kroneForm(s), kroneFern(s)] as const);
   const fichte = [tanne(15, 11), tanne(8, 7)] as const;
@@ -87,7 +89,7 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
   for (const b of BAEUME) { const [i, j] = [Math.floor(b.x / ZELLE), Math.floor(b.z / ZELLE)]; const k = `${i},${j},${b.art === 1 ? 3 : b.nr % 3}`; let q = zellen.get(k); if (!q) zellen.set(k, (q = { x: (i + 0.5) * ZELLE, z: (j + 0.5) * ZELLE, b: [] })); q.b.push(b); }
   const o = new THREE.Object3D();
   const farbe = new THREE.Color();
-  const kronen: { x: number; z: number; nah: THREE.InstancedMesh; fern: THREE.InstancedMesh }[] = [];
+  const kronen: { x: number; z: number; laub: boolean; nah: THREE.InstancedMesh; fern: THREE.InstancedMesh }[] = [];
   for (const [k, q] of zellen) {
     const art = Number(k.split(',')[2]);
     const [gn, gf] = art === 3 ? fichte : formen[art]!;
@@ -97,7 +99,7 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
       n.castShadow = n.receiveShadow = true; n.computeBoundingSphere(); n.matrixAutoUpdate = false; wurzel.add(n);
       return n;
     }) as unknown as [THREE.InstancedMesh, THREE.InstancedMesh];
-    kronen.push({ x: q.x, z: q.z, nah, fern });
+    kronen.push({ x: q.x, z: q.z, laub: art !== 3, nah, fern });
   }
   // Stämme mit ein paar Ästen, ins Dingnetz gestempelt
   const staemme = new Map<string, Haufen>();
@@ -160,19 +162,22 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
 
   const werfer = [...haeuser, ...dinge.fern, ...stammNetze, ...kronen.map((k) => k.fern)];
   for (const n of [...werfer, ...boden.netze]) n.layers.enable(2);
+  for (const n of [...haeuser, ...dinge.fern, ...boden.netze]) n.layers.enable(3);
   const kamine = DINGE.filter((d) => d.art === 'kamin' && d.nr % 9 === 0).slice(0, 26).map((d) => ({ x: d.x, y: d.y1 + 0.4, z: d.z, art: 0 }));
   const grills = BUDENORTE.filter((b) => b.art === 'wurst').map((b) => ({ x: b.x + Math.cos(b.blick), y: grund(b.x, b.z) + 1.1, z: b.z + Math.sin(b.blick), art: 1 }));
   /** Fahrzeuge und Leute sehen genauso aus wie die Dinge der Stadt. */
   return {
     dingStoff: dStoff, rauch: [...grills, ...kamine],
+    /** Herbst oder Winter: Die Laubbäume werden kahl, das Gras verschwindet unter dem Schnee. */
+    jahreszeit(w: boolean) { if (w === winter) return; winter = w; for (const q of kronen) if (q.laub) q.nah.material = q.fern.material = w ? kahl : laub; },
     stellen(k: THREE.Vector3, h: { x: number; z: number }, stufe: number) {
       const weit = stufe >= 2 ? 95 : 55;
       for (const q of kronen) { const n = Math.max(Math.abs(q.x - k.x), Math.abs(q.z - k.z)) < weit && Math.max(Math.abs(q.x), Math.abs(q.z)) < GRENZE + 20; if (q.nah.visible !== n) { q.nah.visible = n; q.fern.visible = !n; } }
       for (const n of dinge.nah) { const b = n.geometry.boundingSphere!; n.visible = Math.hypot(b.center.x - k.x, b.center.z - k.z) < b.radius + 150; }
-      if (Math.hypot(h.x - gx, h.z - gz) > 1.5) saeen(h.x, h.z);
-      gras.visible = stufe >= 1;
+      gras.visible = stufe >= 1 && !winter;
+      if (gras.visible && Math.hypot(h.x - gx, h.z - gz) > 1.5) saeen(h.x, h.z);
       schein.visible = u.uNacht.value > 0.02;
     },
-    aufraeumen() { licht.dispose(); schilder.dispose(); boden.aufraeumen(); laub.map?.dispose(); nadeln.map?.dispose(); },
+    aufraeumen() { licht.dispose(); schilder.dispose(); boden.aufraeumen(); laub.map?.dispose(); nadeln.map?.dispose(); kahl.map?.dispose(); },
   };
 }

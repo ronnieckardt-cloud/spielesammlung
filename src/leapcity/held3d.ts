@@ -25,7 +25,7 @@ type Haltung = { rumpf: number; dreh: number; kopf: number; al: D3; ar: D3; bl: 
 const H = (o: Partial<Haltung>): Haltung => ({ rumpf: 0, dreh: 0, kopf: 0, al: [0, 0.14, -0.2], ar: [0, 0.14, -0.2], bl: [0, 0.05, 0.05], br: [0, 0.05, 0.05], tief: 0, kipp: 0, ...o });
 const FELDER = ['rumpf', 'dreh', 'kopf', 'tief', 'kipp'] as const;
 const GLIEDER = ['al', 'ar', 'bl', 'br'] as const;
-export type Zusatz = { schlag: number; schlagArt: number; ausweichen: number; traegt: boolean; aua: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null; /** Auf dem Rad: wo Hände, Füße und Hüfte hingehören. */ sitz?: Radsitz | null; /** Offenes Lachen statt Lächeln: im Gespräch, beim Feiern, in der Umkleide. */ lacht?: boolean };
+export type Zusatz = { traegt: boolean; aua: number; /** Tief eingeknickt nach einer harten Landung, 1 bis 0. */ hart?: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null; /** Auf dem Rad: wo Hände, Füße und Hüfte hingehören. */ sitz?: Radsitz | null; /** Offenes Lachen statt Lächeln: im Gespräch, beim Feiern, in der Umkleide. */ lacht?: boolean };
 const HAUTTON = '#e4b498';
 const HAAR = '#6d5340';
 /** Größe der Figur und des Kopfes gegenüber dem erwachsenen Grundmaß: Kinder haben verhältnismäßig große Köpfe. */
@@ -283,6 +283,8 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     if (sass) { sass = false; for (const q of [al, ar]) q.h.quaternion.identity(); for (const q of [bl, br]) q.f.quaternion.identity(); brust.quaternion.identity(); huefte.quaternion.identity(); }
     const vh = Math.hypot(h.vx, h.vz);
     let ziel: Haltung;
+    /** Seitliches Kippen des ganzen Körpers, wenn eine Hand auf der Mauer stützt. */
+    let rolle = 0;
     let schnell = 13;
     const lad = Math.max(0, h.ladung);
     const atem = Math.sin(uhr * 2) * 0.018;
@@ -299,16 +301,62 @@ export function heldBauen(a: Outfit, u: Uni | null) {
           al: [s * (0.4 + g * 0.72), 0.16, -0.5 - g * 1.05], ar: [-s * (0.4 + g * 0.72), 0.16, -0.5 - g * 1.05] });
       if (lad > 0.05) { ziel.tief += 0.24 * lad; ziel.rumpf += 0.42 * lad; ziel.kopf -= 0.3 * lad; ziel.bl[0] -= 0.55 * lad; ziel.br[0] -= 0.55 * lad; ziel.bl[2] += 0.95 * lad; ziel.br[2] += 0.95 * lad; ziel.al = [mische(ziel.al[0], 0.95, lad * 0.8), 0.3, mische(ziel.al[2], -0.5, lad)]; ziel.ar = [mische(ziel.ar[0], 0.95, lad * 0.8), 0.3, mische(ziel.ar[2], -0.5, lad)]; }
       // Abfedern nach der Landung
-      if (h.dauer < 0.24 && w.rolle <= 0) { const f = 1 - h.dauer / 0.24; ziel.tief += 0.26 * f; ziel.rumpf += 0.4 * f; ziel.bl = [-1.1 * f + ziel.bl[0] * (1 - f), 0.14, 1.75 * f + ziel.bl[2] * (1 - f)]; ziel.br = [-0.85 * f + ziel.br[0] * (1 - f), 0.16, 1.6 * f + ziel.br[2] * (1 - f)]; schnell = 26; }
+      if ((h.dauer < 0.24 || (w.hart ?? 0) > 0) && w.rolle <= 0) { const f = Math.max(1 - h.dauer / 0.24, Math.min(1, (w.hart ?? 0) * 2.2)); ziel.tief += 0.26 * f; ziel.rumpf += 0.4 * f; ziel.bl = [-1.1 * f + ziel.bl[0] * (1 - f), 0.14, 1.75 * f + ziel.bl[2] * (1 - f)]; ziel.br = [-0.85 * f + ziel.br[0] * (1 - f), 0.16, 1.6 * f + ziel.br[2] * (1 - f)]; schnell = 26; }
       if (w.rolle > 0) { schnell = 30; ziel = H({ rumpf: 1.05, kopf: 0.45, tief: 0.5, al: [-1.2, 0.3, -1.5], ar: [-1.2, 0.3, -1.5], bl: [-2.0, 0.12, 2.25], br: [-1.8, 0.12, 2.1] }); }
       if (h.satz > 0.1) { ziel.al = [-1.1, 0.35, -0.2]; ziel.ar = [0.6, 0.5, -0.4]; }
+      // Auf einer schmalen Mauer: Arme weit, der Körper pendelt aus.
+      if (h.schmal && w.rolle <= 0 && lad < 0.1 && vh < 7) { const p = Math.sin(uhr * 2.4) * 0.16 + Math.sin(uhr * 3.7) * 0.07; ziel.al = [-0.12, 1.32 + p, -0.18]; ziel.ar = [-0.12, 1.32 - p, -0.18]; ziel.kipp += p * 0.35; ziel.rumpf = 0.06; if (vh < 0.6) { ziel.bl = [-0.22, 0.02, 0.35]; ziel.br = [0.12, 0.02, 0.3]; } }
     } else if (h.modus === 'wand' && h.wand) {
       const v = Math.hypot(vh, h.vy);
-      phase += dt * (v < 0.8 ? 0 : 9 + v * 0.35);
+      const klettert = h.dauer > 0.5 && vh < 3.5 && h.vy < 7.5;
+      phase += dt * (v < 0.8 ? 0 : klettert ? 1.5 + v * 1.5 : 9 + v * 0.35);
       const [s, c] = [Math.sin(phase), Math.cos(phase)];
       ziel = h.vy < -1 && vh < 4
         ? H({ rumpf: 0.1, kopf: -0.25, tief: 0.1, al: [-2.5, 0.35, -0.6], ar: [-2.2, 0.4, -0.9], bl: [-0.95, 0.35, 1.5], br: [-0.5, 0.3, 1.1] })
+        // Griff für Griff: Eine Hand langt hinauf, das Bein gegenüber drückt nach.
+        : klettert ? H({ rumpf: 0.08, kopf: -0.5, dreh: s * 0.16, kipp: s * 0.07, al: [-2.2 - s * 0.6, 0.3 + s * 0.06, -0.75 + s * 0.6], ar: [-2.2 + s * 0.6, 0.3 - s * 0.06, -0.75 - s * 0.6], bl: [-1.0 + s * 0.62, 0.42, 1.55 - s * 0.62], br: [-1.0 - s * 0.62, 0.42, 1.55 + s * 0.62] })
         : H({ rumpf: 0.22, kopf: -0.32, dreh: -s * 0.2, bl: [-0.35 - s * 0.95, 0.05, 0.8 + c * 0.75], br: [-0.35 + s * 0.95, 0.05, 0.8 - c * 0.75], al: [s * 1.05 - 0.2, 0.22, -1.35], ar: [-s * 1.05 - 0.2, 0.22, -1.35] });
+    } else if (h.modus === 'kante' && h.kante) {
+      schnell = 18;
+      const t = h.kante.zieht;
+      phase += dt * vh * 3.2;
+      const s = vh > 0.5 ? Math.sin(phase) : 0;
+      if (t <= 0) { const a2 = Math.sin(uhr * 1.7) * 0.06; ziel = H({ rumpf: 0.02, kopf: -0.3, tief: -0.02, al: [-2.82 - a2 * 0.3, 0.16 + s * 0.22, -0.2], ar: [-2.82 - a2 * 0.3, 0.16 - s * 0.22, -0.2], bl: [-0.85 + a2 + s * 0.2, 0.18, 1.25], br: [-0.5 - a2 - s * 0.2, 0.2, 0.95] }); }
+      // Zug, dann stützen, dann das Knie über die Kante.
+      else if (t < 0.45) { const q = t / 0.45; ziel = H({ rumpf: 0.15 + q * 0.4, kopf: -0.2, al: [-2.8 + q * 1.7, 0.3 + q * 0.25, -0.2 - q * 1.75], ar: [-2.8 + q * 1.7, 0.3 + q * 0.25, -0.2 - q * 1.75], bl: [-0.6, 0.12, 1.1], br: [-0.2 + q * 0.3, 0.1, 0.7] }); }
+      else { const q = Math.min(1, (t - 0.45) / 0.55); ziel = H({ rumpf: 0.75 - q * 0.45, kopf: -0.35, al: [-0.75 + q * 0.4, 0.22, -0.55 + q * 0.3], ar: [-0.75 + q * 0.5, 0.22, -0.55 + q * 0.2], bl: [-2.0 + q * 0.7, 0.3, 2.05 - q * 0.8], br: [0.25 - q * 0.3, 0.1, 0.5 + q * 0.5] }); }
+    } else if (h.modus === 'ueber' && h.ueber) {
+      schnell = 30;
+      const { art, t, vor, nach } = h.ueber;
+      // −1 im Anlauf, 0 genau über dem Hindernis, 1 dahinter.
+      const mitte = (vor + nach) / 2;
+      const p = t < mitte ? -1 + t / Math.max(0.05, mitte) : (t - mitte) / Math.max(0.05, 1 - mitte);
+      const [ab2, zu] = [Math.max(0, -p), Math.max(0, p)];
+      const eng = 1 - Math.abs(p);
+      const li = h.bein > 0;
+      if (art === 'kong') ziel = H({ rumpf: 1.12 - zu * 0.75 - ab2 * 0.15, kopf: -0.75 + zu * 0.4, tief: 0.66 * eng, al: [-1.95 + (p + 1) * 0.72, 0.14, -0.06], ar: [-1.95 + (p + 1) * 0.72, 0.14, -0.06], bl: [0.75 * ab2 - 2.0 * eng - 0.95 * zu, 0.12, 0.6 + 1.75 * eng], br: [0.5 * ab2 - 1.9 * eng - 0.7 * zu, 0.12, 0.7 + 1.65 * eng] });
+      else if (art === 'flanke') {
+        // Eine Hand stützt, der Körper liegt quer in der Luft, die Beine fliegen auf der anderen Seite vorbei.
+        rolle = (li ? -0.78 : 0.78) * eng;
+        const [stuetz, frei]: [D3, D3] = [[-0.45 + p * 0.5, 0.1 + 0.72 * eng, -0.04], [-0.35, 1.3, -0.4]];
+        const [oben, unten]: [D3, D3] = [[-1.0 - 0.15 * eng, 0.15 + 0.6 * eng, 0.35 + 0.2 * eng], [-1.05 - 0.55 * eng, 0.1 + 0.15 * eng, 0.8 + 1.0 * eng]];
+        ziel = H({ rumpf: 0.42 * (1 - zu * 0.6), kopf: -0.25, tief: 0.58 * eng, dreh: (li ? -0.2 : 0.2) * eng, al: li ? stuetz : frei, ar: li ? frei : stuetz, bl: li ? unten : oben, br: li ? oben : unten });
+      } else if (art === 'lazy') {
+        const [stuetz, frei]: [D3, D3] = [[0.3 + p * 0.45, 0.15 + 0.4 * eng, -0.06], [-0.75, 0.9, -0.5]];
+        rolle = (li ? -0.42 : 0.42) * eng;
+        ziel = H({ rumpf: 0.12 - 0.3 * eng, kopf: -0.05, tief: 0.68 * eng, dreh: (li ? 0.5 : -0.5) * eng, al: li ? stuetz : frei, ar: li ? frei : stuetz, bl: [-1.0 - 0.6 * eng, 0.2, 0.35], br: [-0.75 - 0.65 * eng, 0.2, 0.5] });
+      } else if (art === 'dash') ziel = H({ rumpf: 0.25 - 0.65 * eng, kopf: 0.05, tief: 0.7 * eng, al: [0.25 + 0.65 * eng, 0.25, -0.1], ar: [0.25 + 0.65 * eng, 0.25, -0.1], bl: [-0.9 - 0.75 * eng, 0.1, 0.55 - 0.3 * eng], br: [-0.6 - 0.85 * eng, 0.1, 0.7 - 0.35 * eng] });
+      else if (art === 'hoch') {
+        const [v2t, q] = [t / 0.28, Math.min(1, Math.max(0, (t - 0.28) / 0.72))];
+        ziel = t < 0.28 ? H({ rumpf: 0.05, kopf: -0.4, al: [-2.6, 0.2, -0.3], ar: [-2.3 - v2t * 0.3, 0.2, -0.4], bl: [-1.5, 0.1, 1.3], br: [0.35, 0.05, 0.4] })
+          : q < 0.5 ? H({ rumpf: 0.2 + q * 0.9, kopf: -0.3, al: [-2.6 + q * 3.2, 0.35, -0.3 - q * 2.8], ar: [-2.6 + q * 3.2, 0.35, -0.3 - q * 2.8], bl: [-0.8, 0.15, 1.3], br: [-0.1, 0.1, 0.7] })
+          : H({ rumpf: 0.75 - (q - 0.5) * 1.1, kopf: -0.3, al: [-0.8, 0.2, -0.3], ar: [-0.7, 0.2, -0.3], bl: [-2.0 + (q - 0.5) * 1.6, 0.25, 2.0 - (q - 0.5) * 1.8], br: [0.3, 0.08, 0.6] });
+      } else {
+        // Hürdenschritt und Aufsteigen: ein Bein gestreckt voraus, das andere seitlich nachgezogen.
+        const [voran, nachz]: [D3, D3] = art === 'huerde' ? [[-1.45 + zu * 0.9, 0.05, 0.3 + zu * 0.2], [0.5 * ab2 - 0.55 * eng - 0.7 * zu, 0.75 * eng, 0.7 + 1.0 * eng]] : [[-1.7 + zu * 1.2, 0.12, 1.7 - zu * 1.2], [0.35 - zu * 0.3, 0.06, 0.6]];
+        const [aV, aH]: [D3, D3] = [[-1.35, 0.2, -0.5], [0.65, 0.45, -0.7]];
+        ziel = H({ rumpf: 0.32, kopf: -0.2, dreh: li ? 0.2 : -0.2, al: li ? aH : aV, ar: li ? aV : aH, bl: li ? voran : nachz, br: li ? nachz : voran });
+      }
     } else if (h.modus === 'seil') {
       const s = Math.sin(uhr * 3.1) * 0.12;
       ziel = H({ rumpf: -0.12, kopf: -0.1, al: [-2.98, 0.02, -0.12], ar: [-2.98, 0.02, -0.12], bl: [-0.75 + s, 0.05, 0.9], br: [-0.35 - s, 0.05, 1.05] });
@@ -321,9 +369,10 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     } else if (h.rutscht) {
       schnell = 14;
       ziel = H({ rumpf: -0.32, kopf: 0.25, al: [0.65, 0.75, -0.5], ar: [-0.4, 0.95, -0.5], bl: [-1.25, 0.12, 0.75], br: [-0.75, 0.16, 1.35], tief: 0.42 });
-    } else if (h.stampft) {
+    } else if (h.rollt > 0) {
+      // Klein machen: Kinn auf die Brust, eine Schulter voraus.
       schnell = 22;
-      ziel = H({ rumpf: 0.28, kopf: -0.25, al: [0.5, 0.95, -0.5], ar: [-2.7, 0.15, -0.35], bl: [-1.7, 0.18, 1.7], br: [-0.1, 0.05, 0.35] });
+      ziel = H({ rumpf: 0.72, kopf: 0.35, dreh: 0.35, al: [-1.35, 0.35, -1.1], ar: [-1.7, 0.2, -0.7], bl: [-1.35, 0.14, 1.5], br: [-1.05, 0.14, 1.35] });
     } else if (h.satz > 0) {
       schnell = 26;
       ziel = H({ rumpf: 0.55, kopf: -0.35, al: [-0.9, 0.2, -0.1], ar: [-0.7, 0.75, -0.5], bl: [-1.75, 0.25, 1.5], br: [-1.1, 0.5, 1.75] });
@@ -345,23 +394,19 @@ export function heldBauen(a: Outfit, u: Uni | null) {
       const eng = Math.min(1, Math.sin(Math.min(1, t * 1.15) * Math.PI) * 1.5);
       schnell = 30;
       if (t < 0.9) {
-        if (art === 'salto') ziel = H({ rumpf: 0.35 + 0.75 * eng, kopf: 0.4 * eng, al: [-1.25, 0.14, -1.3], ar: [-1.25, 0.14, -1.3], bl: [-0.7 - 1.4 * eng, 0.12, 0.6 + 1.65 * eng], br: [-0.6 - 1.4 * eng, 0.12, 0.6 + 1.6 * eng] });
+        if (art === 'salto') ziel = H({ rumpf: 0.35 + 0.75 * eng, kopf: 0.4 * eng, al: [-0.95, 0.16, -0.66], ar: [-0.95, 0.16, -0.66], bl: [-0.7 - 1.4 * eng, 0.12, 0.6 + 1.65 * eng], br: [-0.6 - 1.4 * eng, 0.12, 0.6 + 1.6 * eng] });
         else if (art === 'rueck') ziel = H({ rumpf: -0.3 + 0.7 * eng, kopf: -0.45 + 0.4 * eng, al: [-2.7 + 1.5 * eng, 0.4 - 0.2 * eng, -0.25 - 0.8 * eng], ar: [-2.7 + 1.5 * eng, 0.4 - 0.2 * eng, -0.25 - 0.8 * eng], bl: [-0.35 - 1.5 * eng, 0.08, 0.7 + 1.3 * eng], br: [-0.2 - 1.45 * eng, 0.08, 0.5 + 1.4 * eng] });
         else if (art === 'schraube') ziel = H({ rumpf: 0.02, kopf: 0, dreh: -seite * 0.35, al: [-0.12, 0.05, -0.3], ar: [-3.0, 0.1, -0.12], bl: [-0.12, 0.01, 0.2], br: [0.04, 0.01, 0.22] });
         else if (art === 'cork') ziel = H({ rumpf: 0.3, kopf: -0.1, dreh: -seite * 0.5, al: [-1.3, 0.75, -1.1], ar: [0.55, 1.05, -0.9], bl: [-1.75, 0.3, 1.5], br: [0.25, 0.32, 1.35] });
+        else if (art === 'voll') ziel = H({ rumpf: 0.04, kopf: 0, dreh: -seite * 0.25, al: [-0.32, -0.12, -2.35], ar: [-0.42, -0.16, -2.2], bl: [-0.1, 0, 0.16], br: [0.02, 0, 0.2] });
+        // Lang wie ein Brett, die Brust offen: Von allen Überschlägen sieht der am leichtesten aus und ist es nicht.
+        else if (art === 'strecke') ziel = H({ rumpf: -0.26 - 0.1 * eng, kopf: -0.38, al: [-0.5, 1.45 + 0.2 * eng, -0.2], ar: [-0.5, 1.45 + 0.2 * eng, -0.2], bl: [0.16, 0.01, 0.08], br: [0.2, 0.01, 0.1] });
+        else if (art === 'doppel') ziel = H({ rumpf: 0.35 + 0.85 * eng, kopf: 0.5 * eng, al: [-0.92, 0.14, -0.62], ar: [-0.92, 0.14, -0.62], bl: [-0.7 - 1.5 * eng, 0.1, 0.6 + 1.75 * eng], br: [-0.6 - 1.5 * eng, 0.1, 0.6 + 1.7 * eng] });
+        else if (art === 'halten') ziel = H({ rumpf: -0.2, kopf: -0.55, al: [-0.1, 1.62, -0.08], ar: [-0.1, 1.62, -0.08], bl: [-0.42, 0.2, 1.05], br: [0.5, 0.16, 0.25] });
         else ziel = H({ rumpf: 0.62, kopf: -0.35, dreh: 0.45, al: [-0.95, 0.1, -0.12], ar: [-0.6, 2.35, -0.3], bl: [-1.95, 0.42, 1.95], br: [-1.5, 0.3, 2.15] });
       }
     }
-    if (w.schlag > 0) {
-      schnell = 34;
-      const t = w.schlagArt;
-      if (t === 0) ziel = { ...ziel, rumpf: -0.1, dreh: 0.5, br: [-1.45, 0.1, 0.12], bl: [0.05, 0.05, 0.3], al: [-0.5, 0.5, -1.3], ar: [0.5, 0.5, -0.9] };
-      else if (t === 1) ziel = { ...ziel, rumpf: -0.1, dreh: -0.5, bl: [-1.45, 0.1, 0.12], br: [0.05, 0.05, 0.3], ar: [-0.5, 0.5, -1.3], al: [0.5, 0.5, -0.9] };
-      else if (t === 2) ziel = { ...ziel, rumpf: 0.35, dreh: 0.85, ar: [-1.5, 0.05, -0.05], al: [0.35, 0.3, -1.8] };
-      else ziel = { ...ziel, rumpf: -0.45, dreh: 0.3, br: [-1.75, 0.25, 0.05], bl: [0.1, 0.05, 0.25], al: [0.6, 1, -0.4], ar: [0.5, 1, -0.6] };
-    }
-    if (w.ausweichen > 0) { schnell = 26; ziel = H({ rumpf: 1.0, kopf: 0.4, tief: 0.46, al: [-1.0, 0.3, -1.7], ar: [-1.0, 0.3, -1.7], bl: [-1.95, 0.1, 2.2], br: [-1.75, 0.1, 2.1] }); }
-    if (w.traegt && w.schlag <= 0 && h.modus !== 'seil' && h.modus !== 'stange') { ziel.al = [-1.05, 0.05, -1.25]; ziel.ar = [-1.05, 0.05, -1.25]; }
+    if (w.traegt && !['seil', 'stange', 'kante', 'wand', 'ueber'].includes(h.modus)) { ziel.al = [-1.05, 0.05, -1.25]; ziel.ar = [-1.05, 0.05, -1.25]; }
     const g = 1 - Math.exp(-schnell * dt);
     for (const f of FELDER) z[f] = mische(z[f], ziel[f], erst ? 1 : g);
     for (const f of GLIEDER) z[f] = [0, 1, 2].map((i) => mische(z[f][i]!, ziel[f][i]!, erst ? 1 : g)) as D3;
@@ -375,6 +420,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     if (h.modus === 'wand' && h.wand) {
       const n = h.wand;
       if (h.vy < -1 && vh < 4) v1.set(-n.nx, 0, -n.nz);
+      else if (h.dauer > 0.5 && vh < 3.5 && h.vy < 7.5) v1.set(-n.nx, 0, -n.nz);
       else if (Math.abs(h.vy) > vh) { v0.set(n.nx, 0.42, n.nz).normalize(); v1.set(h.vx, Math.max(2, h.vy), h.vz); ab = 0.32; }
       else { v0.set(n.nx * 0.72, 1, n.nz * 0.72).normalize(); v1.set(h.vx, h.vy * 0.4, h.vz); }
     } else if (h.modus === 'stange' && h.stange) {
@@ -382,7 +428,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
       const [si, co] = [Math.sin(h.stange.w), Math.cos(h.stange.w)];
       v0.set(-h.stange.dx * si, co, -h.stange.dz * si); v1.set(h.stange.dx * co, si, h.stange.dz * co);
     } else if (h.modus === 'boden' && Math.abs(h.hang) > 0.05) { const k = -h.hang * 0.22; v0.set(Math.cos(h.blick) * -k, 1, Math.sin(h.blick) * -k).normalize(); }
-    else if (h.modus === 'luft' && !h.stampft) { const k = Math.min(0.34, vh / 60) * (h.vy > 0 ? 1 : 0.5); v0.set(Math.cos(h.blick) * k, 1, Math.sin(h.blick) * k).normalize(); }
+    else if (h.modus === 'luft') { const k = Math.min(0.34, vh / 60) * (h.vy > 0 ? 1 : 0.5); v0.set(Math.cos(h.blick) * k, 1, Math.sin(h.blick) * k).normalize(); }
     v1.addScaledVector(v0, -v1.dot(v0));
     if (v1.lengthSq() < 1e-4) v1.set(Math.sin(h.blick), 0, -Math.cos(h.blick));
     v1.normalize();
@@ -390,22 +436,25 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     m.makeBasis(v3, v0, v1);
     q0.setFromRotationMatrix(m);
     wurzel.quaternion.slerp(q0, erst ? 1 : 1 - Math.exp(-(h.modus === 'stange' ? 40 : 14) * dt));
-    const um = w.salto > 0 ? w.salto : w.rolle > 0 ? w.rolle : w.ausweichen > 0 ? w.ausweichen / 0.45 : 0;
-    huefte.rotation.set(um > 0 ? (1 - um) * Math.PI * 2 : 0, w.schlag > 0 && w.schlagArt === 3 ? (1 - w.schlag / 0.42) * Math.PI * 2 : 0, z.kipp);
+    const um = w.salto > 0 ? w.salto : w.rolle > 0 ? w.rolle : 0;
+    huefte.rotation.set(um > 0 ? (1 - um) * Math.PI * 2 : 0, 0, z.kipp + rolle);
     if (w.trick) {
       const { art, t, seite } = w.trick;
       const e = Math.min(1, 0.3 * t + 0.7 * t * t * (3 - 2 * t)) * Math.PI * 2;
       if (art === 'griff') huefte.rotation.set(-0.12 * Math.sin(t * Math.PI), -0.5 * Math.sin(t * Math.PI), 0.42 * Math.sin(t * Math.PI));
-      else huefte.quaternion.setFromAxisAngle(art === 'schraube' ? v2.set(0, -seite, 0) : art === 'cork' ? v2.set(0.8, -0.75 * seite, 0.35 * seite).normalize() : v2.set(art === 'rueck' ? -1 : 1, 0, 0), e);
+      // Brust nach unten, Arme weit: So lange er schwebt, liegt er in der Luft.
+      else if (art === 'halten') { const g2 = Math.min(1, Math.sin(t * Math.PI) * 1.2); huefte.rotation.set(1.02 * g2, 0, seite * 0.1 * g2); }
+      else if (art === 'voll' || art === 'doppel') huefte.quaternion.setFromAxisAngle(art === 'voll' ? v2.set(0, -seite, 0) : v2.set(1, 0, 0), e * 2);
+      else huefte.quaternion.setFromAxisAngle(art === 'schraube' ? v2.set(0, -seite, 0) : art === 'cork' ? v2.set(0.8, -0.75 * seite, 0.35 * seite).normalize() : v2.set(art === 'rueck' || art === 'strecke' ? -1 : 1, 0, 0), e);
     }
-    huefte.position.set(0, 0.965 - z.tief - ab, h.modus === 'wand' && h.vy < -1 ? 0.12 : 0);
+    huefte.position.set(0, 0.965 - z.tief - ab, (h.modus === 'wand' && (h.vy < -1 || h.dauer > 0.5)) || (h.modus === 'kante' && h.kante!.zieht <= 0) ? 0.12 : 0);
     // Der tiefere Fuß steht wirklich auf dem Boden: Die Hüfte richtet sich nach den Beinen, nicht umgekehrt.
     if (h.modus === 'boden' && um === 0 && !h.rutscht) {
       const unten = ([z.bl, z.br] as const).map((b, i) => { const [k1, k2] = [b[0], b[0] + b[2]]; const f = k2 + fussWinkel(b, vh, i ? -1 : 1); const y = G.beinY - G.huefte - G.oberschenkel * Math.cos(k1) - G.unterschenkel * Math.cos(k2); return Math.min(y - 0.09 * Math.cos(f) + 0.062 * Math.sin(f), y - 0.09 * Math.cos(f) - 0.15 * Math.sin(f)); });
       const hopp = vh > 3 ? Math.min(1, (vh - 3) / 9) * 0.075 * Math.max(0, Math.sin(phase * 2 + 0.9)) : 0;
       huefte.position.y = mische(huefte.position.y, -Math.min(unten[0]!, unten[1]!) + hopp, h.dauer < 0.15 ? 0.5 : 1);
     }
-    brust.rotation.set(z.rumpf, z.dreh, -z.kipp);
+    brust.rotation.set(z.rumpf, z.dreh, -z.kipp - rolle * 0.3);
     kopf.rotation.set(z.kopf - z.rumpf * 0.45, -z.dreh * 0.75, 0);
     kopf.position.y = G.kopf - G.brust - 0.054; kopf.scale.setScalar(KOPF); hals.scale.setScalar((1 + KOPF) / 2);
     al.o.rotation.set(z.al[0], 0, z.al[1], 'ZXY'); al.u.rotation.x = z.al[2];

@@ -15,10 +15,10 @@ describe('Die Musik', () => {
   it('spielt nie so viele Töne auf einmal, dass ein altes iPad stolpert', () => { for (const s of alle) for (let t = 0; t < 34; t++) { const l = noten(s, t, { schwung: 1 }).filter((n) => !['kick', 'snare', 'hat', 'offen', 'schnipp'].includes(n.i)); for (let q = 0; q < STUECKE[s].schlaege; q += 0.25) expect(l.filter((n) => n.s <= q && n.s + n.d > q).length, `${s} ${t} ${q}`).toBeLessThanOrEqual(12); } });
   it('hat auf der Eins immer eine Trommel, sobald der Beat läuft', () => { for (const s of alle) for (let t = 2; t < 34; t++) expect(noten(s, t, { schwung: 0.5 }).some((n) => n.i === 'kick' && n.s < 0.1), `${s} ${t}`).toBe(true); });
   it('wählt nach Ort, Tageszeit und Gefahr', () => {
-    expect(stueckFuer({ x: 0, z: 0, nacht: false, kampf: false, park: false })).toBe('altstadt');
-    expect(stueckFuer({ x: -260, z: 0, nacht: false, kampf: false, park: false })).toBe('theater');
-    expect(stueckFuer({ x: 160, z: 160, nacht: false, kampf: false, park: true })).toBe('park');
-    expect(stueckFuer({ x: 160, z: 160, nacht: true, kampf: false, park: true })).toBe('nacht');
-    expect(stueckFuer({ x: 0, z: 0, nacht: true, kampf: true, park: false })).toBe('kampf');
+    expect(stueckFuer({ x: 0, z: 0, nacht: false, jagd: false, park: false })).toBe('altstadt');
+    expect(stueckFuer({ x: -260, z: 0, nacht: false, jagd: false, park: false })).toBe('theater');
+    expect(stueckFuer({ x: 160, z: 160, nacht: false, jagd: false, park: true })).toBe('park');
+    expect(stueckFuer({ x: 160, z: 160, nacht: true, jagd: false, park: true })).toBe('nacht');
+    expect(stueckFuer({ x: 0, z: 0, nacht: true, jagd: true, park: false })).toBe('jagd');
   });
 });

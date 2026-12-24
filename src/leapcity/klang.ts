@@ -4,7 +4,7 @@ import { noten, STUECKE, type Instrument, type Note, type Stueck } from './musik
  * Klang von LEAP CITY: alles gerechnet, keine Tondatei. `musik.ts` schreibt die Noten, hier werden sie gespielt — Trommeln aus
  * vorberechneten Proben, Tasten und Bass aus Schwingungen, darüber das Knistern einer Schallplatte.
  */
-type Laut = 'luft' | 'los' | 'laden' | 'feder' | 'gleiten' | 'stange' | 'schwung' | 'laub' | 'taler' | 'kauf' | 'essen' | 'huf' | 'rollen' | 'seite' | 'scratch' | 'turmuhr' | 'seil' | 'stampfer' | 'perfekt' | 'sprung' | 'landung' | 'schlag' | 'umgehauen' | 'aua' | 'ansage' | 'kern' | 'ring' | 'geschafft' | 'schade' | 'konter' | 'knopf' | 'platsch' | 'wand' | 'huepf' | 'punkt' | 'fuss' | 'abgang' | 'stoss' | 'kissen' | 'pfiff' | 'aufzug';
+type Laut = 'luft' | 'los' | 'laden' | 'feder' | 'gleiten' | 'stange' | 'schwung' | 'laub' | 'taler' | 'kauf' | 'essen' | 'huf' | 'rollen' | 'seite' | 'scratch' | 'turmuhr' | 'seil' | 'perfekt' | 'sprung' | 'landung' | 'stuetz' | 'griff' | 'sauber' | 'hart' | 'aua' | 'ansage' | 'kern' | 'ring' | 'geschafft' | 'schade' | 'knopf' | 'platsch' | 'wand' | 'huepf' | 'punkt' | 'fuss' | 'abgang' | 'stoss' | 'kissen' | 'pfiff' | 'aufzug';
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
 export function klangBauen() {
@@ -15,7 +15,7 @@ export function klangBauen() {
   const seite = (wo: number, ziel: AudioNode): AudioNode => { if (!c.createStereoPanner) return ziel; const p = c.createStereoPanner(); p.pan.value = wo; p.connect(ziel); return p; };
   const presse = c.createDynamicsCompressor();
   presse.threshold.value = -16; presse.ratio.value = 5; presse.attack.value = 0.004; presse.release.value = 0.16;
-  // Dahinter eine Sicherung: Auch wenn Orgel, Trommel und ein zerfallender Roboter zusammenkommen, übersteuert nichts.
+  // Dahinter eine Sicherung: Auch wenn Orgel, Trommel und Konfetti zusammenkommen, übersteuert nichts.
   const deckel = c.createDynamicsCompressor(); deckel.threshold.value = -5; deckel.knee.value = 0; deckel.ratio.value = 20; deckel.attack.value = 0.001; deckel.release.value = 0.09;
   presse.connect(gain(0.6, deckel)); deckel.connect(gain(0.95, c.destination));
   // In der Pause klingt die Musik wie aus dem Nebenzimmer: Ein Filter macht zu, das Stück läuft weiter.
@@ -89,8 +89,8 @@ export function klangBauen() {
     const jetzt = c.currentTime;
     if (taktAb < jetzt - 0.3) { taktAb = jetzt + 0.1; wartet = []; }
     while (taktAb < jetzt + 0.4) {
-      // Gewechselt wird nur auf der Eins. Ein Kampf wartet nicht, bis die Strophe zu Ende ist, alles andere bis zum vierten Takt.
-      if (soll !== stueck && (soll === 'kampf' || stueck === 'kampf' || takt % 4 === 0)) { if (soll === 'kampf') L.scratch(taktAb - 0.35 > jetzt ? taktAb - 0.35 : jetzt, 0); stueck = soll; takt = soll === 'kampf' ? 2 : 0; }
+      // Gewechselt wird nur auf der Eins. Eine Jagd wartet nicht, bis die Strophe zu Ende ist, alles andere bis zum vierten Takt.
+      if (soll !== stueck && (soll === 'jagd' || stueck === 'jagd' || takt % 4 === 0)) { if (soll === 'jagd') L.scratch(taktAb - 0.35 > jetzt ? taktAb - 0.35 : jetzt, 0); stueck = soll; takt = soll === 'jagd' ? 2 : 0; }
       const S = STUECKE[stueck];
       const schlag = 60 / S.bpm;
       for (const n of noten(stueck, takt, { schwung })) wartet.push({ n, t: taktAb + n.s * schlag });
@@ -118,22 +118,23 @@ export function klangBauen() {
     scratch: (t) => { for (const [d, v, b] of [[0, 700, 2600], [0.11, 2400, 600], [0.2, 600, 3000], [0.33, 2800, 500]] as const) zisch(effekte, t + d, 0.1, 0.3, v, b, 5); },
     turmuhr: (t, k) => { for (let i = 0; i < k; i++) for (const [h, l, d] of [[1, 0.16, 3], [2.02, 0.09, 2.2], [2.98, 0.06, 1.5], [4.16, 0.035, 1]] as const) ton(effekte, 233 * h, t + i * 1.5, d, l, 'sine'); },
     seil: (t) => { zisch(effekte, t, 0.3, 0.2, 2600, 4200, 3); ton(effekte, 1400, t, 0.25, 0.05, 'triangle', 1900); },
-    stampfer: (t) => { ton(effekte, 150, t, 0.5, 0.5, 'sine', 30); zisch(effekte, t, 0.4, 0.4, 900, 120, 0.5); },
     los: (t) => zisch(effekte, t, 0.12, 0.13, 3200, 900),
     perfekt: (t) => { zisch(effekte, t, 0.35, 0.24, 700, 3600, 0.8); ton(effekte, 660, t, 0.3, 0.09, 'triangle'); ton(effekte, 990, t + 0.06, 0.35, 0.08, 'triangle'); },
     // Eine Uhrfeder, die losschnellt: je mehr Spannung, desto tiefer der Schlag und höher der Ausklang.
     sprung: (t, k) => { zisch(effekte, t, 0.14, 0.1 + k * 0.12, 500, 1400 + k * 900); ton(effekte, 190 - k * 50, t, 0.14 + k * 0.1, 0.1 + k * 0.14, 'triangle', 380 + k * 460); if (k > 0.5) ton(effekte, 1180, t + 0.03, 0.35, 0.05, 'triangle', 1560); },
     landung: (t, k) => { ton(effekte, 120, t, 0.18 + k * 0.1, 0.16 + k * 0.25, 'sine', 45); zisch(effekte, t, 0.12 + k * 0.1, 0.1 + k * 0.15, 700, 200); },
     wand: (t) => zisch(effekte, t, 0.09, 0.14, 1200, 500),
-    schlag: (t, k) => { ton(effekte, 230 + k * 25, t, 0.11, 0.3, 'triangle', 70); zisch(effekte, t, 0.07, 0.3, 2400, 700); ton(effekte, 1650 + k * 120, t, 0.09, 0.045, 'square', 900); },
-    umgehauen: (t) => { ton(effekte, 380, t, 0.5, 0.13, 'sawtooth', 50); for (let i = 0; i < 6; i++) ton(effekte, 1300 + ((i * 397) % 900), t + 0.06 + i * 0.055, 0.09, 0.06, 'square'); zisch(effekte, t, 0.3, 0.24, 1800, 300); },
+    // Zwei Handflächen auf Stein, dann der Stoff im Vorbeiflug.
+    stuetz: (t, k) => { for (const v of [0, 0.028]) { ton(effekte, 210, t + v, 0.07, 0.2, 'triangle', 90); zisch(effekte, t + v, 0.045, 0.24, 2600, 900); } zisch(effekte, t + 0.07, 0.16 + k * 0.12, 0.1 + k * 0.05, 700, 2100, 0.7); },
+    griff: (t, k) => { for (const v of [0, 0.02]) zisch(effekte, t + v, 0.06, 0.2 + k * 0.08, 1700, 600); ton(effekte, 140, t, 0.12, 0.16 + k * 0.1, 'sine', 70); },
+    sauber: (t, k) => { zisch(effekte, t, 0.34, 0.16 + k * 0.1, 420, 1500, 0.6); ton(effekte, 95, t, 0.1, 0.14, 'sine', 55); ton(effekte, 80, t + 0.17, 0.1, 0.12, 'sine', 50); ton(effekte, 784, t + 0.24, 0.16, 0.05, 'sine'); },
+    hart: (t, k) => { ton(effekte, 110, t, 0.32, 0.36 + k * 0.14, 'sine', 34); zisch(effekte, t, 0.2, 0.3, 800, 160); zisch(effekte, t + 0.22, 0.2, 0.08, 500, 900, 0.8); },
     aua: (t) => { ton(effekte, 160, t, 0.22, 0.32, 'sawtooth', 60); zisch(effekte, t, 0.16, 0.25, 900, 250); },
     ansage: (t) => { ton(effekte, 740, t, 0.09, 0.07, 'square'); ton(effekte, 880, t + 0.1, 0.12, 0.07, 'square'); },
     kern: (t) => [0, 4, 7, 12].forEach((n, i) => ton(effekte, midi(76 + n), t + i * 0.06, 0.35, 0.1, 'triangle')),
     ring: (t, k) => ton(effekte, midi(72 + (k % 12)), t, 0.32, 0.15, 'triangle'),
     geschafft: (t) => [0, 3, 7, 12, 15].forEach((n, i) => ton(effekte, midi(62 + n), t + i * 0.1, 0.7, 0.12, 'triangle')),
     schade: (t) => [5, 3, 0].forEach((n, i) => ton(effekte, midi(57 + n), t + i * 0.16, 0.4, 0.13, 'triangle')),
-    konter: (t) => { zisch(effekte, t, 0.5, 0.2, 3000, 260, 0.8); ton(effekte, 1200, t, 0.4, 0.07, 'sine', 300); },
     knopf: (t) => ton(effekte, 620, t, 0.07, 0.08, 'triangle'),
     // Reifen und Kette: ein kurzer, satter Schlag, das Klappern sagt, wie hart es war.
     huepf: (t, k) => { zisch(effekte, t, 0.09, 0.16 + k * 0.12, 900, 340, 1.4); ton(effekte, 150, t, 0.1, 0.16 + k * 0.1, 'sine', 240 + k * 120); ton(effekte, 2300, t + 0.02, 0.03, 0.03, 'square'); },

@@ -102,6 +102,21 @@ export function laubfallBauen(szene: THREE.Scene) {
   return { stellen(k: THREE.Vector3, uhr: number, da: number) { n.visible = da > 0.4; if (!n.visible) return; for (let i = 0; i < N; i++) { const [a, b, d] = [(i * 0.618) % 1, (i * 0.381) % 1, (i * 0.137) % 1]; o.position.set(um(a * 34 + uhr * 0.55 + Math.sin(uhr * 1.1 + i) * 0.7, k.x, 34), um(b * 16 - uhr * (0.7 + d * 0.5), k.y, 16), um(d * 34 + Math.cos(uhr * 0.9 + i * 2) * 0.7, k.z, 34)); o.rotation.set(uhr * (1 + a) + i, uhr * 0.8 + i, Math.sin(uhr * 2 + i)); o.scale.setScalar(Math.max(0, Math.min(1, o.position.distanceTo(k) / 1.5 - 0.8))); o.updateMatrix(); n.setMatrixAt(i, o.matrix); } n.instanceMatrix.needsUpdate = true; } };
 }
 
+/** Flocken: Punkte in einem Kasten, der mit der Kamera wandert. Alles Fallen und Schaukeln rechnet die Grafikkarte. */
+export function schneefallBauen(szene: THREE.Scene) {
+  const N = 1500;
+  const ort = new Float32Array(N * 3); const art = new Float32Array(N);
+  let s = 17; const z = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < N; i++) { ort.set([z(), z(), z()], i * 3); art[i] = z(); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(ort, 3)); g.setAttribute('art', new THREE.BufferAttribute(art, 1));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uZ: { value: 0 }, uDa: { value: 0 }, uHell: { value: 1 }, uK: { value: new THREE.Vector3() }, uPx: { value: 900 } },
+    vertexShader: `attribute float art; varying float a; uniform float uZ, uDa, uPx; uniform vec3 uK; const vec3 B = vec3(34., 20., 34.);
+      void main(){ vec3 p = position * B; float w = uZ * (.7 + art * .5) + art * 40.; p += vec3(uZ * .9 + sin(w) * .5, -uZ * (1.1 + art * .8), cos(w * .8) * .5 + uZ * .3); p = mod(p - uK + B * .5, B) - B * .5; vec4 q = viewMatrix * vec4(p + uK, 1.); float d = length(q.xyz); a = (art < uDa ? 1. : 0.) * smoothstep(17., 11., d) * smoothstep(.5, 1.6, d); gl_PointSize = min(26., (.028 + .03 * fract(art * 7.)) * uPx / max(.4, -q.z)); gl_Position = projectionMatrix * q; }`,
+    fragmentShader: 'varying float a; uniform float uHell; void main(){ float r = length(gl_PointCoord - .5) * 2.; float k = smoothstep(1., .35, r) * a * .92; if (k < .02) discard; gl_FragColor = vec4(vec3(.93, .96, 1.) * uHell, k); }' });
+  const n = new THREE.Points(g, m); n.frustumCulled = false; n.renderOrder = 7; n.visible = false; szene.add(n);
+  return { stellen(k: THREE.Vector3, uhr: number, da: number, nacht: number) { n.visible = da > 0.01; if (!n.visible) return; const u = m.uniforms; u['uZ']!.value = uhr; u['uDa']!.value = da; u['uHell']!.value = 1 - nacht * 0.45; (u['uK']!.value as THREE.Vector3).copy(k); u['uPx']!.value = window.innerHeight * Math.min(2, window.devicePixelRatio); } };
+}
+
 /** Wasserstrahlen der Marktbrunnen: Röhren in Wurfbahn, durch die ein Muster läuft. */
 export function fontaenenBauen(szene: THREE.Scene, u: Uni) {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: u.uZeit, hell: u.uHell }, vertexShader: 'varying vec2 q; varying vec3 n; void main(){ q = uv; n = normalMatrix * normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; varying vec3 n; uniform float t, hell; float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); } float r(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); } void main(){ float s = r(vec2(q.x * 14. - t * 9., q.y * 5.)); float a = mix(.62, .25, q.x) * (.45 + .75 * s) * (.5 + .5 * abs(normalize(n).z)); gl_FragColor = vec4(vec3(.82, .92, .96) * (.35 + .75 * hell), a); }' });

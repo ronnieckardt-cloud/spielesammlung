@@ -2,10 +2,10 @@ import { useEffect, useRef } from 'react';
 import type { Ort } from './orte';
 import { GRENZE, HAEUSER, ILM, PLAETZE, STRASSEN } from './stadt';
 
-export type Zeichen = Ort & { art: 'held' | 'ziel' | 'geschichte' | 'rennen' | 'sprung' | 'ereignis' | 'blatt' | 'aussicht' | 'marke' | 'wurst' | 'eis' | 'laden' | 'kuer' | 'sektion' | 'linie' | 'kappe' };
+export type Zeichen = Ort & { art: 'held' | 'ziel' | 'geschichte' | 'rennen' | 'sprung' | 'ereignis' | 'blatt' | 'aussicht' | 'marke' | 'wurst' | 'eis' | 'laden' | 'kuer' | 'sektion' | 'linie' | 'kappe' | 'parcours' | 'probe' | 'lava' | 'duell' | 'zuruf' };
 /** Farbe, Zeichen, Größe. Jede Art hat ihr eigenes Zeichen, die Farbe allein sagt nichts. */
 const ZEICHEN: Record<Exclude<Zeichen['art'], 'held'>, [string, string, number]> = {
-  ziel: ['#ffb648', '◆', 22], geschichte: ['#ffb648', '★', 23], rennen: ['#5fd0e8', '◎', 17], sprung: ['#ff8a5c', '⤴', 16], kuer: ['#8a63d8', '↻', 17], ereignis: ['#ff7a5c', '!', 22], blatt: ['#e0a92e', '', 7], aussicht: ['#8fce7a', '▲', 17], marke: ['#d0342c', '✕', 20], wurst: ['#b5532a', 'W', 16], eis: ['#d76f92', 'E', 16], laden: ['#4a78c8', 'K', 16], sektion: ['#e2824b', 'T', 18], linie: ['#b9a0ff', '⌂', 18], kappe: ['#f2b632', '', 7],
+  ziel: ['#ffb648', '◆', 22], geschichte: ['#ffb648', '★', 23], rennen: ['#5fd0e8', '◎', 17], sprung: ['#ff8a5c', '⤴', 16], kuer: ['#8a63d8', '↻', 17], ereignis: ['#ff7a5c', '!', 22], blatt: ['#e0a92e', '', 7], aussicht: ['#8fce7a', '▲', 17], marke: ['#d0342c', '✕', 20], wurst: ['#b5532a', 'W', 16], eis: ['#d76f92', 'E', 16], laden: ['#4a78c8', 'K', 16], sektion: ['#e2824b', 'T', 18], linie: ['#b9a0ff', '⌂', 18], kappe: ['#f2b632', '', 7], parcours: ['#8fe3a4', '⊓', 18], probe: ['#7fe3f2', '✓', 15], lava: ['#ff6a3c', '≈', 17], duell: ['#ffd24a', 'F', 17], zuruf: ['#f29ac0', '☎', 16],
 };
 const klein = (a: Zeichen['art']) => a === 'blatt' || a === 'kappe';
 const W = GRENZE + 22;
@@ -59,7 +59,7 @@ export function Karte({ zeichen, blick, rad, onMarke }: { zeichen: Zeichen[]; bl
     <div className="flex w-full flex-col items-center gap-2">
       <canvas ref={ref} role="img" aria-label="Stadtplan von Weimar" className="aspect-square w-full rounded-2xl" style={{ maxWidth: 'min(100%, 62dvh)' }}
         onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMarke({ x: ((e.clientX - r.left) / r.width) * 2 * W - W, y: 0, z: ((e.clientY - r.top) / r.height) * 2 * W - W }); }} />
-      <p className="text-center text-sm text-white/80">{rad ? '★ Geschichte · T Trial-Sektion · ⌂ Dachlinie · ◎ Rennen · ↻ Show · W Wurst · E Eis · gelbe Punkte: Ventilkappen' : '★ Geschichte · ◎ Rennen · ⤴ Sprungprobe · ↻ Kür · ▲ Aussicht · ! Ereignis · W Wurst · E Eis · K Klamotten'}</p>
+      <p className="text-center text-sm text-white/80">{rad ? '★ Geschichte · T Trial-Sektion · ⌂ Dachlinie · ◎ Rennen · ↻ Show · ✓ Trickprobe · ☎ Tilda ruft · W Wurst · E Eis · gelbe Punkte: Ventilkappen' : '★ Geschichte · ◎ Rennen · ⤴ Sprungprobe · ↻ Kür · ⊓ Parcours · ✓ Trickprobe · ≈ Lava · F Duell F-L-O-H · ▲ Aussicht · ! Ereignis · W Wurst · E Eis · K Klamotten'}</p>
       {hat ? <button type="button" className="text-sm text-white underline" style={{ minHeight: 44 }} onClick={() => onMarke(null)}>Eigene Marke entfernen</button> : <p className="text-center text-sm text-white/70">Tippe auf den Plan, um eine Marke zu setzen.</p>}
     </div>
   );

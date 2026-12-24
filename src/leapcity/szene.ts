@@ -6,10 +6,9 @@ import { SEILE, seilPunkt } from './dinge';
 import { radBauen } from './rad3d';
 import { lack, modell } from './raeder';
 import { KAPPEN } from './radorte';
-import { drohneBauen, katzeBauen, robosBauen } from './figuren3d';
+import { drohneBauen, katzeBauen } from './figuren3d';
 import { Form } from './form3d';
 import { heldBauen, type Zusatz } from './held3d';
-import type { Kampf } from './kampf';
 import type { Koerper } from './koerper';
 import type { Wagen } from './leben';
 import { denkmaelerBauen, lebenBauen, type Auftritt } from './leben3d';
@@ -18,13 +17,13 @@ import { BLAETTER, SEITEN, SPRUNGRINGE, TALER, type Ort, type Sprung } from './o
 import { bodenHoehe, strahl } from './stadt';
 import { stadtBauen } from './stadt3d';
 import type { Outfit } from './kleider';
-import { dampfBauen, fontaenenBauen, laubfallBauen, sammelBauen } from './schmuck3d';
+import { dampfBauen, fontaenenBauen, laubfallBauen, sammelBauen, schneefallBauen } from './schmuck3d';
 import { uniBauen } from './stoffe3d';
 import { TiefenPass } from './tiefe';
 
 export { leuteBestellen } from './leute3d';
 export type Bild = {
-  held: Held; zusatz: Zusatz; kampf: Kampf; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number;
+  held: Held; zusatz: Zusatz; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number; /** Schnee liegt, die Lichter hängen. */ winter: boolean;
   lauf: Lauf | null; /** Der nächste Teil der Geschichte: Wer ihn erzählt, steht schon da. */ naechster: Auftrag | null; ziele: Ort[]; /** Blätter und Seiten, die schon gefunden sind. */ gefunden: ReadonlySet<string>; talerWeg: ReadonlySet<number>;
   gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number; /** Beim Aussuchen der Kappe rückt das Gesicht heran. */ kopf?: boolean } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | null;
 };
@@ -50,7 +49,6 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   denkmaelerBauen(szene, stadt.dingStoff);
   await atem(0.9);
   const leben = lebenBauen(szene, u, stadt.dingStoff);
-  const robos = robosBauen(szene);
   let held = heldBauen(outfit, u);
   szene.add(held.wurzel);
   let rad: ReturnType<typeof radBauen> | null = null;
@@ -143,6 +141,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   // --- Luft: Rauch, Dampf, fallendes Laub, Brunnen ---
   const dampf = dampfBauen(szene, stadt.rauch);
   const laubfall = laubfallBauen(szene);
+  const schneefall = schneefallBauen(szene);
   fontaenenBauen(szene, u);
   // Tauben sitzen in Schwärmen auf den Plätzen und fliegen auf, sobald jemand hineinrennt.
   // Körper, Kopf, Schwanz und zwei Flügel, die im Sitzen anliegen.
@@ -167,6 +166,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   let abstand = 6;
   let roll = 0;
   let ruettel = 0;
+  /** Federn der Kamera: `weite` reißt das Bild beim Absprung kurz auf, `senk` geht bei der Landung in die Knie. */
+  let [weite, senk, senkV] = [0, 0, 0];
   let freude = 0;
   /** Wie nah die Kamera in der Umkleide am Gesicht ist, 0 bis 1. */
   let nahe = 0;
@@ -180,6 +181,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     // Flo lacht, wenn etwas gelingt, in der Umkleide und zwischendurch im Gespräch.
     freude = Math.max(0, freude - dt);
     const zusatz = { ...b.zusatz, lacht: b.menue ? b.uhr % 9 > 3 : b.partner ? b.uhr % 7 < 2.8 : freude > 0 };
+    stadt.jahreszeit(b.winter);
     const { nacht } = licht.stellen(b);
     laterne.intensity = nacht * 14;
     const faktor = Math.min(1, v3 / 45);
@@ -213,6 +215,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     // Etwas über den Kopf hinaus schauen: Die Figur steht im unteren Drittel, der Weg liegt frei.
     blick.copy(zielpunkt).addScaledVector(k1, -8); blick.y += b.menue ? 0.1 : h.modus === 'wand' ? -0.9 : 0.75 * (1 - gespraech);
     if (b.umkleide) { blick.y = h.y + 0.98 + nahe * 0.24; kamera.position.y = h.y + 1.12 + nahe * 0.17; } else if (b.menue) { k0.set(-Math.sin(b.gier), 0, Math.cos(b.gier)); blick.addScaledVector(k0, kamera.aspect > 1 ? -2.2 : 0); blick.y += kamera.aspect > 1 ? 0 : -1.1; }
+    weite *= Math.exp(-3.4 * dt); senkV += (-senk * 170 - senkV * 15) * dt; senk += senkV * dt;
+    if (!o.ruhig && !b.menue) kamera.position.y += Math.max(-0.42, senk);
     ruettel = Math.max(0, ruettel - dt * 3);
     if (ruettel > 0 && !o.ruhig) { kamera.position.y += Math.sin(b.uhr * 61) * ruettel * 0.12; kamera.position.x += Math.cos(b.uhr * 53) * ruettel * 0.08; }
     kamera.up.set(0, 1, 0);
@@ -221,7 +225,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     roll += (quer - roll) * (1 - Math.exp(-3 * dt));
     kamera.rotateZ(roll);
     const hoch = b.umkleide ? 52 : (kamera.aspect < 0.8 ? 68 : 58) * (1 - gespraech) + 50 * gespraech;
-    const fov = hoch + (o.ruhig ? 0 : faktor * faktor * 18);
+    const fov = hoch + (o.ruhig ? 0 : faktor * faktor * 18 + weite);
     kamera.fov += (fov - kamera.fov) * (erst ? 1 : 1 - Math.exp(-4 * dt));
     // Der freie Teil des Bildes liegt nicht in der Mitte: Der Ausschnitt rückt, die Kamera bleibt gerade stehen.
     if (b.umkleide) kamera.setViewOffset(kamera.aspect, 1, (kamera.aspect * (1 - b.umkleide.links)) / 2, (1 - b.umkleide.oben) / 2 - 0.02, kamera.aspect, 1); else if (gespraech) kamera.setViewOffset(kamera.aspect, 1, 0, 0.17 * gespraech, kamera.aspect, 1); else if (kamera.view?.enabled) kamera.clearViewOffset();
@@ -264,7 +268,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       q.p.forEach((t, i) => { t.x += vx * dt; t.y += vy * dt; t.z += vz * dt; const um = (a: number, c: number, w: number) => ((((a - c + w / 2) % w) + w) % w) + c - w / 2; t.set(um(t.x, kamera.position.x, r), um(t.y, kamera.position.y, hoehe), um(t.z, kamera.position.z, r)); p.setXYZ(i * 2, t.x, t.y, t.z); p.setXYZ(i * 2 + 1, t.x + vx * lang, t.y + vy * lang, t.z + vz * lang); });
       p.needsUpdate = true;
     };
-    striche2(regen, 3, -26, 1, 0.03, o.ruhig ? 0 : b.regen * 0.42, 40, 26);
+    striche2(regen, 3, -26, 1, 0.03, o.ruhig || b.winter ? 0 : b.regen * 0.42, 40, 26);
     striche2(wind, 0, 0, 0, 0, 0, 34, 24);
     if (!o.ruhig && v3 > 20 && !b.menue) { const w = Math.min(1, (v3 - 20) / 30); const m = wind.l.material as THREE.LineBasicMaterial; wind.l.visible = true; m.opacity = w * 0.32; const p = wind.l.geometry.attributes['position']!; wind.p.forEach((t, i) => { const um = (a: number, c: number, r: number) => ((((a - c + r / 2) % r) + r) % r) + c - r / 2; t.set(um(t.x, kamera.position.x, 34), um(t.y, kamera.position.y, 24), um(t.z, kamera.position.z, 34)); const nah = Math.hypot(t.x - kamera.position.x, t.y - kamera.position.y, t.z - kamera.position.z) < 4 ? 0 : 0.055; p.setXYZ(i * 2, t.x, t.y, t.z); p.setXYZ(i * 2 + 1, t.x - h.vx * nah, t.y - h.vy * nah, t.z - h.vz * nah); }); p.needsUpdate = true; }
 
@@ -272,7 +276,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     stadt.stellen(kamera.position, h, stufe);
     kamera.getWorldDirection(k0);
     const st = b.lauf?.a.stufen[b.lauf.stufe] ?? null;
-    const auftritte: Auftritt[] = auftritteVon(b.lauf, b.naechster, b.uhr).map((a) => ({ ...a }));
+    const auftritte: Auftritt[] = auftritteVon(b.lauf, b.naechster, b.uhr, b.menue || b.held.rad ? null : b.held).map((a) => ({ ...a }));
     katze.visible = false;
     if (st?.art === 'retten') st.von.forEach((q, i) => {
       if (b.lauf!.erledigt.includes(i)) return;
@@ -282,8 +286,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       else auftritte.push(dran ? { id: 'Dachdecker', nr: i, redet: false, ablauf: 'huckepack', blick: h.blick, ort: { x: h.x - c * 0.26, y: h.y + 0.02, z: h.z - s2 * 0.26 } } : { id: 'Dachdecker', nr: i, redet: false, ablauf: 'winkt', ort: q });
     });
     const voll = (b.regen > 0.5 ? 0.55 : nacht > 0.8 ? 0.65 : 1) * [0.4, 0.6, 0.85, 1][stufe]!;
-    leben.stellen(h, kamera.position, k0, b.wagen, b.uhr, dt, voll, auftritte, b.kampf, b.partner ? [h, b.partner] : b.umkleide ? [h] : []);
-    robos.stellen(b.kampf, b.uhr, dt);
+    leben.stellen(h, kamera.position, k0, b.wagen, b.uhr, dt, voll, auftritte, b.partner ? [h, b.partner] : b.umkleide ? [h] : []);
     sammel.stellen({ blaetter: BLAETTER, seiten: SEITEN, taler: TALER, kappen: h.rad ? KAPPEN : [] }, h, kamera.position, b.uhr, b.gefunden, b.talerWeg, b.menue);
     rollend.forEach((n, i) => { let k = 0; for (const q of b.koerper) if (q.art === sorten[i] && k < 24 && Math.abs(q.x - h.x) < 130 && Math.abs(q.z - h.z) < 130) { obj.position.set(q.x, q.y, q.z); obj.quaternion.setFromAxisAngle(achse.set(0, 1, 0), Math.atan2(q.rz, -q.rx)); const l = Math.hypot(q.rx, q.rz); if (l > 0.01) obj.quaternion.premultiply(dq.setFromAxisAngle(achse.set(q.rz / l, 0, -q.rx / l), q.dreh)); obj.scale.setScalar(1); obj.updateMatrix(); n.setMatrixAt(k++, obj.matrix); } n.count = k; n.instanceMatrix.needsUpdate = true; });
     obj.quaternion.identity();
@@ -305,7 +308,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
 
     // --- Luft ---
     dampf.stellen(kamera.position, b.uhr, u.uHell.value * (1 - nacht * 0.75));
-    laubfall.stellen(kamera.position, b.uhr, o.ruhig || b.menue ? 0 : 1 - b.regen);
+    laubfall.stellen(kamera.position, b.uhr, o.ruhig || b.menue || b.winter ? 0 : 1 - b.regen);
+    schneefall.stellen(kamera.position, b.uhr, !b.winter ? 0 : (0.4 + b.regen * 0.6) * (o.ruhig ? 0.35 : 1), nacht);
     vUhr.value = b.uhr;
     // Gezählt wird nur, was nah genug ist: Weit weg sieht eine Taube niemand, rechnen müsste man sie trotzdem.
     let da = 0;
@@ -351,16 +355,19 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     rad: aufstellen,
     anziehen(a: Outfit) { szene.remove(held.wurzel); held.aufraeumen(); held = heldBauen(a, u); szene.add(held.wurzel); spurFarbe.set(a.sohle); },
     bewegt(was: Ereignis, h: Held, kraft: number) {
+      if (was === 'perfekt' || was === 'feder' || was === 'schwung') weite = 9; else if (was === 'gross' || was === 'wandsprung' || was === 'luftsprung') weite = Math.max(weite, 6);
+      if (was === 'landung' || was === 'punkt' || was === 'kissen' || was === 'rolle' || was === 'hart' || was === 'sauber') senkV -= 0.6 + kraft * 5;
       if (was === 'gross' || was === 'luftsprung' || was === 'wandsprung') streuen(h.x, h.y + 0.1, h.z, 9, '#ffc45a', { v: 3.5, hoch: 1.5, s: 0.05, hell: 2, dauer: 0.4, g: 4 });
       if (was === 'perfekt') streuen(h.x, h.y + 0.3, h.z, 18, '#ffd98a', { v: 6, hoch: 3, s: 0.06, hell: 2.2, dauer: 0.5, g: 5 });
       if (was === 'laub') streuen(h.x, h.y + 0.5, h.z, 34, '#c9852a', { v: 5, hoch: 7, s: 0.1, g: 7, dauer: 1.3 });
       if (was === 'feder') streuen(h.x, h.y + 0.1, h.z, 12, '#f4efe2', { v: 4, hoch: 3, s: 0.07, g: 8 });
       if (was === 'stange' || was === 'schwung') streuen(h.x, h.y + 2, h.z, 8, '#ffd27a', { v: 3, hoch: 1, s: 0.05, hell: 2 });
       if (was === 'gross') streuen(h.x, h.y, h.z, 9, '#b5ada0', { v: 4, hoch: 1.4, s: 0.09, g: 5 });
-      if (was === 'stampfer') { streuen(h.x, h.y + 0.1, h.z, 30, '#b5ada0', { v: 11, hoch: 2.5, s: 0.13, g: 8 }); ruettel = 1; }
       if (was === 'seil') streuen(h.x, h.y + 2.1, h.z, 8, '#ffd27a', { v: 3, hoch: 1, s: 0.05, hell: 2 });
       if (was === 'landung' || was === 'rolle') { streuen(h.x, h.y + 0.1, h.z, 5 + Math.round(kraft * 14), '#a9a196', { v: 2 + kraft * 5, hoch: 1.2, s: 0.09, g: 5 }); if (kraft > 0.55) ruettel = kraft; }
       if (was === 'punkt') streuen(h.x, h.y + 0.08, h.z, 10, '#ffd98a', { v: 3.2, hoch: 1.4, s: 0.05, hell: 1.8, dauer: 0.4, g: 5 });
+      if (was === 'pogo') streuen(h.x - Math.cos(h.blick) * 0.5, h.y + 0.05, h.z - Math.sin(h.blick) * 0.5, 4, '#a9a196', { v: 1.6, hoch: 0.8, s: 0.06, g: 6 });
+      if (was === 'stoppie') streuen(h.x + Math.cos(h.blick) * 0.5, h.y + 0.05, h.z + Math.sin(h.blick) * 0.5, 16, '#d9d4c8', { v: 2.6, hoch: 1.2, s: 0.1, g: 3, dauer: 0.9 });
       if (was === 'fuss') streuen(h.x, h.y + 0.08, h.z, 8, '#a9a196', { v: 2.4, hoch: 1.2, s: 0.08, g: 6 });
       if (was === 'abgang') { streuen(h.x, h.y + 0.2, h.z, 26, '#a9a196', { v: 5, hoch: 2.4, s: 0.13, g: 6, dauer: 1 }); ruettel = 1; }
       if (was === 'stoss') { streuen(h.x + Math.cos(h.blick) * 0.7, h.y + 0.5, h.z + Math.sin(h.blick) * 0.7, 6 + Math.round(kraft * 10), '#ffd27a', { v: 3, hoch: 2, s: 0.05, hell: 1.6, dauer: 0.35 }); ruettel = Math.max(ruettel, kraft * 0.6); }
@@ -368,14 +375,12 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       if (was === 'wand') streuen(h.x, h.y + 1, h.z, 5, '#a9a196', { v: 2, hoch: 1, s: 0.07, g: 6 });
       if (was === 'wasser') streuen(h.x, -1.5, h.z, 26, '#d5eef2', { v: 5, hoch: 8, s: 0.13, g: 16 });
     },
-    funken(x: number, y: number, zz: number, art: 'treffer' | 'zerfall' | 'kern' | 'aua' | 'taler' | 'konfetti') {
-      if (art === 'treffer') { streuen(x, y, zz, 10, '#ffd27a', { v: 7, hoch: 3, s: 0.07, hell: 2, dauer: 0.35 }); ruettel = Math.max(ruettel, 0.3); }
-      if (art === 'zerfall') { streuen(x, y, zz, 16, '#8b9297', { v: 6, hoch: 7, s: 0.17, dauer: 1.3, g: 18 }); streuen(x, y, zz, 10, '#7df3ff', { v: 5, hoch: 5, s: 0.07, hell: 2 }); ruettel = 0.5; }
+    funken(x: number, y: number, zz: number, art: 'kern' | 'aua' | 'taler' | 'konfetti') {
       if (art === 'kern') streuen(x, y, zz, 22, '#ffc45a', { v: 5, hoch: 5, s: 0.09, hell: 2, dauer: 0.9, g: 5 });
       if (art === 'taler') streuen(x, y, zz, 6, '#ffd766', { v: 2.5, hoch: 3, s: 0.05, hell: 2, dauer: 0.5, g: 6 });
       if (art === 'konfetti') for (const f of ['#ff5d4a', '#ffd23f', '#5ac8a8', '#5aa0ff']) streuen(x, y, zz, 12, f, { v: 5, hoch: 9, s: 0.08, hell: 1.2, dauer: 1.6, g: 9 });
       if (art === 'aua') { streuen(x, y, zz, 8, '#ff7a4a', { v: 4, hoch: 3, s: 0.08 }); ruettel = 0.6; }
     },
-    aufraeumen() { leinwand.removeEventListener('webglcontextrestored', wieder); stadt.aufraeumen(); leben.aufraeumen(); robos.aufraeumen(); rad?.aufraeumen(); held.aufraeumen(); licht.aufraeumen(); szene.traverse((q) => { const n = q as THREE.Mesh; if (n.geometry) { n.geometry.dispose(); for (const m of [n.material].flat()) m?.dispose(); } }); nach.aufraeumen(); renderer.dispose(); renderer.forceContextLoss(); },
+    aufraeumen() { leinwand.removeEventListener('webglcontextrestored', wieder); stadt.aufraeumen(); leben.aufraeumen(); rad?.aufraeumen(); held.aufraeumen(); licht.aufraeumen(); szene.traverse((q) => { const n = q as THREE.Mesh; if (n.geometry) { n.geometry.dispose(); for (const m of [n.material].flat()) m?.dispose(); } }); nach.aufraeumen(); renderer.dispose(); renderer.forceContextLoss(); },
   };
 }

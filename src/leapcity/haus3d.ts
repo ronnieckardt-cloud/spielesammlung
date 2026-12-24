@@ -340,7 +340,7 @@ if (gGlas > .01) { vec3 r = reflect(sicht, nw); r.y = abs(r.y); float fr = .05 +
   // Unten spiegelt sich die Häuserzeile gegenüber, erst darüber der Himmel.
   vec3 zeile = mix(vec3(.2,.17,.135), vec3(.34,.29,.23), step(.5, h1(floor(vec2(r.x / max(.05, abs(r.z)) * 2.4, 3.))))) * uHell * (1. - uNacht * .85); vec3 bild = mix(zeile, himmel(r), smoothstep(.3, .42, r.y));
   gLicht += bild * gGlas * (.09 + fr * .75); }`);
-  return mitSonne(m, u);
+  return mitSonne(m, u, 0, 'liegt');
 }
 
 const STUECK = 110;

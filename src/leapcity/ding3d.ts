@@ -38,7 +38,7 @@ if (mk == 4.) gLicht += diffuseColor.rgb * (.06 + 3.4 * uNacht * (1. - uDunkel))
 if (mk == 3. && dot(normalize(vWeltN), vec3(0., 1., 0.)) < 0.) gLicht += diffuseColor.rgb * .22 * (1. - uNacht);`);
   const alt = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => { alt.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <metalnessmap_fragment>', 'float mkm = floor(vMk + .5); float metalnessFactor = mkm == 2. ? .75 : mkm == 6. ? .7 : 0.;'); };
-  return mitSonne(m, u, 3.1);
+  return mitSonne(m, u, 3.1, 'liegt');
 }
 
 /** Ein wachsendes Netz, in das Vorlagen gestempelt werden. Es füllt gleich die Felder, die die Grafikkarte bekommt. */
@@ -203,7 +203,7 @@ export function dingeBauen(stoff: THREE.Material) {
   const fern = new Map<string, Haufen>();
   const nah = new Map<string, Haufen>();
   const h = (m: Map<string, Haufen>, x: number, zz: number) => { const k = `${Math.floor(x / S)},${Math.floor(zz / S)}`; let q = m.get(k); if (!q) m.set(k, (q = new Haufen())); return q; };
-  const WEIT = new Set(['kamin', 'gaube', 'stand', 'schirm', 'saeule', 'sockel', 'markise', 'becken', 'container', 'kissen', 'balken', 'podest']);
+  const WEIT = new Set(['kamin', 'gaube', 'stand', 'schirm', 'saeule', 'sockel', 'markise', 'becken', 'container', 'kissen', 'balken', 'podest', 'block']);
   for (const d of DINGE) { const v = vorlageFuer(d); if (v) h(WEIT.has(d.art) ? fern : nah, d.x, d.z).stempeln(v.g, lageVon(d, d.y0), v.farbe); }
   // Wimpelketten und ihre Pfosten
   for (const s of SEILE) {
@@ -224,6 +224,8 @@ export function dingeBauen(stoff: THREE.Material) {
   }
   // Ausleger und Fahnenmasten
   for (const q of STANGEN) {
+    // Die Recks der Parcours zeichnet `radZierat` samt Pfosten.
+    if (q.reck) continue;
     const m = new THREE.Matrix4().makeRotationY(Math.atan2(-q.az, q.ax)).setPosition(q.x, q.y, q.z);
     h(fern, q.x, q.z).stempeln(vorlage(`stange${q.fahne}${q.ton}${q.lang.toFixed(1)}`, (f) => {
       f.marke = M.metall; f.rolle(0.045, 0.045, q.lang, '#2c3130', [q.lang / 2, 0, 0], [0, 0, T], 8).kugel(0.08, '#d9a13c', [q.lang + 0.04, 0, 0], [1, 1, 1], [0, 0, 0], 8).kasten(0.02, 0, 0, 0.05, 0.5, 0.16, '#2c3130'); f.rein(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 5), '#2c3130', [0.42, -0.36, 0], [0, 0, -0.86]);

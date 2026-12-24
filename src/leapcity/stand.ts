@@ -2,41 +2,44 @@ import { GESCHICHTE } from './auftrag';
 import { ANFANG, type Koennen } from './bewegung';
 import { GARDEROBE_NEU, KLEIDER, outfitAus, type Garderobe, type Gewinn, type Outfit, type Platz, type Stueck } from './kleider';
 import { AUSSICHTEN, BLAETTER, KUEREN, RENNEN, SEITEN, SPRUENGE } from './orte';
+import { HEUTE_LEER, type Heute } from './heute';
+import { PARCOURS } from './parkour';
+import { LAVA, PROBEN, RADPROBEN, RIVALEN, ZURUFE } from './proben';
 import type { RadWerte } from './rad';
 import { RADGESCHICHTE } from './radgeschichte';
 import { KAPPEN, LINIEN, RADRENNEN, RADSHOWS, SEKTIONEN } from './radorte';
 import { HELME, LACKE, RAEDER, helm, modell, type Radmodell } from './raeder';
 
 /** Spielstand, Stufen, Fähigkeiten, Taler — rein. Alles Gespeicherte geht durch `standBereinigen`. */
-export type FaehigkeitId = 'luft' | 'kraft' | 'sprung' | 'leben' | 'wand' | 'stampf' | 'tempo' | 'dreifach' | 'heilen';
+export type FaehigkeitId = 'luft' | 'ueber' | 'sprung' | 'rolle' | 'wand' | 'zug' | 'tempo' | 'dreifach' | 'fluss';
 export const FAEHIGKEITEN: readonly { id: FaehigkeitId; name: string; text: string; ab: number }[] = [
   { id: 'sprung', name: 'Stärkere Federn', text: 'Alle Sprünge gehen höher und weiter', ab: 2 },
   { id: 'luft', name: 'Wendig', text: 'Mehr Kontrolle in der Luft', ab: 2 },
-  { id: 'kraft', name: 'Fester Tritt', text: 'Jeder Treffer zählt ein Drittel mehr', ab: 3 },
-  { id: 'wand', name: 'Griffige Sohlen', text: 'Wände läufst du ein Drittel schneller hoch', ab: 3 },
-  { id: 'leben', name: 'Dicke Jacke', text: 'Vierzig Lebenspunkte mehr', ab: 4 },
-  { id: 'stampf', name: 'Erdbeben', text: 'Der Stampfer trifft viel weiter', ab: 4 },
+  { id: 'ueber', name: 'Fliegende Hände', text: 'Jede Überwindung im Stil macht dich noch schneller', ab: 3 },
+  { id: 'wand', name: 'Griffige Sohlen', text: 'Du kletterst ein Drittel schneller', ab: 3 },
+  { id: 'rolle', name: 'Katzenpfoten', text: 'Für ROLLE hast du viel mehr Zeit', ab: 4 },
+  { id: 'zug', name: 'Starke Arme', text: 'An der Kante bist du doppelt so schnell oben', ab: 4 },
   { id: 'tempo', name: 'Schnelle Beine', text: 'Du läufst schneller', ab: 5 },
   { id: 'dreifach', name: 'Dreifachsprung', text: 'Noch ein Sprung in der Luft', ab: 6 },
-  { id: 'heilen', name: 'Zweite Luft', text: 'Du erholst dich doppelt so schnell', ab: 7 },
+  { id: 'fluss', name: 'Zweite Luft', text: 'Dein Schwung hält doppelt so lange', ab: 7 },
 ];
 /** Alles, was zum Trial-Rad gehört. `faehrt`: Beim letzten Mal war Flo mit dem Rad unterwegs. */
-export type Radstand = { faehrt: boolean; kapitel: number; sektionen: Record<string, number>; linien: Record<string, number>; rennen: Record<string, number>; shows: Record<string, number>; kappen: string[]; show: number; besitz: string[]; modell: string; lack: string; helm: string };
-export const RADSTAND_NEU: Radstand = { faehrt: false, kapitel: 0, sektionen: {}, linien: {}, rennen: {}, shows: {}, kappen: [], show: 0, besitz: [], modell: 'twenty', lack: 'nacht', helm: 'schwarz' };
-/** Drei Stufen, jederzeit umschaltbar. Schwer bringt mehr Taler, dafür trifft jeder Roboter härter und kein Ring zeigt die Landung. */
+export type Radstand = { faehrt: boolean; kapitel: number; sektionen: Record<string, number>; linien: Record<string, number>; rennen: Record<string, number>; shows: Record<string, number>; proben: string[]; zurufe: Record<string, number>; kappen: string[]; show: number; besitz: string[]; modell: string; lack: string; helm: string };
+export const RADSTAND_NEU: Radstand = { faehrt: false, kapitel: 0, sektionen: {}, linien: {}, rennen: {}, shows: {}, proben: [], zurufe: {}, kappen: [], show: 0, besitz: [], modell: 'twenty', lack: 'nacht', helm: 'schwarz' };
+/** Drei Stufen, jederzeit umschaltbar. Schwer bringt mehr Taler, dafür ist die Uhr knapp und kein Ring zeigt die Landung. */
 export type Schwere = 0 | 1 | 2;
-export const SCHWEREN: readonly { name: string; text: string; schaden: number; zeit: number; taler: number; ring: boolean }[] = [
-  { name: 'Leicht', text: 'Mehr Zeit, schwache Roboter, Landering an', schaden: 0.6, zeit: 1.4, taler: 1, ring: true },
-  { name: 'Mittel', text: 'So ist es gedacht. Ein Viertel mehr Taler', schaden: 1, zeit: 1, taler: 1.25, ring: true },
-  { name: 'Schwer', text: 'Knappe Uhr, harte Roboter, kein Landering. Über die Hälfte mehr Taler', schaden: 1.5, zeit: 0.82, taler: 1.6, ring: false },
+export const SCHWEREN: readonly { name: string; text: string; zeit: number; taler: number; ring: boolean }[] = [
+  { name: 'Leicht', text: 'Mehr Zeit, Landering an, und Flo rollt von selbst ab', zeit: 1.4, taler: 1, ring: true },
+  { name: 'Mittel', text: 'So ist es gedacht. Ein Viertel mehr Taler', zeit: 1, taler: 1.25, ring: true },
+  { name: 'Schwer', text: 'Knappe Uhr, kein Landering. Über die Hälfte mehr Taler', zeit: 0.82, taler: 1.6, ring: false },
 ];
 export type Stand = {
-  begonnen: boolean; geschichte: number; xp: number; taler: number; schwer: Schwere; blaetter: string[]; seiten: string[]; aussichten: string[]; rennen: Record<string, number>; spruenge: Record<string, number>; kueren: Record<string, number>; /** Beste einzelne Kür. */ kuer: number; ereignisse: number; gegessen: number;
+  begonnen: boolean; geschichte: number; xp: number; taler: number; schwer: Schwere; blaetter: string[]; seiten: string[]; aussichten: string[]; rennen: Record<string, number>; spruenge: Record<string, number>; kueren: Record<string, number>; proben: string[]; lava: Record<string, number>; /** Medaillen auf den sechs Parcours. */ parcours: Record<string, number>; /** Gewonnene F-L-O-H-Duelle. */ duelle: string[]; heute: Heute; /** Beste einzelne Kür. */ kuer: number; ereignisse: number; gegessen: number;
   faehig: FaehigkeitId[]; besitz: string[]; an: Garderobe; /** Seit Flos neuem Aussehen 2: Sonst käme die alte Ausstattung nie wieder in Frage. */ look: 2; zeit: number; musik: number; effekte: number; blick: number; rad: Radstand;
 };
 /** Flos Ausstattung aus der ersten Fassung. */
 const ERSTE: Garderobe = { oben: 'o-tee', hose: 'h-weit', schuh: 's-weiss', kopf: 'k-cap', ruck: 'r-ohne' };
-export const STAND_NEU: Stand = { look: 2, begonnen: false, geschichte: 0, xp: 0, taler: 0, schwer: 1, blaetter: [], seiten: [], aussichten: [], rennen: {}, spruenge: {}, kueren: {}, kuer: 0, ereignisse: 0, gegessen: 0, faehig: [], besitz: [], an: GARDEROBE_NEU, zeit: 0.32, musik: 0.6, effekte: 0.8, blick: 1, rad: RADSTAND_NEU };
+export const STAND_NEU: Stand = { look: 2, begonnen: false, geschichte: 0, xp: 0, taler: 0, schwer: 1, blaetter: [], seiten: [], aussichten: [], rennen: {}, spruenge: {}, kueren: {}, proben: [], lava: {}, parcours: {}, duelle: [], heute: HEUTE_LEER, kuer: 0, ereignisse: 0, gegessen: 0, faehig: [], besitz: [], an: GARDEROBE_NEU, zeit: 0.32, musik: 0.6, effekte: 0.8, blick: 1, rad: RADSTAND_NEU };
 
 // --- Was man sich verdienen kann ---
 const zaehle = (r: Record<string, number>, ab: number) => Object.values(r).filter((n) => n >= ab).length;
@@ -44,6 +47,8 @@ export const GEWINNE: Record<Gewinn, { text: string; frei: (s: Stand) => boolean
   kapitel2: { text: 'Schaffe „Erst mal eine Bratwurst“', frei: (s) => s.geschichte >= 2 }, kapitel5: { text: 'Schaffe „Höhenangst am Schloss“', frei: (s) => s.geschichte >= 6 }, ende: { text: 'Beende die Geschichte', frei: (s) => s.geschichte >= GESCHICHTE.length },
   blatt15: { text: 'Finde 15 Ginkgoblätter', frei: (s) => s.blaetter.length >= 15 }, blatt30: { text: 'Finde 30 Ginkgoblätter', frei: (s) => s.blaetter.length >= 30 }, blatt50: { text: 'Finde alle 50 Ginkgoblätter', frei: (s) => s.blaetter.length >= BLAETTER.length },
   seiten: { text: 'Finde alle 8 Seiten', frei: (s) => s.seiten.length >= SEITEN.length }, sprung8: { text: 'Schaffe 8 Sprungproben', frei: (s) => zaehle(s.spruenge, 1) >= 8 }, sprungGold: { text: 'Drei Sterne bei 5 Sprungproben', frei: (s) => zaehle(s.spruenge, 3) >= 5 },
+  parcoursGold: { text: 'Hol Gold auf 4 Parcours', frei: (s) => zaehle(s.parcours, 3) >= 4 },
+  flohAlle: { text: 'Gewinne alle 4 F-L-O-H-Duelle', frei: (s) => s.duelle.length >= RIVALEN.length }, probenAlle: { text: 'Schaffe alle 12 Trickproben', frei: (s) => s.proben.length >= PROBEN.length }, lava8: { text: 'Lauf alle 8 Lavawege', frei: (s) => Object.keys(s.lava).length >= LAVA.length },
   kuer4: { text: 'Drei Sterne bei 4 Küren', frei: (s) => zaehle(s.kueren, 3) >= 4 },
   rennGold: { text: 'Hol Gold in 3 Rennen', frei: (s) => zaehle(s.rennen, 3) >= 3 }, aussicht: { text: 'Besuche alle 6 Aussichten', frei: (s) => s.aussichten.length >= AUSSICHTEN.length },
 };
@@ -79,16 +84,16 @@ export const lernbar = (s: Stand, id: FaehigkeitId) => !s.faehig.includes(id) &&
 /** Eine Bratwurst macht schnell, ein Eis macht leicht. Beides hält eine Weile vor. */
 export type Bissen = { art: 'wurst' | 'eis'; rest: number };
 export const BISSEN_LANG = 60;
-export const koennen = (s: Stand, b: Bissen | null = null): Koennen => ({ ...ANFANG, sprung: (s.faehig.includes('sprung') ? 1.28 : 1) * (b?.art === 'eis' ? 1.2 : 1), luft: (s.faehig.includes('luft') ? 1.5 : 1) * (b?.art === 'eis' ? 1.2 : 1), luftspruenge: s.faehig.includes('dreifach') ? 2 : 1, wand: s.faehig.includes('wand') ? 1.33 : 1, tempo: (s.faehig.includes('tempo') ? 1.2 : 1) * (b?.art === 'wurst' ? 1.15 : 1) });
-export const lebenMax = (s: Stand) => (s.faehig.includes('leben') ? 140 : 100);
+export const koennen = (s: Stand, b: Bissen | null = null): Koennen => ({ ...ANFANG, sprung: (s.faehig.includes('sprung') ? 1.28 : 1) * (b?.art === 'eis' ? 1.2 : 1), luft: (s.faehig.includes('luft') ? 1.5 : 1) * (b?.art === 'eis' ? 1.2 : 1), luftspruenge: s.faehig.includes('dreifach') ? 2 : 1, wand: s.faehig.includes('wand') ? 1.33 : 1, tempo: (s.faehig.includes('tempo') ? 1.2 : 1) * (b?.art === 'wurst' ? 1.15 : 1), stil: s.faehig.includes('ueber') ? 1.14 : 1, rolle: s.faehig.includes('rolle') ? 1.7 : 1, zug: s.faehig.includes('zug') ? 1.9 : 1, fluss: s.faehig.includes('fluss') ? 2 : 1 });
 /** 3 = Gold, 2 = Silber, 1 = Bronze. */
 export const medaille = (gold: number, zeit: number) => (zeit <= gold ? 3 : zeit <= gold * 1.3 ? 2 : 1);
 
 function radBereinigen(roh: unknown, zahl: (n: unknown, bis: number, sonst: number) => number, liste: (l: unknown, e: readonly string[]) => string[], wertung: (o: unknown, ids: readonly string[]) => Record<string, number>): Radstand {
   const q = (typeof roh === 'object' && roh ? roh : {}) as Partial<Record<keyof Radstand, unknown>>;
   const alleTeile = [...RAEDER.map((w) => ({ art: 'rad', w })), ...LACKE.map((w) => ({ art: 'lack', w })), ...HELME.map((w) => ({ art: 'helm', w }))];
-  return { faehrt: q.faehrt === true, kapitel: Math.floor(zahl(q.kapitel, RADGESCHICHTE.length, 0)), sektionen: wertung(q.sektionen, SEKTIONEN.map((w) => w.id)), linien: wertung(q.linien, LINIEN.map((w) => w.id)), rennen: wertung(q.rennen, RADRENNEN.map((w) => w.id)), shows: wertung(q.shows, RADSHOWS.map((w) => w.id)), kappen: liste(q.kappen, KAPPEN.map((w) => w.id)), show: Math.floor(zahl(q.show, 1e6, 0)), besitz: liste(q.besitz, alleTeile.filter((w) => (w.w as { preis?: number }).preis).map((w) => `${w.art}-${w.w.id}`)), modell: 'twenty', lack: 'nacht', helm: 'schwarz' };
+  return { faehrt: q.faehrt === true, kapitel: Math.floor(zahl(q.kapitel, RADGESCHICHTE.length, 0)), sektionen: wertung(q.sektionen, SEKTIONEN.map((w) => w.id)), linien: wertung(q.linien, LINIEN.map((w) => w.id)), rennen: wertung(q.rennen, RADRENNEN.map((w) => w.id)), shows: wertung(q.shows, RADSHOWS.map((w) => w.id)), proben: liste(q.proben, RADPROBEN.map((w) => w.id)), zurufe: wertung(q.zurufe, ZURUFE.map((w) => w.id)), kappen: liste(q.kappen, KAPPEN.map((w) => w.id)), show: Math.floor(zahl(q.show, 1e6, 0)), besitz: liste(q.besitz, alleTeile.filter((w) => (w.w as { preis?: number }).preis).map((w) => `${w.art}-${w.w.id}`)), modell: 'twenty', lack: 'nacht', helm: 'schwarz' };
 }
+const heuteLesen = (o: unknown): Heute => { const q = o as Partial<Heute> | undefined; return typeof q?.tag === 'string' && /^\d{4}-\d\d-\d\d$/.test(q.tag) && Array.isArray(q.zahlen) && q.zahlen.length === 3 && q.zahlen.every((n) => typeof n === 'number' && n >= 0 && n < 1e6) ? { tag: q.tag, zahlen: [...q.zahlen] as Heute['zahlen'] } : HEUTE_LEER; };
 export function standBereinigen(roh: unknown): Stand {
   const q = (typeof roh === 'object' && roh ? roh : {}) as Partial<Record<keyof Stand, unknown>>;
   const zahl = (n: unknown, bis: number, sonst: number) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(bis, n)) : sonst);
@@ -96,7 +101,7 @@ export function standBereinigen(roh: unknown): Stand {
   const wertung = (o: unknown, ids: readonly string[]) => Object.fromEntries(ids.flatMap((id) => { const n = (o as Record<string, unknown> | undefined)?.[id]; return typeof n === 'number' && n >= 1 && n <= 3 ? [[id, Math.floor(n)]] : []; }));
   const s: Stand = {
     look: 2, begonnen: q.begonnen === true, geschichte: Math.floor(zahl(q.geschichte, GESCHICHTE.length, 0)), xp: Math.floor(zahl(q.xp, 1e6, 0)), taler: Math.floor(zahl(q.taler, 1e6, 0)), schwer: Math.round(zahl(q.schwer, 2, 1)) as Schwere,
-    blaetter: liste(q.blaetter, BLAETTER.map((k) => k.id)), seiten: liste(q.seiten, SEITEN.map((k) => k.id)), aussichten: liste(q.aussichten, AUSSICHTEN.map((k) => k.id)), rennen: wertung(q.rennen, RENNEN.map((r) => r.id)), spruenge: wertung(q.spruenge, SPRUENGE.map((r) => r.id)), kueren: wertung(q.kueren, KUEREN.map((r) => r.id)), kuer: Math.floor(zahl(q.kuer, 1e6, 0)),
+    blaetter: liste(q.blaetter, BLAETTER.map((k) => k.id)), seiten: liste(q.seiten, SEITEN.map((k) => k.id)), aussichten: liste(q.aussichten, AUSSICHTEN.map((k) => k.id)), rennen: wertung(q.rennen, RENNEN.map((r) => r.id)), spruenge: wertung(q.spruenge, SPRUENGE.map((r) => r.id)), kueren: wertung(q.kueren, KUEREN.map((r) => r.id)), proben: liste(q.proben, PROBEN.map((r) => r.id)), lava: wertung(q.lava, LAVA.map((r) => r.id)), parcours: wertung(q.parcours, PARCOURS.map((w) => w.id)), duelle: liste(q.duelle, RIVALEN.map((r) => r.id)), heute: heuteLesen(q.heute), kuer: Math.floor(zahl(q.kuer, 1e6, 0)),
     ereignisse: Math.floor(zahl(q.ereignisse, 1e6, 0)), gegessen: Math.floor(zahl(q.gegessen, 1e6, 0)), faehig: liste(q.faehig, FAEHIGKEITEN.map((f) => f.id)) as FaehigkeitId[], besitz: liste(q.besitz, KLEIDER.filter((k) => k.preis).map((k) => k.id)), an: { ...GARDEROBE_NEU },
     zeit: zahl(q.zeit, 1, STAND_NEU.zeit), musik: zahl(q.musik, 1, STAND_NEU.musik), effekte: zahl(q.effekte, 1, STAND_NEU.effekte), blick: zahl(q.blick, 2, 1), rad: radBereinigen(q.rad, zahl, liste, wertung),
   };

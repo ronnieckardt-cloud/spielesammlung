@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Ding } from './dinge';
 import { Form, ton } from './form3d';
+import { HALB, PARCOURSBAU, bahnOrt } from './parkour';
 import { LINIENBAU, SEKTIONSBAU, aufzug, linienhaus } from './radbau';
 import { dachHoehe, grund } from './stadt';
 
@@ -39,6 +40,20 @@ export function radDing(d: Ding, M: Marken & { einzel: number }): { name: string
   const [b, t, h] = [d.b, d.t, d.y1 - d.y0];
   const farbe = FARBEN[d.ton % 5]!;
   switch (d.art) {
+    case 'pfosten': return null;
+    // Parcours: Beton mit bemalten Kanten. Die Farbe folgt der Höhe, die Form sagt, was zu tun ist: Kante heißt hinüber, Ring heißt landen.
+    case 'block': { const hoch = h - 0.4; const f1 = d.ton ? '#e0b32d' : hoch < 0.9 ? '#3f9d6a' : hoch < 1.7 ? '#e2622b' : '#2b7f97'; return { name: `pblock${b}${t}${h.toFixed(2)}${d.ton}`, bau: (f, z) => {
+      f.marke = M.stein; f.kasten(0, (h - 0.03) / 2, 0, b - 0.05, h - 0.03, t - 0.05, '#c4beb1');
+      // Schalungsfugen und Ankerlöcher wie bei echtem Sichtbeton
+      f.marke = M.matt; const n = Math.max(2, Math.round(b / 1.5)); for (const s of [-1, 1]) { for (let i = 1; i < n; i++) f.kasten(-b / 2 + (i * b) / n, h / 2 + 0.1, s * (t / 2 - 0.022), 0.014, h - 0.3, 0.004, '#8e8a80'); if (hoch > 0.9) for (let i = 0; i < n; i++) for (const y of [0.28, 0.72]) f.rolle(0.022, 0.022, 0.006, '#6f6b62', [-b / 2 + ((i + 0.5) * b) / n, 0.4 + hoch * y, s * (t / 2 - 0.021)], [T, 0, 0], 8); }
+      f.marke = M.lack;
+      for (const s of [-1, 1]) f.kasten(0, h - 0.075, s * (t / 2 - 0.012), b, 0.15, 0.03, f1).kasten(s * (b / 2 - 0.012), h - 0.075, 0, 0.03, 0.15, t, f1);
+      // Schräge Streifen, aufgesprüht
+      if (!d.ton && hoch > 0.6) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) f.rein(new THREE.BoxGeometry(0.14 - i * 0.03, Math.min(1.5, hoch) * 0.62, 0.005), i === 1 ? '#f4f0e4' : f1, [s * (b * 0.3 - i * 0.3), 0.4 + Math.min(1.5, hoch) * 0.42, s * (t / 2 - 0.021)], [0, 0, -0.42]);
+      f.marke = M.stoff; f.kasten(0, h - 0.012, 0, b - 0.03, 0.024, t - 0.03, d.ton ? '#33383c' : '#5d6163');
+      if (d.ton) { f.marke = M.lack; const e = Math.min(b, t) * 0.3; f.rein(new THREE.RingGeometry(e - 0.07, e, 36).rotateX(-T), '#f4f0e4', [0, h + 0.003, 0]).rein(new THREE.CircleGeometry(0.09, 18).rotateX(-T), '#f4f0e4', [0, h + 0.003, 0]); for (const s of [-1, 1]) f.kasten(0, h + 0.001, s * (t / 2 - 0.1), b - 0.2, 0.006, 0.05, f1); }
+      void z;
+    } }; }
     case 'palette': return { name: `palette${h.toFixed(2)}${t}${d.ton}`, bau: (f, z) => { const n = Math.max(1, Math.round(h / 0.15)); for (let i = 0; i < n; i++) eine(f, M, (i * h) / n, b, t, z); } };
     case 'kiste': if (d.haus !== -2) return null; return { name: `kistenturm${h}${d.ton % 2}`, bau: (f, z) => { const n = Math.max(1, Math.round(h)); for (let k = 0; k < n; k++) { const [y0, e] = [(k * h) / n, h / n]; const v = 1 - k * 0.012; f.marke = M.holz; f.kasten(0, y0 + e / 2, 0, b - 0.1, e - 0.06, t - 0.1, '#6e4a2b'); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const y = y0 + 0.1 + i * ((e - 0.2) / 4); f.kasten(0, y, s * (t / 2 - 0.03), b * v, 0.17, 0.035, BRETT[Math.floor(z() * 4)]!).kasten(s * (b / 2 - 0.03), y, 0, 0.035, 0.17, t * v, BRETT[Math.floor(z() * 4)]!); } for (let i = 0; i < 5; i++) f.kasten(-b / 2 + 0.11 + i * 0.22, y0 + e - 0.02, 0, 0.2, 0.04, t, BRETT[Math.floor(z() * 4)]!); f.marke = M.metall; for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.kasten(sx * (b / 2 - 0.05), y0 + e / 2, sz * (t / 2 + 0.004), 0.12, e - 0.02, 0.012, '#6b7176'); } } };
     case 'mauer': if (d.haus !== -2) return null; return { name: `trialmauer${b}${h}`, bau: (f, z) => { f.marke = M.stein; const [nx, ny] = [Math.round(b / 0.5), Math.max(1, Math.round(h / 0.28))]; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const w = b / nx; f.rein(new THREE.BoxGeometry(w * 0.97, (h / ny) * 0.96, t * (0.88 + z() * 0.12)), ton('#a99b83', 0.8 + z() * 0.35), [-b / 2 + (i + 0.5 + (j % 2 && i < nx - 1 ? 0.25 : 0)) * w, ((j + 0.5) * h) / ny, 0], [0, (z() - 0.5) * 0.04, 0]); } f.marke = M.gruen; for (let i = 0; i < 4; i++) f.rein(new THREE.IcosahedronGeometry(0.16 + z() * 0.1, 1), '#4f7434', [(z() - 0.5) * b, h * 0.5 * z(), (z() < 0.5 ? -1 : 1) * t * 0.5], [0, 0, 0], [1.3, 1, 0.5]); } };
@@ -113,6 +128,23 @@ export function radZierat(M: Marken & { licht: number }, stempeln: (x: number, z
     f.marke = M.lack; f.rein(new THREE.CircleGeometry(0.2, 18), '#f7f1e2', [x + 0.33, 2.5, q + 0.02]).rein(new THREE.CircleGeometry(0.2, 18), '#f7f1e2', [x + 0.33, 2.5, q - 0.006], [0, Math.PI, 0]).rein(new THREE.TorusGeometry(0.11, 0.022, 5, 18), '#1f2327', [x + 0.33, 2.5, q + 0.006]);
   };
   SEKTIONSBAU.forEach((s, i) => { const [c, q] = [Math.cos(s.w), Math.sin(s.w)]; const [x, z] = [s.x + s.start[0] * c - s.start[1] * q, s.z + s.start[0] * q + s.start[1] * c]; const f = new Form(); fahne(f, -0.4, 1.35, FARBEN[i % 5]!); fahne(f, -0.4, -1.35, FARBEN[i % 5]!); f.marke = M.lack; f.kasten(0.7, 0.012, 0, 0.12, 0.012, 2.5, '#f4f1e6'); stempeln(x, z, f, lage(x, grund(x, z), z, s.w)); });
+  PARCOURSBAU.forEach((p) => {
+    for (const [u, start] of [[-HALB, true], [HALB, false]] as const) {
+      const o = bahnOrt(p, u); const f = new Form(); const farbe = ['#3f9d6a', '#3f9d6a', '#e0b32d', '#d9472f'][p.schwer]!;
+      f.marke = M.lack; for (let i = 0; i < 16; i++) for (let k = 0; k < (start ? 2 : 1); k++) f.kasten(-0.14 + k * 0.28, 0.012, -2.25 + i * 0.3, 0.28, 0.014, 0.3, (i + k) % 2 ? '#1f2327' : '#f4f1e6');
+      if (start) { fahne(f, -0.4, 2.75, farbe); fahne(f, -0.4, -2.75, farbe); } else fahne(f, 0.3, 2.75, farbe);
+      stempeln(o.x, o.z, f, lage(o.x, o.y, o.z, p.w));
+    }
+    // Recks: zwei Pfosten, eine Stange mit Griffbandagen, darunter eine Matte
+    for (const q of p.teile) if (q.art === 'reck') {
+      const o = bahnOrt(p, q.u); const f = new Form();
+      f.marke = M.metall; for (const s of [-1, 1]) { f.rolle(0.045, 0.05, q.h + 0.12, '#c9ced1', [0, (q.h + 0.12) / 2, s * 1.65], [0, 0, 0], 10).rolle(0.13, 0.16, 0.05, '#6f767b', [0, 0.025, s * 1.65], [0, 0, 0], 12).kugel(0.055, '#e2622b', [0, q.h + 0.13, s * 1.65], [1, 1, 1], [0, 0, 0], 10); f.rein(new THREE.CylinderGeometry(0.022, 0.022, 1.15, 7), '#c9ced1', [0.36, 0.42, s * 1.65], [0, 0, 0.72]).rein(new THREE.CylinderGeometry(0.022, 0.022, 1.15, 7), '#c9ced1', [-0.36, 0.42, s * 1.65], [0, 0, -0.72]); }
+      f.rolle(0.026, 0.026, 3.3, '#dfe3e5', [0, q.h, 0], [T, 0, 0], 10);
+      f.marke = M.stoff; for (const s of [-0.55, 0.55]) f.rolle(0.036, 0.036, 0.42, '#ffc24a', [0, q.h, s], [T, 0, 0], 9);
+      f.kasten(0, 0.035, 0, 3.6, 0.07, 2.9, '#2b5f86').kasten(0, 0.072, 0, 3.4, 0.004, 0.07, '#e9e4d6');
+      stempeln(o.x, o.z, f, lage(o.x, o.y, o.z, p.w));
+    }
+  });
   LINIENBAU.forEach((l) => {
     const a = aufzug(l); const f = new Form(); const hoch = a.oben.y - a.unten.y + 2.2;
     f.marke = M.metall;

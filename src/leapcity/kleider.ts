@@ -12,7 +12,7 @@ export type Muster = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 /** 0 Jeans, 1 Stoff, 2 Cargo, 3 Rad, 4 Downhill, 5 Karo. */
 export type Stoffart = 0 | 1 | 2 | 3 | 4 | 5;
 type Basis = { id: string; name: string; /** Taler; 0 = von Anfang an da. */ preis?: number; /** Zu gewinnen statt zu kaufen. */ fuer?: Gewinn; c1: string; c2: string };
-export type Gewinn = 'kapitel2' | 'kapitel5' | 'ende' | 'blatt15' | 'blatt30' | 'blatt50' | 'seiten' | 'sprung8' | 'sprungGold' | 'rennGold' | 'aussicht' | 'kuer4';
+export type Gewinn = 'kapitel2' | 'kapitel5' | 'ende' | 'blatt15' | 'blatt30' | 'blatt50' | 'seiten' | 'sprung8' | 'sprungGold' | 'rennGold' | 'aussicht' | 'kuer4' | 'parcoursGold' | 'flohAlle' | 'probenAlle' | 'lava8';
 export type Stueck = Basis & ({ platz: 'oben'; schnitt: Schnitt; druck: Druck; muster: Muster } | { platz: 'hose'; schnitt: Hosenschnitt; stoff: Stoffart } | { platz: 'schuh'; hoch: boolean } | { platz: 'kopf'; schnitt: Kopfart } | { platz: 'ruck' });
 
 const oben = (id: string, name: string, schnitt: Schnitt, c1: string, c2: string, druck: Druck, muster: Muster, wie: number | Gewinn): Stueck => ({ platz: 'oben', id, name, schnitt, c1, c2, druck, muster, ...(typeof wie === 'number' ? { preis: wie } : { fuer: wie }) });
@@ -46,6 +46,8 @@ export const KLEIDER: readonly Stueck[] = [
   oben('o-gold', 'Goldblatt-Jacke', 'jacke', '#c9973a', '#2b2520', 'ginkgo', 5, 'blatt50'),
   oben('o-flieger', 'Shirt Freiflug', 'shirt', '#f28c38', '#ffffff', 'stern', 2, 'sprung8'),
   oben('o-kuer', 'Kürmeister', 'longsleeve', '#f3efe6', '#7a3fd0', 'blitz', 3, 'kuer4'),
+  oben('o-floh', 'Hoodie F-L-O-H', 'hoodie', '#efe9dc', '#d9472f', 'flo', 5, 'flohAlle'),
+  oben('o-lava', 'Shirt Lava', 'shirt', '#1c1516', '#ff6a1f', 'flamme', 2, 'lava8'),
   oben('o-stern', 'Sternennacht', 'hoodie', '#1a2350', '#f7edb8', 'stern', 2, 'ende'),
   hose('h-bermuda', 'Weite Jeansshorts', 'kurz', '#35557f', '#dcc48e', 0, 0),
   hose('h-denim', 'Jeansshorts dunkel', 'kurz', '#3b3d43', '#c9b48a', 0, 0),
@@ -57,6 +59,7 @@ export const KLEIDER: readonly Stueck[] = [
   hose('h-eng', 'Enge Jeans', 'eng', '#1f2228', '#7c808a', 0, 90),
   hose('h-tights', 'Lauftights', 'eng', '#20242c', '#ff5fa8', 3, 110),
   hose('h-karo', 'Karo-Shorts', 'kurz', '#b5483a', '#f0e6d2', 5, 80),
+  hose('h-traceur', 'Jogger Traceur', 'weit', '#1b1d22', '#3f9d6a', 1, 'parcoursGold'),
   hose('h-rad', 'Radhose', 'radhose', '#17191e', '#e8412f', 3, 130),
   hose('h-dh', 'Downhill-Hose', 'downhill', '#2a2d34', '#ff6a1f', 4, 210),
   hose('h-dhneon', 'Downhill-Hose Neon', 'downhill', '#1a1d22', '#c9f53a', 4, 'sprungGold'),
@@ -67,6 +70,7 @@ export const KLEIDER: readonly Stueck[] = [
   schuh('s-high', 'High Top Creme', '#efe4cd', '#c98a3a', true, 150),
   schuh('s-neon', 'Neonläufer', '#2b2f38', '#c9f53a', false, 180),
   schuh('s-dh', 'Trail-Schuh', '#5a5148', '#ff8a2a', true, 160),
+  schuh('s-probe', 'High Top Meister', '#1d1f24', '#7fe3f2', true, 'probenAlle'),
   schuh('s-gold', 'Goldsohle', '#f7f2e4', '#e0a92e', true, 'aussicht'),
   kopf('k-capbraun', 'Basecap braun', 'kappe', '#3a2a21', '#f4f2ec', 0),
   kopf('k-cap', 'Basecap schwarz', 'kappe', '#1c1e23', '#f1efe9', 0),
