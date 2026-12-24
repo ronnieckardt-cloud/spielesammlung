@@ -2344,3 +2344,7 @@ html.eigenstaendig body {
 }
 .band-schaut-zu .band-wippt { animation: none; }
 .ruhig .band-wippt { animation: none; }
+
+/* Untertitel im Vorspann von LEAP CITY: kommen kurz von unten herein. */
+@keyframes vorspann-text { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.vorspann-text { animation: vorspann-text 0.45s var(--kurve-raus, ease-out) both; }

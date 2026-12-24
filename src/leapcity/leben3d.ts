@@ -15,7 +15,7 @@ const ABLAUF: Record<Haltung, AblaufName> = { geht: 'geht', steht: 'steht', rede
 const BERUF: Partial<Record<PersonId, AblaufName>> = { Rosi: 'grillt', Liszt: 'spielt', Elli: 'steht', Mika: 'handy', 'Anna Amalia': 'steht' };
 type Ort = { x: number; y: number; z: number };
 /** Wer gerade eine Szene spielt: steht dort, wo die Geschichte ihn braucht. */
-export type Auftritt = { id: string; ort: Ort; redet: boolean; nr?: number; ablauf?: AblaufName; blick?: number; /** Dreht die ganze Figur um die Hüfte. */ dreh?: { um: 'x' | 'y' | 'schraeg'; w: number } };
+export type Auftritt = { id: string; ort: Ort; redet: boolean; nr?: number; ablauf?: AblaufName; blick?: number; /** Fester Stand im Ablauf statt laufender Uhr: für einen einzelnen Schlag. */ bild?: number; tempo?: number; /** Dreht die ganze Figur um die Hüfte. */ dreh?: { um: 'x' | 'y' | 'schraeg'; w: number } };
 
 export function lebenBauen(szene: THREE.Scene, u: Uni, dingStoff: THREE.Material) {
   const leute = leuteBauen(szene, u);
@@ -62,7 +62,7 @@ export function lebenBauen(szene: THREE.Scene, u: Uni, dingStoff: THREE.Material
         const t = DARSTELLER[p.id];
         leute.setzen(p.id, o.x, o.y, o.z, nahe ? Math.atan2(h.z - o.z, h.x - o.x) : o.blick, a, a === 'geht' ? (uhr * (p.tempo ?? 1) * leute.ab.geht.takt) / t.groesse : zeit(a, uhr, 1), 0, d);
       }
-      for (const a of auftritte) { const d = Math.hypot(a.ort.x - k.x, a.ort.z - k.z); const ab = a.ablauf ?? (a.redet ? 'redet' : 'steht'); leute.setzen(a.id, a.ort.x, a.ort.y, a.ort.z, a.blick ?? Math.atan2(h.z - a.ort.z, h.x - a.ort.x), ab, zeit(ab, uhr, a.nr ?? 0), a.nr ?? 0, d, 1, a.dreh); }
+      for (const a of auftritte) { const d = Math.hypot(a.ort.x - k.x, a.ort.z - k.z); const ab = a.ablauf ?? (a.redet ? 'redet' : 'steht'); leute.setzen(a.id, a.ort.x, a.ort.y, a.ort.z, a.blick ?? Math.atan2(h.z - a.ort.z, h.x - a.ort.x), ab, a.bild ?? zeit(ab, uhr * (a.tempo ?? 1), a.nr ?? 0), a.nr ?? 0, d, 1, a.dreh); }
       leute.fertig();
     },
     aufraeumen() { leute.aufraeumen(); wagen.aufraeumen(); },

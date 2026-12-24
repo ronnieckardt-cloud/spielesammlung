@@ -1,10 +1,12 @@
 import { rng } from '../core/rng';
+import type { GanoveId } from './typen';
 import type { Held } from './bewegung';
 import { DAECHER, first } from './dinge';
 import { AUSSICHTEN, BUDEN, KUER_LANG, RENNEN, SEITEN, SPRUENGE, SZENEN, amBoden, aufDach, dachNahe, freiesDach, sprungSterne, strecke, type Kuerplatz, type Ort, type Sprung } from './orte';
+import { ABBRUCH, kampfAnfang, offen, truppe, type GegnerArt, type Kampf } from './gauner';
 import { DUELL_NEU, duellTakt, rivaleBild, type Duell, type DuellEreignis, type Rivale } from './duell';
 import { torGenommen, type Parcours } from './parkour';
-import { PERSONEN, personOrt, type PersonId } from './personen';
+import { PERSONEN, WACHE, personOrt, type PersonId } from './personen';
 import { PATZER_MAX, RIVALEN, probeTakt, zuruf, type Lava, type Probe, type Zuruf } from './proben';
 import { FUSS_MAX, sektionSterne, stelle, type Sektion } from './radorte';
 import { grund, haus, strahl } from './stadt';
@@ -16,19 +18,19 @@ import { kuerSterne } from './tricks';
  *
  * Die Geschichte: In Weimar geht Nacht für Nacht ein Viertel aus, und auf dem Theaterplatz hat ein Goethe-Darsteller seinen
  * „Zauberlehrling“ verloren. Beides gehört zusammen. Vera Knoten hat das Lichtnetz der Stadt gebaut und möchte ihrem Enkel eine
- * einzige dunkle Nacht schenken. Doch die Zeitschalter, die sie rief, wird sie nun nicht los. Gekämpft wird nie: Flo klettert, springt
- * und ist schneller da.
+ * einzige dunkle Nacht schenken. Doch die Zeitschalter, die sie rief, wird sie nun nicht los. In der Geschichte wird nie gekämpft: Flo
+ * klettert, springt und ist schneller da. Gerauft wird nur in den Fällen der Kommissarin (`faelle.ts`).
  */
-export type Wer = 'Flo' | 'Juno' | PersonId;
+export type Wer = 'Flo' | 'Juno' | /** Jemand aus der Bande, der gerade hingesetzt wurde. */ 'Gangster' | PersonId;
 export type Zeile = { wer: Wer; text: string };
 export type Lernen = 'laufen' | 'springen' | 'gross' | 'luftsprung' | 'wand' | 'wandsprung' | 'ueber' | 'kante' | 'rolle' | 'praezise' | 'taler' | 'wurst' | 'eis' | 'stange' | 'seil' | 'feder' | 'seite' | 'trick' | 'radeln' | 'hopser' | 'punkt' | 'hinauf' | 'wheelie' | 'gross2' | 'halten' | 'stoppie' | 'pogo';
 export type Stufe =
   | { art: 'reden'; ziel: string; ort?: Ort; zeilen: Zeile[]; wahl?: { text: string; antwort: Zeile }[] }
   | { art: 'lernen'; ziel: string; tipp: string; was: Lernen; anzahl: number; orte?: Ort[] }
-  | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; traegt?: 'eis' | 'wurst' | 'paket' }
+  | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; traegt?: 'eis' | 'wurst' | 'paket' | 'bild' }
   | { art: 'ringe'; ziel: string; ringe: Ort[]; frist?: number }
   | { art: 'suchen'; ziel: string; orte: Ort[]; /** Läuft ab dem ersten Fund. */ frist?: number }
-  | { art: 'jagd'; ziel: string; weg: Ort[]; tempo: number }
+  | { art: 'jagd'; ziel: string; weg: Ort[]; tempo: number; /** Wer flüchtet. Ohne Angabe ist es Veras Drohne. */ wer?: GanoveId }
   | { art: 'retten'; ziel: string; von: Ort[]; nach: Ort; frist: number }
   | { art: 'sprung'; ziel: string; sprung: Sprung; sterne: number }
   | { art: 'kuer'; ziel: string; ort: Ort; dauer: number; marken: readonly [number, number, number] }
@@ -38,7 +40,9 @@ export type Stufe =
   | { art: 'probe'; ziel: string; probe: Probe }
   | { art: 'lava'; ziel: string; lava: Lava }
   | { art: 'duell'; ziel: string; rivale: Rivale }
-  | { art: 'zuruf'; ziel: string; zuruf: Zuruf };
+  | { art: 'zuruf'; ziel: string; zuruf: Zuruf }
+  /** Eine Rauferei: Truppe um Truppe, bis keiner mehr steht. */
+  | { art: 'rauferei'; ziel: string; ort: Ort; truppen: readonly (readonly GegnerArt[])[] };
 export type Auftrag = { id: string; titel: string; start: Ort; xp: number; stufen: Stufe[]; danach?: Zeile[] };
 
 export const sagt = (wer: Wer) => (text: string): Zeile => ({ wer, text });
@@ -195,16 +199,16 @@ export const duellauftrag = (q: Rivale): Auftrag => ({ id: q.id, titel: `F-L-O-H
 export const zurufauftrag = (q: Zuruf): Auftrag => ({ id: q.id, titel: q.name, start: q.ort, xp: 40, stufen: [{ art: 'zuruf', ziel: 'Mach, was Tilda ruft', zuruf: q }] });
 
 // --- Ablauf ---
-export type Lauf = { a: Auftrag; stufe: number; zahl: number; uhr: number; erledigt: number[]; traegt: number | null; drohne: { s: number; x: number; y: number; z: number } | null; aktiv: boolean; /** Sprungprobe: gerade in der Luft, und der Abstand der letzten Landung zur Mitte. */ fliegt: boolean; d: number | null; /** Trial: abgesetzte Füße. Lava: Bodenberührungen. Zuruf: Patzer. */ fuss: number; duell: Duell | null };
-export const laufAnfang = (a: Auftrag): Lauf => ({ a, stufe: 0, zahl: 0, uhr: 0, erledigt: [], traegt: null, drohne: null, aktiv: false, fliegt: false, d: null, fuss: 0, duell: null });
-export type Meldung = 'weiter' | 'geschafft' | 'gescheitert' | 'ring' | 'fund' | 'aufgenommen' | 'abgesetzt' | 'daneben' | 'fuss' | 'zurueck' | null;
+export type Lauf = { a: Auftrag; stufe: number; zahl: number; uhr: number; erledigt: number[]; traegt: number | null; drohne: { s: number; x: number; y: number; z: number } | null; aktiv: boolean; /** Sprungprobe: gerade in der Luft, und der Abstand der letzten Landung zur Mitte. */ fliegt: boolean; d: number | null; /** Trial: abgesetzte Füße. Lava: Bodenberührungen. Zuruf: Patzer. */ fuss: number; duell: Duell | null; /** Läuft eine Rauferei, steht sie hier. */ kampf: Kampf | null };
+export const laufAnfang = (a: Auftrag): Lauf => ({ a, stufe: 0, zahl: 0, uhr: 0, erledigt: [], traegt: null, drohne: null, aktiv: false, fliegt: false, d: null, fuss: 0, duell: null, kampf: null });
+export type Meldung = 'welle' | 'weg' | 'weiter' | 'geschafft' | 'gescheitert' | 'ring' | 'fund' | 'aufgenommen' | 'abgesetzt' | 'daneben' | 'fuss' | 'zurueck' | null;
 /** Was in diesem Bild geschah. `seite` ist der Stand der gefundenen Seiten, `rollt` die Zahl der Dinge im Kreis. */
 export type Passiert = Partial<Record<Lernen, number>> & { rollt?: number; /** Punkte einer eben gezählten Kür, und ob noch eine offen ist. */ kuer?: number; offen?: boolean; /** Fertige Tricks und Kunststücke dieses Bildes, der Reihe nach. */ folge?: string[]; /** Eine Kür ging eben verloren. */ sturz?: boolean; /** Abgesetzte Füße und Abgänge in diesem Bild. */ fuss?: number; abgang?: number };
 const weit = (a: Ort, b: Ort) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 function naechste(l: Lauf): { l: Lauf; meldung: Meldung } {
   const letzte = l.stufe + 1 >= l.a.stufen.length;
-  return { l: { ...laufAnfang(l.a), stufe: l.stufe + 1 }, meldung: letzte ? 'geschafft' : 'weiter' };
+  return { l: { ...laufAnfang(l.a), stufe: l.stufe + 1, /* Wer hingesetzt wurde, bleibt sitzen, bis die Polizei da war. */ kampf: l.kampf && offen(l.kampf) === 0 ? l.kampf : null }, meldung: letzte ? 'geschafft' : 'weiter' };
 }
 /** Von vorn an der laufenden Stufe: Scheitern kostet nichts als Zeit. */
 export const nochmal = (l: Lauf): Lauf => ({ ...laufAnfang(l.a), stufe: l.stufe });
@@ -348,6 +352,26 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
       const n = naechste(l);
       return { ...n, l: { ...n.l, zahl: l.zahl } };
     }
+    case 'rauferei': {
+      const k = l.kampf;
+      if (!l.aktiv || !k) {
+        // Nach einem verlorenen Versuch ist kurz Ruhe.
+        if (l.d && l.d > 0) { l.d -= dt; return { l, meldung: null }; }
+        if (Math.hypot(h.x - s.ort.x, h.z - s.ort.z) > 13 || Math.abs(h.y - s.ort.y) > 7) return { l, meldung: null };
+        l.aktiv = true; l.zahl = 0; l.kampf = truppe(kampfAnfang(), s.truppen[0]!, s.ort, h);
+        return { l, meldung: 'welle' };
+      }
+      if (k.herzen <= 0) return { l: nochmal(l), meldung: 'gescheitert' };
+      if (Math.hypot(h.x - s.ort.x, h.z - s.ort.z) > ABBRUCH) return { l: nochmal(l), meldung: 'weg' };
+      if (offen(k) > 0) return { l, meldung: null };
+      // Kurz durchatmen, dann kommt die nächste Truppe. Ein Herz gibt es zurück.
+      l.d = (l.d ?? 0) + dt;
+      if (l.d < 1.4) return { l, meldung: null };
+      l.d = null; l.zahl += 1;
+      if (l.zahl >= s.truppen.length) return naechste(l);
+      l.kampf = truppe({ ...k, herzen: Math.min(k.voll, k.herzen + 1), schutz: 1 }, s.truppen[l.zahl]!, s.ort, h);
+      return { l, meldung: 'welle' };
+    }
     case 'rollen': {
       const drin = p.rollt ?? 0;
       const mehr = drin > l.zahl;
@@ -387,15 +411,29 @@ export function zielOrte(l: Lauf): Ort[] {
     case 'sektion': return s.sektion.tore.slice(l.zahl, l.zahl + 1);
     case 'parcours': return s.parcours.tore.slice(l.zahl, l.zahl + 1).map((q) => ({ x: q.x, y: q.y, z: q.z }));
     case 'lava': return s.lava.daecher.slice(l.zahl + 1, l.zahl + 2);
+    case 'rauferei': return l.aktiv ? [] : [s.ort];
     case 'probe': case 'duell': case 'zuruf': return [];
   }
 }
+/** Ein Flüchtender mit Federsohlen: Er rennt über die Dächer und springt in hohem Bogen von einem zum nächsten. */
+export function zurFlucht(weg: readonly Ort[], s: number): { y: number; blick: number; luft: boolean } {
+  let [n, rest] = [0, s];
+  const lang = (i: number) => weit(weg[i]!, weg[i + 1]!);
+  while (n < weg.length - 2 && rest > lang(n)) { rest -= lang(n); n++; }
+  const [a, b, l] = [weg[n]!, weg[n + 1]!, lang(n) || 1];
+  const q = Math.min(1, rest / l);
+  // Die ersten und letzten Schritte läuft er auf dem First, dazwischen trägt ihn der Sprung.
+  const t = Math.max(0, Math.min(1, (q - 0.12) / 0.76));
+  return { y: a.y + (b.y - a.y) * t + Math.sin(t * Math.PI) * l * 0.2, blick: Math.atan2(b.z - a.z, b.x - a.x), luft: t > 0 && t < 1 };
+}
 /** Wer gerade wo auftritt: Wer in der Geschichte spricht, steht schon da, wenn man kommt, und bleibt noch einen Schritt lang. */
-export type Auftreten = { id: PersonId | 'frau' | 'mann'; ort: Ort; redet: boolean; ablauf?: 'winkt' | 'schaut' | 'steht' | 'hocke' | 'fliegt' | 'sitzt' | 'jubelt'; nr?: number; /** Drehung um die Hüfte und die Blickrichtung dabei. */ dreh?: { um: 'x' | 'y' | 'schraeg'; w: number }; blick?: number };
+export type Auftreten = { id: PersonId | GanoveId | 'frau' | 'mann'; ort: Ort; redet: boolean; ablauf?: 'winkt' | 'schaut' | 'steht' | 'hocke' | 'fliegt' | 'sitzt' | 'jubelt' | 'rennt'; nr?: number; tempo?: number; /** Drehung um die Hüfte und die Blickrichtung dabei. */ dreh?: { um: 'x' | 'y' | 'schraeg'; w: number }; blick?: number };
 export function auftritteVon(l: Lauf | null, naechster: Auftrag | null, uhr: number, /** Zu Fuß und ohne Auftrag warten die Gegner auf ihren Plätzen. */ frei: Ort | null = null): Auftreten[] {
   const sd = l?.a.stufen[l.stufe];
   if (sd?.art === 'duell') { const q = rivaleBild(l!.duell ?? DUELL_NEU); const o = sd.rivale.ort; return [{ id: sd.rivale.wer, ort: { x: o.x, y: o.y + q.hoch, z: o.z }, redet: false, ablauf: q.ablauf, dreh: { um: q.achse, w: q.dreh } }]; }
+  if (sd?.art === 'jagd' && sd.wer) { const d = l!.drohne; const w = d ?? sd.weg[0]!; const n = zurFlucht(sd.weg, d?.s ?? 0); return [{ id: sd.wer, nr: 0, ort: { x: w.x, y: n.y, z: w.z }, redet: false, ablauf: !l!.aktiv ? 'winkt' : n.luft ? 'fliegt' : 'rennt', ...(l!.aktiv ? { blick: n.blick } : {}), tempo: 1.6 }]; }
   const wartet: Auftreten[] = frei && !l ? RIVALEN.filter((q) => Math.hypot(q.ort.x - frei.x, q.ort.z - frei.z) < 60).map((q) => ({ id: q.wer, ort: q.ort, redet: false, ablauf: Math.hypot(q.ort.x - frei.x, q.ort.z - frei.z) < 7 ? 'winkt' : 'schaut' })) : [];
+  if (frei && !l && Math.hypot(WACHE.x - frei.x, WACHE.z - frei.z) < 70) for (const [i, id] of (['Brandt', 'Wieland'] as const).entries()) wartet.push({ id, ort: { x: WACHE.x - i * 1.1, y: WACHE.y, z: WACHE.z - i * 0.5 }, redet: false, ablauf: i ? 'schaut' : 'steht' });
   const dazu = geschichteAuftritte(l, naechster, uhr);
   return [...dazu, ...wartet.filter((q) => !dazu.some((w) => w.id === q.id))];
 }
@@ -407,7 +445,7 @@ function geschichteAuftritte(l: Lauf | null, naechster: Auftrag | null, uhr: num
     const s = a.stufen[i];
     if (s?.art === 'reden' && s.ort) {
       const ort = s.ort;
-      const wer = [...new Set(s.zeilen.map((q) => q.wer))].filter((w): w is PersonId => w !== 'Flo' && w !== 'Juno');
+      const wer = [...new Set(s.zeilen.map((q) => q.wer))].filter((w): w is PersonId => w !== 'Flo' && w !== 'Juno' && w !== 'Gangster');
       return wer.filter((w) => { const p = PERSONEN.find((q) => q.id === w); return !p?.ort || weit(personOrt(p, uhr), ort) > 4; }).map((id, k) => ({ id, ort: { x: ort.x + (k % 2 ? -1.1 : k ? 1.1 : 0), y: ort.y, z: ort.z - (k ? 0.5 : 0) }, redet: i === nr && !!l }));
     }
   }

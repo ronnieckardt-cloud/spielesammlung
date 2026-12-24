@@ -3,7 +3,7 @@ import { Form } from './form3d';
 
 /** Drohne und die Katze, die gerettet werden will. */
 const T = Math.PI / 2;
-const GRUND = (rau: number) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rau, envMapIntensity: 0.8 });
+export const GRUND = (rau: number) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rau, envMapIntensity: 0.8 });
 /** Die Katze, die auf dem Dach wartet, und die Drohne mit ihrer Kabelrolle. */
 export function katzeBauen(): THREE.Mesh {
   const f = new Form(); const [a, b] = ['#d98a3f', '#f2e3c8'];

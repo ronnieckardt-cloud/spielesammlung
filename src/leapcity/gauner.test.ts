@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { WAFFEN, WERTE, kampfAnfang, kampfTakt, offen, truppe, type Eingabe, type Ereignis, type GegnerArt, type Kampf, type WaffeId } from './gauner';
+
+/** Freie Fläche auf dem Markt. */
+const ORT = { x: 14, y: 0, z: 24 };
+const flo = () => ({ x: 14, y: 0, z: 32, vx: 0, vy: 0, vz: 0, blick: -Math.PI / 2, modus: 'boden' });
+const NICHTS: Eingabe = { schlag: false, sprung: false, waffe: 'faust', schwer: 1 };
+
+/** Ein Spieler: haut zu, wenn jemand nah ist, springt weg, wenn einer ausholt — aber erst nach seiner Reaktionszeit. */
+function kampf(arten: readonly GegnerArt[], o: { reaktion: number; weicht?: boolean; haut?: boolean; waffe?: WaffeId; schwer?: number; takt?: number; sek?: number }) {
+  let k: Kampf = truppe(kampfAnfang(), arten, ORT, flo());
+  let h = flo();
+  const dt = o.takt ?? 1 / 60;
+  const alle: Ereignis[] = [];
+  let [hoch, naechster, t, meiste] = [0, 0, 0, 0];
+  for (; t < (o.sek ?? 90) && offen(k) > 0 && k.herzen > 0; t += dt) {
+    const droht = k.leute.find((g) => g.zustand === 'ansage' && g.uhr >= o.reaktion && Math.hypot(g.x - h.x, g.z - h.z) < WERTE[g.art].reich + 1) ?? k.flaschen.find((q) => Math.hypot(q.x - h.x, q.z - h.z) < 5);
+    const sprung = o.weicht !== false && !!droht && h.modus === 'boden' && hoch <= 0;
+    const schlag = o.haut !== false && !sprung && h.modus === 'boden' && t > naechster && k.leute.some((g) => Math.hypot(g.x - h.x, g.z - h.z) < 4.6 && g.zustand !== 'sitzt');
+    if (schlag) naechster = t + 0.34;
+    if (sprung) { h.vy = 9; h.modus = 'luft'; hoch = 0.9; h.vx = Math.cos(h.blick + 2.4) * 5; h.vz = Math.sin(h.blick + 2.4) * 5; }
+    hoch -= dt;
+    if (h.modus === 'luft') { h.vy -= 27 * dt; h.y += h.vy * dt; h.x += h.vx * dt; h.z += h.vz * dt; if (h.y <= 0) { h.y = 0; h.vy = 0; h.modus = 'boden'; } } else { const n = o.haut === false ? null : k.leute.filter((g) => g.zustand !== 'sitzt').sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0]; const d = n ? Math.hypot(n.x - h.x, n.z - h.z) : 0; const lauf = n && d > 4 && !droht ? 6.5 : 0; h.vx = n && lauf ? ((n.x - h.x) / d) * lauf : h.vx * 0.9; h.vz = n && lauf ? ((n.z - h.z) / d) * lauf : h.vz * 0.9; h.x += h.vx * dt; h.z += h.vz * dt; }
+    const q = kampfTakt(k, h, { schlag, sprung, waffe: o.waffe ?? 'faust', schwer: o.schwer ?? 1 }, dt);
+    k = q.k; h = q.h; alle.push(...q.ereignisse);
+    meiste = Math.max(meiste, k.leute.filter((g) => g.zustand === 'ansage').length);
+  }
+  return { k, h, t, alle, meiste, gewonnen: offen(k) === 0 };
+}
+
+describe('Raufereien', () => {
+  it('schafft ein aufmerksamer Spieler jede einzelne Bande', () => {
+    for (const art of ['gangster', 'glatze', 'autonom', 'punk', 'hund'] as const) { const q = kampf([art, art, art], { reaktion: 0.3 }); expect(q.gewonnen, `${art} nach ${q.t.toFixed(0)} s, ${q.k.herzen} Herzen`).toBe(true); expect(q.t).toBeLessThan(60); }
+  });
+  it('kündigt jeden Schlag an, und nie holen mehr als zwei zugleich aus', () => {
+    const q = kampf(['gangster', 'gangster', 'glatze', 'autonom', 'autonom', 'punk'], { reaktion: 0.3, haut: false, weicht: false });
+    expect(q.meiste).toBeLessThanOrEqual(2);
+    expect(q.k.herzen).toBe(0);
+    // Kein Herz ohne vorherige Ansage.
+    let ansagen = 0;
+    for (const e of q.alle) { if (e.was === 'ansage') ansagen++; if (e.was === 'aua') { expect(ansagen).toBeGreaterThan(0); ansagen--; } }
+  });
+  it('lohnt das Ausweichen: Wer nur draufhaut, verliert mehr Herzen', () => {
+    const summe = (weicht: boolean) => ([['gangster', 'glatze', 'gangster', 'autonom'], ['glatze', 'glatze', 'gangster'], ['autonom', 'autonom', 'glatze', 'punk']] as GegnerArt[][]).reduce((n, a) => n + kampf(a, { reaktion: 0.28, weicht }).k.herzen, 0);
+    expect(summe(true)).toBeGreaterThan(summe(false));
+  });
+  it('tut nichts, solange Flo wegbleibt, und wer nichts tut, verliert erst nach einer Weile', () => {
+    const q = kampf(['gangster', 'gangster'], { reaktion: 9, haut: false });
+    expect(q.k.herzen).toBe(0);
+    expect(q.t).toBeGreaterThan(5);
+  });
+  it('lässt auf „Leicht“ mehr Zeit als auf „Schwer“', () => {
+    const erste = (schwer: number) => { let k = truppe(kampfAnfang(), ['gangster'], ORT, flo()); const h = flo(); h.z = 27.5; let [an, t] = [-1, 0]; for (; t < 20; t += 1 / 60) { const q = kampfTakt(k, h, { ...NICHTS, schwer }, 1 / 60); k = q.k; if (q.ereignisse.some((e) => e.was === 'ansage')) an = t; if (q.ereignisse.some((e) => e.was === 'aua')) return t - an; } return 0; };
+    expect(erste(0)).toBeGreaterThan(erste(1)); expect(erste(1)).toBeGreaterThan(erste(2)); expect(erste(2)).toBeGreaterThan(0.45);
+  });
+  it('verscheucht Hunde, statt sie zu schlagen', () => {
+    const q = kampf(['hund'], { reaktion: 0.3 });
+    expect(q.alle.some((e) => e.was === 'verscheucht')).toBe(true);
+    expect(q.alle.some((e) => e.was === 'treffer' && e.art === 'hund')).toBe(false);
+  });
+  it('setzt sich hin, wer genug hat, und steht nicht wieder auf', () => {
+    let k = truppe(kampfAnfang(), ['autonom'], ORT, flo());
+    k = { ...k, leute: k.leute.map((g) => ({ ...g, leben: 0.5, x: 14, z: 30.5 })) };
+    const q = kampfTakt(k, flo(), { ...NICHTS, schlag: true }, 1 / 60);
+    expect(q.k.leute[0]!.zustand).toBe('sitzt');
+    let w = q.k; for (let i = 0; i < 600; i++) w = kampfTakt(w, q.h, NICHTS, 1 / 60).k;
+    expect(w.leute[0]!.zustand).toBe('sitzt'); expect(w.herzen).toBe(5);
+  });
+  it('macht jede gekaufte Waffe besser als die bloße Hand, aber keine unschlagbar', () => {
+    const arten: GegnerArt[] = ['glatze', 'gangster', 'glatze', 'autonom', 'gangster'];
+    const bloss = WAFFEN.faust.kraft / WAFFEN.faust.dauer;
+    for (const [id, w] of Object.entries(WAFFEN) as [WaffeId, (typeof WAFFEN)['faust']][]) { if (id === 'faust') continue; expect(w.kraft / w.dauer * Math.sqrt(w.reich / 1.7), id).toBeGreaterThan(bloss); expect(kampf(arten, { reaktion: 0.3, waffe: id }).t, id).toBeGreaterThan(6); }
+  });
+  it('läuft bei halber Bildrate genauso', () => {
+    for (const takt of [1 / 30, 1 / 120]) expect(kampf(['gangster', 'glatze', 'autonom'], { reaktion: 0.3, takt }).gewonnen).toBe(true);
+  });
+});

@@ -1,13 +1,15 @@
 import { duellauftrag, lavaauftrag, parcoursauftrag, probenauftrag, zurufauftrag, type Auftrag } from './auftrag';
+import { FAELLE } from './faelle';
 import type { Ort } from './orte';
 import { PARCOURS } from './parkour';
 import { LAVA, PROBEN, RADPROBEN, RIVALEN, ZURUFE } from './proben';
 import type { Stand } from './stand';
 
 /** Alles, was auf dem Stadtplan neben Kür, Rennen und Sprungprobe noch wartet — rein, eine Liste für Angebot, Lichtsäule, Karte und Buch. */
-export type ExtraArt = 'parcours' | 'probe' | 'lava' | 'duell' | 'zuruf';
+export type ExtraArt = 'parcours' | 'probe' | 'lava' | 'duell' | 'zuruf' | 'fall';
 export type Extra = { id: string; art: ExtraArt; name: string; titel: string; ort: Ort; rad: boolean; auftrag: () => Auftrag; text: string; /** 0 = noch nie geschafft. Proben und Duelle kennen nur 3. */ sterne: (s: Stand) => number };
 export const EXTRAS: readonly Extra[] = [
+  ...FAELLE.map((q): Extra => ({ id: q.id, art: 'fall', name: q.name, titel: `Fall: ${q.name}`, ort: q.auftrag.start, rad: false, auftrag: () => q.auftrag, text: q.text, sterne: (s) => (s.faelle.includes(q.id) ? 3 : 0) })),
   ...PARCOURS.map((q): Extra => ({ id: q.id, art: 'parcours', name: q.name, titel: `Parcours: ${q.name}`, ort: q.start, rad: false, auftrag: () => parcoursauftrag(q), text: `${q.bau.teile.length} Hindernisse, hin und zurück, ${['', 'leicht', 'mittel', 'schwer'][q.schwer]}. Gold ab ${q.gold} s`, sterne: (s) => s.parcours[q.id] ?? 0 })),
   ...PROBEN.map((q): Extra => ({ id: q.id, art: 'probe', name: q.name, titel: `Trickprobe: ${q.name}`, ort: q.ort, rad: false, auftrag: () => probenauftrag(q), text: q.text, sterne: (s) => (s.proben.includes(q.id) ? 3 : 0) })),
   ...LAVA.map((q): Extra => ({ id: q.id, art: 'lava', name: q.name, titel: `Lava: ${q.name}`, ort: q.daecher[0]!, rad: false, auftrag: () => lavaauftrag(q), text: `${q.daecher.length} Dächer, ${['', 'leicht', 'mittel', 'schwer'][q.schwer]}. Der Boden ist tabu`, sterne: (s) => s.lava[q.id] ?? 0 })),

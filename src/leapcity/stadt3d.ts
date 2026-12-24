@@ -74,7 +74,8 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
   const wort = aufschriften(schilder);
   const ilm = ilmBauen(u);
   const land = landBauen(u);
-  wurzel.add(...haeuser, ...boden.netze, ...dinge.fern, ...dinge.nah, wort, ilm, land, teicheBauen(u), mahnmalBauen(), tunnelBauen());
+  const mahnmal = mahnmalBauen(); mahnmal.name = 'mahnmal';
+  wurzel.add(...haeuser, ...boden.netze, ...dinge.fern, ...dinge.nah, wort, ilm, land, teicheBauen(u), mahnmal, tunnelBauen());
 
   // --- Bäume ---
   const laub = laubStoff(u);

@@ -1,0 +1,98 @@
+import * as THREE from 'three';
+import { GRUND } from './figuren3d';
+import { Form } from './form3d';
+import type { Gegner, Kampf, WaffeId } from './gauner';
+
+/** Alles, was bei einer Rauferei dazukommt und kein Mensch ist: Hunde, Flaschen, Warnzeichen, Sterne über den Köpfen und das Ding in Flos Hand. Keine Regeln. */
+const FELL = ['#6b4a32', '#3a3431', '#a98a62'];
+
+function hundBauen(farbe: string) {
+  const g = new THREE.Group();
+  const [hell, dunkel] = ['#d9c3a2', '#1c1917'];
+  const m = GRUND(0.8);
+  // Bullig: breite Brust, schmale Hüfte, kurzer dicker Hals. Das Halsband hat Nieten.
+  const rumpf = new Form().haut([[0, 0.5, -0.36], [0, 0.52, -0.2], [0, 0.52, 0.02], [0, 0.55, 0.22], [0, 0.66, 0.36], [0, 0.76, 0.43]], [[0.1, 0.1, 0.1], [0.14, 0.14, 0.14], [0.16, 0.17, 0.17], [0.2, 0.2, 0.2], [0.14, 0.14, 0.14], [0.11, 0.11, 0.11]], farbe, 18, hell)
+    .rein(new THREE.TorusGeometry(0.135, 0.022, 7, 20), '#8c1f2b', [0, 0.69, 0.385], [0.75, 0, 0]);
+  for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; rumpf.rein(new THREE.ConeGeometry(0.013, 0.035, 5), '#d8dcd8', [Math.sin(a) * 0.155, 0.69 + Math.cos(a) * 0.105, 0.385 - Math.cos(a) * 0.11], [0.75, 0, -a]); }
+  g.add(new THREE.Mesh(rumpf.fertig(), m));
+  const kopf = new THREE.Group(); kopf.position.set(0, 0.8, 0.46);
+  const k = new Form().kugel(0.145, farbe, [0, 0.02, 0.02], [1.08, 0.92, 1], [0, 0, 0], 18).kugel(0.09, hell, [0, -0.04, 0.14], [1.2, 0.72, 1.1], [0, 0, 0], 14).kugel(0.032, dunkel, [0, 0.0, 0.235], [1.3, 0.85, 0.8], [0, 0, 0], 10);
+  for (const s of [-1, 1]) { k.kugel(0.021, '#f4efe4', [s * 0.062, 0.055, 0.135], [1, 1, 0.7], [0, 0, 0], 10).kugel(0.012, dunkel, [s * 0.062, 0.052, 0.15], [1, 1, 0.6], [0, 0, 0], 8).rein(new THREE.ConeGeometry(0.05, 0.1, 6), farbe, [s * 0.115, 0.12, 0], [-0.5, 0, -s * 0.9], [1, 1, 0.45]).kasten(s * 0.062, 0.088, 0.142, 0.055, 0.014, 0.02, dunkel, 0); k.rein(new THREE.ConeGeometry(0.009, 0.03, 5), '#fbf7ec', [s * 0.045, -0.075, 0.2], [Math.PI, 0, 0]); }
+  kopf.add(new THREE.Mesh(k.fertig(), m));
+  const kiefer = new THREE.Group(); kiefer.position.set(0, -0.075, 0.07); kiefer.add(new THREE.Mesh(new Form().kugel(0.07, hell, [0, -0.008, 0.07], [1.1, 0.42, 1.2], [0, 0, 0], 12).kugel(0.036, '#c9505a', [0, 0.012, 0.09], [1, 0.3, 1.5], [0, 0, 0], 10).fertig(), m)); kopf.add(kiefer);
+  g.add(kopf);
+  const beine = ([[-1, 1], [1, 1], [-1, -1], [1, -1]] as const).map(([sx, sz]) => { const b = new THREE.Group(); b.position.set(sx * (sz > 0 ? 0.13 : 0.1), 0.46, sz > 0 ? 0.2 : -0.28); b.add(new THREE.Mesh(new Form().rolle(0.062, 0.042, 0.4, farbe, [0, -0.2, 0], [0, 0, 0], 10).kugel(0.055, hell, [0, -0.42, 0.02], [1, 0.62, 1.35], [0, 0, 0], 10).fertig(), m)); g.add(b); return b; });
+  const schwanz = new THREE.Group(); schwanz.position.set(0, 0.58, -0.4); schwanz.add(new THREE.Mesh(new Form().rolle(0.016, 0.032, 0.24, farbe, [0, 0.06, -0.09], [-0.95, 0, 0], 8).fertig(), m)); g.add(schwanz);
+  g.traverse((q) => { q.castShadow = true; });
+  g.scale.setScalar(1.12);
+  return { g, kopf, kiefer, beine, schwanz };
+}
+
+/** Das Ding in der Hand: Der Griff liegt im Ursprung, die Spitze zeigt nach +y. */
+function waffeBauen(id: WaffeId): THREE.Mesh | null {
+  const f = new Form();
+  switch (id) {
+    case 'faust': return null;
+    case 'pfanne': f.rolle(0.017, 0.015, 0.24, '#2a1c14', [0, 0.06, 0], [0, 0, 0], 8).rolle(0.17, 0.145, 0.045, '#26282c', [0, 0.35, 0], [Math.PI / 2, 0, 0], 26).rolle(0.15, 0.15, 0.006, '#3c4046', [0, 0.35, 0.021], [Math.PI / 2, 0, 0], 26); break;
+    case 'holzschwert': f.rolle(0.018, 0.018, 0.17, '#5a3822', [0, 0, 0], [0, 0, 0], 8).kasten(0, 0.1, 0, 0.2, 0.03, 0.045, '#8a5a30').rein(new THREE.CylinderGeometry(0.032, 0.036, 0.62, 4), '#d2a468', [0, 0.42, 0], [0, 0.785, 0], [1, 1, 0.45]).rein(new THREE.ConeGeometry(0.032, 0.09, 4), '#d2a468', [0, 0.775, 0], [0, 0.785, 0], [1, 1, 0.45]); break;
+    case 'degen': f.rolle(0.014, 0.014, 0.13, '#2a1c14', [0, -0.01, 0], [0, 0, 0], 8).rein(new THREE.SphereGeometry(0.075, 18, 8, 0, 6.3, 0, 1.3), '#d9b45a', [0, 0.045, 0]).rolle(0.004, 0.009, 0.82, '#dfe5e8', [0, 0.47, 0], [0, 0, 0], 6).kugel(0.016, '#c8452e', [0, 0.885, 0], [1, 1, 1], [0, 0, 0], 8); break;
+    case 'stab': f.rolle(0.018, 0.018, 1.5, '#a9743c', [0, 0.18, 0], [0, 0, 0], 9).rolle(0.022, 0.022, 0.1, '#8c1f2b', [0, 0.86, 0], [0, 0, 0], 9).rolle(0.022, 0.022, 0.1, '#8c1f2b', [0, -0.5, 0], [0, 0, 0], 9); break;
+  }
+  const n = new THREE.Mesh(f.fertig(), GRUND(id === 'degen' || id === 'pfanne' ? 0.35 : 0.75)); n.castShadow = true;
+  return n;
+}
+
+export function raufBauen(szene: THREE.Scene) {
+  const hunde = FELL.map(hundBauen);
+  for (const h of hunde) { h.g.visible = false; szene.add(h.g); }
+  const glas = new Form().rolle(0.045, 0.045, 0.17, '#3f7a4c', [0, 0, 0], [0, 0, 0], 12).rolle(0.017, 0.043, 0.07, '#3f7a4c', [0, 0.12, 0], [0, 0, 0], 12).rolle(0.018, 0.017, 0.07, '#3f7a4c', [0, 0.19, 0], [0, 0, 0], 10).rolle(0.0465, 0.0465, 0.07, '#efe6cf', [0, -0.01, 0], [0, 0, 0], 12).fertig();
+  const flaschen = Array.from({ length: 6 }, () => { const n = new THREE.Mesh(glas, GRUND(0.25)); n.scale.setScalar(1.35); n.visible = false; szene.add(n); return n; });
+  // Das Ausrufezeichen sagt „gleich“, der Ring am Boden zeigt, wie weit es reicht, und schließt sich dabei.
+  const rufForm = new Form().rein(new THREE.CylinderGeometry(0.075, 0.035, 0.3, 10), '#ff5a36', [0, 0.17, 0]).kugel(0.05, '#ff5a36', [0, -0.05, 0], [1, 1, 1], [0, 0, 0], 12).fertig();
+  const leuchtet = new THREE.MeshBasicMaterial({ color: '#ff7a3c', toneMapped: false });
+  const ringStoff = new THREE.MeshBasicMaterial({ color: '#ff5a36', transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false });
+  const ringForm = new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2);
+  const warnt = Array.from({ length: 3 }, () => { const g = new THREE.Group(); const a = new THREE.Mesh(rufForm, leuchtet); const b = new THREE.Mesh(ringForm, ringStoff); a.scale.setScalar(0.72); g.add(a, b); g.visible = false; szene.add(g); return { g, a, b }; });
+  const sternForm = (() => { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.045 : 0.1; const a = (i / 10) * Math.PI * 2 + Math.PI / 2; if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(Math.cos(a) * r, Math.sin(a) * r); } return new THREE.ExtrudeGeometry(s, { depth: 0.02, bevelEnabled: false }); })();
+  const sterne = new THREE.InstancedMesh(sternForm, new THREE.MeshBasicMaterial({ color: '#ffd23f', toneMapped: false }), 36); sterne.count = 0; sterne.frustumCulled = false; szene.add(sterne);
+  const waffen = new Map<WaffeId, THREE.Mesh>();
+  let [ding, dingId] = [null as THREE.Mesh | null, 'faust' as WaffeId];
+  const hilf = new THREE.Object3D();
+  return {
+    stellen(k: Kampf | null, uhr: number, ruhig: boolean) {
+      let [nh, nw, ns] = [0, 0, 0];
+      for (const h of hunde) h.g.visible = false;
+      for (const w of warnt) w.g.visible = false;
+      flaschen.forEach((n, i) => { const q = k?.flaschen[i]; n.visible = !!q; if (q) { n.position.set(q.x, q.y, q.z); n.rotation.set(uhr * 11 + i, 0.4 * i, uhr * 7); } });
+      for (const g of k?.leute ?? []) {
+        if (g.art === 'hund') { const h = hunde[nh++]; if (h) hundStellen(h, g, uhr); }
+        if (g.zustand === 'ansage') { const w = warnt[nw++]; if (w) { w.g.visible = true; w.g.position.set(g.x, g.y, g.z); w.a.position.y = (g.art === 'hund' ? 1.25 : 2.15) + (ruhig ? 0 : Math.sin(g.uhr * 9) * 0.04); const r = Math.max(0.55, (g.art === 'glatze' ? 1.25 : 1) * (1.5 - g.uhr * 0.8)); w.b.scale.set(r, 1, r); w.b.position.y = 0.06; } }
+        if (g.zustand === 'sitzt') for (let i = 0; i < 3 && ns < 36; i++) { const a = (ruhig ? 0 : uhr * 2.6) + (i / 3) * Math.PI * 2 + g.nr; hilf.position.set(g.x + Math.cos(a) * 0.3, g.y + 1.24 + Math.sin(a * 2) * 0.03, g.z + Math.sin(a) * 0.3); hilf.rotation.set(0, a, 0); hilf.scale.setScalar(1); hilf.updateMatrix(); sterne.setMatrixAt(ns++, hilf.matrix); }
+      }
+      sterne.count = ns; if (ns) sterne.instanceMatrix.needsUpdate = true;
+    },
+    /** Steckt das Ding in Flos Hand, solange gerauft wird. */
+    inDieHand(id: WaffeId, hand: THREE.Object3D, da: boolean) {
+      if (id !== dingId) { ding?.removeFromParent(); dingId = id; if (!waffen.has(id)) { const n = waffeBauen(id); if (n) waffen.set(id, n); } ding = waffen.get(id) ?? null; }
+      if (!ding) return;
+      if (ding.parent !== hand) hand.add(ding);
+      ding.visible = da;
+    },
+    aufraeumen() { for (const n of waffen.values()) { n.geometry.dispose(); (n.material as THREE.Material).dispose(); } },
+  };
+}
+function hundStellen(h: ReturnType<typeof hundBauen>, g: Gegner, uhr: number) {
+  h.g.visible = true;
+  const v = Math.hypot(g.vx, g.vz);
+  const laeuft = Math.min(1, v / 3);
+  const t = uhr * (6 + v * 1.7) + g.nr;
+  const duckt = g.zustand === 'ansage' ? 1 : 0;
+  const springt = g.zustand === 'schlag' ? Math.sin(Math.min(1, g.uhr / 0.42) * Math.PI) : 0;
+  h.g.position.set(g.x, g.y - duckt * 0.08 + springt * 0.42 + Math.abs(Math.sin(t)) * 0.05 * laeuft, g.z);
+  h.g.rotation.set(duckt * 0.16 - springt * 0.25, Math.PI / 2 - g.blick, 0, 'YXZ');
+  h.beine.forEach((b, i) => { const vorn = i < 2; b.rotation.x = springt > 0 ? (vorn ? -1.1 : 1.0) * springt : duckt ? (vorn ? -0.5 : 0.5) : Math.sin(t + (i % 2 ? 0.5 : 0) + (vorn ? 0 : Math.PI)) * 0.85 * laeuft; });
+  h.kopf.rotation.x = duckt * 0.25 - springt * 0.3 + Math.sin(uhr * 2.2 + g.nr) * 0.05;
+  h.kiefer.rotation.x = springt > 0 || duckt ? 0.5 : 0.1 + Math.max(0, Math.sin(uhr * 9 + g.nr)) * 0.16;
+  // Wer wegläuft, klemmt den Schwanz ein.
+  h.schwanz.rotation.set(g.zustand === 'weg' ? 1.5 : Math.sin(uhr * 3) * 0.1, g.zustand === 'weg' ? 0 : Math.sin(uhr * 7) * 0.35, 0);
+}

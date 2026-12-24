@@ -1,0 +1,220 @@
+import type { GanoveId } from './typen';
+import { bodenHoehe, hinaus, nahe, randHoehe } from './stadt';
+
+/**
+ * Raufereien — rein, getestet. Es gibt sie nur in eigenen Aufträgen, nie im freien Spiel.
+ *
+ * **Niemand wird verletzt.** Kein Blut, keine Schusswaffen. Wer genug hat, setzt sich hin und wartet auf die Polizei. Hunde werden nicht
+ * geschlagen, sondern verscheucht.
+ *
+ * **Fair.** Jeder Angriff kündigt sich an (`ansage`), und nie holen mehr als zwei gleichzeitig aus. Wer in diesem Augenblick springt, ist
+ * weg und darf kontern: Der nächste Treffer zählt doppelt. Parkour hilft: Aus der Luft zieht der Tritt weiter und trifft härter.
+ */
+export type GegnerArt = GanoveId | 'hund';
+export type Zustand = 'wartet' | 'kommt' | 'ansage' | 'schlag' | 'erholt' | 'taumelt' | 'sitzt' | 'weg';
+export type Gegner = { nr: number; art: GegnerArt; farbe: number; x: number; y: number; z: number; vx: number; vz: number; blick: number; leben: number; zustand: Zustand; uhr: number; pause: number; /** Wohin der Hund springt oder der Schlag zeigt, festgelegt bei der Ansage. */ zielt: number; /** So viele Treffer in Folge werfen ihn noch aus der Bahn. Danach beißt er die Zähne zusammen und holt aus: Nur draufhauen reicht nicht. */ wankt: number };
+export type Flasche = { x: number; y: number; z: number; vx: number; vy: number; vz: number };
+export type Kampf = {
+  leute: Gegner[]; flaschen: Flasche[]; herzen: number; voll: number;
+  /** Treffer in Folge, ohne selbst getroffen zu werden, und wie lange die Folge noch hält. */
+  folge: number; folgeUhr: number;
+  /** Läuft beim Schlagen ab; `griff` ist der wievielte Schlag der Folge (0 bis 3), der vierte trifft alle ringsum. */
+  schlag: number; griff: number;
+  schutz: number; konter: number; lupe: number; duckt: number; naechste: number;
+};
+export type Wert = { leben: number; tempo: number; reich: number; ansage: number; pause: number; punkte: number };
+export const WERTE: Readonly<Record<GegnerArt, Wert>> = {
+  gangster: { leben: 6, tempo: 4.4, reich: 1.7, ansage: 0.7, pause: 1.5, punkte: 20 },
+  glatze: { leben: 11, tempo: 3.2, reich: 1.9, ansage: 0.95, pause: 1.9, punkte: 35 },
+  autonom: { leben: 5, tempo: 5.6, reich: 1.7, ansage: 0.6, pause: 1.3, punkte: 25 },
+  // Punks bleiben auf Abstand und werfen Flaschen.
+  punk: { leben: 4, tempo: 4, reich: 11, ansage: 0.85, pause: 2.2, punkte: 25 },
+  hund: { leben: 1, tempo: 7, reich: 4.2, ansage: 0.75, pause: 2, punkte: 15 },
+};
+/** Aus dem Laden: lauter Dinge, mit denen man im Zeichentrick haut und stupst. */
+export type WaffeId = 'faust' | 'pfanne' | 'holzschwert' | 'degen' | 'stab';
+export type Waffe = { name: string; preis: number; kraft: number; reich: number; dauer: number; text: string };
+export const WAFFEN: Readonly<Record<WaffeId, Waffe>> = {
+  faust: { name: 'Hände und Füße', preis: 0, kraft: 1, reich: 1.7, dauer: 0.3, text: 'Hat man immer dabei' },
+  pfanne: { name: 'Bratpfanne', preis: 60, kraft: 1.6, reich: 1.8, dauer: 0.4, text: 'Langsam, aber sie macht BONG' },
+  holzschwert: { name: 'Holzschwert', preis: 90, kraft: 1.35, reich: 2.2, dauer: 0.32, text: 'Schnell und reicht weiter' },
+  degen: { name: 'Theaterdegen', preis: 140, kraft: 1.2, reich: 2.6, dauer: 0.23, text: 'Aus dem Nationaltheater, mit Knopf an der Spitze. Der schnellste' },
+  stab: { name: 'Kampfstab', preis: 180, kraft: 1.5, reich: 2.9, dauer: 0.36, text: 'Hält alle auf Abstand' },
+};
+export const FOLGE_ZEIT = 1.7;
+/** So weit darf man weglaufen, bevor die Rauferei abgeblasen ist. */
+export const ABBRUCH = 55;
+const MAX_AUSHOLEND = 2;
+
+export const kampfAnfang = (herzen = 5): Kampf => ({ leute: [], flaschen: [], herzen, voll: herzen, folge: 0, folgeUhr: 0, schlag: 0, griff: 0, schutz: 1, konter: 0, lupe: 0, duckt: 0, naechste: 1 });
+export const steht = (g: Gegner) => g.zustand !== 'sitzt' && g.zustand !== 'weg';
+export const offen = (k: Kampf) => k.leute.filter(steht).length;
+
+/** Stellt eine Truppe im Halbkreis um einen Platz auf, vor sich den Helden. */
+export function truppe(k: Kampf, arten: readonly GegnerArt[], ort: { x: number; y: number; z: number }, zu: { x: number; z: number }): Kampf {
+  const mitte = Math.atan2(zu.z - ort.z, zu.x - ort.x);
+  let nr = k.naechste;
+  const neu = arten.map((art, i): Gegner => {
+    const a = mitte + Math.PI + (arten.length > 1 ? (i / (arten.length - 1) - 0.5) * 2.4 : 0);
+    const [x0, z0] = [ort.x + Math.cos(a) * 3.2, ort.z + Math.sin(a) * 3.2];
+    const f = frei(x0, z0, ort.y);
+    return { nr: nr++, art, farbe: nr - 2, x: f.x, y: bodenHoehe(f.x, f.z, ort.y + 0.6), z: f.z, vx: 0, vz: 0, blick: Math.atan2(zu.z - f.z, zu.x - f.x), leben: WERTE[art].leben, zustand: 'wartet', uhr: 0, pause: 0.7 + i * 0.45, zielt: 0, wankt: art === 'glatze' ? 1 : 2 };
+  });
+  return { ...k, leute: [...k.leute.filter((g) => g.zustand !== 'weg'), ...neu], naechste: nr };
+}
+
+/** Aus Häusern herausschieben, die höher sind als die eigenen Füße. */
+function frei(x: number, z: number, y: number): { x: number; z: number } {
+  let q = { x, z };
+  for (const h of nahe(x, z, 1)) if (randHoehe(h, q.x, q.z) > y + 1.2) { const n = hinaus(h, q.x, q.z, 0.45); if (n) q = { x: n.x, z: n.z }; }
+  return q;
+}
+
+export type Ereignis = { was: 'treffer' | 'konter' | 'ansage' | 'aua' | 'genug' | 'verscheucht' | 'daneben' | 'wurf' | 'klirr' | 'ausgewichen' | 'aufgegeben'; x: number; y: number; z: number; kraft?: number; art?: GegnerArt };
+export type Eingabe = { /** In diesem Bild gedrückt. */ schlag: boolean; /** In diesem Bild abgesprungen. */ sprung: boolean; waffe: WaffeId; /** Schwierigkeit 0 bis 2. */ schwer: number };
+type Flo = { x: number; y: number; z: number; vx: number; vy: number; vz: number; blick: number; modus: string };
+
+const winkel = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** Wen ein Schlag jetzt träfe: der Nächste, wer vor Flo steht zuerst. */
+export function zielFuer(k: Kampf, h: Flo, weit: number): Gegner | null {
+  let [b, w] = [null as Gegner | null, 1e9];
+  for (const g of k.leute) if (steht(g) && Math.abs(g.y - h.y) < 4.5) { const d = Math.hypot(g.x - h.x, g.z - h.z); if (d > weit) continue; const s = d * (1 + 0.35 * Math.abs(winkel(Math.atan2(g.z - h.z, g.x - h.x) - h.blick))); if (s < w) [b, w] = [g, s]; }
+  return b;
+}
+/** Ab hier wird aus ÜBER der Knopf SCHLAG. */
+export const REICH_KNOPF = 7;
+
+export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh: number): { k: Kampf; h: H; ereignisse: Ereignis[] } {
+  const dt = Math.min(0.05, dtRoh);
+  const er: Ereignis[] = [];
+  const k: Kampf = { ...alt, leute: alt.leute.map((g) => ({ ...g })), flaschen: alt.flaschen.map((q) => ({ ...q })) };
+  const h = { ...held };
+  const luft = h.modus !== 'boden';
+  const W = WAFFEN[e.waffe];
+  // Auf „Leicht“ bleibt mehr Zeit zum Reagieren, auf „Schwer“ weniger.
+  const zeit = [1.3, 1, 0.85][e.schwer] ?? 1;
+  for (const f of ['folgeUhr', 'schlag', 'schutz', 'konter', 'lupe', 'duckt'] as const) k[f] = Math.max(0, k[f] - dt);
+  if (k.folgeUhr === 0) k.folge = 0;
+  const melde = (was: Ereignis['was'], o: { x: number; y: number; z: number; art?: GegnerArt }, kraft?: number) => er.push({ was, x: o.x, y: o.y + 1.1, z: o.z, ...(kraft === undefined ? {} : { kraft }), ...(o.art ? { art: o.art } : {}) });
+
+  const treffen = (g: Gegner, kraft: number, stoss: number) => {
+    const d = Math.hypot(g.x - h.x, g.z - h.z) || 1;
+    const [nx, nz] = [(g.x - h.x) / d, (g.z - h.z) / d];
+    if (g.art === 'hund') { g.zustand = 'weg'; g.uhr = 0; g.blick = Math.atan2(nz, nx); melde('verscheucht', g); return; }
+    g.leben -= kraft;
+    g.vx += nx * stoss; g.vz += nz * stoss;
+    g.blick = Math.atan2(-nz, -nx);
+    if (g.leben <= 0.001) { g.zustand = 'sitzt'; g.uhr = 0; melde('genug', g); return; }
+    // Ein Konter wirft jeden um. Sonst hält jeder nach ein, zwei Treffern stand und holt trotzdem aus.
+    if (kraft >= 2 || (g.wankt > 0 && g.zustand !== 'ansage')) { g.wankt -= 1; g.zustand = 'taumelt'; g.uhr = 0; }
+    else if (g.zustand !== 'ansage') { g.zustand = 'kommt'; g.pause = 0; }
+    melde('treffer', g, kraft);
+  };
+
+  // --- Flo ---
+  if (e.sprung) {
+    const droht = k.leute.some((g) => g.zustand === 'ansage' && Math.hypot(g.x - h.x, g.z - h.z) < WERTE[g.art].reich + 2) || k.flaschen.some((q) => Math.hypot(q.x - h.x, q.z - h.z) < 5);
+    k.duckt = 0.5;
+    if (droht) { k.konter = 2.2; k.lupe = 0.35; k.schutz = Math.max(k.schutz, 0.5); melde('ausgewichen', h); }
+  }
+  if (e.schlag && k.schlag < 0.09) {
+    const z = zielFuer(k, h, luft ? 9 : 5);
+    k.griff = k.folge % 4;
+    k.schlag = W.dauer * (k.griff === 3 ? 1.4 : 1);
+    if (z) {
+      const d = Math.hypot(z.x - h.x, z.z - h.z) || 0.01;
+      h.blick = Math.atan2(z.z - h.z, z.x - h.x);
+      // Der Schlag zieht heran, damit er nicht ins Leere geht. Aus der Luft weiter: Das ist der Sprungtritt.
+      const halt = Math.min(d, W.reich * 0.72);
+      if (d > halt) { const f = (d - halt) / d; h.x += (z.x - h.x) * f; h.z += (z.z - h.z) * f; }
+      if (luft) { h.y = Math.max(z.y, h.y - 4.5); h.vy = Math.min(h.vy, 2); }
+      h.vx *= 0.15; h.vz *= 0.15;
+      const war = k.konter > 0;
+      const kraft = W.kraft * (k.griff === 3 ? 1.6 : 1) * (war ? 2 : 1) * (luft ? 1.7 : 1);
+      if (war) { k.konter = 0; melde('konter', z); }
+      k.folge += 1; k.folgeUhr = FOLGE_ZEIT;
+      treffen(z, kraft, k.griff === 3 ? 9 : 4);
+      if (k.griff === 3) for (const g of k.leute) if (g !== z && steht(g) && Math.hypot(g.x - h.x, g.z - h.z) < 2.8 && Math.abs(g.y - h.y) < 2) treffen(g, W.kraft, 8);
+      k.schutz = Math.max(k.schutz, 0.18);
+    } else melde('daneben', h);
+  }
+
+  const verletzt = (o: { x: number; z: number }) => {
+    if (k.schutz > 0 || k.herzen <= 0) return;
+    k.herzen -= 1; k.schutz = 1.2; k.folge = 0; k.folgeUhr = 0; k.konter = 0;
+    const d = Math.hypot(h.x - o.x, h.z - o.z) || 1;
+    if (!luft) { h.vx += ((h.x - o.x) / d) * 6; h.vz += ((h.z - o.z) / d) * 6; }
+    melde('aua', h);
+    if (k.herzen === 0) melde('aufgegeben', h);
+  };
+
+  // --- Die anderen ---
+  let holen = k.leute.filter((g) => g.zustand === 'ansage').length;
+  for (const g of k.leute) {
+    const w = WERTE[g.art];
+    g.uhr += dt;
+    if (g.zustand === 'sitzt') { g.vx *= 1 - Math.min(1, 6 * dt); g.vz *= 1 - Math.min(1, 6 * dt); }
+    if (g.zustand === 'weg') { g.vx = Math.cos(g.blick) * 9; g.vz = Math.sin(g.blick) * 9; }
+    const [dx, dz] = [h.x - g.x, h.z - g.z];
+    const d = Math.hypot(dx, dz) || 0.01;
+    const zu = Math.atan2(dz, dx);
+    let [wx, wz] = [0, 0];
+    if (steht(g)) {
+      if (g.zustand !== 'schlag' && g.zustand !== 'taumelt' && !(g.zustand === 'ansage' && g.uhr > w.ansage * zeit * 0.7)) g.blick += winkel(zu - g.blick) * Math.min(1, 9 * dt);
+      g.pause = Math.max(0, g.pause - dt);
+      switch (g.zustand) {
+        case 'wartet': if (d < 16 || g.uhr > 6) { g.zustand = 'kommt'; g.uhr = 0; } break;
+        case 'kommt': {
+          const soll = g.art === 'punk' ? 8 : g.art === 'hund' ? 3.4 : w.reich * 0.78;
+          // Wer nicht dran ist, umkreist Flo auf Abstand, statt sich dazuzudrängen.
+          const dran = g.pause === 0 && holen < MAX_AUSHOLEND;
+          const abstand = dran ? soll : Math.max(soll, 3.4);
+          const zug = Math.max(-1, Math.min(1, (d - abstand) * 1.4));
+          const quer = dran ? 0 : (g.nr % 2 ? 0.45 : -0.45);
+          wx = (dx / d) * zug - (dz / d) * quer; wz = (dz / d) * zug + (dx / d) * quer;
+          if (dran && d < soll + 0.45 && h.y - g.y < 2.2 && g.y - h.y < 2.2) { g.zustand = 'ansage'; g.uhr = 0; g.zielt = zu; holen += 1; melde('ansage', g); }
+          break;
+        }
+        case 'ansage':
+          if (g.uhr < w.ansage * zeit * 0.7) g.zielt = zu;
+          if (g.uhr >= w.ansage * zeit) {
+            g.zustand = 'schlag'; g.uhr = 0; g.blick = g.zielt;
+            if (g.art === 'punk') { const t = Math.max(0.45, d / 13); k.flaschen.push({ x: g.x, y: g.y + 1.7, z: g.z, vx: (dx / t), vy: (h.y + 0.9 - g.y - 1.7) / t + 9 * t, vz: dz / t }); melde('wurf', g); }
+          }
+          break;
+        case 'schlag': {
+          const lang = g.art === 'hund' ? 0.42 : 0.2;
+          if (g.art === 'hund') { wx = Math.cos(g.zielt) * 1.7; wz = Math.sin(g.zielt) * 1.7; }
+          const reich = g.art === 'hund' ? 0.95 : w.reich;
+          if (g.art !== 'punk' && d < reich && h.y - g.y < 1.05 && g.y - h.y < 1.6 && Math.abs(winkel(zu - g.zielt)) < 1.05) verletzt(g);
+          if (g.uhr > lang) { g.zustand = 'erholt'; g.uhr = 0; g.wankt = g.art === 'glatze' ? 1 : 2; g.pause = w.pause * (0.8 + ((g.nr * 37) % 10) / 22) * zeit; }
+          break;
+        }
+        case 'erholt': if (g.uhr > 0.55) { g.zustand = 'kommt'; g.uhr = 0; } break;
+        case 'taumelt': if (g.uhr > 0.45) { g.zustand = 'kommt'; g.uhr = 0; g.pause = Math.max(g.pause, 0.45); } break;
+        default:
+      }
+      if (g.zustand === 'taumelt' || (g.zustand === 'schlag' && g.art !== 'hund')) { g.vx *= 1 - Math.min(1, 5 * dt); g.vz *= 1 - Math.min(1, 5 * dt); }
+      else { const f = 1 - Math.exp(-9 * dt); g.vx += (wx * w.tempo - g.vx) * f; g.vz += (wz * w.tempo - g.vz) * f; }
+    }
+    // Sie drängeln sich nicht ineinander und stehen Flo nicht auf den Füßen.
+    if (steht(g)) for (const o of k.leute) if (o !== g && steht(o)) { const [ax, az] = [g.x - o.x, g.z - o.z]; const q = Math.hypot(ax, az) || 0.01; if (q < 1.15) { g.x += (ax / q) * (1.15 - q) * 0.5; g.z += (az / q) * (1.15 - q) * 0.5; } }
+    if (steht(g) && !luft && d < 0.75) { g.x -= (dx / d) * (0.75 - d); g.z -= (dz / d) * (0.75 - d); }
+    const p = frei(g.x + g.vx * dt, g.z + g.vz * dt, g.y);
+    const y = bodenHoehe(p.x, p.z, g.y + 0.6);
+    if (Math.abs(y - g.y) < 1.4) { g.x = p.x; g.z = p.z; g.y = y; } else { g.vx = g.vz = 0; if (g.zustand === 'weg') g.uhr = 9; }
+  }
+  k.leute = k.leute.filter((g) => !(g.zustand === 'weg' && g.uhr > 3.5));
+
+  // --- Flaschen: fliegen im Bogen und zerspringen am Boden zu Konfetti ---
+  k.flaschen = k.flaschen.filter((q) => {
+    q.vy -= 18 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
+    if (Math.hypot(q.x - h.x, q.z - h.z) < 0.6 && q.y > h.y - 0.1 && q.y < h.y + 1.7) { const war = k.schutz > 0; verletzt({ x: q.x - q.vx, z: q.z - q.vz }); if (!war) { melde('klirr', { x: q.x, y: q.y - 1.1, z: q.z }); return false; } }
+    if (q.y < bodenHoehe(q.x, q.z, q.y + 0.5)) { melde('klirr', { x: q.x, y: q.y - 1.1, z: q.z }); return false; }
+    return true;
+  });
+  return { k, h, ereignisse: er };
+}
+
+/** Punkte für eine Truppe, nach Länge der besten Folge und übrigen Herzen. */
+export const lohn = (arten: readonly GegnerArt[], herzen: number) => arten.reduce((n, a) => n + WERTE[a].punkte, 0) + herzen * 5;

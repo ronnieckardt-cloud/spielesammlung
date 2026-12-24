@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { GESCHICHTE, auftragTakt, laufAnfang, zurFlucht, type Lauf } from './auftrag';
+import { heldAmStart } from './bewegung';
+import { dingeNah } from './dinge';
+import { EXTRAS } from './extras';
+import { FAELLE, REVIERE } from './faelle';
+import { WERTE, kampfTakt, offen } from './gauner';
+import { steckbrief } from './personen';
+import { bodenHoehe, nahe } from './stadt';
+import { STAND_NEU, standBereinigen } from './stand';
+import { verschmelzen } from './sicherung';
+
+const platz = (o: { x: number; y: number; z: number }) => heldAmStart({ x: o.x, y: o.y, z: o.z, modus: 'boden' });
+describe('Fälle der Kommissare', () => {
+  it('stehen ringsum frei: Wo gerauft wird, ist Platz', () => {
+    for (const [name, o] of Object.entries(REVIERE)) for (let a = 0; a < 16; a++) for (const r of [3.2, 6, 9]) {
+      const [x, z] = [o.x + Math.cos((a / 16) * Math.PI * 2) * r, o.z + Math.sin((a / 16) * Math.PI * 2) * r];
+      expect(nahe(x, z, 0.4).length, `${name} ${a} ${r}`).toBe(0); expect(Math.abs(bodenHoehe(x, z, o.y + 3) - o.y), name).toBeLessThan(1.6);
+      if (r < 4) expect(dingeNah(x, z, 0.3).filter((d) => d.y0 < o.y + 1).length, name).toBe(0);
+    }
+  });
+  it('beginnen an einem eigenen Platz, den kein anderes Angebot verdeckt', () => { for (const q of FAELLE) { for (const g of GESCHICHTE) expect(Math.hypot(g.start.x - q.auftrag.start.x, g.start.z - q.auftrag.start.z), g.id).toBeGreaterThan(8); for (const e of EXTRAS) if (e.id !== q.id) expect(Math.hypot(e.ort.x - q.auftrag.start.x, e.ort.z - q.auftrag.start.z), e.id).toBeGreaterThan(8); } });
+  it('kennen jeden, der spricht', () => { for (const q of FAELLE) for (const s of q.auftrag.stufen) if (s.art === 'reden') for (const z of s.zeilen) if (!['Flo', 'Juno', 'Gangster'].includes(z.wer)) expect(steckbrief(z.wer as 'Brandt')?.rolle, z.wer).toBeTruthy(); });
+  it('lassen sich von vorn bis hinten durchspielen', () => {
+    for (const q of FAELLE) {
+      let l: Lauf = laufAnfang(q.auftrag);
+      let h = platz(q.auftrag.start);
+      let [n, fertig] = [0, false];
+      for (; n < 60000 && !fertig; n++) {
+        const s = l.a.stufen[l.stufe]!;
+        if (s.art === 'hin' || s.art === 'rauferei') { if (!l.aktiv) h = platz(s.ort); }
+        else if (s.art === 'suchen') h = platz(s.orte.find((_, i) => !l.erledigt.includes(i))!);
+        else if (s.art === 'jagd') { const d = l.drohne ?? s.weg[0]!; h = platz({ x: d.x, y: d.y, z: d.z }); }
+        if (s.art === 'reden') { l = { ...laufAnfang(l.a), stufe: l.stufe + 1 }; fertig = l.stufe >= l.a.stufen.length; continue; }
+        if (l.kampf && offen(l.kampf)) { const g = l.kampf.leute.find((w) => w.zustand !== 'sitzt')!; h = { ...h, x: h.x + Math.max(-0.1, Math.min(0.1, g.x - h.x)), z: h.z + Math.max(-0.1, Math.min(0.1, g.z - h.z)) }; const k = kampfTakt({ ...l.kampf, schutz: 1 }, h, { schlag: n % 20 === 0, sprung: false, waffe: 'stab', schwer: 1 }, 1 / 60); l = { ...l, kampf: k.k }; h = k.h; }
+        const a = auftragTakt(l, h, {}, 1 / 60);
+        l = a.l; if (a.meldung === 'geschafft') fertig = true;
+      }
+      expect(fertig, `${q.id} bleibt in Stufe ${l.stufe} stehen`).toBe(true);
+    }
+  });
+  it('bricht eine Rauferei ab, wenn Flo wegläuft, und lässt nach einer Niederlage kurz Ruhe', () => {
+    const a = FAELLE[0]!.auftrag; const nr = a.stufen.findIndex((s) => s.art === 'rauferei');
+    let l = auftragTakt({ ...laufAnfang(a), stufe: nr }, platz(REVIERE.herder), {}, 0.016).l;
+    expect(l.aktiv).toBe(true);
+    expect(auftragTakt(l, platz({ x: REVIERE.herder.x + 80, y: 0, z: REVIERE.herder.z }), {}, 0.016).meldung).toBe('weg');
+    l = { ...l, kampf: { ...l.kampf!, herzen: 0 } };
+    const q = auftragTakt(l, platz(REVIERE.herder), {}, 0.016);
+    expect(q.meldung).toBe('gescheitert'); expect(q.l.stufe).toBe(nr);
+    expect(auftragTakt({ ...q.l, d: 2 }, platz(REVIERE.herder), {}, 0.016).l.aktiv).toBe(false);
+  });
+  it('lässt den Dieb über die Dächer springen, nie durch sie hindurch', () => {
+    for (const q of FAELLE) for (const s of q.auftrag.stufen) if (s.art === 'jagd' && s.wer) { const lang = s.weg.slice(1).reduce((n, b, i) => n + Math.hypot(b.x - s.weg[i]!.x, b.y - s.weg[i]!.y, b.z - s.weg[i]!.z), 0); let hoch = 0; for (let d = 0; d < lang; d += 1) hoch = Math.max(hoch, zurFlucht(s.weg, d).y); expect(hoch).toBeGreaterThan(Math.max(...s.weg.map((w) => w.y))); expect(WERTE[s.wer]).toBeTruthy(); }
+  });
+  it('merkt sich gelöste Fälle und Gekauftes auch über zwei Geräte', () => {
+    const a = standBereinigen({ ...STAND_NEU, begonnen: true, faelle: ['f-kunstraub', 'quatsch'], waffen: ['pfanne', 'kanone'], waffe: 'pfanne' });
+    expect(a.faelle).toEqual(['f-kunstraub']); expect(a.waffen).toEqual(['pfanne']); expect(a.waffe).toBe('pfanne');
+    expect(standBereinigen({ ...STAND_NEU, waffe: 'degen' }).waffe).toBe('faust');
+    const v = verschmelzen({ ...a, stempel: 2 }, { ...STAND_NEU, begonnen: true, waffen: ['stab'], stempel: 1 });
+    expect(v.faelle).toEqual(['f-kunstraub']); expect([...v.waffen].sort()).toEqual(['pfanne', 'stab']);
+  });
+});
