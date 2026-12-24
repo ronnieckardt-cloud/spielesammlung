@@ -6,7 +6,9 @@ import { HAUSMISSIONEN } from './hausmission';
 import { steckbrief } from './personen';
 import { verschmelzen } from './sicherung';
 import { STAND_NEU, standBereinigen } from './stand';
-import { FENSTER, HAUSTUEREN, SAAL, SCHAETZE, STOCK, ZIMMER, drinnen, durchDieTuer, hinterDerTuer, imRaum, oval, raumBei, zimmerName, type RaumId } from './raeume';
+import { ATRIUM, RAEUME, SCHLOSS, WUERFEL } from './bauplaene';
+import { VERSUCHE, sprungVersuch } from './bot';
+import { FENSTER, HAUSTUEREN, SAAL, SCHAETZE, ZIMMER, drinnen, durchDieTuer, hinterDerTuer, imRaum, oval, raumBei, zimmerName, type RaumId } from './raeume';
 import { bodenHoehe, deckeUeber, grund, haus, hinaus, nahe, ortsName, randHoehe, strahl } from './stadt';
 
 /** Passt Flo hier hin, ohne dass ihn etwas wegschiebt? */
@@ -30,22 +32,27 @@ function begehen(raum: RaumId) {
   }
   return [...da.values()];
 }
-const wege = { saal: begehen('saal'), goethe: begehen('goethe') };
+const wege = Object.fromEntries(RAEUME.map((r) => [r, begehen(r)])) as unknown as Readonly<Record<RaumId, { x: number; y: number; z: number }[]>>;
+const MIT_ZIMMERN = RAEUME.filter((r) => r !== 'saal');
+/** Auf den Würfeln, dem Steg und den Turmbalken: Da kommt man nur springend hin. */
+const springen = (o: { x: number; y: number; z: number }) => (raumBei(o.x, o.z) === 'atrium' && (WUERFEL.some(([, , y]) => y === o.y) || o.y > 15)) || (raumBei(o.x, o.z) === 'rathaus' && [7.3, 11.7, 16.1, 20.5].includes(o.y));
+/** In irgendeinem Zimmer, auch der Höhe nach. */
+const imZimmer = (p: { x: number; y: number; z: number }, luft = 0.4) => ZIMMER.some((q) => p.x > q.x0 - luft && p.x < q.x1 + luft && p.z > q.z0 - luft && p.z < q.z1 + luft && p.y > (q.raum === 'goethe' ? 0 : q.y) - 0.3 && p.y < q.y + q.h + 0.5);
 
 describe('Häuser von innen', () => {
   it('sind rundum zu: Zu Fuß kommt niemand hinaus', () => {
     for (const p of wege.saal) { expect(Math.abs(p.z)).toBeLessThan(SAAL.z); expect(p.x).toBeGreaterThan(1200 + SAAL.x0); expect(p.x).toBeLessThan(1200 + SAAL.x1); }
-    for (const p of wege.goethe) expect(ZIMMER.some((q) => p.x > q.x0 - 0.4 && p.x < q.x1 + 0.4 && p.z > q.z0 - 0.4 && p.z < q.z1 + 0.4), JSON.stringify(p)).toBe(true);
+    for (const r of MIT_ZIMMERN) { const weg = wege[r].filter((p) => !imZimmer(p)); expect(weg.slice(0, 3), r).toEqual([]); }
   });
   it('lassen jedes Zimmer und die Empore zu Fuß erreichen', () => {
-    for (const q of ZIMMER) expect(wege.goethe.some((p) => zimmerName(p.x, p.y, p.z) === q.name), q.name).toBe(true);
+    expect(ZIMMER.filter((q) => !wege[q.raum].some((p) => zimmerName(p.x, p.y, p.z) === q.name)).map((q) => `${q.raum}: ${q.name}`)).toEqual([]);
     expect(wege.saal.filter((p) => p.y > SAAL.empore - 0.1).length).toBeGreaterThan(1500);
     // Auch in die Mitte des Ovals und einmal ganz herum
     for (const [x, z] of [[0, 0], [0, 6.6], [0, -6.6], [-13, 0], [14, 0]] as const) expect(wege.saal.some((p) => p.y < 0.1 && Math.hypot(p.x - 1200 - x, p.z - z) < 0.8), `${x},${z}`).toBe(true);
   });
   it('haben überall eine Decke, durch die man nicht springt', () => {
-    for (const p of [...wege.saal, ...wege.goethe].filter((_, i) => i % 37 === 0)) {
-      expect(deckeUeber(p.x, p.z, p.y)).toBeLessThan(13);
+    for (const p of RAEUME.flatMap((r) => wege[r]).filter((_, i) => i % 61 === 0)) {
+      expect(deckeUeber(p.x, p.z, p.y)).toBeLessThan(35);
       let h = heldAmStart({ ...p, modus: 'boden', dauer: 9 });
       const uhr = { rest: 0 };
       let hoch = p.y;
@@ -55,10 +62,10 @@ describe('Häuser von innen', () => {
     }
     expect(deckeUeber(0, 0, 0)).toBe(Infinity);
   });
-  it('halten einen blinden Zufallsläufer aus, der rennt, springt und klettert', () => {
-    let z = 77;
+  it.each(HAUSTUEREN.map((t) => [t.haus, t] as const))('halten einen blinden Zufallsläufer aus, der rennt, springt und klettert: %s', (_, t) => {
+    let z = 77 + RAEUME.indexOf(t.id);
     const w = () => { z = (z * 16807) % 2147483647; return z / 2147483647; };
-    for (const t of HAUSTUEREN) for (let r = 0; r < 25; r++) {
+    for (let r = 0; r < 25; r++) {
       let h = heldAmStart({ ...t.innen, modus: 'boden' });
       const uhr = { rest: 0 };
       let [a, dauer, knopf] = [w() * 6.28, 0, false];
@@ -70,7 +77,7 @@ describe('Häuser von innen', () => {
       expect(raumBei(h.x, h.z), o).toBe(t.id);
       expect(h.y, o).toBeGreaterThan(-0.1);
       if (t.id === 'saal') { expect(Math.abs(h.z), o).toBeLessThan(SAAL.z); expect(h.x, o).toBeGreaterThan(1200 + SAAL.x0); expect(h.x, o).toBeLessThan(1200 + SAAL.x1); expect(h.y, o).toBeLessThan(SAAL.scheitel); }
-      else { expect(ZIMMER.some((q) => h.x > q.x0 && h.x < q.x1 && h.z > q.z0 - 0.3 && h.z < q.z1 + 0.3), o).toBe(true); expect(h.y, o).toBeLessThan(STOCK + 4.2); }
+      else expect(imZimmer(h, 0.3), o).toBe(true);
     }
   });
   it('lassen Flo am Regal im Oval bis auf die Empore klettern', () => {
@@ -82,14 +89,29 @@ describe('Häuser von innen', () => {
   });
 });
 
+describe('Die neuen Häuser', () => {
+  it('haben oben im Schloss eine Galerie, einen Turm bis zu den Glocken und ein Atrium mit drei Ebenen', () => {
+    const hoch = (r: RaumId) => Math.max(...wege[r].map((p) => p.y));
+    expect(hoch('schloss')).toBeCloseTo(SCHLOSS.galerie, 1); expect(hoch('rathaus')).toBeCloseTo(27, 1); expect(hoch('atrium')).toBeGreaterThan(10.7); expect(hoch('garten')).toBeCloseTo(4, 1); expect(hoch('schiller')).toBeCloseTo(8.8, 1);
+  });
+});
+
+describe('Die Würfel im Atrium', () => {
+  const w = (i: number) => { const [x, z, y] = WUERFEL[i]!; return imRaum('atrium', x, y, z); };
+  const [A1, A2] = [ATRIUM.ebenen[1], ATRIUM.ebenen[2]];
+  it.each([['vom Boden auf den ersten', imRaum('atrium', -18, 0, -3), w(0)], ['weiter', w(0), w(1)], ['weiter', w(1), w(2)], ['von der Brücke', imRaum('atrium', 1.5, A1, -1.4), w(3)], ['weiter', w(3), w(4)], ['von der oberen Brücke', imRaum('atrium', -1.5, A2, 2), w(6)], ['weiter', w(6), w(7)], ['auf den Steg', w(7), imRaum('atrium', -7.6, 15.9, 0)]] as const)('sind mit den Federsohlen zu erspringen: %s', (_, von, ziel) => {
+    expect(Math.min(...VERSUCHE.map((v) => sprungVersuch(von, ziel, v)))).toBeLessThan(0.9);
+  });
+});
+
 describe('Türen und Wege', () => {
   it('stehen draußen frei auf der Straße vor ihrem Haus', () => {
     for (const t of HAUSTUEREN) {
       const k = haus(t.haus);
       expect(frei(t.aussen.x, grund(t.aussen.x, t.aussen.z), t.aussen.z), t.id).toBe(true);
-      expect(Math.hypot(t.aussen.x - k.x, t.aussen.z - k.z)).toBeLessThan(12);
+      expect(Math.hypot(t.aussen.x - k.x, t.aussen.z - k.z)).toBeLessThan(t.id === 'atrium' ? 32 : t.id === 'schloss' ? 60 : 12);
       const s = strahl(t.aussen.x, 2, t.aussen.z, Math.cos(t.aussen.blick), 0, Math.sin(t.aussen.blick), 6);
-      expect(s?.haus.name, t.id).toBe(t.haus);
+      expect(t.id === 'atrium' ? 'Atrium' : s?.haus.name, t.id).toBe(t.haus); expect(s, t.id).toBeTruthy();
       expect(frei(t.innen.x, t.innen.y, t.innen.z), t.id).toBe(true);
     }
   });
@@ -131,7 +153,7 @@ describe('Aufgaben in den Häusern', () => {
   it('schicken einen nur dorthin, wo man zu Fuß hinkommt', () => {
     for (const m of HAUSMISSIONEN) {
       expect(nahBei(m.raum, m.ort, 1.5), m.id).toBe(true);
-      for (const s of m.auftrag.stufen) for (const o of s.art === 'suchen' ? s.orte : 'ort' in s && s.ort ? [s.ort] : []) if (drinnen(o.x)) expect(nahBei(m.raum, o, 1.2), `${m.id} ${JSON.stringify(o)}`).toBe(true); else expect(nahe(o.x, o.z, 0.6).length + dingeNah(o.x, o.z, 0.6).length, JSON.stringify(o)).toBe(0);
+      for (const s of m.auftrag.stufen) for (const o of s.art === 'suchen' ? s.orte : 'ort' in s && s.ort ? [s.ort] : []) if (drinnen(o.x)) { if (!springen(o)) expect(nahBei(m.raum, o, 1.2), `${m.id} ${JSON.stringify(o)}`).toBe(true); } else expect(nahe(o.x, o.z, 0.6).length + dingeNah(o.x, o.z, 0.6).length, JSON.stringify(o)).toBe(0);
     }
   });
   it('kennen jeden, der spricht', () => { for (const m of HAUSMISSIONEN) for (const s of m.auftrag.stufen) if (s.art === 'reden') for (const z of s.zeilen) if (z.wer !== 'Flo') expect(steckbrief(z.wer as never), z.wer).toBeTruthy(); });

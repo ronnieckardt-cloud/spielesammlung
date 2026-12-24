@@ -15,14 +15,14 @@ const FELD: Readonly<Record<BildId, readonly [number, number, number, number]>> 
 export const bildEcken = (id: BildId): [number, number, number, number] => { const [x, y, b, h] = FELD[id]; return [(x + 2) / N, 1 - (y + h - 2) / N, (x + b - 2) / N, 1 - (y + 2) / N]; };
 export const seiten = (id: BildId) => FELD[id][2] / FELD[id][3];
 
-type G = CanvasRenderingContext2D;
+export type G = CanvasRenderingContext2D;
 let wurf = 5;
 const z = () => { wurf = (wurf * 16807) % 2147483647; return wurf / 2147483647; };
-const verlauf = (g: G, x0: number, y0: number, x1: number, y1: number, f: readonly string[]) => { const v = g.createLinearGradient(x0, y0, x1, y1); f.forEach((c, i) => v.addColorStop(i / (f.length - 1), c)); return v; };
-const rund = (g: G, x: number, y: number, r: number, innen: string, aussen: string, sx = 1, sy = 1, dreh = 0) => { g.save(); g.translate(x, y); g.rotate(dreh); g.scale(sx, sy); const v = g.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.05, 0, 0, r); v.addColorStop(0, innen); v.addColorStop(1, aussen); g.fillStyle = v; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.restore(); };
-const form = (g: G, f: string | CanvasGradient, p: readonly (readonly number[])[]) => { g.fillStyle = f; g.beginPath(); p.forEach((q, i) => { if (!i) g.moveTo(q[0]!, q[1]!); else if (q.length > 2) g.quadraticCurveTo(q[0]!, q[1]!, q[2]!, q[3]!); else g.lineTo(q[0]!, q[1]!); }); g.closePath(); g.fill(); };
+export const verlauf = (g: G, x0: number, y0: number, x1: number, y1: number, f: readonly string[]) => { const v = g.createLinearGradient(x0, y0, x1, y1); f.forEach((c, i) => v.addColorStop(i / (f.length - 1), c)); return v; };
+export const rund = (g: G, x: number, y: number, r: number, innen: string, aussen: string, sx = 1, sy = 1, dreh = 0) => { g.save(); g.translate(x, y); g.rotate(dreh); g.scale(sx, sy); const v = g.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.05, 0, 0, r); v.addColorStop(0, innen); v.addColorStop(1, aussen); g.fillStyle = v; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.restore(); };
+export const form = (g: G, f: string | CanvasGradient, p: readonly (readonly number[])[]) => { g.fillStyle = f; g.beginPath(); p.forEach((q, i) => { if (!i) g.moveTo(q[0]!, q[1]!); else if (q.length > 2) g.quadraticCurveTo(q[0]!, q[1]!, q[2]!, q[3]!); else g.lineTo(q[0]!, q[1]!); }); g.closePath(); g.fill(); };
 /** Pinselstriche: brechen glatte Flächen, sonst sieht jedes Bild nach Rechner aus. */
-const pinsel = (g: G, b: number, h: number, n: number, farben: readonly string[], a = 0.08, lang = 40) => { for (let i = 0; i < n; i++) { g.strokeStyle = farben[Math.floor(z() * farben.length)]!; g.globalAlpha = a * (0.4 + z()); g.lineWidth = 2 + z() * 7; const [x, y, w] = [z() * b, z() * h, z() * 6.28]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(w) * lang * 0.5, y + Math.sin(w) * lang * 0.5 + 6, x + Math.cos(w + 0.4) * lang, y + Math.sin(w + 0.4) * lang); g.stroke(); } g.globalAlpha = 1; };
+export const pinsel = (g: G, b: number, h: number, n: number, farben: readonly string[], a = 0.08, lang = 40) => { for (let i = 0; i < n; i++) { g.strokeStyle = farben[Math.floor(z() * farben.length)]!; g.globalAlpha = a * (0.4 + z()); g.lineWidth = 2 + z() * 7; const [x, y, w] = [z() * b, z() * h, z() * 6.28]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(w) * lang * 0.5, y + Math.sin(w) * lang * 0.5 + 6, x + Math.cos(w + 0.4) * lang, y + Math.sin(w + 0.4) * lang); g.stroke(); } g.globalAlpha = 1; };
 
 /** Brustbild: Hintergrund, Rock, Halstuch, Kopf mit Licht von links oben. */
 function brustbild(g: G, b: number, h: number, o: { grund: readonly string[]; rock: readonly [string, string]; tuch: string; haut: readonly [string, string]; haar: readonly [string, string]; frau?: boolean; mantel?: string; alt?: boolean; dreh?: number }) {
@@ -47,14 +47,14 @@ function brustbild(g: G, b: number, h: number, o: { grund: readonly string[]; ro
   pinsel(g, b, h, 90, ['#fff3d8', '#2a1a10'], 0.05, 50);
 }
 /** Eine stehende Gestalt im langen Gewand, für Fries und Wandbild. */
-function gestalt(g: G, x: number, y: number, h: number, f: readonly [string, string], neig = 0, arm = 0) {
+export function gestalt(g: G, x: number, y: number, h: number, f: readonly [string, string], neig = 0, arm = 0) {
   const b = h * 0.17;
   form(g, verlauf(g, x - b, 0, x + b, 0, [f[0], f[1]]), [[x - b * 0.55 + neig * h * 0.1, y - h * 0.8], [x + neig * h * 0.12, y - h * 0.86, x + b * 0.6 + neig * h * 0.1, y - h * 0.8], [x + b * 0.9, y - h * 0.4, x + b * 1.15, y], [x, y + 4, x - b * 1.1, y], [x - b * 0.8, y - h * 0.4, x - b * 0.55 + neig * h * 0.1, y - h * 0.8]]);
   g.strokeStyle = f[1]; g.lineWidth = Math.max(1.4, h * 0.008); g.globalAlpha = 0.55; for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(x + i * b * 0.2 + neig * h * 0.1, y - h * 0.66); g.quadraticCurveTo(x + i * b * 0.32 - 3, y - h * 0.35, x + i * b * 0.42, y - 2); g.stroke(); } g.globalAlpha = 1;
   g.strokeStyle = '#c99c74'; g.lineWidth = h * 0.045; g.lineCap = 'round'; if (arm) { g.beginPath(); g.moveTo(x + Math.sign(arm) * b * 0.5 + neig * h * 0.1, y - h * 0.74); g.quadraticCurveTo(x + arm * h * 0.16, y - h * 0.62, x + arm * h * 0.27, y - h * 0.7); g.stroke(); }
   rund(g, x + neig * h * 0.14, y - h * 0.92, h * 0.062, '#e2bd97', '#a87650', 0.9, 1.1); g.fillStyle = '#5a3a24'; g.beginPath(); g.ellipse(x + neig * h * 0.14, y - h * 0.955, h * 0.063, h * 0.046, 0, Math.PI, 0); g.fill();
 }
-function landschaft(g: G, b: number, h: number, art: 0 | 1 | 2) {
+export function landschaft(g: G, b: number, h: number, art: 0 | 1 | 2) {
   g.fillStyle = verlauf(g, 0, 0, 0, h * 0.65, [['#9fb6c4', '#e8d7b2'], ['#7f9db5', '#e9dfc6'], ['#b0bcc0', '#f0d9a6']][art]!); g.fillRect(0, 0, b, h);
   for (let i = 0; i < 9; i++) rund(g, z() * b, h * (0.08 + z() * 0.3), 30 + z() * 40, 'rgba(255,250,235,.5)', 'rgba(255,250,235,0)', 2.2, 0.7);
   for (let k = 0; k < 4; k++) { const y0 = h * (0.5 + k * 0.1); g.fillStyle = ['#93a3a4', '#7d8d78', '#66744d', '#4c5530'][k]!; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= b; x += 8) g.lineTo(x, y0 - Math.sin(x * 0.012 * (k + 1) + k * 2 + art) * h * 0.05 - Math.sin(x * 0.031 + k) * h * 0.018); g.lineTo(b, h); g.fill(); }

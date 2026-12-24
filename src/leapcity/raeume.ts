@@ -1,5 +1,5 @@
-import type { Ding } from './dinge';
 import type { Haus } from './stadt';
+import { ABSTAND, PLAENE, RAEUME, einbauHaus, mauern, mitteVon, type Einbau, type Fenster, type Moebel, type RaumId, type Tuer, type Zimmer } from './bauplaene';
 
 /**
  * Häuser von innen — rein. Jeder Raum liegt weit östlich der Stadt in derselben Welt: Laufen, Klettern, Hängen und die Kamera benutzen
@@ -12,19 +12,14 @@ import type { Haus } from './stadt';
  *
  * Alles ist rund anderthalbmal so groß wie das Vorbild: Wer rennt und springt, braucht Platz, und die Kamera auch.
  */
-export type RaumId = 'saal' | 'goethe';
+export type { Fenster, Moebel, RaumId, Tuer, Zimmer } from './bauplaene';
 /** Östlich davon ist man in einem Haus. */
 export const INNEN_AB = 900;
 export const drinnen = (x: number) => x > INNEN_AB;
 type P2 = readonly [number, number];
-export type Fenster = { /** Wand, in der es sitzt: Richtung nach draußen. */ nx: number; nz: number; x: number; z: number; b: number; y0: number; y1: number };
-export type Tuer = { x: number; z: number; /** Läuft die Wand in x-Richtung, geht man in z hindurch. */ quer: boolean; b: number; h: number; y: number };
-export type Zimmer = { id: string; name: string; x0: number; x1: number; z0: number; z1: number; y: number; h: number };
-/** Ein Möbelstück: für die Bewegung ein Ding, fürs Bild ein Name. */
-export type Moebel = Ding & { stueck: string; w: number };
 export type Haustuer = { id: RaumId; haus: string; /** Davor auf der Straße. */ aussen: { x: number; z: number; blick: number }; /** Gleich hinter der Tür. */ innen: { x: number; y: number; z: number; blick: number } };
 
-const MITTE: Readonly<Record<RaumId, P2>> = { saal: [1200, 0], goethe: [1200, 400] };
+const MITTE = Object.fromEntries(RAEUME.map((r) => [r, mitteVon(r)])) as unknown as Readonly<Record<RaumId, P2>>;
 const waende: Haus[] = [];
 const moebel: Moebel[] = [];
 const kasten = (m: P2, x: number, z: number, b: number, t: number, y0: number, y1: number, w = 0): Haus => ({ x: m[0] + x, z: m[1] + z, b, t, c: Math.cos(w), s: Math.sin(w), nr: -1, y0, h: y1, hoch: y1, art: 'quader', dach: 'flach', ton: 0, ziegel: 0, ebenen: [], laden: false });
@@ -114,19 +109,19 @@ export const STOCK = 2.4;
 const DICK = 0.4;
 /** Die Türen der Zimmerflucht liegen alle in dieser Linie: Man sieht vom ersten bis zum letzten Zimmer. */
 const FLUCHT = -5.2;
-export const ZIMMER: readonly Zimmer[] = ([
+const ZIMMER_GOETHE: readonly Zimmer[] = ([
   ['urbino', 'Urbinozimmer', -22, -14, -8, 0, STOCK, 4.2], ['juno', 'Junozimmer', -14, -4, -8, 0, STOCK, 4.2], ['gelb', 'Gelber Saal', -4, 4, -8, 0, STOCK, 4.2],
   ['decken', 'Deckenzimmer', 4, 10.4, -8, 0, STOCK, 4.2], ['majolika', 'Majolikazimmer', 10.4, 14.8, -8, 0, STOCK, 4.2], ['sammlung', 'Großes Sammlungszimmer', 14.8, 24, -8, 0, STOCK, 4.2],
   ['treppe', 'Treppenhaus', -9, 0.6, 0, 14, 0, 4.2 + STOCK], ['buesten', 'Büstenzimmer', 0.6, 5.6, 0, 9, STOCK, 4.2],
   ['garten', 'Gartenzimmer', 0.6, 7.6, 9, 16.4, STOCK, 3.6], ['arbeit', 'Goethes Arbeitszimmer', 7.6, 16, 9, 16.4, STOCK, 3.6], ['kammer', 'Goethes Schlafkammer', 16, 20.6, 9, 16.4, STOCK, 3.6],
   ['buecher', 'Goethes Bibliothek', 7.6, 20.6, 4.6, 9, STOCK, 3.6],
-] as const).map(([id, name, x0, x1, z0, z1, y, h]) => ({ id, name, x0: 1200 + x0, x1: 1200 + x1, z0: 400 + z0, z1: 400 + z1, y, h }));
-export const TUEREN: readonly Tuer[] = ([
+] as const).map(([id, name, x0, x1, z0, z1, y, h]) => ({ id, raum: 'goethe' as const, name, x0: 1200 + x0, x1: 1200 + x1, z0: 400 + z0, z1: 400 + z1, y, h }));
+const TUEREN_GOETHE: readonly Tuer[] = ([
   [-14, FLUCHT, false, 1.7], [-4, FLUCHT, false, 1.7], [4, FLUCHT, false, 1.7], [10.4, FLUCHT, false, 1.7], [14.8, FLUCHT, false, 1.7],
   [-2.2, 0, true, 1.9], [2.7, 0, true, 1.7], [3, 9, true, 1.7], [7.6, 10.4, false, 1.6], [16, 10.6, false, 1.5], [13, 9, true, 1.6],
 ] as const).map(([x, z, quer, b]) => ({ x: 1200 + x, z: 400 + z, quer, b, h: 2.95, y: STOCK }));
-/** Fenster beider Häuser. Sie gehen nach Norden auf den Platz und nach Süden in den Garten. */
-export const FENSTER: readonly Fenster[] = [
+/** Fenster der ersten beiden Häuser. Sie gehen nach Norden auf den Platz und nach Süden in den Garten. */
+const FENSTER_ALT: readonly Fenster[] = [
   ...FENSTER_X.flatMap((x) => [-1, 1].flatMap((v) => [[0.9, 4.5], [6.5, 9.7]].map(([y0, y1]): Fenster => ({ nx: 0, nz: v, x: 1200 + x, z: v * SAAL.z, b: 2.5, y0: y0!, y1: y1! })))),
   ...[-20.4, -18, -15.6, -12.2, -9, -5.8, -2, 2, 5.8, 8.6, 12.6, 16.6, 19.4, 22.2].map((x): Fenster => ({ nx: 0, nz: -1, x: 1200 + x, z: 392, b: 1.35, y0: STOCK + 0.75, y1: STOCK + 3.35 })),
   ...[4.1, 10, 13.6, 18.3].map((x): Fenster => ({ nx: 0, nz: 1, x: 1200 + x, z: 416.4, b: 1.25, y0: STOCK + 0.85, y1: STOCK + 2.95 })),
@@ -139,7 +134,7 @@ export const FENSTER: readonly Fenster[] = [
   /** Eine Wand mit ihren Türen; über jeder Tür bleibt der Sturz stehen. */
   const wand = (x0: number, z0: number, x1: number, z1: number) => {
     const quer = z0 === z1;
-    const tueren = TUEREN.filter((t) => t.quer === quer && (quer ? Math.abs(t.z - 400 - z0) < 0.1 && t.x - 1200 > x0 && t.x - 1200 < x1 : Math.abs(t.x - 1200 - x0) < 0.1 && t.z - 400 > z0 && t.z - 400 < z1)).map((t) => ({ p: quer ? t.x - 1200 : t.z - 400, t })).sort((a, b) => a.p - b.p);
+    const tueren = TUEREN_GOETHE.filter((t) => t.quer === quer && (quer ? Math.abs(t.z - 400 - z0) < 0.1 && t.x - 1200 > x0 && t.x - 1200 < x1 : Math.abs(t.x - 1200 - x0) < 0.1 && t.z - 400 > z0 && t.z - 400 < z1)).map((t) => ({ p: quer ? t.x - 1200 : t.z - 400, t })).sort((a, b) => a.p - b.p);
     const stueck = (a: number, b: number, y0: number, y1: number) => { if (b - a > 0.05) { if (quer) w(a, z0 - DICK / 2, b, z0 + DICK / 2, y0, y1); else w(x0 - DICK / 2, a, x0 + DICK / 2, b, y0, y1); } };
     let ab = quer ? x0 : z0;
     for (const { p, t } of tueren) { stueck(ab, p - t.b / 2, -1, 40); stueck(p - t.b / 2, p + t.b / 2, t.y + t.h, 40); ab = p + t.b / 2; }
@@ -186,15 +181,52 @@ export const FENSTER: readonly Fenster[] = [
   for (const x of [9.2, 11.2, 14.9, 16.9, 18.9]) g('buecherregal', x, 6, 2.6, 0.55, 3, S, true);
 }
 
+// ---------------------------------------------------------------- Die Häuser aus `bauplaene.ts`
+const einbauten: Einbau[] = [];
+const [zimmerNeu, tuerenNeu, fensterNeu]: [Zimmer[], Tuer[], Fenster[]] = [[], [], []];
+for (const p of PLAENE) {
+  const [mx, mz] = MITTE[p.raum];
+  for (const k of mauern(p)) waende.push({ ...k, x: k.x + mx, z: k.z + mz });
+  for (const [id, name, x0, x1, z0, z1, y, h] of p.zimmer) zimmerNeu.push({ id, raum: p.raum, name, x0: mx + x0, x1: mx + x1, z0: mz + z0, z1: mz + z1, y, h });
+  for (const [x, z, quer, b, y, h] of p.tueren) tuerenNeu.push({ x: mx + x, z: mz + z, quer, b, y, h });
+  for (const [nx, nz, x, z, b, y0, y1] of p.fenster) fensterNeu.push({ nx, nz, x: mx + x, z: mz + z, b, y0, y1 });
+  for (const [zimmer, stoff, x0, x1, z0, z1, y0, y1] of p.einbau ?? []) { const q = { raum: p.raum, zimmer, stoff, x0: mx + x0, x1: mx + x1, z0: mz + z0, z1: mz + z1, y0, y1 }; einbauten.push(q); waende.push(einbauHaus(q)); }
+  p.moebel({
+    stueck: (name, x, z, b, t, y, h, w = Math.PI / 2, fest = false) => { const a = w - Math.PI / 2; moebel.push({ x: mx + x, z: mz + z, b, t, c: Math.cos(a), s: Math.sin(a), art: fest ? 'pfosten' : 'tisch', y0: y, y1: y + h, nr: nr(), ton: moebel.length % 5, haus: -1, stueck: name, w }); },
+    stiege: (name, x, z, lang, breit, w, y0, y1) => { moebel.push({ x: mx + x, z: mz + z, b: lang, t: breit, c: Math.cos(w), s: Math.sin(w), art: 'rampe', y0, y1, nr: nr(), ton: 0, haus: -1, stueck: name, w }); },
+    feder: (name, x, z, b, t, y, h) => { moebel.push({ x: mx + x, z: mz + z, b, t, c: 1, s: 0, art: 'stand', y0: y, y1: y + h, nr: nr(), ton: moebel.length % 7, haus: -1, stueck: name, w: 0 }); },
+  });
+}
+export const EINBAUTEN: readonly Einbau[] = einbauten;
+export const ZIMMER: readonly Zimmer[] = [...ZIMMER_GOETHE, ...zimmerNeu];
+export const TUEREN: readonly Tuer[] = [...TUEREN_GOETHE, ...tuerenNeu];
+export const FENSTER: readonly Fenster[] = [...FENSTER_ALT, ...fensterNeu];
+/** Zimmer eines Hauses, in fester Reihenfolge: Ihre Nummer trägt das Licht. */
+export const zimmerIn = (r: RaumId) => ZIMMER.filter((q) => q.raum === r);
+
 export const INNENWAENDE: readonly Haus[] = waende;
 export const MOEBEL: readonly Moebel[] = moebel;
 export const HAUSTUEREN: readonly Haustuer[] = [
   { id: 'saal', haus: 'Anna-Amalia-Bibliothek', aussen: { x: 116.4, z: 44, blick: 0 }, innen: { x: 1200 - 16.6, y: 0, z: 0, blick: 0 } },
   { id: 'goethe', haus: 'Goethes Wohnhaus', aussen: { x: -52, z: 214, blick: Math.PI / 2 }, innen: { x: 1200 - 6.9, y: 0, z: 412.6, blick: -Math.PI / 2 } },
+  { id: 'schloss', haus: 'Stadtschloss', aussen: { x: 171.3, z: -140, blick: 0 }, innen: { x: 1200, y: 0, z: 800 + 22.9, blick: -Math.PI / 2 } },
+  { id: 'rathaus', haus: 'Rathaus', aussen: { x: -35.1, z: -9, blick: Math.PI }, innen: { x: 1200 + 7.9, y: 0, z: 1200 + 0.6, blick: Math.PI } },
+  { id: 'atrium', haus: 'Atrium', aussen: { x: 22, z: -360.3, blick: -Math.PI / 2 }, innen: { x: 1200 - 28.9, y: 0, z: 1600 - 1, blick: 0 } },
+  { id: 'garten', haus: 'Goethes Gartenhaus', aussen: { x: 319.5, z: 214, blick: 0 }, innen: { x: 1200 + 1.4, y: 0, z: 2000 + 6.4, blick: -Math.PI / 2 } },
+  { id: 'schiller', haus: 'Schillers Wohnhaus', aussen: { x: -149.4, z: 83.8, blick: 1.945 }, innen: { x: 1200 + 6, y: 0, z: 2400 - 5.9, blick: Math.PI / 2 } },
 ];
-export const HAUSNAME: Readonly<Record<RaumId, string>> = { saal: 'Herzogin Anna Amalia Bibliothek', goethe: 'Goethes Wohnhaus' };
+export const HAUSNAME: Readonly<Record<RaumId, string>> = { saal: 'Herzogin Anna Amalia Bibliothek', goethe: 'Goethes Wohnhaus', schloss: 'Stadtschloss', rathaus: 'Rathaus', atrium: 'Atrium', garten: 'Goethes Gartenhaus', schiller: 'Schillers Wohnhaus' };
 /** In welchem Haus man gerade ist. */
-export const raumBei = (x: number, z: number): RaumId | null => (!drinnen(x) ? null : z < 200 ? 'saal' : 'goethe');
+export const raumBei = (x: number, z: number): RaumId | null => (drinnen(x) ? RAEUME[Math.max(0, Math.min(RAEUME.length - 1, Math.round(z / ABSTAND)))]! : null);
+/** Im Museum trägt man Filzpantoffeln: langsamer, und die Federn sind gedämpft. Im Rathaus und im Atrium darf man springen. */
+export const PANTOFFELN: Readonly<Record<RaumId, { tempo: number; sprung: number }>> = { saal: { tempo: 0.62, sprung: 0.9 }, goethe: { tempo: 0.62, sprung: 0.9 }, garten: { tempo: 0.58, sprung: 0.9 }, schiller: { tempo: 0.6, sprung: 0.9 }, schloss: { tempo: 0.75, sprung: 0.95 }, rathaus: { tempo: 0.75, sprung: 1 }, atrium: { tempo: 0.9, sprung: 1 } };
+/** Eine Rolltreppe nimmt einen mit: so viele Meter in der Sekunde, solange man auf ihr steht. */
+export function rollband(h: Ort3): { x: number; z: number } | null {
+  if (raumBei(h.x, h.z) !== 'atrium') return null;
+  for (const m of ROLLTREPPEN) { const [dx, dz] = [h.x - m.x, h.z - m.z]; const [a, b] = [dx * m.c + dz * m.s, -dx * m.s + dz * m.c]; if (Math.abs(a) < m.b / 2 && Math.abs(b) < m.t / 2 && Math.abs(h.y - (m.y0 + (a / m.b + 0.5) * (m.y1 - m.y0))) < 0.5) return { x: m.c * 1.1, z: m.s * 1.1 }; }
+  return null;
+}
+const ROLLTREPPEN = moebel.filter((m) => m.stueck === 'rolltreppe');
 export const tuer = (id: RaumId) => HAUSTUEREN.find((t) => t.id === id)!;
 /** Wo man nach dem Hindurchgehen steht: ein paar Schritte weiter, damit die Kamera zwischen Tür und Rücken passt. */
 export function hinterDerTuer(id: RaumId, hinein: boolean): { x: number; y: number; z: number; blick: number } {
@@ -204,8 +236,11 @@ export function hinterDerTuer(id: RaumId, hinein: boolean): { x: number; y: numb
   return { x: o.x + Math.cos(blick) * 1.8, y: o.y, z: o.z + Math.sin(blick) * 1.8, blick };
 }
 export function zimmerName(x: number, y: number, z: number): string {
-  if (raumBei(x, z) === 'saal') return y > SAAL.empore - 0.6 ? 'Empore' : 'Rokokosaal';
-  return ZIMMER.find((q) => x >= q.x0 && x < q.x1 && z >= q.z0 && z < q.z1)?.name ?? HAUSNAME.goethe;
+  const raum = raumBei(x, z);
+  if (raum === 'saal') return y > SAAL.empore - 0.6 ? 'Empore' : 'Rokokosaal';
+  let best: Zimmer | null = null;
+  for (const q of ZIMMER) if (x >= q.x0 && x < q.x1 && z >= q.z0 && z < q.z1 && y > q.y - 0.6 && (!best || q.y > best.y)) best = q;
+  return best?.name ?? HAUSNAME[raum ?? 'goethe'];
 }
 type Ort3 = { x: number; y: number; z: number };
 /** Der nächste Schritt zum Ziel: Liegt es in einem anderen Haus, führt der Weg erst durch die Tür. */
@@ -233,6 +268,36 @@ export const SCHAETZE: readonly Schatz[] = ([
   ['goethe', 21.8, -5.2, 3.4, 'Steine, Steine, Steine', 'Goethe sammelte rund 18.000 Steine und Mineralien. Nach ihm heißt sogar eines: Goethit.'],
   ['goethe', 8.6, 11.4, 3.4, 'Hinten, wo es still ist', 'In dieses Zimmer durfte kaum jemand. Hier lief Goethe um den Tisch und sagte seinem Schreiber, was er schreiben sollte.'],
   ['goethe', 17, 10.2, 3.4, 'Die kleine Kammer', 'Vorn Marmor und Gemälde, hinten ein Bett und ein Lehnstuhl. In dieser Kammer starb Goethe 1832.'],
+  ['schloss', 0, 5, 6, 'Die oberste Stufe', '1806 stand hier Herzogin Louise, als Napoleon heraufkam. Sie war geblieben, als fast alle anderen geflohen waren.'],
+  ['schloss', -12.4, 12, 6, 'Vier Götter', 'Hier oben stehen Bacchus, Athene, Merkur und Diana. Der Bildhauer hieß Friedrich Tieck.'],
+  ['schloss', 6.3, -34.4, 6, 'Ein bekanntes Gesicht', 'Für die Muse Erato soll die Schauspielerin Caroline Jagemann Modell gestanden haben. Ganz Weimar kannte sie.'],
+  ['schloss', -11.6, -24, 12.1, 'Schrift, die nichts sagt', 'Die Zeichen auf den Tafeln sehen aus wie uralte Keilschrift. Sie sind aber nur nachgemacht.'],
+  ['schloss', 11.4, -14.4, 6, 'Der Ball von 1808', 'Anderthalb Stunden redete Napoleon hier mit dem Dichter Wieland. Der lehnte dabei an einer Säule.'],
+  ['schloss', 25, -7.6, 6, 'Zimmer für Dichter', 'Maria Pawlowna ließ Goethe, Schiller, Wieland und Herder je ein eigenes Zimmer ausmalen. Zum Andenken.'],
+  ['rathaus', 7.2, -3.4, 1, 'Zweimal abgebrannt', '1424 und 1837 brannte das Rathaus. Dieses hier ist von 1841. Es sieht nur viel älter aus.'],
+  ['rathaus', -14.6, 8, 1, 'Der Gang unterm Markt', 'Früher führte ein Gang unter dem ganzen Markt hindurch, vom Rathaus hinüber zum Stadthaus.'],
+  ['rathaus', 12.6, 6.8, 6, 'Löwe und Herzen', 'Das Wappen von Weimar: ein schwarzer Löwe auf Gelb, und um ihn herum lauter rote Herzen.'],
+  ['rathaus', -5, -7.3, 6, 'Wer hier entscheidet', '42 Leute sitzen im Stadtrat. Sie stimmen ab, ob ein Spielplatz neu wird oder eine Straße.'],
+  ['rathaus', 13.8, -8.5, 6, 'Der größte Kalender', 'Im Dezember wird das Rathaus zum Adventskalender. Jeden Tag geht am Haus ein Türchen auf, 24 Mal.'],
+  ['rathaus', 3.9, 17.6, 28, 'Glocken aus Porzellan', '35 Glocken aus Meißner Porzellan spielen hier seit 1987. Bei Frost bleiben sie still, sonst könnten sie springen.'],
+  ['atrium', -27.6, -6, 1, 'Was hier vorher war', 'Das NS-Regime baute hier eine Halle für 20.000 Menschen. So wie geplant wurde sie nie fertig. Das soll man wissen.'],
+  ['atrium', -21, -18, 1, 'Woher der Teddy kommt', 'Er heißt nach dem Präsidenten Theodore „Teddy“ Roosevelt. Der weigerte sich 1902, einen angebundenen Bären zu schießen.'],
+  ['atrium', 25.4, 16.4, 1, 'Neun oder zehn', 'Beim Bowling stehen zehn Kegel im Dreieck. Beim Kegeln sind es neun, und die Kugel hat keine Löcher.'],
+  ['atrium', 19.4, -14.6, 6.4, 'Der Trampolin-Erfinder', 'George Nissen baute 1934 das erste moderne Trampolin. Abgeschaut hatte er es bei den Netzen im Zirkus.'],
+  ['atrium', -11.8, 10.4, 11.8, 'Warum Popcorn poppt', 'In jedem Maiskorn steckt ein Tröpfchen Wasser. Wird es heiß, wird es zu Dampf, und das Korn platzt auf.'],
+  ['atrium', -18.5, 24.9, 12.9, '24 Bilder', 'Ein Kinofilm zeigt 24 Bilder in jeder Sekunde. Bewegen tun sie sich nicht, das macht erst dein Kopf.'],
+  ['garten', 3, -5.6, 1, 'Heiße Schokolade', 'Hier unten im Erdsälchen saß Goethe mit seinen Gästen. Gern gab es heiße Schokolade.'],
+  ['garten', -8.2, 4, 1, 'Ein Haus als Geschenk', 'Herzog Carl August schenkte Goethe 1776 das Haus samt Garten. Er sollte in Weimar bleiben. Er blieb.'],
+  ['garten', -5.2, -5.2, 5, 'Reiten am Pult', 'Auf diesem Bock saß Goethe am Stehpult wie auf einem Pferd. So konnte er stundenlang schreiben.'],
+  ['garten', 8.2, -3.6, 5, 'Ein Bett für die Reise', 'Dieses Bett lässt sich zusammenklappen. Goethe nahm es mit, wenn er mit der Kutsche unterwegs war.'],
+  ['garten', -8.8, 1.6, 5, 'Schlafen unter Sternen', 'Vor dem Haus war ein Altan, ein Balkon auf Pfosten. Im Sommer schlief Goethe dort draußen.'],
+  ['garten', 0, -6.4, 5, 'An den Mond', '„Füllest wieder Busch und Tal …“ Sein Gedicht an den Mond schrieb Goethe in den Jahren hier im Garten.'],
+  ['schiller', 9.6, -5.4, 1, 'Endlich ein eigenes Haus', '1802 kaufte Schiller dieses Haus. Er zog mit seiner Frau Charlotte und den Kindern ein.'],
+  ['schiller', -0.6, 3.9, 5.4, 'Vier Kinder', 'Karl, Ernst, Caroline und Emilie. Ihr Vater schlief morgens oft lange, dann musste das Haus leise sein.'],
+  ['schiller', -8.8, -3, 9.8, 'Der Tell', 'An diesem Tisch wurde „Wilhelm Tell“ fertig, das Stück mit dem Apfelschuss. In der Schweiz war Schiller nie.'],
+  ['schiller', -12.4, -5.4, 9.8, 'Faule Äpfel', 'In seiner Schublade lagen faule Äpfel, heißt es. Schiller soll den Geruch zum Schreiben gebraucht haben.'],
+  ['schiller', -8.6, -1, 9.8, 'Das letzte Stück', 'Schiller starb 1805 in diesem Zimmer, mit 45 Jahren. Sein Stück „Demetrius“ blieb unvollendet.'],
+  ['schiller', -4.4, -4.4, 9.8, 'Zwei Freunde', 'Goethe und Schiller schrieben einander rund tausend Briefe. Dabei wohnten sie zuletzt nur ein paar Minuten auseinander.'],
 ] as const).map(([raum, x, z, y, was, satz], i) => ({ id: `h-${i}`, raum, x: MITTE[raum][0] + x, y, z: MITTE[raum][1] + z, was, satz }));
 /** Orte in einem Haus, vom Mittelpunkt aus gemessen. */
 export const imRaum = (raum: RaumId, x: number, y: number, z: number): Ort3 => ({ x: MITTE[raum][0] + x, y, z: MITTE[raum][1] + z });

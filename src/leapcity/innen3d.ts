@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { Bau, type V } from './innenbau';
-import { bildEcken, seiten, type BildId } from './gemaelde';
+import { bildEcken, type BildId } from './gemaelde';
+import { BLAU, G, GOLD, HELLBLAU, O, WEISS, anWand, bild, drehen, feld, fenster, gesims, regal, rocaille, vorn, type Wegpunkt } from './innenteile';
 import { Form, ton } from './form3d';
 import { moebelForm } from './moebel3d';
-import { I, innenStoff, innenUni, lichterSetzen, spiegelBacken, type Lichtquelle } from './innenstoff';
-import { BOGEN_AB, FENSTER, FENSTER_X, MOEBEL, REGAL_X, SAAL, STOCK, TUEREN, ZIMMER, oval, raumBei, type RaumId } from './raeume';
+import { I, eckenSetzen, innenStoff, innenUni, lichterSetzen, spiegelBacken, type Lichtquelle } from './innenstoff';
+import { BOGEN_AB, FENSTER, FENSTER_X, MOEBEL, REGAL_X, SAAL, STOCK, TUEREN as ALLE_TUEREN, oval, raumBei, zimmerIn, type RaumId } from './raeume';
+import { mitteVon } from './bauplaene';
+import { hausBauen, type Bewegt } from './haeuser3d';
 import { statueForm } from './leute3d';
 import { P } from './posen';
 import { DARSTELLER, type Typ } from './typen';
@@ -13,92 +16,8 @@ import { DARSTELLER, type Typ } from './typen';
  * Die Häuser von innen, nach Fotos der Räume gebaut. Der Grundriss kommt aus `raeume.ts`, hier steht nur, wie es aussieht.
  * Je Haus ein Netz, dazu eins für die Abgüsse, die erst fertig werden, wenn die Nebenprozesse geliefert haben.
  */
-const [BLAU, HELLBLAU, WEISS, GOLD] = ['#a9bfd6', '#bccfe2', '#e6e2d8', '#e2b45c'];
-const [G, O] = [I.gold, Math.PI / 2];
-/** Blickwinkel → Drehung, mit der die Vorderseite (+z) dorthin zeigt. */
-const vorn = (blick: number) => blick - O;
 const SCHAUEN = new Set(['stuhl', 'lehnstuhl', 'hocker']);
-
-/** Bild im Rahmen. Vorn ist +z, der Nullpunkt liegt in der Mitte auf der Wand. */
-function bild(b: Bau, id: BildId, h: number, rahmen: 'gold' | 'schwarz', oval0 = false) {
-  const w = h * seiten(id); const [u0, v0, u1, v1] = bildEcken(id); const d = rahmen === 'gold' ? 0.13 : 0.07;
-  const [f, k] = rahmen === 'gold' ? [GOLD, G] : ['#1c1613', I.holzlack];
-  b.kasten(0, 0, 0.02, w + d, h + d, 0.04, f, k);
-  if (oval0) { for (let i = 0; i < 28; i++) { const [p, q] = [(i / 28) * 6.2832, ((i + 1) / 28) * 6.2832]; const e = (a: number): V => [Math.cos(a) * w * 0.46, Math.sin(a) * h * 0.46, 0.046]; const m = (a: number): V => [(u0 + u1) / 2 + Math.cos(a) * (u1 - u0) * 0.46, (v0 + v1) / 2 + Math.sin(a) * (v1 - v0) * 0.46, 1]; const c: V = [0, 0, 0.046]; const mc: V = [(u0 + u1) / 2, (v0 + v1) / 2, 1]; b.viereck([c, e(p), e(q), c], [0, 0, 1], '#ffffff', I.bild, [mc, m(p), m(q), mc]); } }
-  else b.viereck([[-w / 2, -h / 2, 0.045], [w / 2, -h / 2, 0.045], [w / 2, h / 2, 0.045], [-w / 2, h / 2, 0.045]], [0, 0, 1], '#ffffff', I.bild, [[u0, v0, 1], [u1, v0, 1], [u1, v1, 1], [u0, v1, 1]]);
-  for (const s of [-1, 1]) { b.kasten(0, s * (h / 2 + d * 0.3), 0.05, w + d * 1.3, d * 0.55, 0.05, f, k); b.kasten(s * (w / 2 + d * 0.3), 0, 0.05, d * 0.55, h + d * 1.3, 0.05, f, k); }
-}
-/**
- * Ein Regal oder ein offener Bogen, aus senkrechten Streifen: So lässt es sich um das Oval biegen. Vorn ist +z bei z = 0.
- */
-type Regal = { bogen?: boolean; offen?: boolean; tief?: number; pfosten?: number; fach?: number; versatz?: number; farbe?: string };
-function regal(b: Bau, breit: number, h: number, o: Regal = {}) {
-  const f = o.farbe ?? BLAU; const tief = o.tief ?? 0.34; const pf = o.pfosten ?? 0.2; const halb = breit / 2 - pf; const oben = h - 0.42; const stich = o.bogen ? Math.min(halb * 0.75, 1.05) : 0;
-  const kante = (x: number) => (Math.abs(x) >= halb ? 0 : oben - stich + stich * Math.sqrt(Math.max(0, 1 - (x / halb) ** 2)));
-  const n = Math.max(4, Math.ceil(breit / 0.34)); const xs = [...new Set([-breit / 2, ...Array.from({ length: n + 1 }, (_, i) => -halb + (2 * halb * i) / n), breit / 2])];
-  const sockel = o.offen ? 0 : 0.34;
-  const q = (x0: number, x1: number, y0: number, y1: number, zz: number, farbe: string, m: number) => b.viereck([[x0, y0, zz], [x1, y0, zz], [x1, y1, zz], [x0, y1, zz]], [0, 0, 1], farbe, m, [[x0, y0, 1], [x1, y0, 1], [x1, y1, 1], [x0, y1, 1]]);
-  for (let i = 0; i < xs.length - 1; i++) {
-    const [x0, x1] = [xs[i]!, xs[i + 1]!]; const [a0, a1] = [kante(x0 + 1e-5), kante(x1 - 1e-5)]; const zu = Math.abs((x0 + x1) / 2) >= halb;
-    if (zu) q(x0, x1, 0, h, 0, f, I.matt);
-    else {
-      b.viereck([[x0, a0, 0], [x1, a1, 0], [x1, h, 0], [x0, h, 0]], [0, 0, 1], f, I.matt, [[x0, a0, 1], [x1, a1, 1], [x1, h, 1], [x0, h, 1]]);
-      // Goldene Leiste entlang der Öffnung, dahinter die Laibung
-      b.viereck([[x0, a0, 0.012], [x1, a1, 0.012], [x1, a1 + 0.035, 0.012], [x0, a0 + 0.035, 0.012]], [0, 0, 1], GOLD, G, [[x0, a0, 1], [x1, a1, 1], [x1, a1 + 0.04, 1], [x0, a0 + 0.04, 1]]);
-      b.viereck([[x0, a0, 0], [x1, a1, 0], [x1, a1, -tief], [x0, a0, -tief]], [0, -1, 0], ton(f, 0.9), I.matt, [[x0, 0, 1], [x1, 0, 1], [x1, tief, 1], [x0, tief, 1]]);
-      if (sockel) { q(x0, x1, 0, sockel, 0, f, I.matt); b.viereck([[x0, sockel, 0], [x1, sockel, 0], [x1, sockel, -tief], [x0, sockel, -tief]], [0, 1, 0], f, I.matt, [[x0, 0, 1], [x1, 0, 1], [x1, tief, 1], [x0, tief, 1]]); }
-      if (!o.offen) {
-        const fach = o.fach ?? 0.47; const v = o.versatz ?? 0; const top = Math.max(a0, a1);
-        b.viereck([[x0, sockel, -0.15], [x1, sockel, -0.15], [x1, top, -0.15], [x0, top, -0.15]], [0, 0, 1], '#ffffff', I.buecher, [[x0 + v, 0, fach], [x1 + v, 0, fach], [x1 + v, top - sockel, fach], [x0 + v, top - sockel, fach]]);
-        for (let y = sockel + fach; y < top - 0.1; y += fach) { q(x0, x1, y - 0.028, y + 0.004, -0.03, ton(f, 0.96), I.matt); b.viereck([[x0, y + 0.004, -0.03], [x1, y + 0.004, -0.03], [x1, y + 0.004, -0.15], [x0, y + 0.004, -0.15]], [0, 1, 0], f, I.matt, [[x0, 0, 1], [x1, 0, 1], [x1, 0.1, 1], [x0, 0.1, 1]]); b.viereck([[x0, y - 0.028, -0.03], [x1, y - 0.028, -0.03], [x1, y - 0.028, -0.15], [x0, y - 0.028, -0.15]], [0, -1, 0], ton(f, 0.6), I.matt, [[x0, 0, 1], [x1, 0, 1], [x1, 0.1, 1], [x0, 0.1, 1]]); }
-      }
-    }
-    // Sockelleiste und Kranz laufen durch
-    for (const [y0, y1, v, c, m] of [...(o.offen && !zu ? [] : [[0, 0.16, 0.045, ton(f, 0.95), I.matt], [0.16, 0.18, 0.05, GOLD, G]] as const), [h - 0.3, h - 0.275, 0.03, GOLD, G], [h - 0.16, h, 0.07, HELLBLAU, I.matt]] as const) { q(x0, x1, y0, y1, v, c, m); b.viereck([[x0, y1, v], [x1, y1, v], [x1, y1, 0], [x0, y1, 0]], [0, 1, 0], c, m, [[x0, 0, 1], [x1, 0, 1], [x1, v, 1], [x0, v, 1]]); b.viereck([[x0, y0, v], [x1, y0, v], [x1, y0, 0], [x0, y0, 0]], [0, -1, 0], c, m, [[x0, 0, 1], [x1, 0, 1], [x1, v, 1], [x0, v, 1]]); }
-  }
-  for (const s of o.offen && pf <= 0.06 ? [] : [-1, 1]) {
-    const x = s * halb; const y = oben - stich; b.viereck([[x, 0, 0], [x, y, 0], [x, y, -tief], [x, 0, -tief]], [-s, 0, 0], ton(f, 0.88), I.matt, [[0, 0, 1], [0, y, 1], [tief, y, 1], [tief, 0, 1]]);
-    if (pf > 0.3) feld(b, s * (breit / 2 - pf / 2), 0.3 + (h - 0.9) / 2, pf - 0.16, h - 1.3);
-  }
-}
-/** Goldene Linie um ein Wandfeld. */
-function feld(b: Bau, x: number, y: number, br: number, h: number, zz = 0.006) { for (const s of [-1, 1]) { b.kasten(x, y + (s * h) / 2, zz, br, 0.018, 0.014, GOLD, G); b.kasten(x + (s * br) / 2, y, zz, 0.018, h, 0.014, GOLD, G); } }
-/** Ein Gesims: `profil` sind Punkte [hinaus, hoch], gezogen an einem Weg entlang. */
-type Wegpunkt = { x: number; z: number; nx: number; nz: number };
-function gesims(b: Bau, weg: readonly Wegpunkt[], profil: readonly (readonly [number, number, string, number])[], rund = true) {
-  let l = 0;
-  for (let i = 0; i < weg.length - 1; i++) {
-    const [p, q] = [weg[i]!, weg[i + 1]!]; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < 1e-4) continue;
-    for (let j = 0; j < profil.length - 1; j++) {
-      const [a, y0, f, m] = profil[j]!; const [c, y1] = profil[j + 1]!; const s = Math.hypot(c - a, y1 - y0) || 1; const [ho, hy] = [(y1 - y0) / s, -(c - a) / s];
-      const e = (w: Wegpunkt, o: number, y: number): V => [w.x - w.nx * o, y, w.z - w.nz * o]; const n = (w: Wegpunkt): V => [-w.nx * ho, hy, -w.nz * ho];
-      b.viereck([e(p, a, y0), e(q, a, y0), e(q, c, y1), e(p, c, y1)], n(p), f, m, [[l, y0, 1], [l + d, y0, 1], [l + d, y0 + s, 1], [l, y0 + s, 1]], rund ? [n(p), n(q), n(q), n(p)] : undefined);
-    }
-    l += d;
-  }
-}
 const ovalWeg = (n = 14, aus = 0): Wegpunkt[] => { const l: Wegpunkt[] = []; for (const u of [1, -1]) for (let i = 0; i <= n * 2; i++) { const w = -O + (Math.PI * i) / (n * 2); const q = oval(Math.abs(w) > O - 1e-6 ? O - 1e-7 : Math.abs(w), aus); l.push({ x: u * q.x, z: Math.sign(w || 1) * u * q.z, nx: u * q.nx, nz: Math.sign(w || 1) * u * q.nz }); } l.push(l[0]!); return l; };
-/** Goldenes Muschelwerk: Schnörkel, die sich um ein Blatt rollen, wie an jedem Pfeiler im Saal. */
-function rocaille(): Form {
-  const f = new Form(); f.marke = G; const h = (p: readonly V[], r: number) => f.haut(p, p.map((_, i) => { const k = r * (0.5 + 0.5 * Math.sin(((i + 0.6) / p.length) * 3)); return [k, k * 0.8, k * 0.8] as const; }), GOLD, 6);
-  for (const s of [-1, 1]) { h([[0, -0.36, 0.04], [s * 0.13, -0.18, 0.1], [s * 0.1, 0.03, 0.14], [s * 0.2, 0.17, 0.12], [s * 0.27, 0.06, 0.1], [s * 0.2, 0.01, 0.12]], 0.05); h([[s * 0.02, -0.12, 0.12], [s * 0.05, 0.1, 0.17], [s * 0.13, 0.28, 0.16], [s * 0.05, 0.33, 0.15]], 0.045); }
-  for (let i = -2; i <= 2; i++) f.kugel(0.05, GOLD, [i * 0.055, 0.12 + 0.06 * Math.cos(i), 0.1], [0.6, 2.2, 0.8], [0, 0, -i * 0.28], 7); f.kugel(0.055, GOLD, [0, -0.14, 0.12], [1, 1.5, 0.8], [0, 0, 0], 8);
-  return f;
-}
-/** Gedrechselte Säule aus Radien. */
-const drehen = (r: readonly (readonly [number, number])[], n = 9) => new THREE.LatheGeometry(r.map(([a, y]) => new THREE.Vector2(a, y)), n);
-/** Fenster in eine Wand, deren Vorderseite +z ist: Laibung, Rahmen, Sprossen, dahinter der Blick hinaus. */
-function fenster(b: Bau, br: number, h: number, aus: BildId, rahmen: string, tief = 0.34, reihen = 3, spalten = 2) {
-  const [u0, v0, u1, v1] = bildEcken(aus);
-  b.viereck([[-br / 2, 0, -tief], [br / 2, 0, -tief], [br / 2, h, -tief], [-br / 2, h, -tief]], [0, 0, 1], '#ffffff', I.fenster, [[u0, v0, 0], [u1, v0, 0], [u1, v1, 1], [u0, v1, 1]]);
-  for (const s of [-1, 1]) b.viereck([[s * br * 0.5, 0, 0], [s * br * 0.5, h, 0], [s * br * 0.5, h, -tief], [s * br * 0.5, 0, -tief]], [-s, 0, 0], rahmen, I.matt, [[0, 0, 1], [0, h, 1], [tief, h, 1], [tief, 0, 1]]);
-  b.flaeche(-br / 2, -tief, br / 2, 0, h, false, rahmen, I.matt); b.kasten(0, -0.02, -tief / 2 + 0.05, br + 0.16, 0.05, tief + 0.14, rahmen, I.matt);
-  for (const s of [-1, 1]) { b.kasten(s * (br / 2 - 0.045), h / 2, -tief + 0.04, 0.09, h, 0.06, rahmen, I.matt); b.kasten(0, s > 0 ? h - 0.045 : 0.045, -tief + 0.04, br, 0.09, 0.06, rahmen, I.matt); b.kasten(s * (br / 2 + 0.06), h / 2, 0.012, 0.12, h + 0.12, 0.05, rahmen, I.matt); } b.kasten(0, h + 0.06, 0.012, br + 0.24, 0.12, 0.05, rahmen, I.matt);
-  for (let i = 1; i < spalten; i++) b.kasten(-br / 2 + (br * i) / spalten, h / 2, -tief + 0.045, i * 2 === spalten ? 0.09 : 0.035, h, 0.05, rahmen, I.matt);
-  for (let i = 1; i < reihen; i++) b.kasten(0, (h * i) / reihen, -tief + 0.04, br, 0.035, 0.04, rahmen, I.matt);
-}
-/** Quer stehende Wände bekommen ihre Richtung als Winkel der Normale. */
-const anWand = (b: Bau, x: number, y: number, z: number, nx: number, nz: number, bau: () => void) => b.an(x, y, z, vorn(Math.atan2(nz, nx)), bau);
 
 // ---------------------------------------------------------------- Rokokosaal
 const SAALRAUM = 1;
@@ -191,6 +110,8 @@ function saalBauen(b: Bau): Lichtquelle[] {
 }
 
 // ---------------------------------------------------------------- Goethes Wohnhaus
+const ZIMMER = zimmerIn('goethe');
+const TUEREN = ALLE_TUEREN.filter((t) => raumBei(t.x, t.z) === 'goethe');
 type Kleid = { wand: string; muster: number; boden: string; bodenart: number; decke: string; leiste: string };
 const KLEID: Readonly<Record<string, Kleid>> = {
   urbino: { wand: '#8a9c8a', muster: I.urbino, boden: '#5c3f2a', bodenart: I.dielen, decke: '#dcd8cc', leiste: '#e4dcc6' },
@@ -276,11 +197,11 @@ const GIPS = { farbe: '#efece4', marke: I.gips }; const BRONZE = { farbe: '#6a52
 function sockel(b: Bau, br: number, h: number, f = WEISS, m: number = I.matt) { b.kasten(0, 0.1, 0, br, 0.2, br, f, m); b.kasten(0, 0.23, 0, br - 0.07, 0.06, br - 0.07, f, m); b.kasten(0, h / 2 + 0.1, 0, br - 0.13, h - 0.2, br - 0.13, f, m); b.kasten(0, h - 0.07, 0, br - 0.05, 0.06, br - 0.05, f, m); b.kasten(0, h - 0.02, 0, br, 0.05, br, f, m); }
 async function gipse(raum: RaumId, b: Bau) {
   const holen = new Map<Kopf, THREE.BufferGeometry>();
-  const [mx, mz] = raum === 'saal' ? [1200, 0] : [1200, 400];
-  const ort = (x: number, y: number, z: number) => (raum === 'saal' ? SAALRAUM : 10 + Math.max(0, ZIMMER.findIndex((q) => x >= q.x0 && x < q.x1 && z >= q.z0 && z < q.z1 && y > q.y - 1)));
+  const [mx, mz] = mitteVon(raum); const zimmer = zimmerIn(raum);
+  const ort = (x: number, y: number, z: number) => (raum === 'saal' ? SAALRAUM : 10 + Math.max(0, zimmer.findIndex((q) => x >= q.x0 && x < q.x1 && z >= q.z0 && z < q.z1 && y > q.y - 1 && y < q.y + q.h)));
   const kopf = async (k: Kopf) => { if (!holen.has(k)) holen.set(k, schneiden(await statueForm(KOEPFE[k], P({ al: [0, 0.02, 0], ar: [0, 0.02, 0] }), I.gips, '#ffffff', 0.72), (x, y) => y > 1.3 + Math.abs(x) * 0.32 && Math.abs(x) < 0.21)); return holen.get(k)!; };
   const bueste = (g: THREE.BufferGeometry, h: number, s: number, st = GIPS) => { b.netz(g.clone(), new THREE.Matrix4().makeScale(s, s, s).setPosition(0, h - 1.2 * s, 0), st); const f = new Form(); f.marke = st.marke; f.rein(drehen([[0.001, 0], [0.115, 0], [0.115, 0.03], [0.07, 0.05], [0.055, 0.09], [0.09, 0.13], [0.15, 0.2], [0.12, 0.24], [0.001, 0.25]], 22), st.farbe, [0, h, 0], [0, 0, 0], [s, s * 0.72, s]); b.form(f); };
-  let i = 0;
+  let [i, muse] = [0, 0];
   for (const m of MOEBEL) {
     if (raumBei(m.x, m.z) !== raum) continue;
     const reihe: readonly Kopf[] = ['goethe', 'schiller', 'liszt', 'dame', 'antik', 'zeus'];
@@ -309,6 +230,26 @@ async function gipse(raum: RaumId, b: Bau) {
       const g = await statueForm(kurz(DARSTELLER['Anna Amalia'], { haar: 'dutt', breit: 0.8 }), P({ rumpf: 0.12, nick: 0.1, al: [-1.5, 0.35, -0.5], ar: [-0.5, 0.4, -0.5], bl: [-0.15, 0.03, 0.2], br: [0.2, 0.03, 0.3] }), I.gips, '#ffffff', 0.6);
       b.an(m.x - mx, m.y1, m.z - mz, -0.6, () => { const f = new Form(); f.marke = I.gips; const c = GIPS.farbe; f.kasten(0, 0.04, 0, 0.26, 0.08, 0.26, c).kugel(0.125, c, [0, 0.2, 0], [1, 1, 1], [0, 0, 0], 22); for (const s of [-1, 1]) for (let j = 0; j < 7; j++) f.haut([[s * 0.03, 0.74 - j * 0.012, -0.05], [s * (0.09 + j * 0.006), 0.9 - j * 0.035, -0.11], [s * (0.1 + j * 0.02), 1.12 - j * 0.075, -0.15]], [[0.012, 0.006, 0.006], [0.02, 0.006, 0.006], [0.004, 0.003, 0.003]], c, 6); b.form(f); b.netz(g, new THREE.Matrix4().makeScale(0.37, 0.37, 0.37).setPosition(0, 0.32, 0), GIPS); });
     }
+    else if (['bacchus', 'athene', 'merkur', 'diana', 'muse'].includes(m.stueck)) {
+      // Weiße Figuren in ihren Nischen. Woran man sie erkennt, halten sie in der Hand.
+      const k = m.stueck; muse += k === 'muse' ? 1 : 0; const mann = k === 'bacchus' || k === 'merkur';
+      const typ = kurz(mann ? DARSTELLER.Mika : DARSTELLER['Anna Amalia'], { oben: 'kleid', haar: mann ? 'locken' : 'dutt', alter: 0, breit: mann ? 1 : 0.86 });
+      const pose = k === 'bacchus' ? P({ rumpf: 0.05, kopfdreh: 0.3, ar: [-1.9, 0.3, -1], al: [-0.1, 0.25, -0.3], bl: [-0.12, 0.05, 0.25] }) : k === 'athene' ? P({ ar: [-0.4, 1.1, -1.3], al: [-0.2, 0.4, -0.8], kopfdreh: -0.2 }) : k === 'merkur' ? P({ rumpf: 0.08, ar: [-2.7, 0.2, -0.1], al: [-0.5, 0.35, -0.9], bl: [0.35, 0.03, 0.7], nick: -0.2 }) : k === 'diana' ? P({ rumpf: 0.04, al: [-1.4, 0.4, -0.1], ar: [-1.2, 0.9, -1.8], kopfdreh: 0.5, bl: [-0.2, 0.03, 0.2] }) : muse % 2 ? P({ rumpf: -0.03, kopfdreh: 0.35, nick: 0.15, al: [-0.9, 0.3, -1.4], ar: [-0.8, 0.35, -1.5] }) : P({ kopfdreh: -0.3, al: [-0.15, 0.2, -0.3], ar: [-0.6, 0.4, -1.8], bl: [-0.12, 0.04, 0.22] });
+      const g = await statueForm(typ, pose, I.gips, '#ffffff', 0.72); const s = 1.24; const nr = muse;
+      an(() => {
+        sockel(b, m.b, 0.86, '#ece6d8', I.stuck); b.netz(g, new THREE.Matrix4().makeScale(s, s, s).setPosition(0, 0.86, 0), GIPS);
+        const f = new Form(); f.marke = I.gips; const c = GIPS.farbe; const y = 0.86;
+        if (k === 'athene') { f.haut([[0.42, y, 0.16], [0.42, y + 2.5, 0.16]], [[0.02, 0.02, 0.02], [0.018, 0.018, 0.018]], c, 8); f.rein(new THREE.ConeGeometry(0.05, 0.2, 8), c, [0.42, y + 2.58, 0.16]); f.kugel(0.36, c, [-0.46, y + 0.42, 0.16], [1, 1, 0.22], [0, 0, 0], 22).kugel(0.12, c, [-0.46, y + 0.42, 0.26], [1, 1, 0.6]); f.kugel(0.165, c, [0, y + 2.09, 0], [1, 0.8, 1.1]); for (let j = 0; j < 8; j++) f.kugel(0.06, c, [0, y + 2.2 + 0.09 * Math.cos((j - 2.5) * 0.35), 0.15 - j * 0.055], [0.5, 1.5, 0.8], [0, 0, 0], 7); }
+        else if (k === 'merkur') { f.rolle(0.24, 0.24, 0.02, c, [0, y + 2.12, 0], [0, 0, 0], 20).kugel(0.14, c, [0, y + 2.14, 0], [1, 0.7, 1]); for (const q of [-1, 1]) for (let j = 0; j < 4; j++) f.haut([[q * 0.16, y + 2.16, 0], [q * (0.3 - j * 0.02), y + 2.36 - j * 0.05, -0.05]], [[0.012, 0.03, 0.03], [0.005, 0.03, 0.03]], c, 6).haut([[q * 0.13, y + 0.12, -0.05], [q * (0.3 - j * 0.03), y + 0.3 - j * 0.05, -0.12]], [[0.01, 0.026, 0.026], [0.004, 0.02, 0.02]], c, 6); }
+        else if (k === 'bacchus') { for (let j = 0; j < 14; j++) f.kugel(0.042, c, [-0.3 + 0.05 * Math.cos(j * 2.4), y + 0.98 - j * 0.02, 0.18 + 0.05 * Math.sin(j * 2.4)], [1, 1, 1], [0, 0, 0], 7); for (let j = 0; j < 12; j++) { const w = j * 0.5236; f.kugel(0.05, c, [Math.cos(w) * 0.15, y + 2.06, Math.sin(w) * 0.15], [1.2, 0.6, 0.8], [0, -w, 0.4], 7); } f.haut([[0.36, y, -0.2], [0.34, y + 0.7, -0.22]], [[0.16, 0.16, 0.16], [0.12, 0.12, 0.12]], c, 10); }
+        else if (k === 'diana') { f.haut([[-0.12, y + 2.2, 0.5], [-0.12, y + 1.92, 0.74], [-0.12, y + 1.5, 0.8], [-0.12, y + 1.08, 0.72], [-0.12, y + 0.8, 0.48]], [[0.012, 0.012, 0.012], [0.02, 0.02, 0.02], [0.024, 0.024, 0.024], [0.02, 0.02, 0.02], [0.012, 0.012, 0.012]], c, 7); f.haut([[0.1, y + 1.2, -0.2], [0.2, y + 1.9, -0.22]], [[0.06, 0.06, 0.06], [0.075, 0.075, 0.075]], c, 9); f.rein(new THREE.TorusGeometry(0.1, 0.018, 6, 14, Math.PI), c, [0, y + 2.16, 0.12], [0, 0, 0]); }
+        else if (nr % 4 === 1) { for (const q of [-1, 1]) f.haut([[q * 0.04, y + 0.96, 0.34], [q * 0.17, y + 1.12, 0.36], [q * 0.13, y + 1.4, 0.36], [q * 0.19, y + 1.56, 0.36]], [[0.024, 0.024, 0.024], [0.028, 0.028, 0.028], [0.02, 0.02, 0.02], [0.018, 0.018, 0.018]], c, 7); f.kasten(0, y + 0.95, 0.35, 0.22, 0.07, 0.07, c).kasten(0, y + 1.44, 0.36, 0.3, 0.03, 0.03, c); for (let j = -2; j <= 2; j++) f.rolle(0.005, 0.005, 0.48, c, [j * 0.035, y + 1.2, 0.36], [0, 0, 0], 4); }
+        else if (nr % 4 === 2) { f.kugel(0.13, c, [0.26, y + 1.42, 0.34], [0.8, 1.15, 0.5]); for (const q of [-1, 1]) f.kugel(0.026, '#bfb8aa', [0.26 + q * 0.045, y + 1.46, 0.395], [1.3, 0.7, 0.5], [0, 0, 0], 7); }
+        else if (nr % 4 === 3) f.haut([[-0.1, y + 1.34, 0.4], [0.2, y + 1.36, 0.42], [0.5, y + 1.33, 0.36]], [[0.02, 0.02, 0.02], [0.018, 0.018, 0.018], [0.03, 0.03, 0.03]], c, 8); else { f.rolle(0.045, 0.045, 0.42, c, [-0.26, y + 1.02, 0.18], [0.3, 0, 1.2], 12); f.kasten(0.26, y + 1.3, 0.34, 0.24, 0.32, 0.03, c); }
+        b.form(f);
+      });
+    }
+    else if (m.stueck === 'prachtkamin' && m.x > 1200) { const g = await kopf('schiller'); b.an(m.x - mx + 0.12, m.y0 + 2.35, m.z - mz, vorn(m.w), () => bueste(g, 0, 1.15)); }
     else if (m.stueck === 'knabe') { const g = await statueForm(kurz(DARSTELLER.Mika, { oben: 'kleid', haar: 'kurz' }), P({ rumpf: -0.06, nick: -0.35, al: [-2.2, 0.25, -0.35], ar: [-2.2, 0.25, -0.35], bl: [-0.08, 0.04, 0.1] }), I.bronze, '#ffffff', 0.72); an(() => { sockel(b, 0.8, 0.75, '#b0a894', I.stuck); b.netz(g, new THREE.Matrix4().makeTranslation(0, 0.75, 0), BRONZE); }); }
   }
 }
@@ -335,12 +276,12 @@ function feste(raum: RaumId, b: Bau) {
   baluster.dispose();
 }
 
-export type Innen = { gruppe: THREE.Group; /** Baut das Haus, wenn es noch nicht steht. Welches Haus gezeigt wird; `null` heißt draußen. */ zeigen: (raum: RaumId | null, tag: number) => void; fertig: () => Promise<void>; dreiecke: () => number; aufraeumen: () => void; /** Nach einem verlorenen Zeichenkontext. */ neu: () => void };
+export type Innen = { gruppe: THREE.Group; /** Baut das Haus, wenn es noch nicht steht. Welches Haus gezeigt wird; `null` heißt draußen. */ zeigen: (raum: RaumId | null, tag: number, uhr?: number) => void; fertig: () => Promise<void>; dreiecke: () => number; aufraeumen: () => void; /** Nach einem verlorenen Zeichenkontext. */ neu: () => void };
 /** Weiche dunkle Flecken unter allem, was auf dem Boden steht. Ohne sie schweben Tische und Sockel. */
 function fleckenBauen(raum: RaumId): THREE.Mesh {
   const [p, a]: [number[], number[]] = [[], []];
   for (const m of MOEBEL) {
-    if (raumBei(m.x, m.z) !== raum || ['gelaender', 'balustrade', 'treppe', 'pfeiler'].includes(m.stueck)) continue;
+    if (raumBei(m.x, m.z) !== raum || m.art === 'rampe' || /^(gelaender|glasgelaender|balustrade|wange|pfeiler$|bahn)/.test(m.stueck)) continue;
     const beine = ['stuhl', 'hocker', 'esstisch', 'rundtisch', 'schreibtisch', 'lesetisch', 'fluegel', 'langpult'].includes(m.stueck); const [w, r] = [beine ? 0.42 : 0.62, beine ? 0.3 : 0.24];
     const xs = [-m.b / 2 - r, -m.b / 2 + r * 0.5, m.b / 2 - r * 0.5, m.b / 2 + r]; const zs = [-m.t / 2 - r, -m.t / 2 + r * 0.5, m.t / 2 - r * 0.5, m.t / 2 + r]; const punkt = (i: number, j: number) => { p.push(m.x + m.c * xs[i]! - m.s * zs[j]!, m.y0 + 0.012, m.z + m.s * xs[i]! + m.c * zs[j]!); a.push(0, 0, 0, i > 0 && i < 3 && j > 0 && j < 3 ? w : 0); };
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const eck = (i === 0) === (j === 0) && i !== 1 && j !== 1; const [q, e, s, t] = [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]] as const; for (const [k, l] of eck ? [q, e, s, q, s, t] : [q, e, t, e, s, t]) punkt(k!, l!); }
@@ -353,16 +294,21 @@ export function innenBauen(renderer: THREE.WebGLRenderer): Innen {
   const leeren = (g: THREE.Group) => g.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); if (o.material !== stoff) (o.material as THREE.Material).dispose(); } });
   // Es steht immer nur ein Haus: Gebaut wird es hinter der schwarzen Blende, das vorige wird abgeräumt.
   let da: { raum: RaumId; g: THREE.Group; fertig: Promise<void> } | null = null;
+  let lebt: { s: THREE.Mesh; q: Bewegt; x: number; y: number; z: number }[] = [];
   const bauen = (raum: RaumId) => {
-    const b = new Bau(); const licht = raum === 'saal' ? saalBauen(b) : goetheBauen(b); feste(raum, b);
-    const netz = new THREE.Mesh(b.fertig(), stoff); netz.position.set(1200, 0, raum === 'saal' ? 0 : 400); netz.receiveShadow = true;
-    const g = new THREE.Group(); g.add(netz, fleckenBauen(raum)); gruppe.add(g); lichterSetzen(u, licht);
+    const b = new Bau(); const alt = raum === 'saal' || raum === 'goethe'; const neu = alt ? null : hausBauen(b, raum); const licht = neu ? neu.licht : raum === 'saal' ? saalBauen(b) : goetheBauen(b); if (alt) feste(raum, b);
+    const netz = new THREE.Mesh(b.fertig(), stoff); const [mx, mz] = mitteVon(raum); netz.position.set(mx, 0, mz); netz.receiveShadow = true;
+    const g = new THREE.Group(); g.add(netz, fleckenBauen(raum)); gruppe.add(g); eckenSetzen(u, raum); lichterSetzen(u, licht); lebt = [];
+    if (neu && !neu.glas.leer) { const s = new THREE.Mesh(neu.glas.fertig(), new THREE.MeshBasicMaterial({ color: '#cfeaf2', transparent: true, opacity: 0.16, depthWrite: false, fog: false })); s.position.copy(netz.position); s.renderOrder = 3; g.add(s); }
+    for (const q of neu?.bewegt ?? []) { const s = new THREE.Mesh(q.netz, stoff); s.position.set(mx + q.x, q.y, mz + q.z); if (q.art === 'stufen') s.rotation.y = -q.w; g.add(s); lebt.push({ s, q, x: s.position.x, y: s.position.y, z: s.position.z }); }
     const fertig = (async () => { const c = new Bau(); await gipse(raum, c); if (c.leer || da?.g !== g) return; const n = new THREE.Mesh(c.fertig(), stoff); n.position.copy(netz.position); n.receiveShadow = true; g.add(n); })();
     da = { raum, g, fertig };
   };
   return {
     gruppe, fertig: () => da?.fertig ?? Promise.resolve(),
-    zeigen(raum, tag) { gruppe.visible = !!raum; if (!raum) return; u.uTag.value = tag; stoff.envMapIntensity = 0.12 + 0.55 * tag; if (raum !== da?.raum) { if (da) { gruppe.remove(da.g); leeren(da.g); } bauen(raum); } },
+    zeigen(raum, tag, uhr = 0) { gruppe.visible = !!raum; if (!raum) return; u.uTag.value = tag; stoff.envMapIntensity = 0.12 + 0.55 * tag; if (raum !== da?.raum) { if (da) { gruppe.remove(da.g); leeren(da.g); } bauen(raum); }
+      // Zahnräder drehen sich, das Pendel schwingt alle zwei Sekunden, Rolltreppen schieben ihre Stufen um genau eine weiter und springen zurück.
+      for (const { s, q, x, y, z } of lebt) { if (q.art === 'rad') s.rotation.z = uhr * q.tempo; else if (q.art === 'pendel') s.rotation.z = Math.sin(uhr * Math.PI) * 0.13; else { const d = (uhr * q.tempo) % q.takt!; s.position.set(x + Math.cos(q.w) * Math.cos(q.steil!) * d, y + Math.sin(q.steil!) * d, z + Math.sin(q.w) * Math.cos(q.steil!) * d); } } },
     dreiecke: () => { let n = 0; gruppe.traverse((o) => { if (o instanceof THREE.Mesh) n += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; }); return n; },
     neu() { spiegel.aufraeumen(); spiegel = spiegelBacken(renderer); stoff.envMap = spiegel.bild; },
     aufraeumen() { spiegel.aufraeumen(); if (da) leeren(da.g); u.uBilder.value.dispose(); stoff.dispose(); },

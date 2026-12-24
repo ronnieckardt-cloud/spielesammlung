@@ -38,7 +38,7 @@ import { BISSEN_LANG, FAEHIGKEITEN, SCHWEREN, STAND_NEU, anziehen, gehoert, koen
 import type { Bild, szeneBauen } from './szene';
 import { heute } from '../shell/fortschritt';
 import { extra, EXTRAS } from './extras';
-import { HAUSTUEREN, MOEBEL, SCHAETZE, durchDieTuer, hinterDerTuer, raumBei, tuer, HAUSNAME, type RaumId } from './raeume';
+import { HAUSTUEREN, MOEBEL, PANTOFFELN, SCHAETZE, rollband, durchDieTuer, hinterDerTuer, raumBei, tuer, HAUSNAME, type RaumId } from './raeume';
 import { HAUSMISSIONEN, vorDerTuer } from './hausmission';
 import { HEUTE_ALLE, HEUTE_TALER, aufgabenFuer, heuteFuer, heuteTakt } from './heute';
 import { WORT, type DuellEreignis } from './duell';
@@ -417,8 +417,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       const liste = rad ? RADTRICKS : TRICKS;
       const schwer = SCHWEREN[sd.schwer];
       const drin = raumBei(r.held.x, r.held.z);
-      // Drinnen trägt man Filzpantoffeln: langsamer, und die Federn sind gedämpft.
-      const k = drin ? { ...koennen(sd, r.bissen), tempo: 0.62, sprung: 0.9 } : koennen(sd, r.bissen);
+      const k = drin ? { ...koennen(sd, r.bissen), ...PANTOFFELN[drin] } : koennen(sd, r.bissen);
       const e = redet ? { ...KEINE } : eingabe();
       const passiert: Passiert = { ...r.gekauft, seite: sd.seiten.length };
       r.gekauft = {};
@@ -445,6 +444,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       const haelt = !!r.geste && !(sd.schwer === 0 && uebrig < 0.3);
       // --- Bewegung ---
       const vor = r.held;
+      { const q = drin === 'atrium' && r.held.modus === 'boden' ? rollband(r.held) : null; if (q) r.held = { ...r.held, x: r.held.x + q.x * dt, z: r.held.z + q.z * dt }; }
       const bt = rad ? radTakt(r.held, e, radWerte(sd, r.bissen), dt, r.uhr) : takt(r.held, e, k, dt, r.uhr);
       r.held = bt.h;
       const folge: string[] = [];
@@ -916,7 +916,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     window.setTimeout(() => {
       r.held = heldAmStart({ x: o.x, y: hinein ? o.y : bodenHoehe(o.x, o.z, 1.5), z: o.z, modus: 'boden', blick: o.blick, dauer: 9 });
       r.gier = r.held.blick; r.nick = -0.06; r.schau = 0; r.kuer = KUER_LEER; r.lande = null;
-      melden(hinein ? HAUSNAME[id] : 'Wieder draußen', hinein ? 'Filzpantoffeln an. Schau dich um' : undefined);
+      melden(hinein ? HAUSNAME[id] : 'Wieder draußen', hinein ? (PANTOFFELN[id].sprung < 1 ? 'Filzpantoffeln an. Schau dich um' : 'Hier darfst du springen') : undefined);
       window.setTimeout(() => { if (v) { v.style.transition = 'opacity .5s'; v.style.opacity = '0'; } }, 160);
     }, 60);
   };

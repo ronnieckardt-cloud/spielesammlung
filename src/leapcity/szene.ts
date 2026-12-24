@@ -223,7 +223,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     laterne.intensity = nacht * 14;
     const drin = b.menue ? null : raumBei(h.x, h.z);
     if (drin && !innen) { innen = innenBauen(renderer); szene.add(innen.gruppe); }
-    innen?.zeigen(drin, Math.max(0, Math.min(1, 1.12 - nacht)) * (1 - b.regen * 0.25));
+    innen?.zeigen(drin, Math.max(0, Math.min(1, 1.12 - nacht)) * (1 - b.regen * 0.25), o.ruhig ? 0 : b.uhr);
     if (!!drin !== drinWar) { drinWar = !!drin; if (drin) { gesehen = draussen.map((q) => q.visible); for (const q of draussen) q.visible = false; } else draussen.forEach((q, i) => { q.visible = gesehen[i]!; }); kuppel.visible = !drin; kamera.far = drin ? 90 : 3700; kamera.near = drin ? 0.12 : 0.3; erst = true; }
     const faktor = Math.min(1, v3 / 45);
 

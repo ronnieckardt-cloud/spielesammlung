@@ -154,7 +154,9 @@ describe('Alle Plätze', () => {
   it('liegen frei und nehmen sich kein Angebot weg', () => {
     const w = (a: { x: number; y?: number; z: number }, b: { x: number; y?: number; z: number }) => Math.hypot(a.x - b.x, (a.y ?? 0) - (b.y ?? 0), a.z - b.z);
     for (const e of EXTRAS) {
-      if (e.art !== 'lava') expect(nahe(e.ort.x, e.ort.z, 1).length + dingeNah(e.ort.x, e.ort.z, 0.8).length, e.titel).toBe(0);
+      // Drinnen zählt nur, was auf Körperhöhe steht: Boden und Decke sind dort auch „Häuser“.
+      const y = e.ort.y ?? 0; const imWeg = (u: number, o: number) => u < y + 1.9 && o > y + 0.3;
+      if (e.art !== 'lava') expect(nahe(e.ort.x, e.ort.z, 1).filter((k) => imWeg(k.y0, k.hoch)).length + dingeNah(e.ort.x, e.ort.z, 0.8).filter((d) => imWeg(d.y0, d.y1)).length, e.titel).toBe(0);
       const andere = [...BUDEN, ...(e.rad ? [...RADGESCHICHTE.map((q) => q.start), ...SEKTIONEN.map((q) => q.start), ...LINIEN.map((q) => q.start), ...RADRENNEN.map((q) => q.start), ...RADSHOWS.map((q) => q.ort)] : [...GESCHICHTE.map((q) => q.start), ...RENNEN.map((q) => q.start), ...SPRUENGE.map((q) => q.von), ...KUEREN.map((q) => q.ort)]), ...EXTRAS.filter((q) => q !== e && q.rad === e.rad).map((q) => q.ort)];
       expect(Math.min(...andere.map((q) => w(q, e.ort))), e.titel).toBeGreaterThan(8);
     }
