@@ -92,7 +92,8 @@ export function kopfNetz(g: Gesicht, stufe: 0 | 1 | 2 | 3, unter: Feld | null, m
   const [uv, ao, index] = [new Float32Array(liste.length * 2), new Float32Array(liste.length), new Uint32Array(idx.length)];
   liste.forEach((v, i) => { uv[i * 2] = D.zahn[v] ? 1.5 : D.uv[v * 2]! / 65535; uv[i * 2 + 1] = D.uv[v * 2 + 1]! / 65535; const hals = stufig(1.55, 1.5, ort[v * 3 + 1]!); ao[i] = (D.ao[v]! / 255) * (1 - hals) + hals; });
   for (let i = 0; i < idx.length; i++) index[i] = gebraucht[idx[i]!]!;
-  return { ort: kurz(ort), normale: kurz(nor), uv, ao, index, mimik: md, mimikNormale: mn, augeR: (D.k.augeR + er) * s };
+  const fertig: Kopfnetz = { ort: kurz(ort), normale: kurz(nor), uv, ao, index, mimik: md, mimikNormale: mn, augeR: (D.k.augeR + er) * s };
+  return stufe > 1 && unter ? mitHals(fertig, unter) : fertig;
 }
 
 /** Eine Hand als Netz am Ende des Arms in Ruhehaltung; das Handgelenk legt sich an den Unterarm an. `dicke` ist dessen Maß, `lang` die Größe der Hand. */
@@ -111,6 +112,19 @@ export function handNetz(stufe: 0 | 1 | 2, ansatz: readonly [x: number, y: numbe
   // Rechts gespiegelt, also läuft jedes Dreieck dort andersherum.
   for (let i = 0; i < h.index.length; i += 3) { const [a, b, c] = [h.index[i]!, h.index[i + 1]!, h.index[i + 2]!]; index.set([a, b, c], i); index.set([a + n, c + n, b + n], h.index.length + i); }
   return { ort, normale: normalen(ort, index, Uint16Array.from({ length: n * 2 }, (_, i) => i)), index };
+}
+
+/** Grob bleibt vom Hals zu wenig übrig, und man sähe hindurch: Dahinter steckt deshalb eine einfache Röhre nach der alten Halsform. */
+function mitHals(n: Kopfnetz, unter: Feld): Kopfnetz {
+  const S = 7; const z = n.ort.length / 3; const neu: number[] = []; const quer: number[] = []; const index = [...n.index];
+  for (const y of [1.605, 1.52, 1.405]) for (let i = 0; i < S; i++) {
+    const a = (i / S) * Math.PI * 2; const [x1, z1] = [Math.sin(a), Math.cos(a)]; let r = 0.02; while (r < 0.075 && unter(x1 * r, y, -0.012 + z1 * r) < 0) r += 0.003;
+    neu.push(x1 * r * 0.95, y, -0.012 + z1 * r * 0.95); quer.push(x1, 0, z1);
+  }
+  for (let k = 0; k < 2; k++) for (let i = 0; i < S; i++) { const [a, b] = [z + k * S + i, z + k * S + ((i + 1) % S)]; index.push(a, a + S, b, b, a + S, b + S); }
+  const dran = (q: Float32Array, m: readonly number[]) => { const e = new Float32Array(q.length + m.length); e.set(q); e.set(m, q.length); return e; };
+  const [nichts, zwei, eins] = [neu.map(() => 0), new Array<number>(S * 6).fill(0.012), new Array<number>(S * 3).fill(0.8)];
+  return { ...n, ort: dran(n.ort, neu), normale: dran(n.normale, quer), uv: dran(n.uv, zwei), ao: dran(n.ao, eins), index: Uint32Array.from(index), mimik: n.mimik.map((q) => dran(q, nichts)), mimikNormale: n.mimikNormale.map((q) => dran(q, nichts)) };
 }
 
 /** Die Mimik, die es bei jedem gibt. */

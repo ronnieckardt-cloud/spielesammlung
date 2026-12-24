@@ -59,7 +59,7 @@ function extra(e: Extra, an: (k: number, bau: (f: Form) => void) => void, c: Far
 }
 
 /** Hosen brauchen auch grob ein feineres Netz: Sonst wachsen die Beine zusammen, und aus zehn Metern trägt jeder einen Rock. */
-const bestellen = (t: Typ, faktor: number) => naehen({ leib: t.leib, o: wuensche(t), teile: teileVon(t).map((q) => [q, FEIN[q] * (q === 'unten' ? (faktor > 2 ? 1.7 : faktor < 1 ? 0.6 : 0.95) : q === 'hut' && faktor < 1 ? faktor * 0.7 : (q === 'haar' || q === 'ruck') && faktor < 1 ? faktor * (q === 'ruck' ? 0.7 : 0.8) : faktor)]) });
+const bestellen = (t: Typ, faktor: number) => naehen({ leib: t.leib, o: wuensche(t), teile: teileVon(t).map((q) => [q, FEIN[q] * (q === 'bein' ? Math.min(faktor, 1.45) : q === 'unten' ? (faktor > 2 ? 1.7 : faktor < 1 ? 0.6 : 0.95) : q === 'hut' && faktor < 1 ? faktor * 0.7 : (q === 'haar' || q === 'ruck') && faktor < 1 ? faktor * (q === 'ruck' ? 0.7 : 0.8) : faktor)]) });
 /** Bestellt die groben Fassungen aller Leute, bevor es die Stadt überhaupt gibt: Sie werden nebenher fertig. */
 const vorrat = new Map<string, Promise<[Stueck[], Stueck[]]>>();
 const benanntIst = (t: Typ) => !EINWOHNER.includes(t);

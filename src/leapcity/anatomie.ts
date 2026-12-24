@@ -416,7 +416,7 @@ export function hutFeld(art: 'muetze' | 'kappe' | 'kappeh' | 'fischer' | 'kapuze
       const bieg = sanft(-0.01, 0.045, aus);
       const hoehe = rand + 0.003 - aus * 0.17 - x * x * 3.4 * bieg;
       const steil = 1 + 11 * x;
-      const schirm = Math.max(Math.abs(y - hoehe) / steil - 0.0028, Math.hypot(x / 0.077, (z - 0.05) / 0.112) * 0.085 - 0.085, naht - 0.016 - z);
+      const schirm = Math.max(Math.abs(y - hoehe) / steil - 0.0034, Math.hypot(x / 0.077, (z - 0.05) / 0.112) * 0.085 - 0.085, naht - 0.016 - z);
       return Math.min(weich(d, schirm, 0.005), ei(x, y - 0.1355, z + 0.012, 0.0078, 0.005, 0.0078));
     }
     if (art === 'fischer') {

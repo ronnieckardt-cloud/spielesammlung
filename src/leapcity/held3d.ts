@@ -38,7 +38,7 @@ const GROESSE = 0.86;
 const KOPF = 1.215;
 /** Schmale Schultern: Um so viel rücken die Arme nach innen. */
 const SCHMAL = 0.03;
-const FEIN: Record<Teil, number> = { kopf: 0.0042, hand: 0.0046, oben: 0.0085, unten: 0.0085, bein: 0.008, schuh: 0.0052, haar: 0.0045, hut: 0.003, ruck: 0.0078 };
+const FEIN: Record<Teil, number> = { kopf: 0.0042, hand: 0.0046, oben: 0.0085, unten: 0.0085, bein: 0.008, schuh: 0.0052, haar: 0.0045, hut: 0.0025, ruck: 0.0078 };
 /** Beim Spielen ist der Kopf keine sechzig Bildpunkte groß: Dort genügt ein gröberes Netz, das feine gibt es im Gespräch und in der Umkleide. */
 const GROB = { kopf: 0.0092, hut: 0.0055 } as const;
 /** Fertige Netze: Ein Kleiderwechsel oder ein zweiter Besuch rechnet nichts noch einmal. */

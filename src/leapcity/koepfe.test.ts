@@ -66,6 +66,6 @@ describe('Hände', () => {
     }
   });
   it('sitzen in jeder Feinheit am Arm, und Flo behält seine eigenen', () => {
-    const t = EINWOHNER[0]!; const n = rohNetz(t.leib, felder(t.leib, {}), 'hand', 0.0185); expect(n.ort.length).toBeGreaterThan(520 * 6 - 1); expect(breite(n.ort, 0.9, 1.2)).toBeGreaterThan(0.5);
+    const t = EINWOHNER[0]!; const n = rohNetz(t.leib, felder(t.leib, {}), 'hand', 0.0133); expect(n.ort.length).toBeGreaterThan(500 * 6); expect(breite(n.ort, 0.9, 1.2)).toBeGreaterThan(0.5);
   });
 });

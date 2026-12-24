@@ -140,7 +140,7 @@ hals = w(1.605, 1.57, y) * w(0.075, 0.045, zz)
 maske = np.clip(np.maximum(schaedel, hals), 0, 1); maske[art] = 0
 
 # --- Vergröberung: Kanten zusammenziehen, die Punkte bleiben eine Auswahl der feinen ---
-def vergroebern(ziel_n):
+def vergroebern(ziel_n, tri):
     import heapq
     ident = {}; gem = np.zeros(N, int)
     for i in range(N): gem[i] = ident.setdefault((art[i],) + tuple(np.round(G[i] * 2e5).astype(int)), i)
@@ -158,6 +158,15 @@ def vergroebern(ziel_n):
         for v in t: Qd[v] += np.outer(p, p) * l
         for a, b in [(0, 1), (1, 2), (2, 0)]: kz[tuple(sorted((t[a], t[b])))] += 1
     rand = {v for k, c in kz.items() if c == 1 for v in k}
+    # Der Halsrand soll rund und unten bleiben: Senkrecht auf jeder Randkante steht eine Wand, die Verschieben teuer macht.
+    for i, t in enumerate(T):
+        if not lebt[i]: continue
+        for x, y in [(0, 1), (1, 2), (2, 0)]:
+            if kz[tuple(sorted((t[x], t[y])))] != 1: continue
+            r = G[t[y]] - G[t[x]]; n = np.cross(r, ebene(t)[0][:3]); l = np.linalg.norm(n)
+            if l > 1e-12:
+                n = n / l; q = np.append(n, -n.dot(G[t[x]])); K = np.outer(q, q) * np.linalg.norm(r) * 0.4
+                for v in (t[x], t[y]): Qd[v] += K
     # Augen, Mund und Nase bleiben länger fein
     wichtig = 1 + 5 * np.exp(-(((np.abs(G[:, 0]) - 0.0315) / 0.016) ** 2 + ((G[:, 1] - 1.688) / 0.009) ** 2)) * (G[:, 2] > 0.06) + 4 * np.exp(-((G[:, 0] / 0.03) ** 2 + ((G[:, 1] - 1.622) / 0.012) ** 2)) * (G[:, 2] > 0.06) + 2 * np.exp(-((G[:, 0] / 0.015) ** 2 + ((G[:, 1] - 1.66) / 0.02) ** 2)) * (G[:, 2] > 0.08)
     innen = art | ((G[:, 2] < 0.075) & (np.abs(G[:, 0]) < 0.03) & (G[:, 1] < 1.65) & (G[:, 1] > 1.6))
@@ -205,9 +214,8 @@ def vergroebern(ziel_n):
     return np.array(e), zahl
 ersatz = {}
 stufen = [tri] 
-for n in (1150, 380, 175):
-    e, zahl = vergroebern(n)
-    if n < 1000: e = e[~art[e].any(1)]  # Aus der Entfernung sieht niemand Zähne
+for n in (1150, 300, 130):
+    e, zahl = vergroebern(n, tri if n > 1000 else tri[:nHaut])  # Aus der Entfernung sieht niemand Zähne
     print('Stufe', zahl, 'Punkte', len(e), 'Dreiecke'); stufen.append(e)
 
 # --- Eigenverschattung in den Höhlen: Augenwinkel, Nasenlöcher, Mund, Ohren ---

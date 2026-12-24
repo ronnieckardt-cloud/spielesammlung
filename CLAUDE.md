@@ -5062,7 +5062,8 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 | `musik.ts`, `klang.ts` | Noten (rein, getestet) und ihr Klang |
 | `anatomie.ts`, `skulptur.ts`, `haut.ts`, `haut.worker.ts`, `werkstatt.ts` | Körper als Abstandsfelder, in Nebenprozessen vernetzt |
 | `leute3d.ts`, `posen.ts`, `typen.ts`, `held3d.ts`, `kleidung3d.ts` | Einwohner, Darsteller, Flo |
-| `flokopf.ts`, `flo3d.ts` | Flos eigener Kopf (rein, getestet), seine Haut, Augen und Frisur |
+| `koepfe.ts`, `gesicht3d.ts` | Gesichter, Mimik und Hände aus MakeHuman (rein, getestet); ihre Haut |
+| `flokopf.ts`, `flo3d.ts` | Schädelmaß für Hüte (rein, getestet), Flos Augen und Frisur |
 | `aufnahmen.ts`, `aufnahme.ts`, `werkzeuge/bewegung/` | Bewegungen echter Menschen: Daten, Lesen und Mischen (rein, getestet), Umrechnung |
 | `haus3d.ts`, `boden3d.ts`, `ding3d.ts`, `licht3d.ts`, `stadt3d.ts`, `szene.ts` | three.js, nachgeladen |
 
@@ -5203,19 +5204,20 @@ nirgends eine Kopie. Seitdem liegt der Stand an drei Orten (`halter.ts`): kleine
   Parkour, von Mauer zu Mauer und Wand zu Wand. Beide setzen ein paar XP und Taler, der Sieger bekommt
   sie. Dafür braucht es eine Live-Verbindung (Supabase Realtime), und der Server muss Einsatz und Ergebnis verbuchen, nie die App.
 
-### Flos Gesicht
+### Gesichter und Hände
 
-Ronni schickte Fotos und wollte Flo „noch realistischer“, danach: „Mund und Lächeln ist schlecht.“ Die Fotos liegen nirgends im Projekt.
+Alle Köpfe sind **ein** Kopfnetz mit 85 Reglern aus MakeHuman (**CC0**), ebenso die Hände der Leute. Ronni wünschte „noch realistischer", das ist die zweite
+Ausnahme von „keine externen Assets". Fotos von Florian liegen nirgends im Projekt, Flo ist kein Porträt.
 
-- **Der Kopf ist von Hand geformt** (`floKopf`) und liegt zweimal vor: Lächeln und offenes Lachen. Getauscht wird hinter einem Lidschlag (`miene`),
-  in der Umkleide, im Gespräch und wenn etwas gelingt.
-- **Der Stoff malt mit denselben Zahlen wie die Form** (`MUND`, `LID`, `LAECHELN`). Wer eine ändert, ändert beides. Zähne sind ein glatter Bogen, die
-  einzelnen Zähne malt der Stoff.
-- **Ein Lachen kippt schnell zur Grimasse:** Der Spalt unter den Zähnen bleibt unter 2,5 mm, und Falten sind flache Mulden (`falte`), keine
-  Ausschnitte. Ausgeschnitten wurden daraus Löcher neben Nase und Mund.
-- **Haar braucht Büschel** (`floHaar`): Erst Leitsträhnen, dann legen sich die Karten zu ihnen. Einzeln verteilt sah es nach Strohdach aus.
-- Beim Spielen gilt ein gröberes Netz (`fein`), das spart rund 80.000 Dreiecke.
-- Neue Hüte prüft `flokopf.test.ts`: Nirgends darf die Stirn durchschauen.
+- `koepfe.ts` (rein, getestet) mischt Gesichter (`gesichtAus`, `FLO_GESICHT`) und die `MIMIK` (Lid, Lächeln, Lachen, Reden, Brauen). `gesicht3d.ts` malt die Haut:
+  `gesichter.jpg` trägt keine Farbe, sondern Helligkeit, Durchblutung und Brauen.
+- Neu bauen: `werkzeuge/kopf/bauen.py`, `haut.py`, `haende.py`. `koepfe-daten.ts` und `haende-daten.ts` nie von Hand ändern.
+- **Schädel und Hals liegen auf dem alten Abstandsfeld**, darum passen Hüte, Haare und Kragen weiter. `floKopf` dient nur noch dafür als Maß.
+- Vier Feinheiten. In den groben bleibt vom Hals zu wenig übrig, dahinter steckt eine Röhre (`mitHals`). *Merksatz:* Nach jeder Änderung an den groben Stufen
+  die Leute auch **in der Ferne** ansehen: Einmal fehlten dort die Köpfe, und kein Test merkte es.
+- **Ein Lachen kippt schnell zur Grimasse:** Die Werte in `MIMIK.lachen` bleiben klein.
+- Nur wer gerade spricht, bewegt den Mund (`spricht` in der Seite), und nur so lange, wie der Satz ungefähr dauert.
+- Flo behält seine eigene Hand, sie hat Fingerglieder für den Lenker.
 
 ### Bewegungen echter Menschen
 
@@ -5227,8 +5229,10 @@ Gehen, Traben, Rennen, Sprinten und Stehen stammen aus Aufnahmen, je ein Umlauf,
 - Bei fast gestrecktem Ellbogen ist die Beugeachse nur Rauschen, der Oberarm sprang. Das fand der Test, im Standbild sieht man es nicht.
 - In der CMU-Datei von dm_control fehlt die Hüfte in der Knochenliste, hinter dem Kopf steht ein Zusatzpunkt: alles um eins verschoben.
 - „Rushed“ aus 100STYLE ist gespielt und viel zu gebückt. Wer eine Aufnahme wählt, sieht sie sich erst an.
-- Flo blendet beim Landen, Aufladen, Tragen und auf Schmalem auf die gerechneten Haltungen zurück (`echt` in `held3d.ts`). Springen, Klettern und Tricks sind weiter gerechnet.
+- Flo blendet beim Landen, Aufladen, Tragen und auf Schmalem auf die gerechneten Haltungen zurück (`echt` in `held3d.ts`). 
 - Bei Leuten am Stock nur `gehtEcht`, sonst fliegt der Stock.
+- **Rolle und Sprünge** sind Einmal-Aufnahmen (`einmal`, CMU): Sie laufen nach dem Fortschritt der Bewegung, nicht nach dem Schritt, und werden je nach Absprungbein
+  gespiegelt. Klettern, Überwinden und Tricks sind weiter gerechnet.
 - Nie fremde Zugangsdaten annehmen (Mixamo): Es ging ohne.
 
 ### Damit nichts flackert
