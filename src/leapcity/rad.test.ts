@@ -181,7 +181,7 @@ describe('Rennen, Shows, Ventilkappen', () => {
 describe('Geschichte auf dem Rad', () => {
   it('hat sieben Kapitel, und jeder, der spricht, steht wirklich da', () => {
     expect(RADGESCHICHTE).toHaveLength(7);
-    for (const a of RADGESCHICHTE) for (const s of a.stufen) if (s.art === 'reden') for (const q of s.zeilen) if (q.wer !== 'Flo' && q.wer !== 'Juno') expect(() => steckbrief(q.wer as Parameters<typeof steckbrief>[0]), q.wer).not.toThrow();
+    for (const a of RADGESCHICHTE) for (const s of a.stufen) if (s.art === 'reden') for (const q of s.zeilen) if (q.wer !== 'Flo' && q.wer !== 'Juno' && q.wer !== 'Gangster' && q.wer !== 'Punk') expect(() => steckbrief(q.wer as Parameters<typeof steckbrief>[0]), q.wer).not.toThrow();
     for (const a of RADGESCHICHTE) { expect(nahe(a.start.x, a.start.z, 0.5).length, a.titel).toBe(0); expect(Math.abs(bodenHoehe(a.start.x, a.start.z, a.start.y + 0.5) - a.start.y), a.titel).toBeLessThan(0.6); }
   });
   it('jede Fahrt ist in der Zeit zu schaffen', () => {

@@ -5,7 +5,7 @@ import type { Teil } from './haut';
 import { ablaeufeBacken, skelettBauen, type AblaufName, type Pose } from './posen';
 import { mitSonne, type Uni } from './stoffe3d';
 import { naehen, schliessen, type Stueck } from './werkstatt';
-import { DARSTELLER, EINWOHNER, type Extra, type Farben, type Typ } from './typen';
+import { DARSTELLER, EINWOHNER, GANOVEN, type Extra, type Farben, type Typ } from './typen';
 
 /**
  * Die Leute von Weimar: aus denselben weichen Körpern wie Flo, in drei Feinheiten. Jede Bauart ist eine Gruppe von Instanzen;
@@ -48,15 +48,20 @@ function extra(e: Extra, an: (k: number, bau: (f: Form) => void) => void, c: Far
     case 'handy': an(HAND_R, (f) => { const [x, y, z] = hr; f.rein(new THREE.BoxGeometry(0.008, 0.145, 0.07), '#15161a', [x + 0.02, y, z + 0.045], inHand(-1)); }); break;
     case 'schluessel': an(HUEFTE, (f) => { f.rein(new THREE.TorusGeometry(0.035, 0.005, 5, 14), '#c9a24a', [0.17, 0.87, 0.08], [0, 1.1, 0]); for (let i = 0; i < 4; i++) f.kasten(0.172 + i * 0.004, 0.8 - (i % 2) * 0.02, 0.07 + i * 0.01, 0.008, 0.09, 0.012, '#c9a24a'); }); break;
     case 'zylinder': an(KOPF, (f) => { f.rolle(0.098, 0.09, 0.15, '#17181c', [0, 1.85, -0.015], [-0.08, 0, 0], 18).rolle(0.152, 0.152, 0.012, '#17181c', [0, 1.775, -0.012], [-0.08, 0, 0], 22).rolle(0.0925, 0.0915, 0.025, '#7a2f3a', [0, 1.795, -0.013], [-0.08, 0, 0], 18); }); break;
+    case 'goldkette': an(BRUST, (f) => { for (let i = 0; i < 34; i++) { const a = (i / 34) * Math.PI * 2; const v = Math.max(0, Math.cos(a)); f.rein(new THREE.TorusGeometry(0.0085, 0.0034, 5, 9), '#f0bd3a', [Math.sin(a) * (0.078 + v * 0.012), 1.475 - v * v * 0.13, Math.cos(a) * 0.085 + v * 0.05 - 0.006], [i % 2 ? 0 : 1.57, a, 0.5]); } }); break;
+    case 'bauchtasche': an(HUEFTE, (f) => { f.rein(new THREE.TorusGeometry(0.168, 0.012, 6, 28), '#17181b', [0, 1.0, 0.004], [Math.PI / 2, 0, 0], [1.03, 0.84, 1.6]).rein(new THREE.CapsuleGeometry(0.052, 0.13, 5, 12), '#22242a', [0.02, 0.985, 0.158], [0, 0, Math.PI / 2], [1.05, 1, 0.62]).kasten(0.02, 1.002, 0.194, 0.15, 0.006, 0.006, '#d8dcd8'); }); break;
+    case 'iro': an(KOPF, (f) => { for (let i = 0; i < 11; i++) { const a = -0.62 + i * 0.235; const [y, z] = [1.708 + Math.cos(a) * 0.1, -0.012 - Math.sin(a) * 0.105]; f.marke = 9.5; f.rein(new THREE.ConeGeometry(0.017, 0.13 - Math.abs(i - 4) * 0.005, 6).translate(0, 0.055, 0), '#ffffff', [0, y, z], [-a, 0, 0], [0.62, 1, 1.5]); } f.marke = 0; }); an(BRUST, (f) => { for (const s of [-1, 1]) for (let i = 0; i < 5; i++) f.rein(new THREE.ConeGeometry(0.008, 0.02, 6), '#d8dcd8', [s * (0.1 + i * 0.022), 1.488 - i * 0.008, 0.012]); }); break;
+    case 'maske': an(KOPF, (f) => { f.rein(new THREE.SphereGeometry(0.084, 20, 10, 0, 6.3, 1.38, 1.25), '#1a1b1f', [0, 1.672, 0.012], [0.12, 0, 0], [0.94, 1.12, 1.14]); }); break;
     case 'werkzeug': an(HUEFTE, (f) => { f.rein(new THREE.TorusGeometry(0.17, 0.014, 6, 24), '#5a3b22', [0, 0.95, 0], [Math.PI / 2, 0, 0], [1, 0.76, 1.6]).kasten(0.17, 0.87, 0.02, 0.05, 0.15, 0.1, '#6b4628').kasten(0.185, 0.93, 0.02, 0.02, 0.2, 0.02, '#c8452e').kasten(-0.17, 0.87, 0.02, 0.05, 0.13, 0.1, '#6b4628'); }); break;
   }
 }
 
-const bestellen = (t: Typ, faktor: number) => naehen({ leib: t.leib, o: wuensche(t), teile: teileVon(t).map((q) => [q, FEIN[q] * faktor]) });
+/** Hosen brauchen auch grob ein feineres Netz: Sonst wachsen die Beine zusammen, und aus zehn Metern trägt jeder einen Rock. */
+const bestellen = (t: Typ, faktor: number) => naehen({ leib: t.leib, o: wuensche(t), teile: teileVon(t).map((q) => [q, FEIN[q] * (q === 'unten' ? Math.min(faktor, faktor > 2 ? 1.7 : 0.95) : faktor)]) });
 /** Bestellt die groben Fassungen aller Leute, bevor es die Stadt überhaupt gibt: Sie werden nebenher fertig. */
 const vorrat = new Map<string, Promise<[Stueck[], Stueck[]]>>();
 const benanntIst = (t: Typ) => !EINWOHNER.includes(t);
-const alleTypen = (): Typ[] => [...EINWOHNER, ...Object.values(DARSTELLER)];
+const alleTypen = (): Typ[] => [...EINWOHNER, ...Object.values(DARSTELLER), ...Object.values(GANOVEN)];
 export function leuteBestellen() { for (const t of alleTypen()) if (!vorrat.has(t.id)) vorrat.set(t.id, Promise.all([bestellen(t, 1.65), bestellen(t, benanntIst(t) ? 2.6 : 3)])); }
 
 /** Fügt alle Teile zu einem Körper. `teil` sagt dem Shader, was er malt. */
@@ -120,7 +125,7 @@ export function leuteBauen(szene: THREE.Scene, u: Uni) {
     Object.assign(s.uniforms, eigen);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HAUTNETZ}\nattribute float ecke, teil; attribute vec3 farb; uniform sampler2D uPal; varying vec3 vR, vF, vZ, vO; varying float vE; flat varying float vT, vK, vMu;`)
       .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normal; vec3 hp = position; haeuten(hp, objectNormal);`)
-      .replace('#include <begin_vertex>', `vec3 transformed = hp; vR = position; vE = ecke; vT = teil; int zl = int(anim.w + .5); int sp = teil < 6.5 ? int(teil + .5) : teil > 8.5 ? 1 : 7; vec4 ha = texelFetch(uPal, ivec2(0, zl), 0); vF = texelFetch(uPal, ivec2(sp, zl), 0).rgb; if (teil > 6.5 && teil < 8.5) vF = farb * farb; vZ = texelFetch(uPal, ivec2(7, zl), 0).rgb; vO = texelFetch(uPal, ivec2(4, zl), 0).rgb; vK = floor(ha.a * 255. / 16. + .5); vMu = floor(texelFetch(uPal, ivec2(1, zl), 0).a * 255. / 16. + .5);`);
+      .replace('#include <begin_vertex>', `vec3 transformed = hp; vR = position; vE = ecke; vT = teil; int zl = int(anim.w + .5); int sp = teil > 9.25 ? 4 : teil < 6.5 ? int(teil + .5) : teil > 8.5 ? 1 : 7; vec4 ha = texelFetch(uPal, ivec2(0, zl), 0); vF = texelFetch(uPal, ivec2(sp, zl), 0).rgb; if (teil > 6.5 && teil < 8.5) vF = farb * farb; vZ = texelFetch(uPal, ivec2(7, zl), 0).rgb; vO = texelFetch(uPal, ivec2(4, zl), 0).rgb; vK = floor(ha.a * 255. / 16. + .5); vMu = floor(texelFetch(uPal, ivec2(1, zl), 0).a * 255. / 16. + .5);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vR, vF, vZ, vO; varying float vE; flat varying float vT, vK, vMu; uniform float uNass; float gRau;
 float hh(vec3 p){ p = fract(p * vec3(.1031, .11369, .13787)); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
 float hn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(hh(i), hh(i+vec3(1,0,0)), f.x), mix(hh(i+vec3(0,1,0)), hh(i+vec3(1,1,0)), f.x), f.y), mix(mix(hh(i+vec3(0,0,1)), hh(i+vec3(1,0,1)), f.x), mix(hh(i+vec3(0,1,1)), hh(i+vec3(1,1,1)), f.x), f.y), f.z); }
@@ -151,9 +156,13 @@ if (vT < .5) {
   } else if (vK == 3.) { float br = smoothstep(.55, .62, hn(vR * vec3(26., 20., 26.))) * smoothstep(.45, .6, hn(vR * 9.)); fg = mix(fg * (.85 + .3 * hn(vR * 40.)), vZ, br * .85); if (x < mix(.03, .085, smoothstep(1.02, 1.36, y)) && z > .03 && !arm && y > 1.) fg = mix(vec3(.82,.74,.6), vec3(.78,.5,.56), step(.55, fract(y * 13.))); if (vT > 8.5 && z > .0 && x < .1 + (1. - y) * .22) fg = mix(vec3(.8,.74,.62), vZ, br); if (y < .09 || (arm && am > .1 && am < .15)) fg = vec3(.85,.81,.72); }
   else if (vK == 5.) { bool latz = !arm && z > .0 && x < .125 && y < 1.3; bool band = !arm && abs(x - .1) < .016 && y > 1.28; if (latz || band) fg = vZ * (.9 + .1 * hn(vR * 70.)); if (latz && y < 1.06 && y > 1.03) fg *= .8; }
   else if (vK == 6.) { if (x < mix(.035, .085, smoothstep(1., 1.44, y)) && z > .02 && !arm) fg = vZ * (.85 + .2 * hn(vR * 70.)); if (!arm && z > .03 && y > 1.2 && y < 1.215 && x > .1 && x < .16) fg *= .6; }
+  else if (vK == 7.) { // Bomberjacke: gesteppt, offen, darunter helles Hemd mit Hosenträgern. Bund und Futter in der zweiten Farbe.
+    if (!arm && z > .02 && x < mix(.05, .078, smoothstep(1., 1.4, y)) && y > 1.) { fg = vec3(.72,.7,.65); if (abs(x - .052) < .009) fg = vec3(.55,.05,.06); } else { fg *= .8 + .35 * smoothstep(0., .5, abs(fract((arm ? am * 9. : y * 11.)) - .5)); if (!arm && z > .02 && x < mix(.05, .078, smoothstep(1., 1.4, y)) + .012) fg = vZ; } }
+  else if (vK == 9.) { float b = arm ? step(abs(am - .3), .022) : step(abs(y - 1.2), .024) + step(abs(y - 1.12), .024); fg = mix(fg, vZ, min(1., b)); if (!arm && z > .04 && vR.x > .06 && vR.x < .1 && y > 1.3 && y < 1.345) fg = vec3(.75,.6,.2); }
+  else if (vK == 8.) { if (!arm && z > .02 && x < .004) fg = vZ; if (arm) { float q = vR.z - .004; if (abs(abs(q) - .009) < .0038 || abs(abs(q) - .024) < .0038) if (vR.y > 1.45 - (x - .178) - .01) fg = vZ; } if (!arm && y > 1.33 && y < 1.36) fg = vZ; }
   fg *= .9 + .18 * hn(vR * 38.); fg *= 1. + (sin(vR.x * 1400.) * sin(y * 1400.)) * .05 * nah;
 } else if (vT < 2.5) {
-  if (vK == 1. || vK == 2. || vK == 4. && false) { if (y < .53) fg = vec3(.62,.6,.54); if (y > .5 && y < .54) fg = vF * .7; } else if (vK == 5. && z > -.02 && x < .16 && y > .5) fg = vZ * (.9 + .1 * hn(vR * 70.)); else { fg *= .84 + .3 * hn(vR * 26.); fg *= 1. + .08 * sin((y * 1100.) + vR.x * 900.) * nah; fg = mix(fg, fg * 1.35, smoothstep(.45, .8, hn(vec3(vR.x * 14., y * 6., z * 14.))) * .35); }
+  if (vK == 1. || vK == 2. || vK == 4. && false) { if (y < .53) fg = vec3(.62,.6,.54); if (y > .5 && y < .54) fg = vF * .7; } else if (vK == 8. && x > .14 && (abs(z - .012) < .004 || abs(z + .008) < .004)) fg = vZ; else if (vK == 5. && z > -.02 && x < .16 && y > .5) fg = vZ * (.9 + .1 * hn(vR * 70.)); else { fg *= .84 + .3 * hn(vR * 26.); fg *= 1. + .08 * sin((y * 1100.) + vR.x * 900.) * nah; fg = mix(fg, fg * 1.35, smoothstep(.45, .8, hn(vec3(vR.x * 14., y * 6., z * 14.))) * .35); }
 } else if (vT < 3.5) { gRau = .5; if (y < .022) fg = mix(vec3(.75,.72,.66), vec3(.05), step(.5, vK)); if (vK > .5 && vK < 2.5 && z > .06 && z < .095 && x > .07 && x < .115) fg = vec3(.7,.68,.6); }
 else if (vT < 4.5) { float st = hn(vec3(vR.x * 160., y * 16., z * 160.)); fg *= .55 + .75 * st; gRau = .6; }
 else if (vT > 7.5 && vT < 8.5) { vec2 e = vec2(x - .0318, y - 1.6885); float r = length(e); fg = mix(vec3(.75,.73,.7), vec3(.2,.13,.07) * (1. + 1.4 * step(.5, hn(vec3(vO.r * 90.)))), smoothstep(.0072, .0062, r)); fg = mix(fg, vec3(.01), smoothstep(.0034, .0027, r)); fg *= mix(.45, 1., smoothstep(.006, .001, e.y)); gRau = .08; }
@@ -171,7 +180,7 @@ fg *= mix(.42, 1., vE); fg *= 1. - .25 * uNass * step(.5, vT); diffuseColor.rgb 
   const gruppen = new Map<string, Gruppe>();
   const leer = new THREE.BufferGeometry();
   leer.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
-  const netz = (g: THREE.BufferGeometry, l: number, name: string) => { const v = EINWOHNER.some((q) => q.id === name) ? VIELE[l]! : name === 'Kutscher' || name === 'Dachdecker' ? 3 : 1; const anim = new THREE.InstancedBufferAttribute(new Float32Array(v * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('anim', anim); const n = new THREE.InstancedMesh(g, stoff, v); n.customDepthMaterial = tiefe; n.frustumCulled = false; n.castShadow = l < 2; n.receiveShadow = true; n.count = 0; szene.add(n); return { n, anim }; };
+  const netz = (g: THREE.BufferGeometry, l: number, name: string) => { const v = EINWOHNER.some((q) => q.id === name) ? VIELE[l]! : name in GANOVEN ? 5 : name === 'Kutscher' || name === 'Dachdecker' ? 3 : 1; const anim = new THREE.InstancedBufferAttribute(new Float32Array(v * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('anim', anim); const n = new THREE.InstancedMesh(g, stoff, v); n.customDepthMaterial = tiefe; n.frustumCulled = false; n.castShadow = l < 2; n.receiveShadow = true; n.count = 0; szene.add(n); return { n, anim }; };
   const weg = { wert: false };
   const [dm, dn, dx, dy, dz, achse] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   return {

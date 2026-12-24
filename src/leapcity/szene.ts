@@ -7,6 +7,8 @@ import { radBauen } from './rad3d';
 import { lack, modell } from './raeder';
 import { KAPPEN } from './radorte';
 import { drohneBauen, katzeBauen } from './figuren3d';
+import { raufBauen } from './rauf3d';
+import { WERTE as RAUFWERTE, type Gegner, type WaffeId } from './gauner';
 import { Form } from './form3d';
 import { heldBauen, type Zusatz } from './held3d';
 import type { Koerper } from './koerper';
@@ -25,8 +27,22 @@ export { leuteBestellen } from './leute3d';
 export type Bild = {
   held: Held; zusatz: Zusatz; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number; /** Schnee liegt, die Lichter hängen. */ winter: boolean;
   lauf: Lauf | null; /** Der nächste Teil der Geschichte: Wer ihn erzählt, steht schon da. */ naechster: Auftrag | null; ziele: Ort[]; /** Blätter und Seiten, die schon gefunden sind. */ gefunden: ReadonlySet<string>; talerWeg: ReadonlySet<number>;
-  gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number; /** Beim Aussuchen der Kappe rückt das Gesicht heran. */ kopf?: boolean } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | null;
+  waffe: WaffeId; gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number; /** Beim Aussuchen der Kappe rückt das Gesicht heran. */ kopf?: boolean } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | 'bild' | 'kopf' | null;
 };
+/** Was ein Gegner gerade tut, als Haltung. */
+function ganoveStellen(g: Gegner, uhr: number): Auftritt {
+  const v = Math.hypot(g.vx, g.vz);
+  const grund = { id: g.art, nr: g.farbe, redet: false, ort: { x: g.x, y: g.y, z: g.z }, blick: g.blick };
+  switch (g.zustand) {
+    case 'wartet': return { ...grund, ablauf: 'droht' };
+    case 'ansage': return { ...grund, ablauf: 'holtaus', bild: Math.min(15, (g.uhr / RAUFWERTE[g.art].ansage) * 16) };
+    case 'schlag': return { ...grund, ablauf: 'haut', bild: Math.min(7, (g.uhr / 0.2) * 7) };
+    case 'erholt': return { ...grund, ablauf: g.uhr < 0.2 ? 'haut' : 'rauft', ...(g.uhr < 0.2 ? { bild: 7 } : {}) };
+    case 'taumelt': return { ...grund, ablauf: 'wankt', bild: Math.min(15, (g.uhr / 0.45) * 16) };
+    case 'sitzt': return { ...grund, ablauf: 'hockt' };
+    default: return v > 2.4 ? { ...grund, ablauf: 'rennt', bild: uhr * v * 7 + g.nr * 5 } : { ...grund, ablauf: 'rauft' };
+  }
+}
 /** Welches Rad gerade dasteht. */
 export type Radwahl = { modell: string; lack: string };
 
@@ -110,6 +126,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   const tore = [0, 1].map((i) => { const g = new THREE.Group(); const m = hell(i ? '#6fe8ff' : '#ffb648', i ? 0.7 : 1.7, i ? 0.55 : 1); const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, i ? 0.9 : 0.98, 40).rotateX(-Math.PI / 2), m); m.side = THREE.DoubleSide; g.add(ring); const p = new THREE.Mesh(new THREE.ConeGeometry(i ? 0.16 : 0.26, i ? 0.3 : 0.46, 4).rotateX(Math.PI), m); p.name = 'pfeil'; g.add(p); if (!i) { const s = saeule('#ffb648'); s.scale.set(0.42, 0.5, 0.42); s.visible = true; s.children[1]!.visible = false; szene.remove(s); g.add(s); } g.visible = false; szene.add(g); return g; });
   // Die Bühne des Bauaufzugs, die nach oben fährt
   const korb = new THREE.Mesh((() => { const f = new Form(); f.kasten(0, -0.05, 0, 1.9, 0.09, 1.9, '#7d8489'); for (const s of [-1, 1]) for (const y of [0.55, 1.05]) f.rolle(0.022, 0.022, 1.85, '#e0b32d', [s * 0.92, y, 0], [Math.PI / 2, 0, 0], 6); for (const s of [-1, 1]) for (const q of [-0.9, 0.9]) f.rolle(0.022, 0.022, 1.05, '#e0b32d', [s * 0.92, 0.52, q], [0, 0, 0], 6); return f.fertig(); })(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 })); korb.castShadow = true; korb.visible = false; szene.add(korb);
+  const mahnmal = szene.getObjectByName('mahnmal');
+  const raufen = raufBauen(szene);
   const katze = katzeBauen(); katze.visible = false; szene.add(katze);
   const drohne = drohneBauen(); drohne.visible = false; szene.add(drohne);
   // --- Was rollt ---
@@ -135,6 +153,9 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   const inHand = {
     wurst: haltbar((f) => { f.kugel(0.1, '#d9a45e', [0, 0, 0], [0.62, 0.52, 0.95], [0, 0, 0], 12).kugel(0.095, '#ecc78a', [0, 0.012, 0], [0.5, 0.42, 0.95], [0, 0, 0], 10).rein(new THREE.CapsuleGeometry(0.021, 0.25, 4, 9), '#8e4a22', [0, 0.036, 0], [Math.PI / 2, 0, 0]); for (let i = 0; i < 9; i++) f.kugel(0.009, '#e8b820', [Math.sin(i * 2) * 0.01, 0.06, -0.1 + i * 0.025], [1, 0.6, 1.4], [0, 0, 0], 6); }),
     eis: haltbar((f) => { f.rein(new THREE.ConeGeometry(0.036, 0.15, 12), '#d59a55', [0, 0, 0], [Math.PI, 0, 0]).kugel(0.046, '#7a3f8f', [0, 0.1, 0], [1, 0.95, 1], [0, 0, 0], 12).kugel(0.042, '#f6ead0', [0.012, 0.155, 0.004], [1, 0.95, 1], [0, 0, 0], 12).rein(new THREE.BoxGeometry(0.025, 0.07, 0.004), '#e8a24a', [-0.03, 0.18, 0], [0, 0, 0.4]); }),
+    bild: haltbar((f) => { const g = '#c9973a'; f.kasten(0, 0, 0, 0.62, 0.46, 0.03, '#2456a8').kasten(0, 0.24, 0, 0.7, 0.05, 0.06, g).kasten(0, -0.24, 0, 0.7, 0.05, 0.06, g).kasten(-0.33, 0, 0, 0.05, 0.5, 0.06, g).kasten(0.33, 0, 0, 0.05, 0.5, 0.06, g); for (const s of [-1, 1]) { for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2; f.kugel(0.036, '#17357a', [0.05 + Math.cos(a) * 0.082, 0.06 + Math.sin(a) * 0.082, s * 0.017], [1, 1, 0.2], [0, 0, 0], 8); } f.kugel(0.085, '#5b9bf0', [0.05, 0.06, s * 0.021], [1, 1, 0.16], [0, 0, 0], 14).kugel(0.1, '#5b9bf0', [-0.09, -0.08, s * 0.017], [1.5, 0.75, 0.12], [0, 0, 0], 14); for (const x of [0.025, 0.08]) f.kugel(0.011, '#ffffff', [x, 0.078, s * 0.036], [1, 1.2, 0.4], [0, 0, 0], 8); f.rein(new THREE.TorusGeometry(0.028, 0.006, 5, 12, Math.PI), '#17357a', [0.052, 0.045, s * 0.035], [0, 0, Math.PI]); } }),
+    // Juno aus Goethes Wohnhaus: ein Kopf aus Gips, größer als ein echter.
+    kopf: haltbar((f) => { const g = '#aaa496'; f.kugel(0.17, g, [0, 0.02, 0], [0.86, 1.12, 0.95], [0, 0, 0], 22).rolle(0.075, 0.1, 0.16, g, [0, -0.2, -0.02], [0.1, 0, 0], 16).rolle(0.13, 0.14, 0.03, '#8f897b', [0, -0.285, -0.01], [0, 0, 0], 20).rein(new THREE.ConeGeometry(0.02, 0.085, 6), g, [0, 0.015, 0.163], [-0.22, 0, 0], [1, 1, 0.8]).rein(new THREE.TorusGeometry(0.15, 0.022, 7, 26, Math.PI), '#9c9687', [0, 0.075, 0.03], [-0.5, 0, 0], [1, 1, 1]); for (const s of [-1, 1]) { f.kugel(0.021, '#c4beb0', [s * 0.054, 0.045, 0.137], [1.3, 0.75, 0.5], [0, 0, 0], 10).kasten(s * 0.056, 0.078, 0.142, 0.062, 0.01, 0.02, '#8a8476', 0); for (let i = 0; i < 7; i++) f.kugel(0.042, i % 2 ? g : '#99937f', [s * (0.05 + i * 0.016), 0.17 - i * 0.045, 0.075 - i * 0.024], [1, 0.8, 1], [0, 0, 0], 10); } f.kugel(0.03, '#9c9687', [0, -0.062, 0.138], [1.25, 0.5, 0.6], [0, 0, 0], 10).kugel(0.07, g, [0, 0.07, -0.17], [1, 0.9, 0.8], [0, 0, 0], 12); }),
     paket: haltbar((f) => { f.kasten(0, 0, 0, 0.36, 0.26, 0.28, '#b98a56').kasten(0, 0, 0, 0.365, 0.265, 0.05, '#e6d3a8').kasten(0, 0, 0, 0.05, 0.268, 0.285, '#c8452e').kugel(0.035, '#c8452e', [0, 0.15, 0], [1.6, 0.8, 1], [0, 0, 0], 8); }),
   };
 
@@ -192,7 +213,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     // Beim Abrollen liegt das Rad daneben, und Flo macht seine Rolle allein.
     if (sitz && h.rad!.liegt <= 0) held.stellen(h, { ...zusatz, trick: null, sitz }, dt, b.uhr);
     else if (sitz) { const q = Math.min(1, (1.2 - h.rad!.liegt) * 2.2); held.stellen({ ...h, x: h.x + Math.sin(h.blick) * 0.7 + Math.cos(h.blick) * q * 0.9, z: h.z - Math.cos(h.blick) * 0.7 + Math.sin(h.blick) * q * 0.9, modus: 'boden', dauer: 9 }, { ...zusatz, trick: null, salto: 0, rolle: Math.max(0, 1 - (1.2 - h.rad!.liegt) / 0.55) }, dt, b.uhr); }
-    else held.stellen(h, b.hand === 'paket' ? { ...zusatz, traegt: true } : zusatz, dt, b.uhr);
+    else held.stellen(h, (b.hand === 'paket' || b.hand === 'bild' || b.hand === 'kopf') ? { ...zusatz, traegt: true } : zusatz, dt, b.uhr);
     // --- Kamera ---
     const st0 = b.lauf?.a.stufen[b.lauf.stufe];
     zielpunkt.set(h.x, h.y + 1.5, h.z);
@@ -277,6 +298,11 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     kamera.getWorldDirection(k0);
     const st = b.lauf?.a.stufen[b.lauf.stufe] ?? null;
     const auftritte: Auftritt[] = auftritteVon(b.lauf, b.naechster, b.uhr, b.menue || b.held.rad ? null : b.held).map((a) => ({ ...a }));
+    const kampf = b.lauf?.kampf ?? null;
+    for (const g of kampf?.leute ?? []) if (g.art !== 'hund') auftritte.push(ganoveStellen(g, b.uhr));
+    raufen.stellen(kampf, b.uhr, o.ruhig);
+    raufen.inDieHand(b.waffe, held.rechteHand, !!zusatz.rauf && held.wurzel.visible);
+    const statisten = (globalThis as { __leapKamera?: { leute?: Auftritt[] } }).__leapKamera?.leute; if (statisten) auftritte.push(...statisten);
     katze.visible = false;
     if (st?.art === 'retten') st.von.forEach((q, i) => {
       if (b.lauf!.erledigt.includes(i)) return;
@@ -287,7 +313,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     });
     const voll = (b.regen > 0.5 ? 0.55 : nacht > 0.8 ? 0.65 : 1) * [0.4, 0.6, 0.85, 1][stufe]!;
     leben.stellen(h, kamera.position, k0, b.wagen, b.uhr, dt, voll, auftritte, b.partner ? [h, b.partner] : b.umkleide ? [h] : []);
-    sammel.stellen({ blaetter: BLAETTER, seiten: SEITEN, taler: TALER, kappen: h.rad ? KAPPEN : [] }, h, kamera.position, b.uhr, b.gefunden, b.talerWeg, b.menue);
+    sammel.stellen({ blaetter: BLAETTER, seiten: (globalThis as { __leapKamera?: object }).__leapKamera ? [] : SEITEN, taler: TALER, kappen: h.rad ? KAPPEN : [] }, h, kamera.position, b.uhr, b.gefunden, b.talerWeg, b.menue);
     rollend.forEach((n, i) => { let k = 0; for (const q of b.koerper) if (q.art === sorten[i] && k < 24 && Math.abs(q.x - h.x) < 130 && Math.abs(q.z - h.z) < 130) { obj.position.set(q.x, q.y, q.z); obj.quaternion.setFromAxisAngle(achse.set(0, 1, 0), Math.atan2(q.rz, -q.rx)); const l = Math.hypot(q.rx, q.rz); if (l > 0.01) obj.quaternion.premultiply(dq.setFromAxisAngle(achse.set(q.rz / l, 0, -q.rx / l), q.dreh)); obj.scale.setScalar(1); obj.updateMatrix(); n.setMatrixAt(k++, obj.matrix); } n.count = k; n.instanceMatrix.needsUpdate = true; });
     obj.quaternion.identity();
     ringe.forEach((g, i) => { const q = st?.art === 'ringe' ? st.ringe[b.lauf!.zahl + i] : undefined; g.visible = !!q; if (!q || st?.art !== 'ringe') return; const nr = b.lauf!.zahl + i; const vor = st.ringe[nr + 1] ?? null; const von = nr > 0 ? st.ringe[nr - 1]! : h; g.position.set(q.x, q.y, q.z); g.rotation.y = nr === 0 && vor ? Math.atan2(vor.x - q.x, vor.z - q.z) : Math.atan2(q.x - von.x, q.z - von.z); });
@@ -301,10 +327,10 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     tore.forEach((g, i) => { const q = st?.art === 'sektion' ? st.sektion.tore[b.lauf!.zahl + i] : undefined; g.visible = !!q; if (!q) return; const gross = q.r / 1.15; g.position.set(q.x, q.y + 0.04, q.z); g.children[0]!.scale.setScalar(gross); const p = g.getObjectByName('pfeil')!; p.position.y = 2.35 + Math.sin(b.uhr * 3.2) * 0.12; p.rotation.y = b.uhr * 1.2; });
     korb.visible = !!b.korb; if (b.korb) korb.position.set(b.korb.x, b.korb.y, b.korb.z);
     if (st?.art === 'rollen') { const g = scheiben[0]!; g.visible = true; g.position.set(st.nach.x, st.nach.y + 0.06, st.nach.z); g.scale.setScalar(st.r / SPRUNGRINGE[2]); }
-    drohne.visible = st?.art === 'jagd';
+    drohne.visible = st?.art === 'jagd' && !st.wer;
     if (st?.art === 'jagd') { const d = b.lauf!.drohne ?? st.weg[0]!; k0.set(d.x, d.y, d.z); drohne.rotation.y = drohne.position.distanceTo(k0) > 0.02 ? Math.atan2(k0.x - drohne.position.x, k0.z - drohne.position.z) : drohne.rotation.y; drohne.position.copy(k0); drohne.position.y += Math.sin(b.uhr * 3) * 0.2; }
     for (const n of Object.values(inHand)) n.visible = false;
-    if (b.hand) { const n = inHand[b.hand]; n.visible = held.wurzel.visible; const [l, r] = held.haende(k0, k1); if (b.hand === 'paket') n.position.copy(l).lerp(r, 0.5); else n.position.copy(r); n.position.y += b.hand === 'paket' ? 0.1 : 0.05; n.rotation.y = Math.PI / 2 - h.blick; }
+    if (b.hand) { const n = inHand[b.hand]; n.visible = held.wurzel.visible; const [l, r] = held.haende(k0, k1); if ((b.hand === 'paket' || b.hand === 'bild' || b.hand === 'kopf')) n.position.copy(l).lerp(r, 0.5); else n.position.copy(r); n.position.y += b.hand === 'kopf' ? 0.2 : b.hand === 'paket' ? 0.1 : 0.05; n.rotation.y = Math.PI / 2 - h.blick; }
 
     // --- Luft ---
     dampf.stellen(kamera.position, b.uhr, u.uHell.value * (1 - nacht * 0.75));
@@ -335,6 +361,11 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     voegel.instanceMatrix.needsUpdate = falten.needsUpdate = true;
     obj.rotation.set(0, 0, 0);
     kuppel.position.copy(kamera.position);
+    // Beim Drehen des Introfilms (werkzeuge/film) führt der Film die Kamera, und nichts Gemaltes schwebt im Bild.
+    const film = (globalThis as { __leapKamera?: { von: [number, number, number]; nach: [number, number, number]; fov: number } }).__leapKamera;
+    // Der Glockenturm von Buchenwald ist keine Kulisse: weder für einen Vorspann noch hinter einer Rauferei.
+    if (mahnmal) mahnmal.visible = !film && !b.lauf?.a.id.startsWith('f-');
+    if (film) { kamera.position.set(...film.von); kamera.lookAt(...film.nach); kamera.fov = film.fov; kamera.updateProjectionMatrix(); kuppel.position.copy(kamera.position); for (const g of [lande, absprung, ...saeulen, ...lockend, ...scheiben, ...tore, ...ringe]) g.visible = false; }
     renderer.toneMappingExposure = 1.06 + nacht * 0.25 + b.dunkel * 0.5;
     erst = false;
     nach.rendern(dt, { tempo: Math.max(0, faktor - 0.35) * 0.9, turbo: 0 });
@@ -381,6 +412,6 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       if (art === 'konfetti') for (const f of ['#ff5d4a', '#ffd23f', '#5ac8a8', '#5aa0ff']) streuen(x, y, zz, 12, f, { v: 5, hoch: 9, s: 0.08, hell: 1.2, dauer: 1.6, g: 9 });
       if (art === 'aua') { streuen(x, y, zz, 8, '#ff7a4a', { v: 4, hoch: 3, s: 0.08 }); ruettel = 0.6; }
     },
-    aufraeumen() { leinwand.removeEventListener('webglcontextrestored', wieder); stadt.aufraeumen(); leben.aufraeumen(); rad?.aufraeumen(); held.aufraeumen(); licht.aufraeumen(); szene.traverse((q) => { const n = q as THREE.Mesh; if (n.geometry) { n.geometry.dispose(); for (const m of [n.material].flat()) m?.dispose(); } }); nach.aufraeumen(); renderer.dispose(); renderer.forceContextLoss(); },
+    aufraeumen() { leinwand.removeEventListener('webglcontextrestored', wieder); raufen.aufraeumen(); stadt.aufraeumen(); leben.aufraeumen(); rad?.aufraeumen(); held.aufraeumen(); licht.aufraeumen(); szene.traverse((q) => { const n = q as THREE.Mesh; if (n.geometry) { n.geometry.dispose(); for (const m of [n.material].flat()) m?.dispose(); } }); nach.aufraeumen(); renderer.dispose(); renderer.forceContextLoss(); },
   };
 }

@@ -12,7 +12,7 @@ import type { TrickArt } from './tricks';
  */
 type P3 = [number, number, number];
 /** Wo der Fahrer sitzt und greift, in den Maßen des Rads. `[0]` ist links (+x). */
-export type Radsitz = { ort: THREE.Vector3; dreh: THREE.Quaternion; griffe: [THREE.Vector3, THREE.Vector3]; pedale: [THREE.Vector3, THREE.Vector3]; huefte: THREE.Vector3; /** 0 = Hände und Füße fest am Rad, 1 = frei. */ los: { hand: number; fuss: number }; /** Lehnt den Oberkörper in die Kurve. */ kipp: number };
+export type Radsitz = { ort: THREE.Vector3; dreh: THREE.Quaternion; griffe: [THREE.Vector3, THREE.Vector3]; pedale: [THREE.Vector3, THREE.Vector3]; huefte: THREE.Vector3; /** 0 = Hände und Füße fest am Rad, 1 = frei. */ los: { hand: number; fuss: number }; /** Lehnt den Oberkörper in die Kurve. */ kipp: number; /** Wohin der Kopf sich zusätzlich wendet (nur im Introfilm). */ kopf?: [number, number] };
 const V = (p: P3) => new THREE.Vector3(...p);
 const add = (a: P3, b: P3, k = 1): P3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const T = Math.PI / 2;

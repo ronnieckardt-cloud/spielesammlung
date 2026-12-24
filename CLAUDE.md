@@ -5044,7 +5044,7 @@ getestet: `raum.ts` (Grundrisse, Besetzung), `kraefte.ts`, `logik.ts`, `bot.ts`.
 ## LEAP CITY — Parkour durch Weimar (`src/leapcity/`)
 
 Offene Stadt in 3-D: Flo überwindet Mauern, klettert Hauswände hoch, zieht sich an Dachkanten und springt mit Federsohlen von First zu First, oder er fährt Trial-Rad. Eigener Bereich (`#/leapcity`), **kein**
-`GameApi`-Spiel. Zehn Kapitel, 70 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, 6 Parcours, 20 Trickproben, 8 Lavaketten, 4 Duelle F-L-O-H, Rennen, kleine Ereignisse, drei Aufgaben je Tag, 250 Taler, Kleiderschrank.
+`GameApi`-Spiel. Zehn Kapitel, zwei Fälle mit Raufereien, 70 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, 6 Parcours, 20 Trickproben, 8 Lavaketten, 4 Duelle F-L-O-H, Rennen, kleine Ereignisse, drei Aufgaben je Tag, 250 Taler, Kleiderschrank.
 
 **Weimar ist frei nachempfunden**, zusammengerückt und nicht maßstäblich, damit man von Dach zu Dach kommt. Goethe, Schiller, Anna Amalia
 und Liszt sind ausdrücklich **Darsteller**. Zitate sind gemeinfrei. Echte Marken gibt es nicht: Ronni nannte Fahrrad- und Schuhmarken,
@@ -5068,8 +5068,8 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 - **Die Seite selbst wird erst beim Antippen geladen** (`lazy` in `App.tsx`): Der Stadtplan rechnet beim Laden, das bremste sonst jeden Start der App.
 - **Körper sind aus Abstandsfeldern modelliert**, nicht aus Kugeln gesteckt; nur so gehen Schulter, Achsel und Stoff ineinander über. `Haufen`,
   Netze und Denkmäler füllen gleich die Felder der Grafikkarte. Aufbau der Stadt rund 3 s statt 8.
-- **Kein Kampf.** Ronni: „eher klettern, hüpfen, springen über Mauern … kicken und schlagen und stampfen müsste da eigentlich nicht rein.“ Roboter, Schläge, Stampfer und
-  Herzen sind aus Parkour und Trial weg (Gegner kommen eigens wieder, siehe unten). Niemand wird angefahren.
+- **Im freien Spiel wird nie gekämpft.** Ronni: „eher klettern, hüpfen, springen über Mauern … kicken und schlagen und stampfen müsste da eigentlich nicht rein.“ Roboter, Schläge, Stampfer und
+  Herzen sind aus Parkour und Trial weg (Gegner gibt es nur in den Fällen, siehe unten). Niemand wird angefahren.
 - **Parkour ist eine Wahl, kein Automatismus:** Von allein steigt Flo nur irgendwie über etwas und verliert Tempo, auf Breites steigt er hinauf. **ÜBER** (bis 0,55 s zu früh erlaubt) nimmt
   es im Stil und macht schneller. Welcher Griff, entscheidet `ueberwinden`: Hürde, Katzensprung, Flanke, Lazy, Dash, ab 1,75 m ein Klimmzug.
 - An der Wand trägt der Anlauf ein Stück, dann geht es Griff für Griff zur Kante. Dort hängt er: Stick zur Wand zieht hoch, zur Seite hangelt, RUNTER lässt los.
@@ -5118,6 +5118,29 @@ Weimar-West, im Süden Villen, Schloss Belvedere und Orangerie (+27 m).
   `data-pad="zu"` nimmt B, `data-haupt` ist die Vorauswahl. **Am echten Nimbus und iPad nicht geprüft.**
 - **Der Stadtplan** (`kartenblatt.ts`) zoomt mit zwei Fingern und schiebt mit einem, nur ein ruhiger Tipp setzt eine Marke.
 
+### Raufereien und Fälle
+
+Gerauft wird **nur** in den Fällen der Kommissare Brandt und Wieland (`faelle.ts`), nie im freien Spiel und nie in der Geschichte. Ronni wünschte sich
+die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trockenem Humor, keine Namen und Gesichter aus dem Fernsehen.
+
+- `gauner.ts` (rein, mit Testspieler): Jeder Angriff kündigt sich an, höchstens zwei holen zugleich aus. **SCHLAG** ist der ÜBER-Knopf, sobald jemand in
+  Reichweite steht; **SPRUNG** bei einem Ausrufezeichen heißt ausweichen, danach zählt der nächste Treffer doppelt.
+- **Nur draufhauen reicht nicht** (`wankt`): Nach ein, zwei Treffern hält jeder stand und holt trotzdem aus. Vorher standen alle im Dauertaumeln.
+- Wer genug hat, sitzt mit Sternen über dem Kopf. Hunde werden verscheucht. Verlieren kostet nichts, Flo steht wieder am Eingang.
+- Waffen (`WAFFEN`, Tafel „Rucksack“ in der Pause): Pfanne, Holzschwert, Theaterdegen, Stab. Alles Zeichentrick, nichts mit Klinge oder Schuss.
+- Plätze für Raufereien brauchen 9 m freie Fläche **ohne Bäume**: Eine Tanne verdeckt sonst alles. `faelle.test.ts` spielt jeden Fall durch.
+- Neue Gegner in `GANOVEN` (`typen.ts`); Hosen brauchen auch von weitem ein feines Netz, sonst wachsen die Beine zu Röcken zusammen.
+- Bilder prüfen: `__leapStart = { spiel: true, lauf: 'f-kunstraub', stufe: 3 }`.
+
+### Der Vorspann
+
+Läuft beim Laden als fertiges Video (`Film.tsx`, `public/film/`), weil das Gerät nebenher die Stadt baut. Wer schon gespielt hat, steigt bei der Stadt ein und
+wird abgeblendet, sobald sie fertig ist. Klappt das Abspielen nicht, steht das alte Ladebild da. Der Service Worker legt ihn nicht in den Vorrat.
+
+- `film/schnitt.ts` ist der Plan: Geschnitten wird auf den Schlag der Musik, die Untertitel stehen im HTML, nicht im Bild.
+- Neu drehen (`werkzeuge/film/`): `stadt.mjs` und `zimmer.mjs` je Format, `ton.mjs`, dann `schneiden.mjs`. Je Format rund 20 Minuten.
+- `__leapKamera = { von, nach, fov, leute }` übernimmt die Kamera. **Der Glockenturm von Buchenwald ist darin und in den Fällen unsichtbar**: Er ist keine Kulisse.
+
 ### Spielstand und eigener Link
 
 Florians Fortschritt war nach einem Update weg. Die Kennungen hatten sich nicht geändert, der genaue Grund ließ sich nicht mehr feststellen, und es gab
@@ -5134,14 +5157,13 @@ nirgends eine Kopie. Seitdem liegt der Stand an drei Orten (`halter.ts`): kleine
 
 ### Bestellt von Ronni und Flo, noch nicht gebaut
 
-- **Kampf und Gegner kommen wieder**, aber nur in eigenen Missionen und Vierteln. Hieb- und Stichwaffen zum Kaufen (Zeichentrick), **nie Schusswaffen,
-  nie Blut**. Besiegte setzen sich hin, die Polizei sammelt sie ein. Der geplante Faden-Modus ist gestrichen: Springen und Hangeln reicht.
-- **Gegner:** Skinheads (Glatze, Bomberjacke, Stiefel, ab und zu ein bulliger Hund, der angreift; **keine** verbotenen Zeichen), Punks aus der
+- **Weitere Fälle:** Bisher gibt es zwei: den Kunstraub und den geklauten Junokopf. **Nie Schusswaffen, nie Blut.** Der geplante Faden-Modus ist gestrichen: Springen und Hangeln reicht.
+- **Gegner** (alle sind gebaut und kommen in den Fällen vor): Skinheads (Glatze, Bomberjacke, Stiefel, ab und zu ein bulliger Hund, der angreift; **keine** verbotenen Zeichen), Punks aus der
   Gerberstraße (werfen Flaschen), Autonome in Schwarz, Gangster aus Weimar-West (Trainingsanzug, Bauchtasche, Kette, Messer). Man erkennt sie an
   Kleidung und Haltung, **nie an Hautfarbe oder Herkunft**: Jede Gruppe ist gemischt. Auch der Hund wird nur vertrieben, nie verletzt.
 - **Mehr für die Taler:** Ketten, mehr Kleidung, Teile fürs Rad, Kombos zum Freischalten (etwa Kickflip), Kräfte auf Zeit.
 - **Häuser von innen**, nach und nach je eins mit einer Mission darin: Atrium, Langer Jakob, Gerberstraße, Schloss, Rathaus …
-- Missionen: Kunstraub mit Verfolgungsjagd nach Weimar-West, Goethes Statue zurückholen, Handschrift aus dem Schloss in die Bibliothek.
+- Missionen: Goethes Statue zurückholen, Handschrift aus dem Schloss in die Bibliothek.
 - **Freunde treffen:** Bekannte sollen mit dem vorhandenen Konto (Spielname, Passwort, Code) mitspielen. Wer gleichzeitig in LEAP CITY ist, sieht den
   anderen und kann ihn herausfordern: Treffpunkt im Park, dann Rennen oder Trampolin-Salti. **Die Federsohlen sind dabei aus:** klassischer
   Parkour, von Mauer zu Mauer und Wand zu Wand. Beide setzen ein paar XP und Taler, der Sieger bekommt

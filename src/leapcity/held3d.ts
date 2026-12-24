@@ -28,7 +28,7 @@ type Haltung = { rumpf: number; dreh: number; kopf: number; al: D3; ar: D3; bl: 
 const H = (o: Partial<Haltung>): Haltung => ({ rumpf: 0, dreh: 0, kopf: 0, al: [0, 0.14, -0.2], ar: [0, 0.14, -0.2], bl: [0, 0.05, 0.05], br: [0, 0.05, 0.05], tief: 0, kipp: 0, ...o });
 const FELDER = ['rumpf', 'dreh', 'kopf', 'tief', 'kipp'] as const;
 const GLIEDER = ['al', 'ar', 'bl', 'br'] as const;
-export type Zusatz = { traegt: boolean; aua: number; /** Tief eingeknickt nach einer harten Landung, 1 bis 0. */ hart?: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null; /** Auf dem Rad: wo Hände, Füße und Hüfte hingehören. */ sitz?: Radsitz | null; /** Offenes Lachen statt Lächeln: im Gespräch, beim Feiern, in der Umkleide. */ lacht?: boolean };
+export type Zusatz = { traegt: boolean; aua: number; /** Tief eingeknickt nach einer harten Landung, 1 bis 0. */ hart?: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null; /** Auf dem Rad: wo Hände, Füße und Hüfte hingehören. */ sitz?: Radsitz | null; /** Offenes Lachen statt Lächeln: im Gespräch, beim Feiern, in der Umkleide. */ lacht?: boolean; /** Mitten in einer Rauferei: Rest des Schlags von 1 bis 0, der wievielte der Folge, und ob er etwas in der Hand hält. */ rauf?: { schlag: number; griff: number; ding: boolean } | null };
 const HAUTTON = '#e4b498';
 const HAAR = '#6d5340';
 /** Größe der Figur und des Kopfes gegenüber dem erwachsenen Grundmaß: Kinder haben verhältnismäßig große Köpfe. */
@@ -237,7 +237,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     huefte.position.set(huf.x, huf.y, huf.z);
     huefte.rotation.set(lehn * 0.42, 0, s.kipp * 0.5);
     brust.rotation.set(lehn * 0.58, 0, s.kipp * 0.5);
-    kopf.rotation.set(-lehn * 0.78 - 0.05, 0, -s.kipp * 0.6);
+    kopf.rotation.set(-lehn * 0.78 - 0.05 + (s.kopf?.[0] ?? 0), s.kopf?.[1] ?? 0, -s.kipp * 0.6);
     kopf.position.y = G.kopf - G.brust - 0.054; kopf.scale.setScalar(KOPF); hals.scale.setScalar((1 + KOPF) / 2);
     // Arme in den Achsen der Brust, Beine in denen der Hüfte
     rq.copy(huefte.quaternion).multiply(brust.quaternion).invert();
@@ -415,6 +415,20 @@ export function heldBauen(a: Outfit, u: Uni | null) {
       }
     }
     if (w.traegt && !['seil', 'stange', 'kante', 'wand', 'ueber'].includes(h.modus)) { ziel.al = [-1.05, 0.05, -1.25]; ziel.ar = [-1.05, 0.05, -1.25]; }
+    if (w.rauf) {
+      const { schlag: n, griff, ding } = w.rauf;
+      if (n > 0) {
+        // Erst ausholen, dann durchziehen: Die Hälfte der Zeit gehört dem Treffer.
+        const q = Math.min(1, (1 - n) * 2.6);
+        schnell = 38;
+        if (griff === 3) ziel = H({ rumpf: -0.42, kopf: 0.1, dreh: 0.3, br: [-1.72, 0.25, 0.06], bl: [0.1, 0.06, 0.3], al: [0.5, 1, -0.5], ar: [0.4, 1, -0.6] });
+        else if (ding && griff !== 1) ziel = H({ rumpf: 0.1 + 0.3 * q, dreh: 0.75 - 1.5 * q, ar: [-2.5 + 1.5 * q, 0.35 - 0.3 * q, -0.9 + 0.75 * q], al: [0.35, 0.45, -1.2], bl: [-0.75, 0.1, 0.8], br: [0.4, 0.12, 0.25] });
+        else if (ding) ziel = H({ rumpf: 0.26, dreh: -0.7 + 1.5 * q, ar: [-1.45, -0.5 + 1.1 * q, -0.5 + 0.35 * q], al: [0.3, 0.5, -1.4], bl: [-0.6, 0.12, 0.7], br: [0.35, 0.12, 0.3] });
+        else if (griff === 0) ziel = H({ rumpf: 0.3, dreh: -0.75, ar: [-1.52, 0.02, -0.04], al: [0.3, 0.3, -1.8], bl: [-0.7, 0.08, 0.75], br: [0.42, 0.08, 0.2] });
+        else if (griff === 1) ziel = H({ rumpf: 0.3, dreh: 0.75, al: [-1.52, 0.02, -0.04], ar: [0.3, 0.3, -1.8], br: [-0.7, 0.08, 0.75], bl: [0.42, 0.08, 0.2] });
+        else ziel = H({ rumpf: -0.14, dreh: 0.45, bl: [0.08, 0.06, 0.28], br: [-1.5, 0.08, 0.1], al: [-0.6, 0.5, -1.4], ar: [0.45, 0.5, -1.0] });
+      } else if (h.modus === 'boden' && vh < 3) { schnell = 14; const p = Math.sin(uhr * 7) * 0.04; ziel = H({ rumpf: 0.14, dreh: 0.26, kopf: -0.05, tief: 0.05 + p * 0.5, al: [-1.0 + p, 0.14, -1.75], ar: ding ? [-0.6 + p, 0.25, -1.35] : [-0.75 + p, 0.18, -1.95], bl: [-0.42, 0.1, 0.62], br: [0.2, 0.12, 0.5] }); }
+    }
     // Auf der steilen Mansarde klettert er bäuchlings, Hand über Hand.
     if (steil && h.modus === 'boden') {
       const v = Math.hypot(vh, h.vy); phase += dt * ((v < 0.5 || h.rutscht ? 0 : 1.2 + v * 0.35) - (vh < 0.6 ? 0 : 5 + vh * 0.82)); const s = Math.sin(phase);
@@ -452,7 +466,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     q0.setFromRotationMatrix(m);
     wurzel.quaternion.slerp(q0, erst ? 1 : 1 - Math.exp(-(h.modus === 'stange' ? 40 : 14) * dt));
     const um = w.salto > 0 ? w.salto : w.rolle > 0 ? w.rolle : 0;
-    huefte.rotation.set(um > 0 ? (1 - um) * Math.PI * 2 : 0, 0, z.kipp + rolle);
+    huefte.rotation.set(um > 0 ? (1 - um) * Math.PI * 2 : 0, w.rauf && w.rauf.griff === 3 && w.rauf.schlag > 0 ? (1 - w.rauf.schlag) * Math.PI * 2 : 0, z.kipp + rolle);
     if (w.trick) {
       const { art, t, seite } = w.trick;
       const e = Math.min(1, 0.3 * t + 0.7 * t * t * (3 - 2 * t)) * Math.PI * 2;
@@ -494,7 +508,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     const [bx, by] = [Math.sin(Math.floor(uhr * 0.9) * 12.9) * 0.16, Math.sin(Math.floor(uhr * 0.9) * 7.7) * 0.07];
     for (const q of augen) q.rotation.set(q.rotation.x + (by - q.rotation.x) * 0.4, q.rotation.y + (bx - q.rotation.y) * 0.4, 0);
     // Im Lauf ballen sich die Hände halb, an Seil und Kante greifen sie zu.
-    { const f = h.modus === 'seil' || h.modus === 'stange' ? 0.9 : h.modus === 'boden' ? 0.12 + 0.5 * Math.min(1, Math.hypot(h.vx, h.vz) / 7) : 0.2; faust += (f - faust) * Math.min(1, 9 * dt); greifen(faust, faust * 0.85); }
+    { const f = w.rauf ? 1 : h.modus === 'seil' || h.modus === 'stange' ? 0.9 : h.modus === 'boden' ? 0.12 + 0.5 * Math.min(1, Math.hypot(h.vx, h.vz) / 7) : 0.2; faust += (f - faust) * Math.min(1, 9 * dt); greifen(faust, faust * 0.85); }
     nahe.grip.visible = h.modus === 'seil';
     if (h.modus === 'seil') { wurzel.updateMatrixWorld(true); inv.copy(wurzel.matrixWorld).invert(); v0.setFromMatrixPosition(al.h.matrixWorld).add(v2.setFromMatrixPosition(ar.h.matrixWorld)).multiplyScalar(0.5).applyMatrix4(inv); nahe.grip.position.copy(v0); nahe.grip.position.y -= 0.02; }
     sohle.emissiveIntensity = 0.25 + lad * 2.6;
@@ -503,5 +517,5 @@ export function heldBauen(a: Outfit, u: Uni | null) {
   /** Fußspitzen in der Welt, für die Lichtspur. */
   const fuesse = (l: THREE.Vector3, r: THREE.Vector3) => [bl.f.localToWorld(l.set(0, -0.08, -0.05)), br.f.localToWorld(r.set(0, -0.08, -0.05))] as const;
   const haende = (l: THREE.Vector3, r: THREE.Vector3) => [al.h.localToWorld(l.set(0, -0.08, 0.02)), ar.h.localToWorld(r.set(0, -0.08, 0.02))] as const;
-  return { wurzel, stellen, fein, fuesse, haende, aufraeumen: () => { skelett.dispose(); for (const t of muell) t.dispose(); } };
+  return { wurzel, stellen, fein, fuesse, haende, rechteHand: ar.h, aufraeumen: () => { skelett.dispose(); for (const t of muell) t.dispose(); } };
 }
