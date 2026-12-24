@@ -5044,7 +5044,7 @@ getestet: `raum.ts` (Grundrisse, Besetzung), `kraefte.ts`, `logik.ts`, `bot.ts`.
 ## LEAP CITY — Parkour durch Weimar (`src/leapcity/`)
 
 Offene Stadt in 3-D: Flo überwindet Mauern, klettert Hauswände hoch, zieht sich an Dachkanten und springt mit Federsohlen von First zu First, oder er fährt Trial-Rad. Eigener Bereich (`#/leapcity`), **kein**
-`GameApi`-Spiel. Zehn Kapitel, 70 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, 6 Parcours, 20 Trickproben, 8 Lavaketten, 4 Duelle F-L-O-H, Rennen, kleine Ereignisse, drei Aufgaben je Tag, 250 Taler, Kleiderschrank.
+`GameApi`-Spiel. Zehn Kapitel, zwei Fälle mit Raufereien, 70 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, 6 Parcours, 20 Trickproben, 8 Lavaketten, 4 Duelle F-L-O-H, Rennen, kleine Ereignisse, drei Aufgaben je Tag, 250 Taler, Kleiderschrank.
 
 **Weimar ist frei nachempfunden**, zusammengerückt und nicht maßstäblich, damit man von Dach zu Dach kommt. Goethe, Schiller, Anna Amalia
 und Liszt sind ausdrücklich **Darsteller**. Zitate sind gemeinfrei. Echte Marken gibt es nicht: Ronni nannte Fahrrad- und Schuhmarken,
@@ -5157,8 +5157,8 @@ nirgends eine Kopie. Seitdem liegt der Stand an drei Orten (`halter.ts`): kleine
 
 ### Bestellt von Ronni und Flo, noch nicht gebaut
 
-- **Weitere Fälle:** Bisher gibt es nur den Kunstraub. **Nie Schusswaffen, nie Blut.** Der geplante Faden-Modus ist gestrichen: Springen und Hangeln reicht.
-- **Gegner** (Figuren sind gebaut, Punks und Autonome noch in keinem Fall): Skinheads (Glatze, Bomberjacke, Stiefel, ab und zu ein bulliger Hund, der angreift; **keine** verbotenen Zeichen), Punks aus der
+- **Weitere Fälle:** Bisher gibt es zwei: den Kunstraub und den geklauten Junokopf. **Nie Schusswaffen, nie Blut.** Der geplante Faden-Modus ist gestrichen: Springen und Hangeln reicht.
+- **Gegner** (alle sind gebaut und kommen in den Fällen vor): Skinheads (Glatze, Bomberjacke, Stiefel, ab und zu ein bulliger Hund, der angreift; **keine** verbotenen Zeichen), Punks aus der
   Gerberstraße (werfen Flaschen), Autonome in Schwarz, Gangster aus Weimar-West (Trainingsanzug, Bauchtasche, Kette, Messer). Man erkennt sie an
   Kleidung und Haltung, **nie an Hautfarbe oder Herkunft**: Jede Gruppe ist gemischt. Auch der Hund wird nur vertrieben, nie verletzt.
 - **Mehr für die Taler:** Ketten, mehr Kleidung, Teile fürs Rad, Kombos zum Freischalten (etwa Kickflip), Kräfte auf Zeit.

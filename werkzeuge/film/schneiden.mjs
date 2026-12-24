@@ -20,5 +20,5 @@ szenen.forEach((s, i) => {
 });
 filter.push(`${szenen.map((_, i) => `[v${i}]`).join('')}concat=n=${szenen.length}:v=1,fade=in:0:14,fade=out:st=${(gesamt - 0.35).toFixed(2)}:d=0.35[v]`);
 filter.push(`[${szenen.length}:a]atrim=end=${gesamt.toFixed(3)},afade=out:st=${(gesamt - 1.6).toFixed(2)}:d=1.6[a]`);
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...ein, '-i', ton, '-filter_complex', filter.join(';'), '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '25', '-maxrate', '1500k', '-bufsize', '3000k', '-profile:v', 'high', '-level', '4.0', '-g', '48', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', ziel], { stdio: 'inherit' });
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...ein, '-i', ton, '-filter_complex', filter.join(';'), '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-maxrate', '1200k', '-bufsize', '2400k', '-profile:v', 'high', '-level', '4.0', '-g', '48', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', ziel], { stdio: 'inherit' });
 console.log(gesamt.toFixed(2), 's', (fs.statSync(ziel).size / 1e6).toFixed(1), 'MB');
