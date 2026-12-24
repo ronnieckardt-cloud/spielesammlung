@@ -1,5 +1,5 @@
 import { FEDERT, SEILE, obenAuf, STANGEN, baeumeNah, dingeNah, seilPunkt, stangenNah, type Ding } from './dinge';
-import { GRENZE, WASSER, bodenHoehe, dachNeigung, grund, hinaus, imWasser, lokal, nahe, neigung, randHoehe, type Haus } from './stadt';
+import { WASSER, bodenHoehe, dachNeigung, grund, hinaus, imLand, imWasser, lokal, nahe, neigung, randHoehe, untergetaucht, zumRand, type Haus } from './stadt';
 
 /**
  * Flos Bewegung — rein, getestet, das Herz des Spiels.
@@ -524,8 +524,7 @@ export function schritt(h: Held, e: Eingabe, k: Koennen, melden: Melden) {
   const fall = h.vy;
   h.x += h.vx * dt; h.y += h.vy * dt; h.z += h.vz * dt;
   // Hinter dem Stadtrand ist nur noch Wald.
-  if (Math.abs(h.x) > GRENZE) { h.x = Math.sign(h.x) * GRENZE; h.vx = 0; }
-  if (Math.abs(h.z) > GRENZE) { h.z = Math.sign(h.z) * GRENZE; h.vz = 0; }
+  if (zumRand(h.x, h.z) < 0) { const [x, z] = imLand(h.x, h.z); if (x !== h.x) h.vx = 0; if (z !== h.z) h.vz = 0; [h.x, h.z] = [x, z]; }
   if (h.modus === 'luft' && Math.hypot(h.vx, h.vz) > 2) h.blick = Math.atan2(h.vz, h.vx);
 
   // --- Hindernisse: niedrige im Lauf nehmen, hohe hochklettern ---
@@ -595,7 +594,7 @@ export function schritt(h: Held, e: Eingabe, k: Koennen, melden: Melden) {
   }
 
   // --- Boden, Dach, Wasser ---
-  if (h.y < WASSER - 0.35 && imWasser(h.x, h.z)) { melden('wasser'); return; }
+  if (untergetaucht(h.x, h.y, h.z)) { melden('wasser'); return; }
   const b = standHoehe(h.x, h.z, h.y + (h.modus === 'boden' ? 0.42 : Math.max(0.2, -fall * dt + 0.08) + Math.max(0, Math.hypot(h.vx, h.vz) * dt * 1.2)));
   if (h.modus === 'boden') {
     if (h.y > b + 0.4) {

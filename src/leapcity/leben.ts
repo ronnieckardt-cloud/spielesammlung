@@ -16,7 +16,7 @@ export function wagenOrt(w: Wagen): { x: number; y: number; z: number; blick: nu
   const o = ort(g, w.richtung > 0 ? w.s : g.lang - w.s, g.rund ? 0 : 2.35, w.richtung);
   return { ...o, y: bodenHoehe(o.x, o.z, 2) };
 }
-export function verkehrAmStart(n = 30): Wagen[] {
+export function verkehrAmStart(n = 48): Wagen[] {
   const je = Math.ceil(n / 6);
   return WEGE.flatMap((g, weg) => g.rund ? [0, 1, 2].map((i): Wagen => ({ weg, richtung: 1, s: 40 + (i / 3) * g.lang, v: 2, art: 'kutsche', ton: i })) : ([1, -1] as const).flatMap((richtung) => Array.from({ length: je }, (_, i): Wagen => { const k = weg * 20 + i + (richtung > 0 ? 0 : 10); return { weg, richtung, s: ((i + 0.5) / je) * g.lang, v: 6, art: k % 9 === 4 ? 'bus' : k % 5 === 1 ? 'lieferwagen' : k % 7 === 2 ? 'taxi' : 'auto', ton: k % 7 }; })));
 }
@@ -26,8 +26,8 @@ export function verkehrTakt(alle: readonly Wagen[], held: { x: number; y: number
     const g = WEGE[w.weg]!;
     let frei = 60;
     for (const o of alle) if (o !== w && o.weg === w.weg && o.richtung === w.richtung) { const d = o.s - w.s; if (d > 0 && d < 60) frei = Math.min(frei, d - (LAENGE[o.art] + LAENGE[w.art]) / 2 - 2.5); }
-    if (held && held.y < 2.2) {
-      const o = wagenOrt(w);
+    const o = held ? wagenOrt(w) : null;
+    if (held && o && held.y < o.y + 2.2) {
       const [c, s] = [Math.cos(o.blick), Math.sin(o.blick)];
       const [dx, dz] = [held.x - o.x, held.z - o.z];
       const [vor, q] = [dx * c + dz * s, dz * c - dx * s];

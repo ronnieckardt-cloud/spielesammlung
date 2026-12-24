@@ -35,7 +35,7 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
       }`,
   }));
   kuppel.frustumCulled = false; kuppel.renderOrder = -10;
-  const nebel = new THREE.FogExp2('#9fb8c8', 0.0015);
+  const nebel = new THREE.FogExp2('#9fb8c8', 0.0009);
   szene.fog = nebel;
   const sonne = new THREE.DirectionalLight('#ffffff', 3);
   sonne.castShadow = true;
@@ -48,12 +48,20 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
   // --- Stadtschatten: einmal je Sonnenstand aus Sicht der Sonne gebacken (Schicht 2) ---
   let gebacken = -1;
   let umgebung = -1;
-  const sk = new THREE.OrthographicCamera(-600, 600, 600, -600, 10, 2000);
+  // Die Karte ist zu groß für ein einziges Bild: Gebacken wird ein Kilometer rings um den Helden, und wandert er weit genug, noch einmal.
+  const WEIT = 520;
+  const mitte = { x: 0, z: 0 };
+  const sk = new THREE.OrthographicCamera(-WEIT, WEIT, WEIT, -WEIT, 10, 2600);
   sk.layers.set(2);
   const sz = new THREE.WebGLRenderTarget(4096, 4096, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(4096, 4096), generateMipmaps: false });
   function schattenBacken(ort: THREE.Vector3) {
     u.uSan.value = 0; u.uSs.value = null;
-    sk.position.copy(ort).multiplyScalar(1000); sk.lookAt(0, 0, 0); sk.updateMatrixWorld(); sk.updateProjectionMatrix();
+    // In ganzen Bildpunkten versetzt, sonst sprängen beim Nachbacken alle Schattenkanten.
+    const korn = (WEIT * 2) / 4096;
+    quer.set(ort.z, 0, -ort.x).normalize(); auf.crossVectors(ort, quer);
+    const [a, b] = [Math.round((mitte.x * quer.x + mitte.z * quer.z) / korn) * korn, Math.round((mitte.x * auf.x + mitte.z * auf.z) / korn) * korn];
+    ziel.set(0, 0, 0).addScaledVector(quer, a).addScaledVector(auf, b);
+    sk.position.copy(ziel).addScaledVector(ort, 1300); sk.lookAt(ziel); sk.updateMatrixWorld(); sk.updateProjectionMatrix();
     const [alt, an, umg] = [renderer.getRenderTarget(), renderer.shadowMap.enabled, szene.background];
     renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(sz); renderer.clear(); renderer.render(szene, sk); renderer.setRenderTarget(alt);
@@ -66,8 +74,8 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
   let ob: THREE.WebGLRenderTarget | null = null;
   function obenBacken() {
     ob = new THREE.WebGLRenderTarget(2048, 2048, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(2048, 2048), generateMipmaps: false });
-    const k = new THREE.OrthographicCamera(-430, 430, 430, -430, 1, 97);
-    k.layers.set(3); k.position.set(0, 86, 0); k.up.set(0, 0, -1); k.lookAt(0, 0, 0); k.updateMatrixWorld(); k.updateProjectionMatrix();
+    const k = new THREE.OrthographicCamera(-810, 810, 810, -810, 1, 160);
+    k.layers.set(3); k.position.set(-160, 130, 20); k.up.set(0, 0, -1); k.lookAt(-160, 0, 20); k.updateMatrixWorld(); k.updateProjectionMatrix();
     const [alt, an, schnee] = [renderer.getRenderTarget(), renderer.shadowMap.autoUpdate, u.uSchnee.value];
     renderer.shadowMap.autoUpdate = false; u.uSchnee.value = 0;
     renderer.setRenderTarget(ob); renderer.clear(); renderer.render(szene, k); renderer.setRenderTarget(alt);
@@ -78,6 +86,7 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
   const farbe = new THREE.Color();
   const ort = new THREE.Vector3();
   const [quer, auf] = [new THREE.Vector3(), new THREE.Vector3()];
+  const ziel = new THREE.Vector3();
   const strahlen = { ort: new THREE.Vector3(0, 1, 0), farbe: new THREE.Color(), kraft: 1, dunkel: 1 };
   return {
     kuppel, sonne, strahlen,
@@ -109,7 +118,7 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
       (g['uGrauTon']!.value as THREE.Color).setRGB(grau * 0.68, grau * 0.74, grau * 0.8);
       farbe.lerp(g['uGrauTon']!.value as THREE.Color, grauer * 0.85);
       nebel.color.copy(farbe).multiplyScalar(0.92);
-      nebel.density = mi(a.nebel, c.nebel) * (1 + grauer * 1.3);
+      nebel.density = 0.62 * mi(a.nebel, c.nebel) * (1 + grauer * 1.3);
       // Die Sonne springt in der Mitte der Blende, wenn sie ganz schwach ist: ein Stand, ein gebackener Schatten.
       ort.copy(w > 0.5 ? c.sonne : a.sonne);
       u.uSonne.value.copy(ort);
@@ -125,6 +134,7 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
     },
     /** Das Licht folgt dem Helden in ganzen Bildpunkten der Schattenkarte, damit Schattenkanten weder kriechen noch springen. */
     folgen(x: number, z: number) {
+      if (Math.hypot(x - mitte.x, z - mitte.z) > 210) { mitte.x = x; mitte.z = z; gebacken = -1; }
       const korn = 92 / 2048;
       quer.set(ort.z, 0, -ort.x).normalize(); auf.crossVectors(ort, quer);
       const [a, b] = [x * quer.x + z * quer.z, x * auf.x + z * auf.z];

@@ -1,9 +1,12 @@
 import { rng } from '../core/rng';
-import { BUDENORTE, DAECHER, SEILE, STANGEN, dingeNah, first, seilPunkt, turm } from './dinge';
-import { PLAETZE, STRASSEN, bodenHoehe, grund, haus, nahe, type Haus, type Ort2 } from './stadt';
+import { BUDENORTE, DAECHER as ALLE_DAECHER, SEILE, STANGEN, dingeNah, first, seilPunkt, turm } from './dinge';
+import { PLAETZE, PLAETZE_ALT, PLAETZE_NEU, STRASSEN, altstadt, bodenHoehe, grund, haus, nahe, type Haus, type Ort2 } from './stadt';
 
 /** Feste Orte der Stadt: Ginkgoblätter, verlorene Seiten, Aussichten, Rennstrecken, Buden. Alles aus dem Grundriss abgeleitet. */
 export type Ort = { x: number; y: number; z: number };
+/** Die Dächer der alten Stadt. Was hier zufällig verteilt wird, liegt noch genau dort, wo es vor der Erweiterung lag. */
+const DAECHER = ALLE_DAECHER.filter((h) => altstadt(h.x, h.z));
+const DAECHER_NEU = ALLE_DAECHER.filter((h) => !altstadt(h.x, h.z));
 const z = rng('leapcity-orte');
 export const platz = (name: string): Ort => { const p = PLAETZE.find((q) => q.name === name)!; return { x: p.x, y: bodenHoehe(p.x, p.z, 1.5), z: p.z }; };
 export const amBoden = (x: number, zz: number): Ort => ({ x, y: Math.max(grund(x, zz), bodenHoehe(x, zz, 1.5)), z: zz });
@@ -19,11 +22,17 @@ export const BLAETTER: readonly (Ort & { id: string })[] = (() => {
   for (const s of z.mischen(STANGEN)) { if (l.length >= 28) break; const o = { x: s.x + s.ax * s.lang * 0.6 - s.az * 5.5, y: s.y + 1.6, z: s.z + s.az * s.lang * 0.6 + s.ax * 5.5 }; if (weg(o, 60) && nahe(o.x, o.z, 0.8).length === 0) l.push(o); }
   for (const h of z.mischen(DAECHER.filter((q) => !q.name && freiesDach(q)))) { if (l.length >= 45) break; const o = { x: h.x, y: first(h) + 1.2, z: h.z }; if (weg(o, 58)) l.push(o); }
   for (const [x, zz] of [[150, 130], [205, 330], [290, 300], [270, 20], [130, 160], [280, -40]] as const) if (l.length < 50) { const y = grund(x, zz); l.push({ x, y: y + 1.4, z: zz }); }
+  // Zwanzig weitere draußen in den neuen Vierteln
+  const w = rng('blaetter-neu');
+  const alt = l.length;
+  for (const n of ['Langer Jakob', 'Atrium', 'Hauptbahnhof', 'Polizei', 'Hochhaus West', 'Kaufhalle', 'Gerberhaus', 'Belvedere-Kuppel', 'Orangerie', 'Haus Hohe Pappeln']) { const t = turm(n); l.push({ x: t.x, y: t.y + 1.2, z: t.z }); }
+  for (const h of w.mischen(DAECHER_NEU.filter((q) => (!q.name || q.name === 'Plattenbau') && q.dach !== 'spitz' && freiesDach(q)))) { if (l.length >= alt + 20) break; const o = { x: h.x, y: first(h) + 1.2, z: h.z }; if (weg(o, 85)) l.push(o); }
   return l.map((o, i) => ({ ...o, id: `blatt-${i}` }));
 })();
 
 export const AUSSICHTEN: readonly (Ort & { id: string; name: string; text: string })[] = ([
   ['aus-herder', 'Herderkirche', 'Auf der Spitze der Stadtkirche. Drinnen steht ein Altar aus der Werkstatt Cranachs.'], ['aus-schloss', 'Schlossturm', 'Der Hausmannsturm bewacht das Stadtschloss seit Jahrhunderten.'], ['aus-rathaus', 'Rathausturm', 'Von hier siehst du den ganzen Markt. Nach Bratwurst riecht es bis hier oben.'], ['aus-kasse', 'Kasseturm', 'Ein Rest der alten Stadtmauer. Früher lagerte hier das Geld des Landes.'], ['aus-theater', 'Nationaltheater', 'Hier tagte 1919 die Nationalversammlung und gab Deutschland eine Verfassung.'], ['aus-jakob', 'Jakobskirche', 'Auf dem Kirchhof hier wurde Schiller zuerst begraben.'],
+  ['aus-langer', 'Langer Jakob', 'Höher geht es in Weimar nicht. Im Norden liegt der Ettersberg. Der Turm dort gehört zur Gedenkstätte Buchenwald und erinnert an die Menschen, die in dem Konzentrationslager gefangen waren und ermordet wurden. Weimar vergisst sie nicht.'], ['aus-bahnhof', 'Hauptbahnhof', 'Von hier rollt die Allee schnurgerade in die Stadt hinunter.'], ['aus-west', 'Hochhaus West', 'Elf Stockwerke Platte. Von oben siehst du bis zum Schwanseebad.'], ['aus-belvedere', 'Belvedere-Kuppel', '„Belvedere“ heißt „schöne Aussicht“. Herzog Ernst August hatte recht.'],
 ] as const).map(([id, name, text]) => ({ id, name, text, ...turm(name === 'Rathausturm' ? 'Rathausturm' : name) }));
 
 /** Goethes „Zauberlehrling“, vom Winde verweht: Acht Seiten, jede mit einem Hinweis, wo sie liegt. */
@@ -44,8 +53,8 @@ export const SEITEN: readonly (Ort & { id: string; hinweis: string; vers: string
 })();
 
 /** Buden zum Einkehren: Ein Bissen gibt Leben zurück und eine Weile Schwung. */
-export type Bude = Ort & { id: string; art: 'wurst' | 'eis' | 'laden'; name: string; blick: number; preis: number };
-const TAFEL = { 'b-wurst': ['Rostbratwurst vom Grill', 4], 'b-eis': ['Eiscafé an der Schillerstraße', 3], 'b-wurst2': ['Rostbratwurst am Theater', 4], 'b-eis2': ['Eiswagen am Park', 3], 'b-laden': ['Klamottenladen „Sprungbrett“', 0] } as const;
+export type Bude = Ort & { id: string; art: 'wurst' | 'eis' | 'laden' | 'werk'; name: string; blick: number; preis: number };
+const TAFEL = { 'b-wurst': ['Rostbratwurst vom Grill', 4], 'b-eis': ['Eiscafé an der Schillerstraße', 3], 'b-wurst2': ['Rostbratwurst am Theater', 4], 'b-eis2': ['Eiswagen am Park', 3], 'b-laden': ['Klamottenladen „Sprungbrett“', 0], 'b-wurst3': ['Rostbratwurst am Goetheplatz', 4], 'b-wurst4': ['Rostbratwurst am Bahnhof', 4], 'b-wurst5': ['Rostbratwurst am Atrium', 4], 'b-wurst6': ['Rostbratwurst in Weimar-West', 4], 'b-wurst7': ['Rostbratwurst am Freibad', 4], 'b-wurst8': ['Rostbratwurst am Belvedere', 4], 'b-wurst9': ['Rostbratwurst am Frauenplan', 4], 'b-wurst10': ['Rostbratwurst am Herderplatz', 4], 'b-eis3': ['Eis an der Orangerie', 3], 'b-werk': ['Vera Knotens Fadenwerkstatt', 0] } as const;
 export const BUDEN: readonly Bude[] = BUDENORTE.map((b) => ({ id: b.id, art: b.art, name: TAFEL[b.id][0], ...amBoden(b.x, b.z), blick: b.blick, preis: TAFEL[b.id][1] }));
 
 /** Eine Strecke über die Dächer: entlang der Punkte das jeweils passendste Dach, darüber ein Ring. */
@@ -87,13 +96,16 @@ export function dachNahe(x: number, zz: number, mind = 80, ab = 0): Haus {
 export const HAUS = haus;
 
 /** Wo in der Stadt etwas passieren kann: auf Plätzen und mitten in den Gassen. */
-export const SZENEN: readonly Ort[] = [...PLAETZE.map((p) => amBoden(p.x + (p.name === 'Herderplatz' ? 18 : 6), p.z + (p.name === 'Herderplatz' ? 24 : 7))), ...STRASSEN.filter((s) => s.art === 'pflaster' && s.b > 6.5).map((s) => { const i = Math.floor((s.p.length - 1) / 2); const [a, b] = [s.p[i]!, s.p[i + 1]!]; return amBoden((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); })].filter((o) => nahe(o.x, o.z, 1).length === 0 && dingeNah(o.x, o.z, 0.8).length === 0);
+export const SZENEN: readonly Ort[] = [...PLAETZE_ALT.map((p) => amBoden(p.x + (p.name === 'Herderplatz' ? 18 : 6), p.z + (p.name === 'Herderplatz' ? 24 : 7))), ...STRASSEN.filter((s) => s.art === 'pflaster' && s.b > 6.5).map((s) => { const i = Math.floor((s.p.length - 1) / 2); const [a, b] = [s.p[i]!, s.p[i + 1]!]; return amBoden((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }), ...PLAETZE_NEU.map((p) => amBoden(p.x + 6, p.z + 7))].filter((o) => nahe(o.x, o.z, 1).length === 0 && dingeNah(o.x, o.z, 0.8).length === 0);
 
 /** Taler auf Firsten, immer ein paar hintereinander. Sie kommen bei jedem Spielstart wieder. */
 export const TALER: readonly Ort[] = (() => {
   const w = rng('taler');
   const l: Ort[] = [];
   for (const h of w.mischen(DAECHER.filter((q) => (q.dach === 'sattel' || q.dach === 'mansard') && q.b > 10)).slice(0, 62)) { const n = 3 + w.ganzzahl(3); for (let i = 0; i < n; i++) { const p = ((i + 0.5) / n - 0.5) * (h.b - 2); const [x, zz] = [h.x + p * h.c, h.z + p * h.s]; const y = bodenHoehe(x, zz); if (!dingeNah(x, zz, 0.5).some((d) => d.y1 > y)) l.push({ x, y: y + 1, z: zz }); } }
+  // Dazu draußen: auf den langen Dächern im Westen, am Bahnhof und über den Villen
+  const w2 = rng('taler-neu');
+  for (const h of w2.mischen(DAECHER_NEU.filter((q) => q.b > 10 && q.dach !== 'spitz' && q.dach !== 'haube')).slice(0, 46)) { const n = 3 + w2.ganzzahl(3); for (let i = 0; i < n; i++) { const p = ((i + 0.5) / n - 0.5) * Math.min(24, h.b - 2); const [x, zz] = [h.x + p * h.c, h.z + p * h.s]; const y = bodenHoehe(x, zz); if (y > h.h - 2 && !dingeNah(x, zz, 0.5).some((d) => d.y1 > y)) l.push({ x, y: y + 1, z: zz }); } }
   return l;
 })();
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GESCHICHTE, auftragTakt, auftritteVon, ereignis, gelesen, laufAnfang, rennauftrag, sprungauftrag, zielOrte, type Auftrag, type Passiert } from './auftrag';
 import { heldAmStart, type Held } from './bewegung';
 import { VERSUCHE, rennen, sprungVersuch } from './bot';
-import { dingeNah } from './dinge';
+import { dingeNah, DINGE, HALTESTELLEN, haltOrt } from './dinge';
 import { GARDEROBE_NEU, KLEIDER, outfitAus } from './kleider';
 import { DACH, LAENGE, LEUTE, menschenNah, verkehrAmStart, verkehrTakt, wagenDach, wagenOrt } from './leben';
 import { AUSSICHTEN, BLAETTER, BUDEN, KUEREN, RENNEN, SEITEN, SPRUENGE, SZENEN, TALER, sprungSterne } from './orte';
@@ -121,8 +121,9 @@ describe('Aufträge', () => {
 });
 
 describe('Orte', () => {
+  it('an jeder Haltestelle steht ein Häuschen, und man steigt im Freien aus', () => { for (const q of HALTESTELLEN) { expect(DINGE.some((d) => d.art === 'wartehaus' && Math.hypot(d.x - q.x, d.z - q.z) < 1), q.name).toBe(true); expect(frei(haltOrt(q)), q.name).toBe(true); } });
   it('nichts liegt in einer Wand oder im Wasser', () => {
-    expect([BLAETTER.length, SEITEN.length, AUSSICHTEN.length, RENNEN.length, SPRUENGE.length]).toEqual([50, 8, 6, 8, 12]);
+    expect([BLAETTER.length, SEITEN.length, AUSSICHTEN.length, RENNEN.length, SPRUENGE.length]).toEqual([70, 8, 10, 8, 12]);
     expect(TALER.length).toBeGreaterThan(200);
     for (const o of [...BLAETTER, ...SEITEN, ...AUSSICHTEN, ...TALER, ...SZENEN, ...BUDEN, ...RENNEN.map((r) => r.start), ...GESCHICHTE.map((g) => g.start)]) { expect(frei(o), JSON.stringify(o)).toBe(true); expect(imWasser(o.x, o.z) && o.y < bodenHoehe(o.x, o.z)).toBe(false); }
     for (const b of BUDEN) expect(nahe(b.x, b.z, 0.8)).toHaveLength(0);

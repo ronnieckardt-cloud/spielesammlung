@@ -2,7 +2,7 @@ import { rng } from '../core/rng';
 import { DINGE, dingeNah } from './dinge';
 import { amBoden, type Kuerplatz, type Ort, type Rennen } from './orte';
 import { LINIENBAU, SEKTIONSBAU, aufzug, linieTeile, steg, teilOrt, type LinieBau, type SektionBau } from './radbau';
-import { GRENZE, grund, nahe, type Ort2 } from './stadt';
+import { altstadt, grund, nahe, type Ort2 } from './stadt';
 
 /** Aufgaben fürs Trial-Rad — rein. Tore stehen auf den Hindernissen; ein Tor gilt, wenn das Rad dort steht oder darüberrollt. */
 export type Tor = Ort & { /** Umkreis, in dem es gilt. */ r: number; /** Fahrtrichtung hindurch. */ blick: number };
@@ -57,7 +57,7 @@ export const KAPPEN: readonly (Ort & { id: string })[] = (() => {
   const w = rng('ventilkappen');
   const e: Ort[] = [];
   const weg = (o: Ort, r: number) => e.every((q) => Math.hypot(q.x - o.x, q.z - o.z) > r);
-  const ziele = DINGE.filter((d) => ['kiste', 'karren', 'auto', 'mauer', 'kuebel', 'bank'].includes(d.art) && d.haus === -1 && d.y0 < grund(d.x, d.z) + 0.3 && d.y1 - grund(d.x, d.z) < 1.75 && Math.max(Math.abs(d.x), Math.abs(d.z)) < GRENZE - 12);
+  const ziele = DINGE.filter((d) => ['kiste', 'karren', 'auto', 'mauer', 'kuebel', 'bank'].includes(d.art) && d.haus === -1 && d.y0 < grund(d.x, d.z) + 0.3 && d.y1 - grund(d.x, d.z) < 1.75 && altstadt(d.x, d.z, -12));
   // Rundherum muss Platz zum Anlaufen sein, und darüber darf nichts hängen.
   const offen = (d: (typeof ziele)[number]) => [0, 1, 2, 3].filter((i) => { const a = Math.atan2(d.s, d.c) + (i * Math.PI) / 2; const r = (i % 2 ? d.t : d.b) / 2 + 1.7; const [x, z] = [d.x + Math.cos(a) * r, d.z + Math.sin(a) * r]; return nahe(x, z, 0.5).length === 0 && dingeNah(x, z, 0.5).length === 0; }).length >= 2 && !dingeNah(d.x, d.z, 0.3).some((q) => q !== d && q.y1 > d.y1);
   for (const [art, n] of [['karren', 5], ['auto', 7], ['mauer', 7], ['kiste', 8], ['bank', 2], ['kuebel', 3]] as const) { let k = 0; for (const d of w.mischen(ziele.filter((q) => q.art === art))) { if (k >= n) break; const o = { x: d.x, y: d.y1, z: d.z }; if (weg(o, 52) && offen(d)) { e.push(o); k++; } } }
