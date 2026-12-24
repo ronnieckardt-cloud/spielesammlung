@@ -1,4 +1,5 @@
-import { ANFANG, heldAmStart, takt, type Held, type Koennen } from './bewegung';
+import { ANFANG, heldAmStart, landeOrt, takt, type Held, type Koennen } from './bewegung';
+import { KUER_LEER, TRICKARTEN, TRICKS, kuerTakt, passt, wert, type TrickArt } from './tricks';
 
 /** Ein einfacher Läufer: Er hält auf das Ziel zu und hält am Boden den Knopf. Mehr weiß er nicht; so spielt ein Anfänger. */
 export function rennen(start: Held, ziel: { x: number; y?: number; z: number }, sekunden: number, o: { nah?: number; hoch?: number; koennen?: Koennen; laden?: boolean } = {}) {
@@ -58,3 +59,43 @@ export function sprungVersuch(von: { x: number; y: number; z: number }, ziel: { 
   return 99;
 }
 export const VERSUCHE: readonly Sprungart[] = [0.25, 0.4, 0.55, 0.8, 1.2].flatMap((los) => [0, 4, 10, 16].flatMap((zwei) => [0.12, 0.3, 0.5].map((brems) => ({ los, zwei, brems }))));
+
+/** Wie jemand eine Kür angeht. `luft` = Sicherheitsabstand in Sekunden zum Boden, unter 0 heißt: Er schaut gar nicht hin. */
+export type Kuerstil = { luft: number; vielfalt: boolean; /** Ab so vielen Teilen lässt er den Topf zählen. */ genug: number; /** Zeit zwischen Entschluss und Tipp. */ traege: number };
+/** Vierzig Sekunden Freestyle rund um einen Platz: laufen, laden, springen, drehen. Gibt gezählte Punkte, Stürze und die beste Kür zurück. */
+export function kuerLauf(ort: { x: number; y: number; z: number }, sekunden: number, stil: Kuerstil, koennen: Koennen = ANFANG) {
+  let h = heldAmStart({ ...ort, modus: 'boden' });
+  const uhr = { rest: 0 };
+  let k = KUER_LEER;
+  let [punkte, stuerze, beste, warte, w] = [0, 0, 0, 0, 0];
+  for (let t = 0; t < sekunden || k.teile.length || k.trick; t += 1 / 60) {
+    if (t > sekunden + 8) break;
+    const schluss = t >= sekunden;
+    const ziel = { x: ort.x + Math.cos(w) * 11, z: ort.z + Math.sin(w) * 11 };
+    const [dx, dz] = [ziel.x - h.x, ziel.z - h.z];
+    const l = Math.max(1, Math.hypot(dx, dz));
+    if (l < 4 || (h.modus === 'boden' && h.dauer > 2.5)) w += 2.1;
+    const ruht = schluss || k.teile.length >= stil.genug;
+    let [knopf, qx, qz] = [false, dx / l, dz / l];
+    if (h.modus === 'boden') { if (ruht) [qx, qz] = [0, 0]; else knopf = h.ladung < 0.95; }
+    else if (h.modus === 'luft') knopf = !schluss && h.vy < -5 && h.luftspruenge > 0 && !h.gedrueckt && !k.trick;
+    else knopf = !h.gedrueckt && h.dauer > 0.3;
+    let druck: { art: TrickArt; seite: number } | null = null;
+    if (h.modus === 'luft' && !k.trick && !schluss) {
+      warte += 1 / 60;
+      if (warte > stil.traege) {
+        const zeit = stil.luft < 0 ? 9 : (landeOrt(h, { x: qx, z: qz, knopf: false, sturz: false }, koennen)?.zeit ?? 0) - stil.luft;
+        const moeglich = TRICKARTEN.filter((a) => passt(a, zeit));
+        const lohn = (a: TrickArt) => (stil.vielfalt ? wert(k, a, TRICKS[a].punkte) / TRICKS[a].dauer + (k.teile.some((q) => q.id === a) ? 0 : 900) : a === 'salto' ? 1 : 0);
+        const art = moeglich.sort((a, b) => lohn(b) - lohn(a))[0];
+        if (art && lohn(art) > 0) { druck = { art, seite: 1 }; warte = 0; }
+      }
+    } else if (h.modus !== 'luft') warte = 0;
+    const e = takt(h, { x: qx, z: qz, knopf, sturz: false }, koennen, 1 / 60, uhr);
+    h = e.h;
+    const q = kuerTakt(k, h, { druck, bewegt: e.ereignisse.map((n) => n.was) }, 1 / 60);
+    k = q.k;
+    for (const n of q.ereignisse) if (n.was === 'gezaehlt') { punkte += n.punkte; beste = Math.max(beste, n.punkte); } else if (n.was === 'sturz') { stuerze++; h = { ...h, vx: 0, vz: 0 }; }
+  }
+  return { punkte, stuerze, beste };
+}

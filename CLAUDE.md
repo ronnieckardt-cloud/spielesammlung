@@ -5050,7 +5050,7 @@ getestet: `raum.ts` (Grundrisse, Besetzung), `kraefte.ts`, `logik.ts`, `bot.ts`.
 ## LEAP CITY — Parkour durch Weimar (`src/leapcity/`)
 
 Offene Stadt in 3-D: Flo springt mit Federsohlen über Dächer, die Wände hoch und von First zu First. Eigener Bereich (`#/leapcity`), **kein**
-`GameApi`-Spiel. Zehn Kapitel, 50 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, Rennen, kleine Ereignisse, 250 Taler, Kleiderschrank.
+`GameApi`-Spiel. Zehn Kapitel, 50 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, Rennen, kleine Ereignisse, 250 Taler, Kleiderschrank.
 
 **Weimar ist frei nachempfunden**, zusammengerückt und nicht maßstäblich, damit man von Dach zu Dach kommt. Goethe, Schiller, Anna Amalia
 und Liszt sind ausdrücklich **Darsteller**. Zitate sind gemeinfrei. Echte Marken gibt es nicht: Ronni nannte Fahrrad- und Schuhmarken,
@@ -5062,6 +5062,7 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 | `stadt.ts`, `dinge.ts`, `orte.ts` | Grundriss, alles Bekletterbare, alles zu Findende — rein |
 | `bewegung.ts`, `kampf.ts`, `koerper.ts`, `leben.ts` | Springen, Roboter, rollende Dinge, Verkehr und Leute — rein, getestet |
 | `auftrag.ts`, `personen.ts`, `kleider.ts`, `stand.ts`, `bot.ts` | Geschichte, Figuren, Garderobe, Spielstand, Testspieler — rein, getestet |
+| `tricks.ts` | Freestyle: fünf Tricks, offener Topf, Vielfaches — rein, getestet |
 | `musik.ts`, `klang.ts` | Noten (rein, getestet) und ihr Klang |
 | `anatomie.ts`, `skulptur.ts`, `haut.ts`, `haut.worker.ts`, `werkstatt.ts` | Körper als Abstandsfelder, in Nebenprozessen vernetzt |
 | `leute3d.ts`, `posen.ts`, `typen.ts`, `held3d.ts`, `kleidung3d.ts` | Einwohner, Darsteller, Flo |
@@ -5071,6 +5072,11 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 - **Körper sind aus Abstandsfeldern modelliert**, nicht aus Kugeln gesteckt; nur so gehen Schulter, Achsel und Stoff ineinander über. `Haufen`,
   Netze und Denkmäler füllen gleich die Felder der Grafikkarte. Aufbau der Stadt rund 3 s statt 8.
 - **Niemand wird angefahren oder geschlagen.** Gegner sind verstellte Wartungsroboter, sie zerfallen in Zahnräder.
+- **Tricks:** In der Luft wird KICK zu TRICK, der Stick wählt. Alles liegt in einem offenen Topf, der erst nach gut einer Sekunde ruhig am Boden
+  zählt; wer mitten im Trick aufsetzt, verliert ihn. Wand und Stampfer brechen nur den Trick ab. Wiederholungen halbieren sich, Verschiedenes
+  vervielfacht. Der Knopf ist gefüllt, solange die Zeit reicht (`passt`, nicht auf Schwer). Gemessen (`kuerLauf`): stur weniger als 40 Prozent.
+- **`mitSonne(m, u, weicht)`** löst Dinge und Leute im Punktraster auf, die zwischen Kamera und Flo stehen. Schatten von Simsen, Läden und
+  Nischen rechnet die Fassade selbst (`wurf`), dafür braucht es keine Dreiecke.
 - **Musik:** Bach und Beethoven über Hip-Hop-Schlagzeug, je Viertel ein Stück, nachts und im Kampf ein anderes; gewechselt wird auf der Eins.
   Hören kann ich sie nicht, nur messen. Die erste Mischung hatte fast alles unter 150 Hz, das gibt ein iPhone-Lautsprecher gar nicht wieder.
   *Merksatz:* Musik für Handys nach dem Anteil **über** 250 Hz beurteilen.
@@ -5078,7 +5084,7 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 - Beim Reden rücken beide Figuren ins Bild (`partner`), in der Umkleide sucht sich die Kamera eine Richtung ohne Marktstand (`freieSicht`).
 - Links unten liegt nichts Antippbares: Dort läuft der Daumen.
 - **Nicht geprüft:** Bildrate auf einem echten iPad. Auf Stufe 0 rund 700.000 Dreiecke, 200 Aufrufe, etwa 8 ms Rechnung je Bild.
-- Prüfhaken: `__leapStart = { spiel, held, lauf, stufe, tag, regen, uhr, stand, tafel … }`, `__leapSetze(q)`, `__leapStand()`, `__leapQualitaet`,
+- Prüfhaken: `__leapStart = { spiel, held, lauf, stufe, trick, tag, regen, uhr, stand, tafel … }`, `__leapSetze(q)`, `__leapStand()`, `__leapQualitaet`,
   `__leapInfo = {}`, `__leapNah`.
 
 **Als Nächstes gewünscht:** Flo auf dem Trial-Rad durch dieselbe Stadt, mit Helm, mehrere Räder, Vorgabe ein 20-Zoll-Rad mit orangen Bremsen.

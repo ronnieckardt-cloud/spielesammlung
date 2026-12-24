@@ -86,6 +86,7 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
       nebel.density = mi(a.nebel, c.nebel) * (1 + b.regen * 1.3);
       // Die Sonne springt in der Mitte der Blende, wenn sie ganz schwach ist: ein Stand, ein gebackener Schatten.
       ort.copy(w > 0.5 ? c.sonne : a.sonne);
+      u.uSonne.value.copy(ort);
       if (e !== gebacken) { gebacken = e; schattenBacken(ort); }
       sonne.color.copy(a.sonnenfarbe).lerp(c.sonnenfarbe, w);
       sonne.intensity = mi(a.sonnenkraft, c.sonnenkraft) * (1 - b.regen * 0.8) * (w > 0 && w < 1 ? Math.min(1, Math.abs(w * 2 - 1) * 1.6) : 1);

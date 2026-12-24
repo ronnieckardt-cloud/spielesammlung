@@ -28,19 +28,28 @@ function kroneFern(saat: number): THREE.BufferGeometry {
   g.dispose();
   return e;
 }
-/** Fichte: hängende Zweige in Etagen. */
+/** Fichte: Zweige in Etagen, jeder am Rückgrat geknickt und zur Spitze hin hängend. */
 function tanne(etagen: number, je: number): THREE.BufferGeometry {
   const [p, n, uv, c, idx]: number[][] = [[], [], [], [], []];
   for (let e = 0; e < etagen; e++) {
     const t = e / (etagen - 1);
-    const [y, r] = [-1 + t * 2.05, (1 - t) * 0.62 + 0.09];
-    for (let i = 0; i < je; i++) {
-      const a = (i / je) * Math.PI * 2 + e * 0.7;
+    const zahl = Math.max(4, Math.round(je * (1 - t * 0.45)));
+    for (let i = 0; i < zahl; i++) {
+      const s = Math.sin(e * 12.9 + i * 78.2) * 43758.5; const w = s - Math.floor(s);
+      const a = (i / zahl) * Math.PI * 2 + e * 0.83 + (w - 0.5) * 0.5;
+      const r = ((1 - t) ** 0.95 * 0.64 + 0.13) * (0.84 + w * 0.3);
+      const y = -1 + t ** 0.94 * 1.93 + (w - 0.5) * 0.05;
       const [ca, sa] = [Math.cos(a), Math.sin(a)];
-      const w = r * 0.72;
+      const breit = r * 0.62;
       const b = p.length / 3;
-      for (const [u, v] of [[0.05, -1], [0.05, 1], [1, 1], [1, -1]] as const) { p.push(ca * r * u - sa * w * v * 0.7, y - u * r * 0.55 + 0.14 * (1 - u), sa * r * u + ca * w * v * 0.7); n.push(ca * 0.7, 0.7, sa * 0.7); uv.push(u, v / 2 + 0.5); const h = 0.4 + 0.6 * u; c.push(h, h, h); }
-      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      // Innen steigt der Zweig leicht, außen hängt er; die Seiten fallen ab wie ein Zelt.
+      for (const [u, v] of [[0, -1], [0, 0], [0, 1], [0.55, -1], [0.55, 0], [0.55, 1], [1, -1], [1, 0], [1, 1]] as const) {
+        const q = breit * v; const hang = 0.1 * (1 - t) + 0.02 - u * u * r * 0.52 - Math.abs(v) * breit * 0.3 + t ** 6 * u * 0.17;
+        p.push(ca * r * u - sa * q, y + hang, sa * r * u + ca * q);
+        n.push(ca * (0.35 + u * 0.4) - sa * v * 0.4, 0.75, sa * (0.35 + u * 0.4) + ca * v * 0.4); uv.push(u, v / 2 + 0.5);
+        const h = (0.3 + 0.7 * u) * (0.72 + 0.28 * t) * (0.88 + w * 0.2); c.push(h, h, h);
+      }
+      for (const [k, q] of [[0, 1], [1, 2], [3, 4], [4, 5]] as const) idx.push(b + k, b + q, b + q + 3, b + k, b + q + 3, b + k + 3);
     }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx);
@@ -69,9 +78,10 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
 
   // --- Bäume ---
   const laub = laubStoff(u);
+  const nadeln = laubStoff(u, 'nadeln');
   const maß = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); const b = g.boundingBox!; return Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2; };
   const formen = [1, 2, 3].map((s) => [kroneForm(s), kroneFern(s)] as const);
-  const fichte = [tanne(11, 9), tanne(6, 6)] as const;
+  const fichte = [tanne(15, 11), tanne(8, 7)] as const;
   const k0 = maß(formen[0]![0]);
   const zellen = new Map<string, { x: number; z: number; b: (typeof BAEUME)[number][] }>();
   for (const b of BAEUME) { const [i, j] = [Math.floor(b.x / ZELLE), Math.floor(b.z / ZELLE)]; const k = `${i},${j},${b.art === 1 ? 3 : b.nr % 3}`; let q = zellen.get(k); if (!q) zellen.set(k, (q = { x: (i + 0.5) * ZELLE, z: (j + 0.5) * ZELLE, b: [] })); q.b.push(b); }
@@ -82,8 +92,8 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
     const art = Number(k.split(',')[2]);
     const [gn, gf] = art === 3 ? fichte : formen[art]!;
     const [nah, fern] = [gn, gf].map((g) => {
-      const n = new THREE.InstancedMesh(g, laub, q.b.length);
-      q.b.forEach((b, i) => { o.position.set(b.x, b.y + b.h, b.z); o.rotation.set(0, b.nr * 1.7, 0); if (art === 3) o.scale.set(b.r * 1.15, b.h * 0.95, b.r * 1.15); else o.scale.set(b.r / k0, ((b.r / k0) * (b.art === 3 ? 1.5 : 0.95 + (b.nr % 5) * 0.04)), b.r / k0); o.updateMatrix(); n.setMatrixAt(i, o.matrix); const z = (b.nr * 7919) % 97; n.setColorAt(i, farbe.set(art === 3 ? ['#4f7048', '#456a45', '#587a4a'][z % 3]! : b.art === 0 ? LAUB[z % 7]! : LAUB[z % 8]!).multiplyScalar(0.92 + (z % 11) * 0.016)); });
+      const n = new THREE.InstancedMesh(g, art === 3 ? nadeln : laub, q.b.length);
+      q.b.forEach((b, i) => { o.position.set(b.x, b.y + b.h, b.z); o.rotation.set(0, b.nr * 1.7, 0); if (art === 3) o.scale.set(b.r * 1.15, b.h * 0.95, b.r * 1.15); else o.scale.set(b.r / k0, ((b.r / k0) * (b.art === 3 ? 1.5 : 0.95 + (b.nr % 5) * 0.04)), b.r / k0); o.updateMatrix(); n.setMatrixAt(i, o.matrix); const z = (b.nr * 7919) % 97; n.setColorAt(i, farbe.set(art === 3 ? ['#6f8f5e', '#5f8558', '#7d9a62'][z % 3]! : b.art === 0 ? LAUB[z % 7]! : LAUB[z % 8]!).multiplyScalar(0.92 + (z % 11) * 0.016)); });
       n.castShadow = n.receiveShadow = true; n.computeBoundingSphere(); n.matrixAutoUpdate = false; wurzel.add(n);
       return n;
     }) as unknown as [THREE.InstancedMesh, THREE.InstancedMesh];
@@ -98,11 +108,28 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
   const stammNetze = [...staemme.values()].map((q) => { const n = new THREE.Mesh(q.fertig(), dStoff); n.castShadow = n.receiveShadow = true; n.matrixAutoUpdate = false; wurzel.add(n); return n; });
 
   // --- Gras rund um den Helden: Halme nur dort, wo Wiese ist ---
-  const G = 2600;
-  const halm = (() => { const [p, n, c, idx]: number[][] = [[], [], [], []]; for (let i = 0; i < 6; i++) { const a = i * 1.05; const [x, z] = [Math.cos(a * 2.3) * 0.13, Math.sin(a * 1.9) * 0.13]; const [dx, dz] = [Math.cos(a) * 0.016, Math.sin(a) * 0.016]; const h = 0.16 + (i % 3) * 0.06; const e = p.length / 3; p.push(x - dx, 0, z - dz, x + dx, 0, z + dz, x + Math.cos(a * 3) * 0.07, h, z + Math.sin(a * 3) * 0.07); n.push(0, 1, 0, 0, 1, 0, 0, 1, 0); c.push(0.35, 0.42, 0.2, 0.35, 0.42, 0.2, 1, 1, 0.75); idx.push(e, e + 1, e + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx); return g; })();
-  const grasStoff = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, color: '#93a653', envMapIntensity: 0.3 });
+  const G = 3600;
+  const halm = (() => {
+    const [p, n, c, idx]: number[][] = [[], [], [], []];
+    for (let i = 0; i < 11; i++) {
+      const w = (k: number) => { const s = Math.sin(i * 12.9 + k * 78.2) * 43758.5; return s - Math.floor(s); };
+      const [a, d] = [w(1) * 6.283, Math.sqrt(w(2)) * 0.27];
+      const [x, z] = [Math.cos(w(3) * 6.283) * d, Math.sin(w(3) * 6.283) * d];
+      const [dx, dz] = [Math.cos(a) * 0.012, Math.sin(a) * 0.012];
+      const [h, l] = [0.13 + w(4) * 0.15, 0.03 + w(5) * 0.1];
+      const [lx, lz] = [-Math.sin(a) * l, Math.cos(a) * l];
+      const e = p.length / 3;
+      p.push(x - dx, 0, z - dz, x + dx, 0, z + dz, x - dx * 0.75 + lx * 0.35, h * 0.6, z - dz * 0.75 + lz * 0.35, x + dx * 0.75 + lx * 0.35, h * 0.6, z + dz * 0.75 + lz * 0.35, x + lx, h, z + lz);
+      const t = 0.8 + w(6) * 0.4;
+      for (const [k, g] of [[0.42, 0.92], [0.42, 0.92], [0.76, 0.96], [0.76, 0.96], [1.12, 1]] as const) { n.push(0, 1, 0); c.push(k * t * g, k * t, k * t * (0.8 + 0.1 * g)); }
+      idx.push(e, e + 1, e + 3, e, e + 3, e + 2, e + 2, e + 3, e + 4);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx);
+    return g;
+  })();
+  const grasStoff = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, color: '#7f9a48', envMapIntensity: 0.3 });
   grasStoff.customProgramCacheKey = () => 'leapgras';
-  grasStoff.onBeforeCompile = (s) => { s.uniforms['uZeit'] = u.uZeit; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZeit;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float w = uZeit * 1.8 + instanceMatrix[3].x * .35 + instanceMatrix[3].z * .2; transformed.xz += vec2(sin(w), cos(w * .8)) * position.y * .28; }'); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
+  grasStoff.onBeforeCompile = (s) => { s.uniforms['uZeit'] = u.uZeit; s.uniforms['uHeldG'] = u.uHeld; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZeit; uniform vec3 uHeldG;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float w = uZeit * 1.8 + instanceMatrix[3].x * .35 + instanceMatrix[3].z * .2; transformed.xz += vec2(sin(w), cos(w * .8)) * position.y * .22; /* Zum Rand hin wächst es aus dem Boden, statt aufzuploppen. */ transformed.y *= 1. - smoothstep(8.5, 13., distance(instanceMatrix[3].xz, uHeldG.xz)); }'); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
   const gras = new THREE.InstancedMesh(halm, mitSonne(grasStoff, u), G);
   gras.frustumCulled = false; gras.receiveShadow = true; gras.count = 0; wurzel.add(gras);
   let [gx, gz] = [1e9, 1e9];
@@ -110,7 +137,7 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
   function saeen(x: number, z: number) {
     gx = x; gz = z;
     let n = 0;
-    const [W, R] = [0.62, 26];
+    const [W, R] = [0.42, 14.5];
     const [i0, j0] = [Math.floor(x / W), Math.floor(z / W)];
     for (let r = 0; r <= R / W && n < G; r++) for (let i = -r; i <= r && n < G; i++) for (const j of Math.abs(i) === r ? Array.from({ length: r * 2 + 1 }, (_, q) => q - r) : [-r, r]) {
       if (n >= G) break;
@@ -119,8 +146,8 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
       if (!boden.wiese(px, pz)) continue;
       const y = grund(px, pz);
       if (y < -4.3 || nahe(px, pz, 0.1).length) continue;
-      const s = 0.65 + zufall(a, b, 3) * 0.95;
-      o.position.set(px, y - 0.02, pz); o.rotation.set(0, zufall(a, b, 4) * 6.28, 0); o.scale.set(s * 1.3, s, s * 1.3); o.updateMatrix(); gras.setMatrixAt(n, o.matrix); n++;
+      const s = 0.55 + zufall(a, b, 3) * 0.75;
+      o.position.set(px, y - 0.02, pz); o.rotation.set(0, zufall(a, b, 4) * 6.28, 0); o.scale.set(s * 1.15, s, s * 1.15); o.updateMatrix(); gras.setMatrixAt(n, o.matrix); n++;
     }
     gras.count = n; gras.instanceMatrix.needsUpdate = true;
   }
@@ -142,10 +169,10 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
       const weit = stufe >= 2 ? 95 : 55;
       for (const q of kronen) { const n = Math.max(Math.abs(q.x - k.x), Math.abs(q.z - k.z)) < weit && Math.max(Math.abs(q.x), Math.abs(q.z)) < GRENZE + 20; if (q.nah.visible !== n) { q.nah.visible = n; q.fern.visible = !n; } }
       for (const n of dinge.nah) { const b = n.geometry.boundingSphere!; n.visible = Math.hypot(b.center.x - k.x, b.center.z - k.z) < b.radius + 150; }
-      if (Math.hypot(h.x - gx, h.z - gz) > 4) saeen(h.x, h.z);
+      if (Math.hypot(h.x - gx, h.z - gz) > 1.5) saeen(h.x, h.z);
       gras.visible = stufe >= 1;
       schein.visible = u.uNacht.value > 0.02;
     },
-    aufraeumen() { licht.dispose(); schilder.dispose(); boden.aufraeumen(); laub.map?.dispose(); },
+    aufraeumen() { licht.dispose(); schilder.dispose(); boden.aufraeumen(); laub.map?.dispose(); nadeln.map?.dispose(); },
   };
 }

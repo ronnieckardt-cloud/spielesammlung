@@ -2,9 +2,10 @@ import { rng } from '../core/rng';
 import type { Held } from './bewegung';
 import { first } from './dinge';
 import { KAMPF_LEER, robosSetzen, type Kampf, type RoboArt } from './kampf';
-import { AUSSICHTEN, BUDEN, RENNEN, SEITEN, SPRUENGE, SZENEN, amBoden, aufDach, dachNahe, sprungSterne, strecke, type Ort, type Sprung } from './orte';
+import { AUSSICHTEN, BUDEN, KUER_LANG, RENNEN, SEITEN, SPRUENGE, SZENEN, amBoden, aufDach, dachNahe, sprungSterne, strecke, type Kuerplatz, type Ort, type Sprung } from './orte';
 import { PERSONEN, personOrt, type PersonId } from './personen';
 import { haus, strahl } from './stadt';
+import { kuerSterne } from './tricks';
 
 /**
  * Was zu tun ist — rein. Ein Auftrag ist eine Folge von Stufen; die Seite meldet je Bild, was passiert, und bekommt zurück,
@@ -16,7 +17,7 @@ import { haus, strahl } from './stadt';
  */
 export type Wer = 'Flo' | 'Juno' | PersonId;
 export type Zeile = { wer: Wer; text: string };
-export type Lernen = 'laufen' | 'springen' | 'gross' | 'luftsprung' | 'wand' | 'wandsprung' | 'schlag' | 'ausweichen' | 'stampfer' | 'taler' | 'wurst' | 'eis' | 'stange' | 'seil' | 'feder' | 'seite';
+export type Lernen = 'laufen' | 'springen' | 'gross' | 'luftsprung' | 'wand' | 'wandsprung' | 'schlag' | 'ausweichen' | 'stampfer' | 'taler' | 'wurst' | 'eis' | 'stange' | 'seil' | 'feder' | 'seite' | 'trick';
 export type Stufe =
   | { art: 'reden'; ziel: string; ort?: Ort; zeilen: Zeile[]; wahl?: { text: string; antwort: Zeile }[] }
   | { art: 'lernen'; ziel: string; tipp: string; was: Lernen; anzahl: number; orte?: Ort[] }
@@ -27,6 +28,7 @@ export type Stufe =
   | { art: 'jagd'; ziel: string; weg: Ort[]; tempo: number }
   | { art: 'retten'; ziel: string; von: Ort[]; nach: Ort; frist: number }
   | { art: 'sprung'; ziel: string; sprung: Sprung; sterne: number }
+  | { art: 'kuer'; ziel: string; ort: Ort; dauer: number; marken: readonly [number, number, number] }
   | { art: 'rollen'; ziel: string; nach: Ort; r: number; anzahl: number };
 export type Auftrag = { id: string; titel: string; start: Ort; xp: number; stufen: Stufe[]; danach?: Zeile[] };
 
@@ -48,6 +50,7 @@ export const GESCHICHTE: readonly Auftrag[] = [
       { art: 'lernen', ziel: 'Spring', tipp: 'Tippe den großen Knopf', was: 'springen', anzahl: 2 },
       { art: 'lernen', ziel: 'Lade die Federn', tipp: 'Knopf halten, dann loslassen. Der Ring zeigt, wo du landest', was: 'gross', anzahl: 2 },
       { art: 'lernen', ziel: 'Spring in der Luft noch einmal', tipp: 'Tippe den Knopf, während du fliegst', was: 'luftsprung', anzahl: 2 },
+      { art: 'lernen', ziel: 'Dreh zwei Tricks in der Luft', tipp: 'Spring hoch und tippe TRICK. Der Stick wählt, welcher. Erst fertig drehen, dann landen', was: 'trick', anzahl: 2 },
       { art: 'lernen', ziel: 'Lauf eine Hauswand hoch', tipp: 'Lauf einfach auf ein Haus zu und bleib dran', was: 'wand', anzahl: 9 },
       { art: 'hin', ziel: 'Rauf auf ein Dach am Markt', ort: dach(-34, 44), nah: 9 },
       { art: 'ringe', ziel: 'Von First zu First: Folge den Ringen', ringe: strecke([[-34, 44], [-60, 60], [-100, 40]], 34) },
@@ -167,13 +170,14 @@ export function ereignis(nr: number, h: { x: number; z: number }): Auftrag {
 }
 export const sprungauftrag = (q: Sprung): Auftrag => ({ id: q.id, titel: q.name, start: q.von, xp: 30, stufen: [{ art: 'sprung', ziel: `${q.weit} Meter bis zur Mitte`, sprung: q, sterne: 1 }] });
 export const rennauftrag = (r: (typeof RENNEN)[number]): Auftrag => ({ id: r.id, titel: r.name, start: r.start, xp: 40, stufen: [{ art: 'ringe', ziel: 'Durch alle Ringe!', ringe: r.ringe, frist: Math.round(r.gold * 1.9) }] });
+export const kuerauftrag = (q: Kuerplatz): Auftrag => ({ id: q.id, titel: q.name, start: q.ort, xp: 30, stufen: [{ art: 'kuer', ziel: 'Sammle Punkte mit Tricks', ort: q.ort, dauer: KUER_LANG, marken: q.marken }] });
 
 // --- Ablauf ---
 export type Lauf = { a: Auftrag; stufe: number; zahl: number; uhr: number; erledigt: number[]; welle: number; traegt: number | null; drohne: { s: number; x: number; y: number; z: number } | null; aktiv: boolean; /** Sprungprobe: gerade in der Luft, und der Abstand der letzten Landung zur Mitte. */ fliegt: boolean; d: number | null };
 export const laufAnfang = (a: Auftrag): Lauf => ({ a, stufe: 0, zahl: 0, uhr: 0, erledigt: [], welle: -1, traegt: null, drohne: null, aktiv: false, fliegt: false, d: null });
 export type Meldung = 'weiter' | 'geschafft' | 'gescheitert' | 'ring' | 'fund' | 'aufgenommen' | 'abgesetzt' | 'welle' | 'daneben' | null;
 /** Was in diesem Bild geschah. `seite` ist der Stand der gefundenen Seiten, `rollt` die Zahl der Dinge im Kreis. */
-export type Passiert = Partial<Record<Lernen, number>> & { rollt?: number };
+export type Passiert = Partial<Record<Lernen, number>> & { rollt?: number; /** Punkte einer eben gezählten Kür, und ob noch eine offen ist. */ kuer?: number; offen?: boolean };
 const weit = (a: Ort, b: Ort) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 function naechste(l: Lauf, k0: Kampf): { l: Lauf; kampf: Kampf; meldung: Meldung } {
@@ -254,6 +258,16 @@ export function auftragTakt(alt: Lauf, h: Held, kampf: Kampf, p: Passiert, dt: n
       const n = naechste(l, kampf);
       return { ...n, l: { ...n.l, d: l.d } };
     }
+    case 'kuer': {
+      // Die Uhr läuft ab dem ersten Sprung. Eine Kür, die beim Schlusspfiff noch offen ist, zählt noch.
+      if (!l.aktiv) { l.aktiv = h.modus !== 'boden'; return { l, kampf, meldung: null }; }
+      l.zahl += p.kuer ?? 0;
+      const ende = s.dauer * langsam;
+      if (l.uhr < ende || (p.offen && l.uhr < ende + 7)) return { l, kampf, meldung: null };
+      if (kuerSterne(l.zahl, s.marken) < 1) return { l: nochmal(l), kampf, meldung: 'gescheitert' };
+      const n = naechste(l, kampf);
+      return { ...n, l: { ...n.l, zahl: l.zahl } };
+    }
     case 'rollen': {
       const drin = p.rollt ?? 0;
       const mehr = drin > l.zahl;
@@ -290,6 +304,7 @@ export function zielOrte(l: Lauf): Ort[] {
     case 'lernen': return s.orte ? [...s.orte] : [];
     case 'sprung': return [l.fliegt || (l.aktiv && !l.fliegt) ? s.sprung.nach : s.sprung.von];
     case 'rollen': return [s.nach];
+    case 'kuer': return [];
   }
 }
 /** Wer gerade wo auftritt: Wer in der Geschichte spricht, steht schon da, wenn man kommt, und bleibt noch einen Schritt lang. */

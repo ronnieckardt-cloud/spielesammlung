@@ -194,14 +194,16 @@ export function schilderBild(): THREE.CanvasTexture {
 export function hausStoff(u: Uni, schilder: THREE.Texture, licht: THREE.Texture, breit: number): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, envMapIntensity: 0.3 });
   einbauen(m, { ...u, uSchild: { value: schilder }, uLa: { value: licht } } as Uni, 'attribute vec4 info; attribute vec4 lage; varying vec4 vInfo; varying vec4 vLage;', 'vInfo = info; vLage = lage;', /* glsl */ `
-varying vec4 vInfo; varying vec4 vLage; uniform sampler2D uSchild, uLa;
+varying vec4 vInfo; varying vec4 vLage; uniform sampler2D uSchild, uLa; uniform vec3 uSonne;
 vec3 putz(float t){ return t < .5 ? vec3(.74,.55,.27) : t < 1.5 ? vec3(.78,.7,.53) : t < 2.5 ? vec3(.7,.47,.38) : t < 3.5 ? vec3(.5,.57,.42) : t < 4.5 ? vec3(.63,.62,.58) : t < 5.5 ? vec3(.66,.38,.26) : t < 6.5 ? vec3(.66,.56,.41) : vec3(.8,.78,.71); }
 // Nie durch fast null teilen, und nie das Vorzeichen verlieren.
 float sicher(float v){ return v < 0. ? min(v, -1e-3) : max(v, 1e-3); }
 float box(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.)) + min(max(d.x, d.y), 0.); }
 float bogen(vec2 p, float w, float h){ p.y -= h - w; return p.y > 0. ? length(p) - w : max(abs(p.x) - w, -p.y - (h - w)); }
 float spitzbogen(vec2 p, float w, float h){ float r = w * 1.7; p.x = abs(p.x); p.y -= h - sqrt(r * r - (r - w) * (r - w)); return p.y > 0. ? length(p + vec2(r - w, 0.)) - r : p.x - w; }
-float an2(float d, float w){ return 1. - smoothstep(-w, w, d); }`, /* glsl */ `
+float an2(float d, float w){ return 1. - smoothstep(-w, w, d); }
+// Schlagschatten eines Vorsprungs der Tiefe e auf der Wand: der Kasten, verwischt in Richtung weg von der Sonne.
+float wurf(vec2 p, vec2 c, vec2 b, vec2 so, float e){ vec2 h = so * e * .5; return an2(box(p - c + h, b + abs(h)), .012 + e * .06); }`, /* glsl */ `
 float code = floor(vInfo.x + .5); float zieg = floor(code / 40.); code -= zieg * 40.; float laden = step(19.5, code); float art = code - laden * 20.;
 float tn = floor(vInfo.y + .5), nr = floor(vInfo.z + .5), hoch = floor(vInfo.w * 100. + .5) / 100., teil = floor(vLage.w + .5), breit = floor(vLage.z * 100. + .5) / 100.;
 vec3 S = normalize(vWelt - cameraPosition); vec3 N0 = normalize(vWeltN); vec3 dr = vec3(dot(S, vec3(N0.z, 0., -N0.x)), S.y, max(.02, -dot(S, N0)));
@@ -245,6 +247,8 @@ else if (art == 8.) {
   vec2 fm = art == 1. ? vec2(.92, 1.24) : art == 2. ? vec2(1.14, stock > .5 && stock < 1.5 ? 2.2 : 1.8) : art == 3. ? vec2(1.5, 2.3) : art == 5. ? (tn < .5 ? vec2(1.1, 2.6) : vec2(2.6, 2.5)) : art == 6. ? vec2(.72, 1.5) : art == 7. ? vec2(1.12, 1.9) : art == 9. ? vec2(.8, .8) : vec2(1.02, 1.55);
   float brust = art == 5. ? .7 : art == 6. ? 1.8 : art == 9. ? 1.6 : art == 7. && stock < .5 ? 1.5 : .86; vec2 fmitte = vec2(0., brust + fm.y * .5);
   // Struktur des Putzes und Flecken, wo er abgeplatzt ist
+  // Sonne in Wandmaßen: Damit wirft jede Nische, jede Sohlbank und jeder Laden seinen Schatten.
+  vec3 so3 = vec3(dot(uSonne, vec3(N0.z, 0., -N0.x)), uSonne.y, dot(uSonne, N0)); vec2 sk = clamp(so3.xy / max(.03, so3.z), -5., 5.);
   float korn = rausch(L * 26.) * .5 + rausch(L * 61.) * .5; fg *= 1. + (korn - .5) * .16 * nah; gHoch += korn * .0035 * nah;
   if (art == 0. || art == 9.) { float ab = smoothstep(.66, .69, viel(L * .5 + nr * 2.3) + .12 * smoothstep(2.4, .2, L.y)) * step(.8, z3) * step(L.y, 3.4); vec2 z = L / vec2(.26, .085); z.x += mod(floor(z.y), 2.) * .5; vec2 zf = fract(z); vec3 zs = vec3(.42,.2,.13) * (.75 + .5 * h1(floor(z))) * (1. - .4 * step(min(zf.x * 3., zf.y), .13) * nah); fg = mix(fg, zs, ab); gHoch -= ab * .02 * nah; }
   float blocks = 0.;
@@ -270,30 +274,40 @@ else if (art == 8.) {
   float wk = fw * .8; float klein = clamp(fw * 9., 0., 1.);
   // Fasche, Sohlbank, Verdachung, Läden
   bool rahm = art != 1. && art != 5. && art != 9.; if (rahm) { float fa = art == 2. || art == 7. ? .2 : .14; float ra = an2(min(dF, tuer) - fa, wk) ; fg = mix(fg, stein * (.9 + .2 * viel(L * 5.)), ra); gHoch += ra * .02 * nah; fg *= 1. - .22 * an2(abs(min(dF, tuer) - fa - .015) - .015, .012) * nah; }
-  if (fen && art != 4.) { float so = box(m - vec2(0., brust - .07), vec2(fm.x * .5 + .2, .06)); float s2 = an2(so, wk); fg = mix(fg, art == 1. ? vec3(.2,.12,.07) : stein * 1.12, s2); gHoch += s2 * .04 * nah; fg *= 1. - .35 * an2(box(m - vec2(0., brust - .2), vec2(fm.x * .5 + .18, .08)), .03) * nah; }
-  if (fen && art == 2. && stock > .5 && stock < 1.5) { float o2 = brust + fm.y; float gl = box(m - vec2(0., o2 + .34), vec2(fm.x * .5 + .3, .07)); float dre = max(abs(m.x) * .42 + m.y - o2 - .78, o2 + .38 - m.y); float v2 = an2(mod(cx, 2.) < .5 ? min(gl, dre) : gl, wk); fg = mix(fg, stein * 1.1, v2); gHoch += v2 * .05 * nah; fg *= 1. - .3 * an2(box(m - vec2(0., o2 + .2), vec2(fm.x * .5 + .26, .05)), .03); }
+  if (fen && art != 4.) { float so = box(m - vec2(0., brust - .07), vec2(fm.x * .5 + .2, .06)); float s2 = an2(so, wk); fg = mix(fg, art == 1. ? vec3(.2,.12,.07) : stein * 1.12, s2); gHoch += s2 * .04 * nah; gSchatt *= 1. - wurf(m, vec2(0., brust - .07), vec2(fm.x * .5 + .2, .06), sk, .13) * (1. - s2); }
+  if (fen && art == 2. && stock > .5 && stock < 1.5) { float o2 = brust + fm.y; float gl = box(m - vec2(0., o2 + .34), vec2(fm.x * .5 + .3, .07)); float dre = max(abs(m.x) * .42 + m.y - o2 - .78, o2 + .38 - m.y); float v2 = an2(mod(cx, 2.) < .5 ? min(gl, dre) : gl, wk); fg = mix(fg, stein * 1.1, v2); gHoch += v2 * .05 * nah; gSchatt *= 1. - wurf(m, vec2(0., o2 + .34), vec2(fm.x * .5 + .3, .07), sk, .24) * (1. - v2); }
   bool lad = (art == 0. && z1 > .42) || art == 1.; vec3 lf = z2 < .34 ? vec3(.1,.22,.15) : z2 < .6 ? vec3(.25,.14,.09) : z2 < .82 ? vec3(.2,.29,.34) : vec3(.5,.48,.42);
-  if (lad && fen && dF > 0. && laden * step(stock, .5) < .5) { float sw = min(fm.x * .5, ax * .5 - fm.x * .5 - .1); float sx = abs(m.x) - fm.x * .5 - .04 - sw * .5; float s3 = an2(box(vec2(sx, m.y - fmitte.y), vec2(sw * .5, fm.y * .5)), wk) * step(.24, sw); float la = fract(m.y / .075); float innen2 = step(abs(sx), sw * .5 - .06) * step(abs(m.y - fmitte.y), fm.y * .5 - .08) * step(.05, abs(m.y - fmitte.y)); vec3 lc = lf * (.85 + .3 * rausch(L * vec2(4., 20.))); lc *= mix(1., .62 + .6 * la, innen2 * nah); fg = mix(fg, lc, s3); gHoch += s3 * (.03 + innen2 * la * .012) * nah; fg *= 1. - .3 * an2(abs(box(vec2(sx, m.y - fmitte.y), vec2(sw * .5, fm.y * .5)) - .02) - .02, .02) * nah; }
+  if (lad && fen && dF > 0. && laden * step(stock, .5) < .5) { float sw = min(fm.x * .5, ax * .5 - fm.x * .5 - .1); float sx = abs(m.x) - fm.x * .5 - .04 - sw * .5; float s3 = an2(box(vec2(sx, m.y - fmitte.y), vec2(sw * .5, fm.y * .5)), wk) * step(.24, sw); float la = fract(m.y / .075); float innen2 = step(abs(sx), sw * .5 - .06) * step(abs(m.y - fmitte.y), fm.y * .5 - .08) * step(.05, abs(m.y - fmitte.y)); vec3 lc = lf * (.85 + .3 * rausch(L * vec2(4., 20.))); lc *= mix(1., .62 + .6 * la, innen2 * nah); fg = mix(fg, lc, s3); gHoch += s3 * (.03 + innen2 * la * .012) * nah; fg *= 1. - .3 * an2(abs(box(vec2(sx, m.y - fmitte.y), vec2(sw * .5, fm.y * .5)) - .02) - .02, .02) * nah; if (sw > .24) { float mx2 = fm.x * .5 + .04 + sw * .5; gSchatt *= 1. - max(wurf(m, vec2(mx2, fmitte.y), vec2(sw * .5, fm.y * .5), sk, .07), wurf(m, vec2(-mx2, fmitte.y), vec2(sw * .5, fm.y * .5), sk, .07)) * (1. - s3); } }
   // Regenfahnen, Schmutz unten, Schatten unter der Traufe
   fg *= 1. - .2 * smoothstep(.45, .8, rausch(vec2(L.x * 2.4 + nr, L.y * .13))) * smoothstep(hoch * .2, hoch, L.y); fg *= .84 + .28 * viel(L * .23 + nr); fg *= mix(.66, 1., smoothstep(-.4, 1.7, L.y + viel(L * 1.4) * .9)); if (!gieb && art != 5.) fg *= 1. - .34 * smoothstep(hoch - 1.4, hoch - .2, L.y);
+  if (!gieb && art != 5. && (teil == 0. || teil == 2.)) gSchatt *= 1. - smoothstep(26., 46., fern) * smoothstep(hoch - .46 * sk.y - .25, hoch - .46 * sk.y + .1, L.y);
   if (art == 5. && tn < .5) { float li = abs(fract(L.y / 1.05) - .5) * 1.05; float s2 = an2(li - .025, wk); fg *= 1. - .3 * s2; gLicht += vec3(.9,.95,1.) * s2 * uNacht * 1.1 * step(3.6, L.y); fg *= .93 + .1 * h1(floor(L / vec2(2.7, 1.05))); }
   // --- Glas, Rahmen, Zimmer ---
   float tief = art == 5. ? .16 : art == 4. ? .4 : .24; vec2 mv = m + dr.xy / dr.z * tief; float dV = art == 4. ? max(spitzbogen(mv - vec2(0., 2.8), .95, hoch - 5.), 2.8 - mv.y) : art == 2. && stock < .5 ? bogen(mv - vec2(0., brust), fm.x * .5, fm.y + .25) : box(mv - fmitte, fm * .5); float loch = an2(dF, wk); float fenster = mix(an2(dV, wk) * loch, loch, klein);
+  vec2 ls = mv + sk * tief; float lS = art == 4. ? max(spitzbogen(ls - vec2(0., 2.8), .95, hoch - 5.), 2.8 - ls.y) : art == 2. && stock < .5 ? bogen(ls - vec2(0., brust), fm.x * .5, fm.y + .25) : box(ls - fmitte, fm * .5); float sonnig = mix(an2(lS, .03), .45, klein);
   if (loch > .003) {
-    fg = mix(fg, mix(stein, grund, .4) * (dr.y > 0. ? .42 : .8) * (.8 + .3 * step(mv.y, brust)), loch * (1. - fenster));
+    fg = mix(fg, mix(stein, grund, .4) * (dr.y > 0. ? .42 : .8) * (.8 + .3 * step(mv.y, brust)), loch * (1. - fenster)); gSchatt = mix(gSchatt, .55, loch * (1. - fenster));
     vec2 g = clamp((mv - vec2(-fm.x * .5, brust)) / fm, 0., 1.); if (art == 4.) g = vec2(clamp(mv.x / 1.9 + .5, 0., 1.), clamp((mv.y - 2.8) / (hoch - 5.), 0., 1.));
     float zu = h1(id + nr * 7.3), ze = h1(id * 1.7 + nr); float brennt = step(mix(1.2, .52, uNacht), zu) * (1. - uDunkel);
-    if (art == 4.) { vec2 r = vec2(g.x * 6., g.y * 22.); vec2 rf = abs(fract(vec2(r.x + r.y, r.x - r.y) * .7) - .5); float blei = 1. - smoothstep(.0, .09, min(rf.x, rf.y)); vec3 gl = .22 + .16 * cos(6.283 * (h1(floor(vec2(r.x + r.y, r.x - r.y) * .7) + id) + vec3(0., .35, .65))); fg = mix(fg, gl * .5 * (1. - blei * .8 * nah), fenster); float mw = min(abs(g.x - .5) - .035, 9.); fg = mix(fg, stein * .8, fenster * an2(mw, .01) * step(g.y, .75)); gLicht += fenster * gl * vec3(1.2,.95,.65) * uNacht * 1.5 * (1. - uDunkel) * (1. - blei); gGlas = fenster * .3; gRau = .3; }
+    if (art == 4.) {
+      // Zwei Bahnen, darin Medaillons übereinander, ringsum kleinteiliges Glas mit hellem Randstreifen.
+      vec2 q0 = vec2((abs(g.x - .5) - .25) * 1.9, mv.y - 2.8); float feld = floor(q0.y / 1.35); vec2 me = vec2(q0.x, q0.y - (feld + .5) * 1.35); float rr = length(me * vec2(1., .82)); float wi = atan(me.y, me.x);
+      vec2 kz = q0 / vec2(.16, .2); kz.x += mod(floor(kz.y), 2.) * .5; vec2 kf = abs(fract(kz) - .5); float ks = h1(floor(kz) + id * 3.); float blei = smoothstep(.4, .47, max(kf.x, kf.y)); vec3 gl = ks < .5 ? vec3(.03,.09,.34) : ks < .72 ? vec3(.02,.2,.24) : ks < .88 ? vec3(.36,.03,.05) : vec3(.55,.36,.06);
+      if (rr < .4) { float st = floor((wi + 3.1416) * 1.274); float sf = abs(fract((wi + 3.1416) * 1.274) - .5); float hs = h1(vec2(st, feld) + id); gl = rr < .17 ? mix(vec3(.62,.44,.14), vec3(.6,.5,.38), step(.5, hs)) : hs < .4 ? vec3(.5,.04,.05) : hs < .7 ? vec3(.04,.1,.45) : vec3(.05,.28,.12); blei = max(max(smoothstep(.45, .49, sf) * step(.17, rr), an2(abs(rr - .17) - .008, .008)), an2(abs(rr - .39) - .012, .01)); }
+      float rs = .41 - abs(q0.x); if (rs < .07) { gl = mod(floor(q0.y / .22), 2.) < .5 ? vec3(.62,.55,.4) : vec3(.42,.05,.05); blei = max(an2(abs(rs - .068) - .006, .006), smoothstep(.44, .48, abs(fract(q0.y / .22) - .5))); }
+      blei = max(blei * nah, an2(abs(mod(q0.y, 1.35) - .675) - .655, .01) * 0. + an2(.02 - abs(mod(q0.y + .675, 1.35) - .675), .01) * .8);
+      fg = mix(fg, mix(gl * .3 + .012, vec3(.02), blei), fenster); gSchatt = mix(gSchatt, sonnig, fenster); float mw = abs(g.x - .5) - .04; float mass = fenster * max(an2(mw, .008), an2(rs + .012, .01)); fg = mix(fg, stein * .85, mass * step(g.y, .76));
+      gLicht += fenster * gl * vec3(1.3,1.1,.85) * uNacht * 2.6 * (1. - uDunkel) * (1. - blei) * (1. - mass); gGlas = fenster * (1. - mass) * (1. - blei) * (.35 + .4 * h1(floor(kz) + 5.)); gRau = .3; }
     else {
       // Der Blick läuft hinter dem Glas weiter, bis er Boden, Decke oder Wand des Zimmers trifft.
-      vec3 gr = vec3(ax, sh, 3. + 2. * ze); vec3 o3 = vec3(clamp(mv.x + ax * .5, .02, ax - .02), clamp(mv.y, .02, sh - .02), 0.); vec3 tt = vec3((dr.x > 0. ? gr.x - o3.x : -o3.x) / sicher(dr.x), (dr.y > 0. ? gr.y - o3.y : -o3.y) / sicher(dr.y), gr.z / dr.z); float tm = min(tt.x, min(tt.y, tt.z)); vec3 hp = o3 + dr * tm; vec3 tap = mix(vec3(.6,.53,.42), .45 + .22 * cos(6.283 * (ze + vec3(0., .3, .6))), .5); vec3 zi;
-      if (tm == tt.y) zi = dr.y > 0. ? vec3(.74) - .14 * step(.86, fract(hp.z * 1.4)) : vec3(.3,.18,.1) * (.85 + .3 * step(.5, fract(hp.x * 3.))); else if (tm == tt.z) { zi = tap * .85; vec2 q3 = hp.xy / gr.xy; zi = mix(zi, .3 + .3 * cos(6.283 * (zu + vec3(.1, .4, .8))), kante(.2, .46, q3.x, .01) * kante(.48, .72, q3.y, .01)); float mb = step(q3.y, .22 + .34 * h1(vec2(floor(q3.x * 4.), nr) + id)); zi = mix(zi, vec3(.17,.1,.06) + .1 * h1(id + floor(q3.x * 4.)), mb); } else zi = tap * .7;
+      vec3 gr = vec3(ax, sh, 3. + 2. * ze); vec3 o3 = vec3(clamp(mv.x + ax * .5, .02, ax - .02), clamp(mv.y, .02, sh - .02), 0.); vec3 tt = vec3((dr.x > 0. ? gr.x - o3.x : -o3.x) / sicher(dr.x), (dr.y > 0. ? gr.y - o3.y : -o3.y) / sicher(dr.y), gr.z / dr.z); float tm = min(tt.x, min(tt.y, tt.z)); vec3 hp = o3 + dr * tm; vec3 tap = mix(vec3(.6,.53,.42), .46 + .16 * cos(6.283 * (ze * .55 + vec3(0., .12, .3))), .5); vec3 zi;
+      if (tm == tt.y) zi = dr.y > 0. ? vec3(.74) - .14 * step(.86, fract(hp.z * 1.4)) : vec3(.3,.18,.1) * (.85 + .3 * step(.5, fract(hp.x * 3.))); else if (tm == tt.z) { zi = tap * .85; vec2 q3 = hp.xy / gr.xy; zi = mix(zi, .3 + .16 * cos(6.283 * (zu + vec3(.1, .25, .45))), kante(.2, .46, q3.x, .01) * kante(.48, .72, q3.y, .01)); float mb = step(q3.y, .22 + .34 * h1(vec2(floor(q3.x * 4.), nr) + id)); zi = mix(zi, vec3(.17,.1,.06) + .1 * h1(id + floor(q3.x * 4.)), mb); } else zi = tap * .7;
       zi *= .35 + .65 * exp(-hp.z * .25); float lp = exp(-3. * length((hp - vec3(gr.x * .5, gr.y, gr.z * .5)) * vec3(.5, .9, .4))); zi = mix(zi, tap * .42, klein);
       // Gardine, Sprossen, Blumenkasten
-      float ga = step(.3, zu) * (step(g.x, .2 + .06 * sin(g.y * 5. + zu * 9.)) + step(.8 - .06 * sin(g.y * 4. + zu * 5.), g.x)); ga = min(1., ga) * (art == 5. ? 0. : 1.); vec3 gd = vec3(.72,.69,.62) * (.75 + .25 * sin(g.x * 70. * (1. - klein))); vec3 innen = mix(zi * .34, gd * .55, ga);
+      float ga = step(.3, zu) * (step(g.x, .2 + .06 * sin(g.y * 5. + zu * 9.)) + step(.8 - .06 * sin(g.y * 4. + zu * 5.), g.x)); ga = min(1., ga) * (art == 5. ? 0. : 1.); vec3 gd = vec3(.72,.69,.62) * (.75 + .25 * sin(g.x * 70. * (1. - klein))); vec3 innen = mix(zi * .26, gd * .8, ga);
       float br = art == 5. ? .03 : .055; float ra = max(br - min(mv.x + fm.x * .5, fm.x * .5 - mv.x), br - min(mv.y - brust, brust + fm.y - mv.y)); if (art != 5.) { ra = max(ra, .035 - abs(mv.x)); float re = art == 1. ? 3. : 3.; vec2 sp = abs(fract(vec2(g.y * re, g.x * 4.)) - .5); ra = max(ra, .02 - (.5 - sp.x) * fm.y / re); if (z3 > .5 || art == 1.) ra = max(ra, .014 - (.5 - sp.y) * fm.x / 4.); } else ra = max(ra, .025 - abs(abs(mv.x) - fm.x * .17));
       float rh = an2(-ra, wk + .003); vec3 rf = art == 5. ? vec3(.12) : z1 < .25 ? vec3(.26,.15,.09) : z1 < .4 ? vec3(.12,.2,.17) : vec3(.74,.72,.66);
-      fg = mix(fg, innen, fenster); fg = mix(fg, rf, fenster * rh * (1. - klein * .5)); gGlas = fenster * (1. - rh); vec3 lampe = mix(vec3(1.,.68,.36), vec3(1.,.82,.58), ze) * (.5 + .7 * zu); gLicht += fenster * brennt * lampe * (1. - rh * .9) * mix(zi * (.8 + 1.6 * lp) + lp * .5, vec3(.5), ga * .7) * uNacht * 1.35; gRau = mix(.9, .1, gGlas);
+      fg = mix(fg, innen, fenster); fg = mix(fg, rf, fenster * rh * (1. - klein * .5)); gSchatt = mix(gSchatt, sonnig * mix(mix(.3, .9, ga), 1., rh), fenster); gGlas = fenster * (1. - rh) * (1. - .35 * ga); vec3 lampe = mix(vec3(1.,.68,.36), vec3(1.,.82,.58), ze) * (.5 + .7 * zu); gLicht += fenster * brennt * lampe * (1. - rh * .9) * mix(zi * (.8 + 1.6 * lp) + lp * .5, vec3(.5), ga * .7) * uNacht * 1.35; gRau = mix(.9, .1, gGlas);
       if ((art == 0. || art == 1. || art == 7.) && stock > .5 && h1(id * 3.1 + nr) > .58) { float bk = box(m - vec2(0., brust + .06), vec2(fm.x * .5, .1)); }
     }
   }
@@ -325,7 +339,7 @@ if (gGlas > .01) { vec3 r = reflect(sicht, nw); r.y = abs(r.y); float fr = .05 +
   vec2 z = floor(vLage.xy / vec2(1.2, 2.9)); r = normalize(r + (vec3(h1(z), h1(z + 7.), h1(z + 13.)) - .5) * (nw.y > .5 ? 0. : .09) + (rausch(vLage.xy * 3.) - .5) * .03);
   // Unten spiegelt sich die Häuserzeile gegenüber, erst darüber der Himmel.
   vec3 zeile = mix(vec3(.2,.17,.135), vec3(.34,.29,.23), step(.5, h1(floor(vec2(r.x / max(.05, abs(r.z)) * 2.4, 3.))))) * uHell * (1. - uNacht * .85); vec3 bild = mix(zeile, himmel(r), smoothstep(.3, .42, r.y));
-  gLicht += bild * gGlas * (.03 + fr * .75); }`);
+  gLicht += bild * gGlas * (.09 + fr * .75); }`);
   return mitSonne(m, u);
 }
 

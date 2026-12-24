@@ -6,7 +6,7 @@ import { dingeNah } from './dinge';
 import { KAMPF_LEER, WERTE, kampfTakt, nahesterRobo, robosSetzen, type RoboArt } from './kampf';
 import { GARDEROBE_NEU, KLEIDER, outfitAus } from './kleider';
 import { DACH, LAENGE, LEUTE, menschenNah, verkehrAmStart, verkehrTakt, wagenDach, wagenOrt } from './leben';
-import { AUSSICHTEN, BLAETTER, BUDEN, RENNEN, SEITEN, SPRUENGE, SZENEN, TALER, sprungSterne } from './orte';
+import { AUSSICHTEN, BLAETTER, BUDEN, KUEREN, RENNEN, SEITEN, SPRUENGE, SZENEN, TALER, sprungSterne } from './orte';
 import { PERSONEN, personOrt, steckbrief } from './personen';
 import { bodenHoehe, dachHoehe, imWasser, lokal, nahe } from './stadt';
 import { BISSEN_LANG, FAEHIGKEITEN, GEWINNE, SCHWEREN, STAND_NEU, anziehen, gehoert, kaufbar, kaufen, koennen, lernbar, medaille, neuGewonnen, punkteFrei, standBereinigen, stufe, type Stand } from './stand';
@@ -183,7 +183,7 @@ describe('Orte', () => {
 describe('Spielstand', () => {
   it('übersteht Müll und behält Echtes', () => {
     for (const m of [null, 7, 'x', [], { xp: NaN, blaetter: 'nein', rennen: 4, an: 3, faehig: ['luft', 'quatsch'], taler: -5 }]) { const s = standBereinigen(m); expect(s).toEqual({ ...STAND_NEU, begonnen: false }); }
-    const s: Stand = { ...STAND_NEU, begonnen: true, geschichte: 3, xp: 900, taler: 55, schwer: 2, blaetter: [BLAETTER[2]!.id], rennen: { [RENNEN[1]!.id]: 3 }, spruenge: { [SPRUENGE[0]!.id]: 2 }, faehig: ['luft'], besitz: ['o-senf'], an: { ...GARDEROBE_NEU, oben: 'o-senf', kopf: 'k-caph' } };
+    const s: Stand = { ...STAND_NEU, begonnen: true, geschichte: 3, xp: 900, taler: 55, schwer: 2, blaetter: [BLAETTER[2]!.id], rennen: { [RENNEN[1]!.id]: 3 }, spruenge: { [SPRUENGE[0]!.id]: 2 }, kueren: { [KUEREN[2]!.id]: 1 }, kuer: 4200, faehig: ['luft'], besitz: ['o-senf'], an: { ...GARDEROBE_NEU, oben: 'o-senf', kopf: 'k-caph' } };
     expect(standBereinigen(JSON.parse(JSON.stringify(s)))).toEqual(s);
     // Getragen wird nur, was einem gehört.
     expect(standBereinigen({ ...s, besitz: [] }).an.oben).toBe(GARDEROBE_NEU.oben);
@@ -218,7 +218,7 @@ describe('Spielstand', () => {
     expect([reich.taler, gehoert(reich, teuer), reich.an[teuer.platz]]).toEqual([500 - teuer.preis!, true, teuer.id]);
     expect(kaufen(reich, teuer)).toBe(reich);
     expect(anziehen(STAND_NEU, teuer)).toBe(STAND_NEU);
-    const alles: Stand = { ...STAND_NEU, geschichte: GESCHICHTE.length, blaetter: BLAETTER.map((b) => b.id), seiten: SEITEN.map((b) => b.id), aussichten: AUSSICHTEN.map((b) => b.id), rennen: Object.fromEntries(RENNEN.map((r) => [r.id, 3])), spruenge: Object.fromEntries(SPRUENGE.map((r) => [r.id, 3])) };
+    const alles: Stand = { ...STAND_NEU, geschichte: GESCHICHTE.length, blaetter: BLAETTER.map((b) => b.id), seiten: SEITEN.map((b) => b.id), aussichten: AUSSICHTEN.map((b) => b.id), rennen: Object.fromEntries(RENNEN.map((r) => [r.id, 3])), spruenge: Object.fromEntries(SPRUENGE.map((r) => [r.id, 3])), kueren: Object.fromEntries(KUEREN.map((r) => [r.id, 3])) };
     for (const [id, g] of Object.entries(GEWINNE)) { expect(g.frei(STAND_NEU), id).toBe(false); expect(g.frei(alles), id).toBe(true); expect(KLEIDER.some((k) => k.fuer === id), id).toBe(true); }
     expect(neuGewonnen(STAND_NEU, alles).length).toBe(KLEIDER.filter((k) => k.fuer).length);
   });

@@ -161,7 +161,7 @@ fg *= mix(.42, 1., vE); fg *= 1. - .25 * uNass * step(.5, vT); diffuseColor.rgb 
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRau;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float ka = 1. - max(0., dot(normalize(vViewPosition), normal)); if (vT < .5) totalEmissiveRadiance += fg * vec3(1., .42, .28) * pow(ka, 2.5) * .2; }');
   };
-  mitSonne(stoff, u);
+  mitSonne(stoff, u, 1.9);
   const tiefe = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   tiefe.customProgramCacheKey = () => 'leapleutetiefe';
   tiefe.onBeforeCompile = (s) => { s.uniforms['uKn'] = eigen.uKn; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HAUTNETZ}`).replace('#include <begin_vertex>', 'vec3 transformed = position; vec3 nn = vec3(0., 1., 0.); haeuten(transformed, nn);'); };
