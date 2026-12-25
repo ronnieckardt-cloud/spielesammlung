@@ -70,13 +70,13 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
   await atem(0.3);
   const boden = bodenBauen(u, licht);
   await atem(0.45);
-  const dinge = dingeBauen(dStoff);
+  const dinge = dingeBauen(dStoff, wurzel);
   await atem(0.75);
   const wort = aufschriften(schilder);
   const ilm = ilmBauen(u);
   const land = landBauen(u);
   const mahnmal = mahnmalBauen(); mahnmal.name = 'mahnmal';
-  wurzel.add(...haeuser, ...boden.netze, ...dinge.fern, ...dinge.nah, wort, ilm, land, teicheBauen(u), beckenBauen(u), mahnmal, tunnelBauen());
+  wurzel.add(...haeuser, ...boden.netze, ...dinge.fern, wort, ilm, land, teicheBauen(u), beckenBauen(u), mahnmal, tunnelBauen());
 
   // --- Bäume ---
   const laub = laubStoff(u);
@@ -175,7 +175,7 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
     stellen(k: THREE.Vector3, h: { x: number; z: number }, stufe: number) {
       const weit = stufe >= 2 ? 95 : 55;
       for (const q of kronen) { const n = Math.max(Math.abs(q.x - k.x), Math.abs(q.z - k.z)) < weit && zumRand(q.x, q.z) > -20; if (q.nah.visible !== n) { q.nah.visible = n; q.fern.visible = !n; } }
-      for (const n of dinge.nah) { const b = n.geometry.boundingSphere!; n.visible = Math.hypot(b.center.x - k.x, b.center.z - k.z) < b.radius + 150; }
+      dinge.nah.stellen(k.x, k.z);
       gras.visible = stufe >= 1 && !winter;
       if (gras.visible && Math.hypot(h.x - gx, h.z - gz) > 1.5) saeen(h.x, h.z);
       schein.visible = u.uNacht.value > 0.02;
