@@ -24,6 +24,9 @@ export type Kampf = {
   /** Läuft beim Schlagen ab; `griff` ist der wievielte Schlag der Folge (0 bis 3), der vierte trifft alle ringsum. */
   schlag: number; griff: number;
   schutz: number; konter: number; lupe: number; duckt: number; naechste: number;
+  /** Wie voll die Kraft ist, 0 bis 1, und was gerade wirkt: seit wann und von wo aus. */
+  /** Bei „Immer weiter“ holen sie mit jeder Truppe schneller aus: 1 ist normal, 0,45 am schnellsten. */ eile: number;
+  ladung: number; wirkt: { art: KraftId; t: number; x: number; y: number; z: number } | null;
 };
 export type Wert = { leben: number; tempo: number; reich: number; ansage: number; pause: number; punkte: number };
 export const WERTE: Readonly<Record<GegnerArt, Wert>> = {
@@ -50,6 +53,22 @@ export const WAFFEN: Readonly<Record<WaffeId, Waffe>> = {
   degen: { name: 'Theaterdegen', preis: 140, kraft: 1.2, reich: 2.6, dauer: 0.23, text: 'Aus dem Nationaltheater, mit Knopf an der Spitze. Der schnellste' },
   stab: { name: 'Kampfstab', preis: 180, kraft: 1.5, reich: 2.9, dauer: 0.36, text: 'Hält alle auf Abstand' },
 };
+/**
+ * Kräfte: Treffer und vor allem Ausweichen laden auf, dann setzt man sie im richtigen Augenblick ein. Die erste hat jeder, die anderen kosten Taler.
+ * Jede hilft gegen etwas anderes, keine gewinnt allein (`gauner.test.ts`).
+ */
+export type KraftId = 'wirbel' | 'stampf' | 'zeit' | 'herz' | 'tauben';
+export type Kraft = { name: string; ruf: string; preis: number; dauer: number; text: string; gut: string };
+export const KRAEFTE: Readonly<Record<KraftId, Kraft>> = {
+  wirbel: { name: 'Wirbelwind', ruf: 'Wirbelwind!', preis: 0, dauer: 0.7, text: 'Du drehst dich, und alle um dich herum fliegen zurück', gut: 'Gut, wenn sie dich einkreisen' },
+  stampf: { name: 'Erdbeben', ruf: 'Rumms!', preis: 80, dauer: 0.9, text: 'Der Boden bebt. Alle sehen drei Sekunden lang Sterne', gut: 'Gut gegen viele auf einmal' },
+  zeit: { name: 'Zeitlupe', ruf: 'Gaaanz langsam …', preis: 120, dauer: 5, text: 'Fünf Sekunden lang sind alle langsam, nur du nicht', gut: 'Gut gegen Flaschen und Schallwellen' },
+  herz: { name: 'Goldherz', ruf: 'Goldherz!', preis: 150, dauer: 2.5, text: 'Ein Herz zurück, und einen Augenblick lang tut dir keiner was', gut: 'Gut, wenn es eng wird' },
+  tauben: { name: 'Taubenschwarm', ruf: 'Gurr!', preis: 200, dauer: 6, text: 'Die Tauben vom Markt helfen. Sechs Sekunden lang kann keiner ausholen', gut: 'Gut gegen die Anführer' },
+};
+/** So viel lädt ein Treffer, ein Konter und ein Sprung im letzten Augenblick. */
+export const LADEN = { treffer: 0.04, konter: 0.1, ausgewichen: 0.09 } as const;
+const [WIRBEL_WEIT, BEBEN_WEIT, BEBEN_LANG, LANGSAM] = [4.6, 10, 3, 0.32];
 export const FOLGE_ZEIT = 1.7;
 /** So weit darf man weglaufen, bevor die Rauferei abgeblasen ist. */
 export const ABBRUCH = 55;
@@ -62,7 +81,7 @@ const ANSTURM = { dauer: 0.75, mal: 4.4, benommen: 1.6 } as const;
 const NEBEN = { weit: 1.5, winkel: 1.9, benommen: 1.5 } as const;
 const standfest = (a: GegnerArt) => (a === 'psst' || a === 'glatze' || a === 'chef' || a === 'zoff' ? 1 : 2);
 
-export const kampfAnfang = (herzen = 5): Kampf => ({ leute: [], flaschen: [], wellen: [], herzen, voll: herzen, folge: 0, folgeUhr: 0, schlag: 0, griff: 0, schutz: 1, konter: 0, lupe: 0, duckt: 0, naechste: 1 });
+export const kampfAnfang = (herzen = 5): Kampf => ({ leute: [], flaschen: [], wellen: [], herzen, voll: herzen, folge: 0, folgeUhr: 0, schlag: 0, griff: 0, schutz: 1, konter: 0, lupe: 0, duckt: 0, naechste: 1, ladung: 0, wirkt: null, eile: 1 });
 export const steht = (g: Gegner) => g.zustand !== 'sitzt' && g.zustand !== 'weg';
 export const offen = (k: Kampf) => k.leute.filter(steht).length;
 
@@ -86,8 +105,8 @@ function frei(x: number, z: number, y: number): { x: number; z: number } {
   return q;
 }
 
-export type Ereignis = { was: 'treffer' | 'konter' | 'ansage' | 'aua' | 'genug' | 'verscheucht' | 'daneben' | 'wurf' | 'klirr' | 'ausgewichen' | 'aufgegeben' | 'welle' | 'benommen' | 'wolke'; x: number; y: number; z: number; kraft?: number; art?: GegnerArt };
-export type Eingabe = { /** In diesem Bild gedrückt. */ schlag: boolean; /** In diesem Bild abgesprungen. */ sprung: boolean; waffe: WaffeId; /** Schwierigkeit 0 bis 2. */ schwer: number };
+export type Ereignis = { was: 'treffer' | 'konter' | 'ansage' | 'aua' | 'genug' | 'verscheucht' | 'daneben' | 'wurf' | 'klirr' | 'ausgewichen' | 'aufgegeben' | 'welle' | 'benommen' | 'wolke' | 'voll' | 'kraft'; x: number; y: number; z: number; kraft?: number; art?: GegnerArt };
+export type Eingabe = { /** In diesem Bild gedrückt. */ schlag: boolean; /** In diesem Bild abgesprungen. */ sprung: boolean; waffe: WaffeId; /** In diesem Bild die Kraft gedrückt, und welche. */ kraft?: KraftId | null; /** Schwierigkeit 0 bis 2. */ schwer: number };
 type Flo = { x: number; y: number; z: number; vx: number; vy: number; vz: number; blick: number; modus: string };
 
 const winkel = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -108,10 +127,13 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
   const luft = h.modus !== 'boden';
   const W = WAFFEN[e.waffe];
   // Auf „Leicht“ bleibt mehr Zeit zum Reagieren, auf „Schwer“ weniger.
-  const zeit = [1.3, 1, 0.85][e.schwer] ?? 1;
+  const zeit = ([1.3, 1, 0.85][e.schwer] ?? 1) * alt.eile;
   for (const f of ['folgeUhr', 'schlag', 'schutz', 'konter', 'lupe', 'duckt'] as const) k[f] = Math.max(0, k[f] - dt);
   if (k.folgeUhr === 0) k.folge = 0;
   const melde = (was: Ereignis['was'], o: { x: number; y: number; z: number; art?: GegnerArt }, kraft?: number) => er.push({ was, x: o.x, y: o.y + 1.1, z: o.z, ...(kraft === undefined ? {} : { kraft }), ...(o.art ? { art: o.art } : {}) });
+
+  const laden = (n: number) => { const war = k.ladung; k.ladung = Math.min(1, k.ladung + n); if (war < 1 && k.ladung >= 1) melde('voll', h); };
+  if (k.wirkt) { k.wirkt = { ...k.wirkt, t: k.wirkt.t + dt }; if (k.wirkt.t >= KRAEFTE[k.wirkt.art].dauer) k.wirkt = null; }
 
   const treffen = (g: Gegner, kraft: number, stoss: number) => {
     const d = Math.hypot(g.x - h.x, g.z - h.z) || 1;
@@ -130,10 +152,20 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
   };
 
   // --- Flo ---
+  if (e.kraft && k.ladung >= 1 && k.herzen > 0) {
+    k.ladung = 0; k.wirkt = { art: e.kraft, t: 0, x: h.x, y: h.y, z: h.z };
+    melde('kraft', h);
+    const nah = (weit: number) => k.leute.filter((g) => steht(g) && Math.hypot(g.x - h.x, g.z - h.z) < weit && Math.abs(g.y - h.y) < 4);
+    k.schutz = Math.max(k.schutz, 0.6);
+    if (e.kraft === 'wirbel') { k.griff = 3; k.schlag = W.dauer * 1.4; for (const g of nah(WIRBEL_WEIT)) treffen(g, 3, 11); }
+    if (e.kraft === 'stampf') for (const g of nah(BEBEN_WEIT)) { if (g.art === 'hund') treffen(g, 0, 0); else { g.zustand = 'taumelt'; g.uhr = -BEBEN_LANG; } }
+    if (e.kraft === 'herz') { k.herzen = Math.min(k.voll, k.herzen + 1); k.schutz = KRAEFTE.herz.dauer; }
+    if (e.kraft === 'tauben') for (const g of k.leute) if (g.zustand === 'ansage') { g.zustand = 'kommt'; g.uhr = 0; g.pause = 0.6; }
+  }
   if (e.sprung) {
     const droht = k.leute.some((g) => (g.zustand === 'ansage' || (g.art === 'chef' && g.zustand === 'schlag')) && Math.hypot(g.x - h.x, g.z - h.z) < WERTE[g.art].reich + 2) || k.flaschen.some((q) => Math.hypot(q.x - h.x, q.z - h.z) < 5) || k.wellen.some((q) => { const d = Math.hypot(q.x - h.x, q.z - h.z) - q.r; return !q.traf && d > -0.3 && d < 3; });
     k.duckt = 0.5;
-    if (droht) { k.konter = 2.2; k.lupe = 0.35; k.schutz = Math.max(k.schutz, 0.5); melde('ausgewichen', h); }
+    if (droht) { k.konter = 2.2; k.lupe = 0.35; k.schutz = Math.max(k.schutz, 0.5); melde('ausgewichen', h); laden(LADEN.ausgewichen); }
   }
   if (e.schlag && k.schlag < 0.09) {
     const z = zielFuer(k, h, luft ? 9 : 5);
@@ -150,6 +182,7 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
       const war = k.konter > 0;
       const kraft = W.kraft * (k.griff === 3 ? 1.6 : 1) * (war ? 2 : 1) * (luft ? 1.7 : 1);
       if (war) { k.konter = 0; melde('konter', z); }
+      laden(war ? LADEN.konter : LADEN.treffer);
       k.folge += 1; k.folgeUhr = FOLGE_ZEIT;
       treffen(z, kraft, k.griff === 3 ? 9 : 4);
       if (k.griff === 3) for (const g of k.leute) if (g !== z && steht(g) && Math.hypot(g.x - h.x, g.z - h.z) < 2.8 && Math.abs(g.y - h.y) < 2) treffen(g, W.kraft, 8);
@@ -178,26 +211,28 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
       return;
     }
   };
-  // --- Die anderen ---
+  // --- Die anderen --- In der Zeitlupe vergeht für sie weniger Zeit, für Flo nicht.
+  const ihre = k.wirkt?.art === 'zeit' ? dt * LANGSAM : dt;
+  const gurrt = k.wirkt?.art === 'tauben';
   let holen = k.leute.filter((g) => g.zustand === 'ansage').length;
   for (const g of k.leute) {
     const w = WERTE[g.art];
-    g.uhr += dt;
-    if (g.zustand === 'sitzt') { g.vx *= 1 - Math.min(1, 6 * dt); g.vz *= 1 - Math.min(1, 6 * dt); }
+    g.uhr += ihre;
+    if (g.zustand === 'sitzt') { g.vx *= 1 - Math.min(1, 6 * ihre); g.vz *= 1 - Math.min(1, 6 * ihre); }
     if (g.zustand === 'weg') { g.vx = Math.cos(g.blick) * 9; g.vz = Math.sin(g.blick) * 9; }
     const [dx, dz] = [h.x - g.x, h.z - g.z];
     const d = Math.hypot(dx, dz) || 0.01;
     const zu = Math.atan2(dz, dx);
     let [wx, wz] = [0, 0];
     if (steht(g)) {
-      if (g.zustand !== 'schlag' && g.zustand !== 'taumelt' && !(g.zustand === 'ansage' && g.uhr > w.ansage * zeit * 0.7)) g.blick += winkel(zu - g.blick) * Math.min(1, 9 * dt);
-      g.pause = Math.max(0, g.pause - dt);
+      if (g.zustand !== 'schlag' && g.zustand !== 'taumelt' && !(g.zustand === 'ansage' && g.uhr > w.ansage * zeit * 0.7)) g.blick += winkel(zu - g.blick) * Math.min(1, 9 * ihre);
+      g.pause = Math.max(0, g.pause - ihre);
       switch (g.zustand) {
         case 'wartet': if (d < 16 || g.uhr > 6) { g.zustand = 'kommt'; g.uhr = 0; } break;
         case 'kommt': {
           const soll = g.art === 'punk' ? 8 : g.art === 'chef' ? 7 : g.art === 'zoff' ? 5.8 : g.art === 'psst' ? 5 : g.art === 'hund' ? 3.4 : w.reich * 0.78;
           // Wer nicht dran ist, umkreist Flo auf Abstand, statt sich dazuzudrängen.
-          const dran = g.pause === 0 && holen < MAX_AUSHOLEND;
+          const dran = !gurrt && g.pause === 0 && holen < MAX_AUSHOLEND + (k.eile < 0.75 ? 1 : 0);
           const abstand = dran ? soll : Math.max(soll, 3.4);
           const zug = Math.max(-1, Math.min(1, (d - abstand) * 1.4));
           const quer = dran ? 0 : (g.nr % 2 ? 0.45 : -0.45);
@@ -229,13 +264,13 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
         case 'taumelt': if (g.uhr > 0.45) { g.zustand = 'kommt'; g.uhr = 0; g.pause = Math.max(g.pause, 0.45); } break;
         default:
       }
-      if (g.zustand === 'taumelt' || (g.zustand === 'schlag' && g.art !== 'hund' && g.art !== 'chef')) { g.vx *= 1 - Math.min(1, 5 * dt); g.vz *= 1 - Math.min(1, 5 * dt); }
-      else { const f = 1 - Math.exp(-9 * dt); g.vx += (wx * w.tempo - g.vx) * f; g.vz += (wz * w.tempo - g.vz) * f; }
+      if (g.zustand === 'taumelt' || (g.zustand === 'schlag' && g.art !== 'hund' && g.art !== 'chef')) { g.vx *= 1 - Math.min(1, 5 * ihre); g.vz *= 1 - Math.min(1, 5 * ihre); }
+      else { const f = 1 - Math.exp(-9 * ihre); g.vx += (wx * w.tempo - g.vx) * f; g.vz += (wz * w.tempo - g.vz) * f; }
     }
     // Sie drängeln sich nicht ineinander und stehen Flo nicht auf den Füßen.
     if (steht(g)) for (const o of k.leute) if (o !== g && steht(o)) { const [ax, az] = [g.x - o.x, g.z - o.z]; const q = Math.hypot(ax, az) || 0.01; if (q < 1.15) { g.x += (ax / q) * (1.15 - q) * 0.5; g.z += (az / q) * (1.15 - q) * 0.5; } }
     if (steht(g) && !luft && d < 0.75) { g.x -= (dx / d) * (0.75 - d); g.z -= (dz / d) * (0.75 - d); }
-    const p = frei(g.x + g.vx * dt, g.z + g.vz * dt, g.y);
+    const p = frei(g.x + g.vx * ihre, g.z + g.vz * ihre, g.y);
     const y = bodenHoehe(p.x, p.z, g.y + 0.6);
     if (Math.abs(y - g.y) < 1.4) { g.x = p.x; g.z = p.z; g.y = y; } else { g.vx = g.vz = 0; if (g.zustand === 'weg') g.uhr = 9; }
   }
@@ -243,7 +278,7 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
 
   // --- Schallwellen: Ringe über dem Boden, jeder trifft höchstens einmal ---
   k.wellen = k.wellen.filter((q) => {
-    const vorher = q.r; q.r += WELLE.tempo * dt;
+    const vorher = q.r; q.r += WELLE.tempo * ihre;
     const d = Math.hypot(q.x - h.x, q.z - h.z);
     if (!q.traf && d > vorher - 0.4 && d < q.r + 0.3 && h.y < q.y + WELLE.hoch && h.y > q.y - 1.5) { q.traf = true; verletzt(q); }
     return q.r < WELLE.weit;
@@ -251,7 +286,7 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
 
   // --- Flaschen: fliegen im Bogen und zerspringen am Boden zu Konfetti ---
   k.flaschen = k.flaschen.filter((q) => {
-    q.vy -= 18 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
+    q.vy -= 18 * ihre; q.x += q.vx * ihre; q.y += q.vy * ihre; q.z += q.vz * ihre;
     if (Math.hypot(q.x - h.x, q.z - h.z) < 0.6 && q.y > h.y - 0.1 && q.y < h.y + 1.7) { const war = k.schutz > 0; verletzt({ x: q.x - q.vx, z: q.z - q.vz }); if (!war) { melde('klirr', { x: q.x, y: q.y - 1.1, z: q.z }); return false; } }
     if (q.y < bodenHoehe(q.x, q.z, q.y + 0.5)) { melde('klirr', { x: q.x, y: q.y - 1.1, z: q.z }); return false; }
     return true;

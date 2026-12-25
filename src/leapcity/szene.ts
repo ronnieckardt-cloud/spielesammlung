@@ -8,7 +8,7 @@ import { lack, modell } from './raeder';
 import { KAPPEN } from './radorte';
 import { drohneBauen, katzeBauen } from './figuren3d';
 import { raufBauen } from './rauf3d';
-import { WERTE as RAUFWERTE, type Gegner, type WaffeId } from './gauner';
+import { WERTE as RAUFWERTE, offen, steht, type Gegner, type KraftId, type WaffeId } from './gauner';
 import { Form } from './form3d';
 import { heldBauen, type Zusatz } from './held3d';
 import type { Koerper } from './koerper';
@@ -332,6 +332,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     const kampf = b.lauf?.kampf ?? null;
     for (const g of kampf?.leute ?? []) if (g.art !== 'hund') auftritte.push(ganoveStellen(g, b.uhr));
     raufen.stellen(kampf, b.uhr, o.ruhig);
+    raufen.kraft(kampf, h, b.uhr, o.ruhig);
     const kiste = [0, 1, 2].map((i) => b.lauf?.a.stufen[b.lauf.stufe - i]).find((q) => q?.art === 'schleichen'); klingelkiste.visible = !!kiste; if (kiste?.art === 'schleichen') { klingelkiste.position.set(kiste.ort.x, kiste.ort.y, kiste.ort.z); }
     raufen.lauschen(st?.art === 'schleichen' ? st.lauscher : [], b.lauf?.d ?? 0);
     raufen.inDieHand(b.waffe, held.rechteHand, !!zusatz.rauf && held.wurzel.visible);
@@ -389,6 +390,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
         obj.updateMatrix(); voegel.setMatrixAt(k, obj.matrix);
       }
     });
+    // Der Taubenschwarm: Sie flattern jedem um den Kopf, solange er wirkt. Am Anfang kommen sie von oben, am Ende ziehen sie wieder ab.
+    if (kampf?.wirkt?.art === 'tauben') { const t = kampf.wirkt.t; const hoch = Math.max(0, 0.7 - t) * 9 + Math.max(0, t - 5.3) * 12; const je = Math.min(7, Math.floor(18 / Math.max(1, offen(kampf)))); for (const g of kampf.leute) if (steht(g)) for (let i = 0; i < je && da < 88; i++) { const a = b.uhr * (o.ruhig ? 1 : 4.2) * (g.nr % 2 ? 1 : -1) + (i / je) * 6.28 + g.nr; const r = 0.58 + (i % 3) * 0.2; obj.position.set(g.x + Math.cos(a) * r, g.y + (g.art === 'hund' ? 0.9 : 1.72) + (i % 3 - 1) * 0.22 + Math.sin(b.uhr * 5 + i * 2 + g.nr) * 0.12 + hoch, g.z + Math.sin(a) * r); obj.rotation.set(0, g.nr % 2 ? -a : -a + Math.PI, 0.3, 'YXZ'); obj.scale.setScalar(0.42); obj.updateMatrix(); falten.setX(da, 0); voegel.setMatrixAt(da++, obj.matrix); } }
     if (nacht <= 0.8) for (let i = 0; i < 24; i++) { const g = i % 3; const a = b.uhr * (0.1 + g * 0.02) + i * 0.19 + g; const r = 60 + g * 22 + (i % 7) * 3; const [cx, cz] = [[190, 90], [-40, -100], [-180, 60]][g]!; obj.position.set(cx! + Math.cos(a) * r, 44 + g * 9 + Math.sin(a * 2 + i) * 5, cz! + Math.sin(a) * r); obj.rotation.set(0, -a, 0.25); obj.scale.setScalar(0.6); if (obj.position.distanceTo(kamera.position) > 150) continue; obj.updateMatrix(); falten.setX(da, 0); voegel.setMatrixAt(da++, obj.matrix); }
     voegel.count = da; obj.rotation.order = 'XYZ';
     voegel.instanceMatrix.needsUpdate = falten.needsUpdate = true;
@@ -397,7 +400,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     // Beim Drehen des Introfilms (werkzeuge/film) führt der Film die Kamera, und nichts Gemaltes schwebt im Bild.
     const film = (globalThis as { __leapKamera?: { von: [number, number, number]; nach: [number, number, number]; fov: number } }).__leapKamera;
     // Der Glockenturm von Buchenwald ist keine Kulisse: weder für einen Vorspann noch hinter einer Rauferei.
-    if (mahnmal) mahnmal.visible = !film && !b.lauf?.a.id.startsWith('f-');
+    if (mahnmal) mahnmal.visible = !film && !/^[fx]-/.test(b.lauf?.a.id ?? '');
     if (film) { kamera.position.set(...film.von); kamera.lookAt(...film.nach); kamera.fov = film.fov; kamera.updateProjectionMatrix(); kuppel.position.copy(kamera.position); for (const g of [lande, absprung, ...saeulen, ...lockend, ...scheiben, ...tore, ...ringe]) g.visible = false; }
     funde.forEach((g, i) => { const q = drin ? offene(drin, b.gefunden)[i] : undefined; g.visible = !!q; if (q) { g.position.set(q.x, q.y + 0.1 + (o.ruhig ? 0 : Math.sin(b.uhr * 2.2 + i) * 0.07), q.z); g.rotation.y = b.uhr * 0.9 + i; } });
     renderer.toneMappingExposure = drin ? 1.06 + nacht * 0.12 : 1.06 + nacht * 0.25 + b.dunkel * 0.5;
@@ -439,6 +442,14 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       if (was === 'kissen') { streuen(h.x, h.y + 0.2, h.z, 34, '#eef2f0', { v: 7, hoch: 3, s: 0.12, g: 5, dauer: 0.9 }); ruettel = 0.5; }
       if (was === 'wand') streuen(h.x, h.y + 1, h.z, 5, '#a9a196', { v: 2, hoch: 1, s: 0.07, g: 6 });
       if (was === 'wasser') streuen(h.x, -1.5, h.z, 26, '#d5eef2', { v: 5, hoch: 8, s: 0.13, g: 16 });
+    },
+    /** Der Moment, in dem Flo seine Kraft zündet. */
+    kraftFunken(art: KraftId, h: { x: number; y: number; z: number }) {
+      if (art === 'stampf') { for (const f of ['#a9a196', '#c9b08a']) streuen(h.x, h.y + 0.1, h.z, 34, f, { v: 9, hoch: 3.4, s: 0.13, g: 8, dauer: 1 }); ruettel = 1.3; }
+      if (art === 'wirbel') { streuen(h.x, h.y + 0.9, h.z, 40, '#ffd766', { v: 9, hoch: 2, s: 0.08, hell: 2, dauer: 0.7, g: 3 }); ruettel = 0.4; }
+      if (art === 'zeit') streuen(h.x, h.y + 0.9, h.z, 26, '#8fe3ff', { v: 4, hoch: 3, s: 0.07, hell: 1.8, dauer: 1.3, g: 0.5 });
+      if (art === 'herz') streuen(h.x, h.y + 0.9, h.z, 30, '#ffc45a', { v: 3, hoch: 5, s: 0.08, hell: 2, dauer: 1.1, g: 3 });
+      if (art === 'tauben') streuen(h.x, h.y + 2.4, h.z, 26, '#e6ebee', { v: 4, hoch: 2, s: 0.09, hell: 1, dauer: 1.6, g: 1.2 });
     },
     funken(x: number, y: number, zz: number, art: 'kern' | 'aua' | 'taler' | 'konfetti' | 'wolke') {
       if (art === 'wolke') for (const f of ['#8d929c', '#b9bdc6', '#6b7079']) streuen(x, y, zz, 26, f, { v: 2.4, hoch: 2, s: 0.085, hell: 0.8, dauer: 0.75, g: 1 });

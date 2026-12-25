@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GRUND } from './figuren3d';
 import { Form } from './form3d';
-import type { Gegner, Kampf, WaffeId } from './gauner';
+import { KRAEFTE, type Gegner, type Kampf, type WaffeId } from './gauner';
 
 /** Alles, was bei einer Rauferei dazukommt und kein Mensch ist: Hunde, Flaschen, Warnzeichen, Sterne über den Köpfen und das Ding in Flos Hand. Keine Regeln. */
 /** Gezeichnet wird der Bereich, in dem Rennen gefährlich wird, etwas enger als `LAUSCHT`. */
@@ -72,6 +72,17 @@ export function raufBauen(szene: THREE.Scene) {
   const hoerStoff = new THREE.MeshBasicMaterial({ color: '#8fe3ff', transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false });
   const hoerForm = (() => { const f = new Form(); for (let i = 0; i < 30; i++) f.rein(new THREE.RingGeometry(HOERT - 0.16, HOERT, 3, 1, (i / 30) * Math.PI * 2, 0.12).rotateX(-Math.PI / 2), '#ffffff', [0, 0, 0]); return f.fertig(); })();
   const hoert = Array.from({ length: 6 }, () => { const n = new THREE.Mesh(hoerForm, hoerStoff); n.visible = false; szene.add(n); return n; });
+  // --- Kräfte: ein goldener Wirbel, Risse im Boden, eine Uhr am Boden, eine goldene Hülle mit Herzen ---
+  const klar = (farbe: string, opacity: number) => new THREE.MeshBasicMaterial({ color: farbe, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const [goldStoff, bebenStoff, uhrStoff] = [klar('#ffc93d', 0.8), klar('#ff9a3c', 0.85), klar('#8fe3ff', 0.75)];
+  const wirbel = [0, 1, 2].map((i) => { const n = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.86, 0.16, 40, 1, true, i * 2.1, 4.4), goldStoff); n.visible = false; szene.add(n); return n; });
+  const beben = new THREE.Group(); { const f = new Form(); for (let i = 0; i < 9; i++) { let [a, r] = [(i / 9) * Math.PI * 2, 0.08]; for (let j = 0; j < 5; j++) { const a2 = a + (((i * 7 + j * 5) % 5) - 2) * 0.09; const r2 = r + 0.19; const [x0, z0, x1, z1] = [Math.cos(a) * r, Math.sin(a) * r, Math.cos(a2) * r2, Math.sin(a2) * r2]; f.rein(new THREE.PlaneGeometry(Math.hypot(x1 - x0, z1 - z0), 0.034 * (1 - j * 0.17)).rotateX(-Math.PI / 2), '#ffffff', [(x0 + x1) / 2, 0, (z0 + z1) / 2], [0, -Math.atan2(z1 - z0, x1 - x0), 0]); [a, r] = [a2, r2]; } } f.rein(new THREE.RingGeometry(0.95, 1, 56).rotateX(-Math.PI / 2), '#ffffff', [0, 0, 0]); beben.add(new THREE.Mesh(f.fertig(), bebenStoff)); } beben.visible = false; szene.add(beben);
+  const zeiger = new THREE.Group(); const [gross, klein] = [0.62, 0.4].map((l) => { const n = new THREE.Mesh(new THREE.PlaneGeometry(l, 0.045).rotateX(-Math.PI / 2).translate(l / 2, 0, 0), uhrStoff); zeiger.add(n); return n; });
+  { const f = new Form().rein(new THREE.RingGeometry(0.965, 1, 64).rotateX(-Math.PI / 2), '#ffffff', [0, 0, 0]); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; f.rein(new THREE.PlaneGeometry(i % 3 ? 0.08 : 0.15, 0.035).rotateX(-Math.PI / 2), '#ffffff', [Math.cos(a) * 0.86, 0, Math.sin(a) * 0.86], [0, -a, 0]); } zeiger.add(new THREE.Mesh(f.fertig(), uhrStoff)); } zeiger.scale.setScalar(2.5); zeiger.visible = false; szene.add(zeiger);
+  // Die Hülle leuchtet nur am Rand, sonst sähe man Flo nicht mehr.
+  const huelle = new THREE.Mesh(new THREE.SphereGeometry(1.2, 32, 20), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uStark: { value: 1 } }, vertexShader: 'varying float vRand; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * normal); vRand = pow(1. - abs(dot(n, normalize(-p.xyz))), 2.4); gl_Position = projectionMatrix * p; }', fragmentShader: 'varying float vRand; uniform float uStark; void main(){ gl_FragColor = vec4(1., .72, .2, vRand * .9 * uStark); }' })); huelle.visible = false; szene.add(huelle);
+  const herzForm = (() => { const s = new THREE.Shape(); s.moveTo(0, -0.1); s.bezierCurveTo(-0.2, 0.03, -0.12, 0.17, 0, 0.07); s.bezierCurveTo(0.12, 0.17, 0.2, 0.03, 0, -0.1); return new THREE.ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: false }).translate(0, 0, -0.02); })();
+  const herzen = Array.from({ length: 5 }, () => { const n = new THREE.Mesh(herzForm, new THREE.MeshBasicMaterial({ color: '#ff5a52', toneMapped: false })); n.visible = false; szene.add(n); return n; });
   const waffen = new Map<WaffeId, THREE.Mesh>();
   let [ding, dingId] = [null as THREE.Mesh | null, 'faust' as WaffeId];
   const hilf = new THREE.Object3D();
@@ -92,6 +103,18 @@ export function raufBauen(szene: THREE.Scene) {
         if (g.zustand === 'sitzt') for (let i = 0; i < 3 && ns < 36; i++) { const a = (ruhig ? 0 : uhr * 2.6) + (i / 3) * Math.PI * 2 + g.nr; hilf.position.set(g.x + Math.cos(a) * 0.3, g.y + 1.24 + Math.sin(a * 2) * 0.03, g.z + Math.sin(a) * 0.3); hilf.rotation.set(0, a, 0); hilf.scale.setScalar(1); hilf.updateMatrix(); sterne.setMatrixAt(ns++, hilf.matrix); }
       }
       sterne.count = ns; if (ns) sterne.instanceMatrix.needsUpdate = true;
+    },
+    /** Was die Kraft gerade tut. Die Tauben fliegen bei den anderen Tauben mit (`szene.ts`). */
+    kraft(k: Kampf | null, h: { x: number; y: number; z: number }, uhr: number, ruhig: boolean) {
+      const w = k?.wirkt ?? null;
+      const n = w ? w.t / KRAEFTE[w.art].dauer : 1;
+      const aus = Math.min(1, (1 - n) * 4);
+      wirbel.forEach((q, i) => { q.visible = w?.art === 'wirbel'; if (q.visible) { const r = 0.9 + (1 - (1 - n) ** 3) * (3.7 - i * 0.6); q.position.set(h.x, h.y + 0.35 + i * 0.55, h.z); q.scale.set(r, 1.4 + n, r); q.rotation.y = ruhig ? i : w!.t * 15 + i; } });
+      goldStoff.opacity = 0.75 * aus;
+      beben.visible = w?.art === 'stampf'; if (beben.visible) { const r = 1 + (1 - (1 - n) ** 3) * 8.5; beben.position.set(w!.x, w!.y + 0.07, w!.z); beben.scale.setScalar(r); bebenStoff.opacity = 0.9 * aus; }
+      zeiger.visible = w?.art === 'zeit'; if (zeiger.visible) { zeiger.position.set(h.x, h.y + 0.08, h.z); gross!.rotation.y = -w!.t * 1.25; klein!.rotation.y = -w!.t * 0.3 + 1.2; uhrStoff.opacity = 0.75 * aus * Math.min(1, w!.t * 4); }
+      huelle.visible = w?.art === 'herz'; if (huelle.visible) { huelle.position.set(h.x, h.y + 0.95, h.z); (huelle.material as THREE.ShaderMaterial).uniforms['uStark']!.value = aus; }
+      herzen.forEach((q, i) => { q.visible = w?.art === 'herz'; if (q.visible) { const a = (ruhig ? 0 : uhr * 1.6) + (i / 5) * Math.PI * 2; q.position.set(h.x + Math.cos(a) * 1.05, h.y + 0.7 + (i % 2) * 0.5 + n * 0.7, h.z + Math.sin(a) * 1.05); q.rotation.y = -a + Math.PI / 2; q.scale.setScalar(1.5 * aus); } });
     },
     lauschen(leute: readonly { x: number; y: number; z: number }[], laut: number) { hoert.forEach((n, i) => { const o = leute[i]; n.visible = !!o; if (o) n.position.set(o.x, o.y + 0.09, o.z); }); hoerStoff.opacity = 0.32 + Math.min(1, laut) * 0.55; },
     /** Steckt das Ding in Flos Hand, solange gerauft wird. */

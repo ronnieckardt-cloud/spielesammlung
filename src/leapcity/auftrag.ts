@@ -3,7 +3,7 @@ import type { GanoveId } from './typen';
 import type { Held } from './bewegung';
 import { DAECHER, first } from './dinge';
 import { AUSSICHTEN, BUDEN, KUER_LANG, RENNEN, SEITEN, SPRUENGE, SZENEN, amBoden, aufDach, dachNahe, freiesDach, sprungSterne, strecke, type Kuerplatz, type Ort, type Sprung } from './orte';
-import { ABBRUCH, kampfAnfang, offen, truppe, type GegnerArt, type Kampf } from './gauner';
+import { ABBRUCH, kampfAnfang, offen, steht, truppe, type GegnerArt, type Kampf } from './gauner';
 import { DUELL_NEU, duellTakt, rivaleBild, type Duell, type DuellEreignis, type Rivale } from './duell';
 import { torGenommen, type Parcours } from './parkour';
 import { PERSONEN, WACHE, WACHE_FRAUENPLAN, personOrt, type PersonId } from './personen';
@@ -385,14 +385,19 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
         return { l, meldung: 'welle' };
       }
       if (k.herzen <= 0) return { l: nochmal(l), meldung: 'gescheitert' };
-      if (Math.hypot(h.x - s.ort.x, h.z - s.ort.z) > ABBRUCH) return { l: nochmal(l), meldung: 'weg' };
+      // Eine Rauferei wandert über den Platz. Weggelaufen ist nur, wer auch keinen mehr um sich hat.
+      if (Math.hypot(h.x - s.ort.x, h.z - s.ort.z) > ABBRUCH && !k.leute.some((g) => steht(g) && Math.hypot(g.x - h.x, g.z - h.z) < 25)) return { l: nochmal(l), meldung: 'weg' };
       if (offen(k) > 0) return { l, meldung: null };
       // Kurz durchatmen, dann kommt die nächste Truppe. Ein Herz gibt es zurück.
       l.d = (l.d ?? 0) + dt;
       if (l.d < 1.4) return { l, meldung: null };
       l.d = null; l.zahl += 1;
       if (l.zahl >= s.truppen.length) return naechste(l);
-      l.kampf = truppe({ ...k, herzen: Math.min(k.voll, k.herzen + (l.zahl % (s.herzAlle ?? 1) === 0 ? 1 : 0)), schutz: 1 }, s.truppen[l.zahl]!, s.ort, h);
+      // Ist man dabei weit vom Platz abgekommen, kommt die nächste Truppe hierher.
+      const w = Math.hypot(s.ort.x - h.x, s.ort.z - h.z);
+      const fern = w > 28 && Math.abs(h.y - s.ort.y) < 7;
+      const ort = fern ? { x: h.x + ((s.ort.x - h.x) / w) * 8, y: h.y, z: h.z + ((s.ort.z - h.z) / w) * 8 } : s.ort;
+      l.kampf = truppe({ ...k, eile: s.herzAlle ? Math.max(0.45, 1 - l.zahl * 0.0135) : 1, herzen: Math.min(k.voll, k.herzen + (l.zahl % (s.herzAlle ?? 1) === 0 ? 1 : 0)), schutz: 1 }, s.truppen[l.zahl]!, ort, h);
       if (s.heim) for (const g of l.kampf.leute) if (g.zustand === 'sitzt') { g.zustand = 'weg'; g.uhr = 0; g.blick = Math.atan2(g.z - h.z, g.x - h.x); }
       return { l, meldung: 'welle' };
     }
