@@ -7,7 +7,7 @@ import type { Haus } from './stadt';
  * Hier stehen nur **Zimmer, Türen und Durchbrüche**. Die Mauern rechnet `mauern` selbst aus: Überall, wo kein Zimmer ist, ist Stein. So kann
  * keine Wand vergessen werden, und jede Tür ist wirklich offen.
  */
-export const RAEUME = ['saal', 'goethe', 'schloss', 'rathaus', 'atrium', 'garten', 'schiller', 'theater'] as const;
+export const RAEUME = ['saal', 'goethe', 'schloss', 'rathaus', 'atrium', 'garten', 'schiller', 'theater', 'jakob'] as const;
 export type RaumId = (typeof RAEUME)[number];
 /** Die Häuser liegen in einer Reihe weit im Osten, alle 400 Meter eins. */
 export const ABSTAND = 400;
@@ -365,4 +365,56 @@ const theater: Plan = {
     g.stueck('werkbank', 6.6, -26, 2.6, 0.9, BB, 0.9, S); g.stueck('holzstapel', -7.4, -26, 2.4, 0.9, BB, 1.2, S); g.stueck('schaukelpferd', 2.2, -25.6, 1.2, 0.5, BB, 0.8, 0.5); g.stueck('globus', -2, -26, 1, 1, BB, 1.5, 0, true); g.stueck('fass', 0.4, -26, 1, 1, BB, 1.1);
   },
 };
-export const PLAENE: readonly Plan[] = [schloss, rathaus, atrium, gartenhaus, schiller, theater];
+// ---------------------------------------------------------------- Langer Jakob
+/** Der Aufzug sitzt auf jedem Stockwerk an derselben Stelle der Ostwand. `stock`: Eingang, sechster und zwölfter Stock. */
+export const JAKOB = { stock: [0, E1, E2], aufzug: { x: 12.8, z: 0.25 }, /** Dachausstieg im zwölften Stock. */ dach: { x: 12.8, z: 5.2 } } as const;
+const jakob: Plan = {
+  raum: 'jakob',
+  zimmer: [
+    ['treppelj', 'Treppenhaus', 5, 13, -11, -1.5, 0, E2 + HZ],
+    ['foyerlj', 'Eingang', -5, 13, -1.5, 8, 0, HZ], ['wasch', 'Waschküche', -15, -5, -1.5, 8, 0, HZ], ['radlj', 'Fahrradkeller', -15, 5, -9, -1.5, 0, HZ],
+    ['flur6', 'Sechster Stock', -15, 13, -1.5, 2, E1, HZ], ['kuechelj', 'Gemeinschaftsküche', 5, 13, 2, 9, E1, HZ], ['musiklj', 'Bandprobe', -5, 5, 2, 9, E1, HZ], ['budelj', 'Studentenbude', -15, -5, 2, 9, E1, HZ], ['klub', 'Klubraum', -15, 5, -9, -1.5, E1, HZ],
+    ['flur12', 'Zwölfter Stock', 5, 13, -1.5, 8, E2, HZ], ['tim', 'Tims Funkzimmer', -8, 5, -1.5, 8, E2, HZ], ['sternlj', 'Sternzimmer', -15, -8, -1.5, 8, E2, HZ], ['atelier', 'Atelier', -15, 5, -9, -1.5, E2, HZ],
+  ],
+  tueren: [
+    [8, -1.5, true, 1.7, 0, 2.7], [-5, 3, false, 1.5, 0, 2.6], [0, -1.5, true, 1.9, 0, 2.7], [-10, -1.5, true, 1.4, 0, 2.6],
+    [8, -1.5, true, 1.6, E1, 2.7], [9, 2, true, 1.5, E1, 2.6], [0, 2, true, 1.5, E1, 2.6], [-10, 2, true, 1.5, E1, 2.6], [-3, -1.5, true, 2.6, E1, 2.8], [-12, -1.5, true, 1.4, E1, 2.6],
+    [8, -1.5, true, 1.6, E2, 2.7], [5, 3, false, 1.5, E2, 2.7], [-8, 4, false, 1.4, E2, 2.6], [-2, -1.5, true, 1.7, E2, 2.7], [-12, -1.5, true, 1.4, E2, 2.6],
+  ],
+  fenster: [
+    ...[-2.4, 9.6].map((x) => [0, 1, x, 8, 3, 0.4, 3.2] as const), ...[-12.4, -7.8].map((x) => [0, 1, x, 8, 1.8, 1.7, 3.1] as const), ...[-12, -6, 0].map((x) => [0, -1, x, -9, 2, 1.8, 3.2] as const), [0, -1, 9, -11, 1.4, 3.2, 5.6], [0, -1, 9, -11, 1.4, 7.6, 10],
+    ...[9, 0, -10].map((x) => [0, 1, x, 9, 3, E1 + 0.9, E1 + 3.2] as const), ...[-11, -5, 1].map((x) => [0, -1, x, -9, 2.6, E1 + 0.8, E1 + 3.2] as const), [-1, 0, -15, 0.25, 1.7, E1 + 0.8, E1 + 3.2],
+    [0, 1, 9, 8, 2.8, E2 + 0.8, E2 + 3.2], ...[-4.6, 1.6].map((x) => [0, 1, x, 8, 4.6, E2 + 0.75, E2 + 3.4] as const), [0, 1, -11.5, 8, 2.6, E2 + 0.8, E2 + 3.2], [-1, 0, -15, 3, 2.2, E2 + 0.8, E2 + 3.2], ...[-12, -6, 0].map((x) => [0, -1, x, -9, 3.4, E2 + 0.6, E2 + 3.4] as const),
+  ],
+  einbau: [
+    ...[E1, E2].map((y) => ['treppelj', 'beton', 5, 13, -4.2, -1.5, y - 0.4, y] as const), ...[0, E1].map((y) => ['treppelj', 'beton', 5, 13, -11, -8.4, y + 1.85, y + 2.2] as const),
+  ],
+  moebel: (g) => {
+    for (const y of [0, E1]) { g.stiege('betontreppe', 11.05, -6.3, 4.2, 3.4, N, y, y + 2.2); g.stiege('betontreppe', 6.95, -6.3, 4.2, 3.4, S, y + 2.2, y + ETAGE); }
+    brust(g, 'stahlgelaender', 9.2, -4.15, 12.8, -4.15, E2); brust(g, 'stahlgelaender', 8.75, -8.4, 8.75, -4.2, E1 + 2.2, 0.9, 0.12);
+    // Eingang: Briefkästen, Snackautomat, eine Ecke zum Warten
+    g.stueck('briefkasten', -3.1, -1.15, 3.4, 0.3, 0, 2, S, true); g.stueck('briefkasten', 4, -1.15, 3.4, 0.3, 0, 2, S, true); g.stueck('automat', 11.9, -0.95, 1.1, 0.8, 0, 2, S, true);
+    g.stueck('couch', 12.2, 4.4, 2.2, 0.9, 0, 0.45, W); g.stueck('topfpflanze', 12.2, 6.9, 0.6, 0.6, 0, 1.5); g.stueck('topfpflanze', -4.2, 7.2, 0.6, 0.6, 0, 1.5); g.stueck('rundtisch', 10.2, 4.4, 1.1, 1.1, 0, 0.55); g.stueck('bank3', -4.4, 0.6, 1.8, 0.5, 0, 0.46, O);
+    // Waschküche: links die Maschinen, rechts die Trockner, dazwischen die Leine
+    for (let i = 0; i < 5; i++) g.stueck('waschmaschine', -14.35, 0.4 + i * 1.02, 0.95, 0.85, 0, 1, O); for (let i = 0; i < 3; i++) g.stueck('trockner', -5.65, 5.05 + i * 1.02, 0.95, 0.85, 0, 2, W, true);
+    g.stueck('waescheleine', -9.9, 1.2, 4.6, 0.5, 0, 2.1, S, true); g.stueck('korb', -13, 6.9, 0.8, 0.8, 0, 0.45); g.stueck('korb', -8.4, 5.4, 0.8, 0.8, 0, 0.45); g.stueck('bank3', -10, 7, 2.4, 0.5, 0, 0.46, N);
+    // Fahrradkeller
+    for (let i = 0; i < 6; i++) g.stueck('fahrrad', -13.4 + i * 1.15, -8, 0.55, 1.75, 0, 1.05, N); for (let i = 0; i < 4; i++) g.stueck('fahrrad', -7.6 + i * 1.15, -2.6, 0.55, 1.75, 0, 1.05, S);
+    g.stueck('werkbank', 3.9, -6, 2.6, 0.9, 0, 0.9, W); g.stueck('montagestaender', 1.2, -7.2, 1.7, 0.6, 0, 1.7, N, true); g.stueck('eimer', 2.9, -8.3, 0.5, 0.5, 0, 0.45); g.stueck('schrankregal', -14.45, -4.4, 2.2, 0.5, 0, 2.2, O, true);
+    // Sechster Stock
+    g.stueck('schuhregal', -6.4, 1.6, 2, 0.4, E1, 1, N); g.stueck('topfpflanze', -14.2, 1.3, 0.6, 0.6, E1, 1.5); g.stueck('tretroller', 5, 1.55, 1.1, 0.3, E1, 1, N, true); g.stueck('schuhregal', 5.6, -1.1, 1.6, 0.4, E1, 1, S);
+    g.stueck('kuechenzeile', 12.45, 5.9, 5, 0.7, E1, 0.92, W); g.stueck('kuehlschrank', 12.35, 2.9, 0.85, 0.8, E1, 2, W, true); g.stueck('esstisch', 7.8, 6, 3, 1.2, E1, 0.78, O); for (const [x, z, w] of [[6.6, 5, O], [6.6, 6, O], [6.6, 7, O], [9, 5, W], [9, 6, W], [9, 7, W]] as const) g.stueck('stuhl2', x, z, 0.5, 0.5, E1, 0.46, w);
+    g.stueck('schlagzeug', -2.9, 7.2, 2, 1.6, E1, 1.1, N); g.stueck('keyboard', 1.6, 6.9, 1.4, 0.45, E1, 0.95, N); g.stueck('verstaerker', 4.2, 5.2, 0.8, 0.5, E1, 0.9, W); g.stueck('verstaerker', 4.2, 6.6, 0.8, 0.5, E1, 0.9, W); g.stueck('gitarre', 4.2, 3.6, 0.5, 0.5, E1, 1.2, W, true); g.stueck('gitarre', -4.3, 4, 0.5, 0.5, E1, 1.2, 0.4, true); g.stueck('hocker', 1.6, 7.8, 0.5, 0.5, E1, 0.5); g.stueck('mikro', 0.2, 5.4, 0.4, 0.4, E1, 1.5, N, true);
+    g.stueck('hochbett', -13.5, 7.9, 2.2, 1.3, E1, 1.9, N, true); g.stueck('computertisch', -6, 5.4, 1.9, 0.85, E1, 0.76, W); g.stueck('drehstuhl', -7.3, 5.4, 0.55, 0.55, E1, 0.5, O); g.stueck('schuhregal', -14.4, 4.2, 2, 0.45, E1, 1.9, O); g.stueck('sitzsack', -9.6, 5.8, 1, 1, E1, 0.5); g.stueck('skateboard', -8.2, 3.2, 0.9, 0.3, E1, 0.14, 0.5);
+    g.stueck('tischkicker', -5.6, -5.6, 1.6, 0.95, E1, 0.92, O); g.stueck('couch', -13.9, -5.8, 2.6, 0.95, E1, 0.45, O); g.stueck('couch', -11.8, -3, 2.2, 0.95, E1, 0.45, N); g.stueck('rundtisch', -11.7, -5.8, 1.1, 1.1, E1, 0.5); g.stueck('fernseher', -8.9, -6, 0.5, 1.8, E1, 1.5, O, true); g.stueck('sitzsack', -10, -7.8, 1, 1, E1, 0.5); g.stueck('tischtennis', 1.2, -5.3, 2.75, 1.5, E1, 0.76, S); g.stueck('topfpflanze', 4.2, -8.2, 0.6, 0.6, E1, 1.5);
+    // Zwölfter Stock
+    g.stueck('topfpflanze', 6, 7.1, 0.6, 0.6, E2, 1.5); g.stueck('bank3', 5.7, 0.4, 1.6, 0.5, E2, 0.46, O); g.stueck('schuhregal', 11.8, -1.1, 1.6, 0.4, E2, 1, S);
+    // Tims Reich: Funkpult, Fernrohr am großen Fenster, Hochbett, Stadtplan
+    g.stueck('funkpult', 1.6, -0.75, 2.8, 0.9, E2, 0.78, S); g.stueck('drehstuhl', 1.6, 0.6, 0.55, 0.55, E2, 0.5, N); g.stueck('fernrohr', -2, 6.3, 0.9, 0.9, E2, 1.55, S, true); g.stueck('hochbett', -6.7, 0.6, 2.2, 1.3, E2, 1.9, O, true); g.stueck('sitzsack', -5.4, 6.6, 1, 1, E2, 0.5); g.stueck('schuhregal', -5, -1.05, 1.6, 0.4, E2, 1.4, S); g.stueck('truhe', 3.9, 6.9, 1.4, 0.75, E2, 0.6, N); g.stueck('funkgeraete', 4.35, 0.2, 1.6, 0.6, E2, 1.7, W, true);
+    // Sternzimmer
+    g.stueck('fernrohr', -13.2, 5.6, 0.9, 0.9, E2, 1.55, S, true); g.stueck('sitzsack', -10, 6.4, 1, 1, E2, 0.5); g.stueck('sitzsack', -11.4, 1.6, 1, 1, E2, 0.5); g.stueck('schrankregal', -8.45, 0.6, 2, 0.5, E2, 2.2, W, true); g.stueck('computertisch', -14.3, 0.4, 1.8, 0.8, E2, 0.76, O);
+    // Atelier: ganz Weimar aus Holz, dazu Zeichentische
+    g.stueck('stadtmodell', -5.6, -5.2, 5, 3.6, E2, 0.9, S); for (const x of [-13.2, -11]) g.stueck('zeichentisch', x, -7.6, 1.6, 0.9, E2, 1, S); g.stueck('zeichentisch', 1.2, -7.6, 1.6, 0.9, E2, 1, S); g.stueck('hocker', -13.2, -6.5, 0.5, 0.5, E2, 0.5); g.stueck('hocker', 1.2, -6.5, 0.5, 0.5, E2, 0.5); g.stueck('modellregal', 4.45, -5.2, 3, 0.6, E2, 2.2, W, true); g.stueck('topfpflanze', -14.2, -2.3, 0.6, 0.6, E2, 1.5);
+  },
+};
+export const PLAENE: readonly Plan[] = [schloss, rathaus, atrium, gartenhaus, schiller, theater, jakob];

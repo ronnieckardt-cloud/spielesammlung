@@ -1,12 +1,12 @@
 import type { Auftrag, Zeile } from './auftrag';
 import { amBoden, type Ort } from './orte';
-import { ATRIUM, ETAGE, OBEN_GH, SCHLOSS, THEATER, TURM, WUERFEL } from './bauplaene';
+import { ATRIUM, ETAGE, JAKOB, OBEN_GH, SCHLOSS, THEATER, TURM, WUERFEL } from './bauplaene';
 import { HAUSNAME, STOCK, SAAL, imRaum, tuer, type RaumId } from './raeume';
 
 /** Je Haus eine Aufgabe, die nur dort geht — rein. Die Rätsel sind mit dem zu lösen, was im Zimmer steht. */
 export type Hausmission = { id: string; raum: RaumId; name: string; text: string; /** Hier fängt sie an, drinnen. */ ort: Ort; auftrag: Auftrag };
 const sagt = (wer: Zeile['wer']) => (text: string): Zeile => ({ wer, text });
-const [f, a, g, li, ti, el, sch] = [sagt('Flo'), sagt('Anna Amalia'), sagt('Goethe'), sagt('Liszt'), sagt('Tilda'), sagt('Elli'), sagt('Schiller')];
+const [f, a, g, li, ti, el, sch, tm] = [sagt('Flo'), sagt('Anna Amalia'), sagt('Goethe'), sagt('Liszt'), sagt('Tilda'), sagt('Elli'), sagt('Schiller'), sagt('Tim')];
 const saal = (x: number, z: number, oben = false): Ort => imRaum('saal', x, oben ? SAAL.empore : 0, z);
 const haus = (x: number, z: number): Ort => imRaum('goethe', x, STOCK, z);
 export const TRESEN = saal(-14.6, 6);
@@ -19,6 +19,11 @@ const INFO = at(-18.4, 0, 3);
 const PULT = gh(-8.2, OBEN_GH, -4.4);
 const TELL = sw(-9.6, ETAGE * 2, -2.6);
 const RAMPE = th(0, THEATER.buehne, -11);
+const lj = ort('jakob');
+const [, SECHS, ZWOELF] = JAKOB.stock;
+/** Vor Tims Funkpult, und auf dem wirklichen Dach darüber. */
+const FUNK = lj(1.2, ZWOELF, 2.2);
+const dach = (x: number, z: number): Ort => ({ x, y: 44, z });
 /** Auf einem Würfel im Lichthof. */
 const auf = (i: number): Ort => { const [x, z, y] = WUERFEL[i]!; return at(x, y, z); };
 export const HAUSMISSIONEN: readonly Hausmission[] = [
@@ -128,6 +133,20 @@ export const HAUSMISSIONEN: readonly Hausmission[] = [
         { art: 'ringe', ziel: 'Hinauf auf den Steg, und schalte die drei Scheinwerfer an', frist: 70, ringe: [th(6.3, THEATER.fels, -18), th(-6.6, THEATER.podest, -18), th(-5, THEATER.steg, -13.6), th(0, THEATER.steg, -13.6), th(5, THEATER.steg, -13.6)] },
         { art: 'hin', ziel: 'Das Licht ist an! Schnell auf einen Platz in der ersten Reihe', ort: th(0, 0, -4.4), nah: 2.4, frist: 25 },
         { art: 'reden', ziel: 'Schau dir den Anfang an', ort: RAMPE, zeilen: [sch('„Walle! walle manche Strecke, dass zum Zwecke Wasser fließe …“'), f('Und dann hört der Besen nicht mehr auf.'), sch('Weil der Lehrling das Zauberwort vergessen hat. Das passiert, wenn man nur halb zuhört.'), f('Kenn ich.'), sch('Toi, toi, toi, mein Freund! Und wehe, du sagst jetzt danke. Das bringt Pech.'), f('Dann sag ich … bis bald.')] },
+      ],
+    },
+  },
+  {
+    id: 'i-jakob', raum: 'jakob', name: 'Funkstille', text: 'Bei Tim im zwölften Stock, und dann hinaus aufs Dach', ort: FUNK,
+    auftrag: {
+      id: 'i-jakob', titel: 'Funkstille', start: FUNK, xp: 230, stufen: [
+        { art: 'reden', ziel: 'Sprich mit Tim ganz oben im zwölften Stock', ort: FUNK, zeilen: [tm('Flo! In echt! Du bist ja viel kleiner als im Fernglas.'), f('Und du sitzt wirklich die ganze Zeit hier oben?'), tm('Einer muss aufpassen. Aber hör mal.'), f('Ich höre nichts.'), tm('Eben! Funkstille. Heute Nacht war Sturm, und die Antenne auf dem Dach hat es erwischt. Wenn jetzt jemand etwas klaut, kann ich dich nicht rufen!'), f('Was brauchst du?'), tm('Ein Kabel, eine Sicherung, eine Batterie und ein Stück Draht. Das liegt alles im Haus. Hier wohnen Studenten, die heben alles auf.')] },
+        { art: 'suchen', ziel: 'Finde Kabel, Sicherung, Batterie und Draht im ganzen Haus', orte: [lj(2.6, 0, -4), lj(-12.8, 0, 6), lj(9.9, SECHS, 7.9), lj(-9.6, ZWOELF, -7.6)] },
+        { art: 'reden', ziel: 'Bring Tim die vier Teile', ort: FUNK, zeilen: [tm('Alles da! Moment … löten … pusten … autsch … fertig.'), f('Das sieht aus wie eine Spinne.'), tm('Das ist eine Antenne! Sie muss ganz nach oben. Im Flur ist die Tür zum Dach. Ich käme ja mit, aber …'), f('Aber?'), tm('Mir wird da draußen schwindlig. Durchs Fenster geht es. Sag das bitte keinem.'), f('Ehrensache.')] },
+        { art: 'hin', ziel: 'Geh durch die Tür im Flur aufs Dach und steck die Antenne auf', ort: dach(64, -284), nah: 2.2, traegt: 'paket' },
+        { art: 'ringe', ziel: 'Der Wind rüttelt daran! Spann die vier Seile an den Ecken des Dachs', frist: 26, ringe: [dach(70, -288.6), dach(70, -279.4), dach(34, -279.4), dach(34, -288.6)] },
+        { art: 'hin', ziel: 'Funkprobe! Hinunter zum Atrium, bevor Tim bis fünfzig gezählt hat', ort: amBoden(22, -350), nah: 6, frist: 50 },
+        { art: 'reden', ziel: 'Hörst du Tim?', zeilen: [tm('… achtundvierzig, neunundvierzig … Hallo? Flo? Hörst du mich?'), f('Laut und deutlich. Und du?'), tm('Ich höre dich, und ich sehe dich. Du stehst vor dem Atrium, und dein linker Schuh ist offen.'), f('… Stimmt.'), tm('Siehst du. Ohne mich fällst du noch hin. Komm mich wieder besuchen, ja? Hier oben ist immer ein Sitzsack frei.')] },
       ],
     },
   },

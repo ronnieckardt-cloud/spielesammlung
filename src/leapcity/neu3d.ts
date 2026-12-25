@@ -149,6 +149,16 @@ export function neuZierat(M: Marken, an: (h: Haus, bau: (f: Form) => void) => vo
   });
   const pz = HAUS('Polizei');
   an(pz, (f) => { const v = pz.t / 2; const y = pz.y0; f.marke = M.licht; for (const s of [-1, 1]) f.kasten(s * 1.9, y + 3.1, v + 0.3, 0.3, 0.5, 0.3, '#3f86ff'); f.marke = M.stein; for (let i = 0; i < 3; i++) f.kasten(0, y + 0.08 + i * 0.15, v + 0.9 - i * 0.3, 4.2 - i * 0.4, 0.15, 2 - i * 0.5, '#a79d8b'); });
+  // Langer Jakob: gelber Eingang mit Vordach, oben am Dachhäuschen die rote Tür. Durch beide kommt man hinein.
+  frei(56, -276, (f) => {
+    const [x, y, z] = [56, grund(56, -276), -277]; f.marke = M.stein; f.kasten(x, y + 1.45, z + 0.06, 3.3, 2.9, 0.16, '#f2b430'); f.marke = M.glas; for (const s of [-1, 1]) f.kasten(x + s * 0.62, y + 1.2, z + 0.16, 1.14, 2.3, 0.05, '#7fb0c8');
+    f.marke = M.metall; for (const s of [-1.26, 0, 1.26]) f.kasten(x + s, y + 1.2, z + 0.2, 0.08, 2.4, 0.08, '#e8ecee'); for (const s of [-0.16, 0.16]) f.kasten(x + s, y + 1.1, z + 0.26, 0.04, 0.6, 0.05, '#d8dee2'); f.kasten(x, y + 2.42, z + 0.2, 2.6, 0.08, 0.08, '#e8ecee');
+    f.kasten(x, y + 2.68, z + 0.75, 3.7, 0.14, 1.5, '#e8703a'); f.marke = M.licht; f.kasten(x, y + 2.59, z + 0.75, 2.6, 0.04, 0.3, '#ffe2ac'); f.marke = M.stein; f.kasten(x, y + 0.03, z + 0.8, 3.5, 0.08, 1.6, '#a9a7a0');
+  });
+  frei(52.6, -284, (f) => {
+    const [x, y, z] = [52.5, 43.9, -284]; f.marke = M.metall; f.kasten(x + 0.05, y + 1.15, z, 0.12, 2.3, 1.36, '#5a6068'); f.kasten(x + 0.11, y + 1.1, z, 0.06, 2.12, 1.08, '#d8482e'); f.kasten(x + 0.17, y + 1.05, z + 0.38, 0.06, 0.1, 0.22, '#d8dee2'); f.marke = M.glas; f.kasten(x + 0.15, y + 1.65, z, 0.02, 0.5, 0.5, '#7fb0c8');
+    f.marke = M.metall; f.kasten(x + 0.4, y + 2.5, z, 0.8, 0.08, 1.8, '#5a6068'); f.marke = M.licht; f.kasten(x + 0.12, y + 2.72, z, 0.14, 0.24, 0.5, '#ffe2ac');
+  });
   // Bolzplatz: weiße Linien auf dem Hof, der Mittelkreis ist nicht ganz rund. Den haben Kinder gemalt.
   frei(BOLZPLATZ.x, BOLZPLATZ.z, (f) => {
     const { x, z, b, t } = BOLZPLATZ; const y = grund(x, z) + 0.022; const w = '#e9e6da'; f.marke = M.matt;

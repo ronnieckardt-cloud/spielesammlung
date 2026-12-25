@@ -5220,8 +5220,8 @@ einer großen Stadt suchen muss, gibt es für ein Kind nicht. Neue Missionen geh
 
 ### Häuser von innen
 
-Acht Häuser sind begehbar, nach Fotos und Grundrissen gebaut, rund anderthalbmal so groß wie das Vorbild: Rokokosaal der Anna Amalia Bibliothek, Goethes Wohnhaus, **Stadtschloss,
-Rathaus mit Uhrturm, Atrium, Goethes Gartenhaus, Schillers Wohnhaus, Nationaltheater**. Je Haus eine Aufgabe (`hausmission.ts`) und sechs leuchtende Fundstücke mit einem wahren Satz (`SCHAETZE`).
+Neun Häuser sind begehbar, nach Fotos und Grundrissen gebaut, rund anderthalbmal so groß wie das Vorbild: Rokokosaal der Anna Amalia Bibliothek, Goethes Wohnhaus, **Stadtschloss,
+Rathaus mit Uhrturm, Atrium, Goethes Gartenhaus, Schillers Wohnhaus, Nationaltheater, Langer Jakob**. Je Haus eine Aufgabe (`hausmission.ts`) und sechs leuchtende Fundstücke mit einem wahren Satz (`SCHAETZE`).
 
 | Datei | Zweck |
 |---|---|
@@ -5250,6 +5250,10 @@ Rathaus mit Uhrturm, Atrium, Goethes Gartenhaus, Schillers Wohnhaus, Nationalthe
 - **Das Nationaltheater ist das achte Haus** (Foyer, Parkett, Rang, Bühne, Garderobe, Fundus, Hinterbühne, Beleuchtersteg). Nach jedem neuen Haus den Speicher beim Laden nachmessen.
 - **Theaterkasse** (`kasse.ts` rein mit Testspieler, `Theaterkasse.tsx`): Karten antippen, dann Rückgeld herausgeben. Drei Schichten, die Hilfe beim Rechnen nimmt ab. Fehler kosten
   vier Punkte, sonst gewann blindes Tippen. Vorn steht nur, wer bedient wird, die Schlange dahinter kommt von `kundenStellen`. Angebote in Häusern brauchen `drin` **und** einen freien Platz auf dem Plan (`ort`).
+- **Langer Jakob** (`JAKOB`, drei Stockwerke für zwölf): Oben sitzt Tim an seinem Funkpult. `DACHTUER` führt aufs **wirkliche** Dach in 44 m Höhe, `durchDieTuer` kennt den Weg in beide
+  Richtungen. Der Aufzug fährt als Tafel `lift` (E, 6, 12, Dach). Das Stadtmodell im Atelier entsteht aus `HAEUSER`. Angebote in Häusern gelten nur auf ihrem Stockwerk.
+- **Aufzugdienst** (`aufzug.ts` rein mit Testspielern, `Aufzugdienst.tsx`): Stockwerke antippen, Leute ans Ziel bringen, mehrere auf einmal zählen weit mehr. Drei Sterne gibt es nur mit
+  Überblick, blindes Tippen bringt höchstens einen. Durch die offene Tür sieht man das wirkliche Stockwerk (`liftPlatz`). Prüfen: `lauf: 'j-lift1' … 'j-lift3'`, `'i-jakob'`.
 - **Sechster Fall `f-karten`** und die Hausmission `i-theater`. Prüfen: `lauf: 'j-kasse1' … 'j-kasse3'`.
 
 ### Erfolge, Bestzeiten, Effekte
@@ -5290,7 +5294,7 @@ nirgends eine Kopie. Seitdem liegt der Stand an drei Orten (`halter.ts`): kleine
   Gerberstraße (werfen Flaschen), Autonome in Schwarz, Gangster aus Weimar-West (Trainingsanzug, Bauchtasche, Kette, Messer). Man erkennt sie an
   Kleidung und Haltung, **nie an Hautfarbe oder Herkunft**: Jede Gruppe ist gemischt. Auch der Hund wird nur vertrieben, nie verletzt.
 - **Mehr für die Taler:** Ketten, mehr Kleidung, Teile fürs Rad, Kombos zum Freischalten (etwa Kickflip).
-- **Weitere Häuser von innen**, nach und nach je eins mit einer Mission darin: Langer Jakob, Gerberstraße …
+- **Weitere Häuser von innen**, nach und nach je eins mit einer Mission darin: Gerberstraße …
 - Missionen: Goethes Statue zurückholen, Handschrift aus dem Schloss in die Bibliothek.
 - **Freunde treffen:** Bekannte sollen mit dem vorhandenen Konto (Spielname, Passwort, Code) mitspielen. Wer gleichzeitig in LEAP CITY ist, sieht den
   anderen und kann ihn herausfordern: Treffpunkt im Park, dann Rennen oder Trampolin-Salti. **Die Federsohlen sind dabei aus:** klassischer

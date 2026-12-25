@@ -2,14 +2,14 @@
  * Bilder an den Wänden — im Code gemalt, keine Dateien. Es sind eigene kleine Nachempfindungen: Motiv, Farben und Aufbau erinnern an das, was
  * in den Räumen hängt, gemalt ist es neu. Alle liegen in einer einzigen Fläche, damit ein Werkstoff genügt.
  */
-export type BildId = 'carlaugust' | 'amalia' | 'rotmantel' | 'greis' | 'hochzeit' | 'genius' | 'putten' | 'rom' | 'see' | 'tempel' | 'farbkreis' | 'platz' | 'garten' | 'herzog' | 'blatt';
+export type BildId = 'carlaugust' | 'amalia' | 'rotmantel' | 'greis' | 'hochzeit' | 'genius' | 'putten' | 'rom' | 'see' | 'tempel' | 'farbkreis' | 'platz' | 'garten' | 'herzog' | 'blatt' | 'weitblick';
 const N = 2048;
 /** Ecke und Größe in Bildpunkten. */
 const FELD: Readonly<Record<BildId, readonly [number, number, number, number]>> = {
   carlaugust: [0, 0, 420, 620], amalia: [420, 0, 380, 500], rotmantel: [800, 0, 380, 500], greis: [1180, 0, 380, 500], herzog: [1560, 0, 380, 500],
   hochzeit: [0, 640, 1024, 420], putten: [1024, 640, 600, 300], farbkreis: [1624, 520, 400, 400],
   genius: [0, 1080, 860, 620], rom: [880, 1080, 480, 340], see: [1380, 1080, 480, 340], tempel: [880, 1440, 480, 340], blatt: [1380, 1440, 300, 400],
-  platz: [0, 1720, 440, 320], garten: [450, 1720, 420, 320],
+  platz: [0, 1720, 440, 320], garten: [450, 1720, 420, 320], weitblick: [880, 1790, 490, 250],
 };
 /** Linke untere und rechte obere Ecke, so wie die Grafikkarte sie zählt. */
 export const bildEcken = (id: BildId): [number, number, number, number] => { const [x, y, b, h] = FELD[id]; return [(x + 2) / N, 1 - (y + h - 2) / N, (x + b - 2) / N, 1 - (y + 2) / N]; };
@@ -121,6 +121,13 @@ const MALEN: Readonly<Record<BildId, (g: G, b: number, h: number) => void>> = {
   },
   blatt: (g, b, h) => { g.fillStyle = '#eadfc2'; g.fillRect(0, 0, b, h); g.strokeStyle = 'rgba(66,42,24,.8)'; g.lineWidth = 2; for (let y = 40; y < h - 30; y += 19) { g.beginPath(); let x = 28 + z() * 14; g.moveTo(x, y); const ende = b - 26 - z() * 70; while (x < ende) { x += 5 + z() * 5; g.lineTo(x, y + (z() - 0.5) * 10); } g.stroke(); } pinsel(g, b, h, 60, ['#c8b48a', '#fff8e0'], 0.1, 50); },
   platz: (g, b, h) => { g.fillStyle = verlauf(g, 0, 0, 0, h, ['#dfeaf2', '#f6f2e6']); g.fillRect(0, 0, b, h); for (let i = 0; i < 7; i++) { const x = i * 66 - 10; const y = h * (0.42 + (i % 3) * 0.05); g.fillStyle = ['#e6cf9c', '#d9b28c', '#dcd6c2', '#c9c39e'][i % 4]!; g.fillRect(x, y, 64, h * 0.4); form(g, '#a8644a', [[x - 4, y], [x + 32, y - 34], [x + 68, y]]); g.fillStyle = '#6f7a80'; for (let k = 0; k < 6; k++) g.fillRect(x + 9 + (k % 3) * 18, y + 14 + (k > 2 ? 34 : 0), 9, 17); } g.fillStyle = '#b8ad98'; g.fillRect(0, h * 0.84, b, h * 0.16); },
+  // Aus dem zwölften Stock: Dächer, der Turm der Stadtkirche, dahinter Felder und Hügel
+  weitblick: (g, b, h) => {
+    g.fillStyle = verlauf(g, 0, 0, 0, h * 0.6, ['#7fb4e2', '#d6e8f2', '#f6eed8']); g.fillRect(0, 0, b, h); for (const [x, y, r] of [[80, 34, 26], [118, 40, 20], [300, 22, 22], [336, 30, 28], [440, 54, 18]] as const) rund(g, x, y, r, 'rgba(255,255,255,.9)', 'rgba(238,244,248,.7)', 1.6, 0.6);
+    form(g, '#9db8c4', [[0, h * 0.56], [b * 0.2, h * 0.47, b * 0.42, h * 0.53], [b * 0.7, h * 0.45, b, h * 0.52], [b, h * 0.7], [0, h * 0.7]]); form(g, '#8fae7c', [[0, h * 0.6], [b * 0.3, h * 0.54, b * 0.55, h * 0.59], [b * 0.8, h * 0.55, b, h * 0.6], [b, h * 0.8], [0, h * 0.8]]);
+    for (let i = 0; i < 130; i++) { const t = i / 130; const y = h * (0.6 + t * 0.4); const s = 5 + t * 24; const x = z() * (b + 30) - 15; if (i % 6 === 0) rund(g, x, y, s * 0.6, '#7f9e4c', '#4f6e34'); else { g.fillStyle = ['#efe2c4', '#e2cda4', '#dcd8cc', '#e8c9a8'][i % 4]!; g.fillRect(x, y, s * 1.5, s * 0.8); form(g, ['#b4593c', '#a24a34', '#c26e4a', '#8a5a4c'][i % 4]!, [[x - 1, y], [x + s * 0.3, y - s * 0.62], [x + s * 1.2, y - s * 0.62], [x + s * 1.5 + 1, y]]); } }
+    g.fillStyle = '#d8cbb0'; g.fillRect(b * 0.62, h * 0.52, 14, h * 0.2); form(g, '#5a6a70', [[b * 0.62 - 2, h * 0.52], [b * 0.62 + 7, h * 0.3], [b * 0.62 + 16, h * 0.52]]); g.fillStyle = '#e6dcc4'; g.fillRect(b * 0.24, h * 0.54, 13, h * 0.17); rund(g, b * 0.24 + 6.5, h * 0.53, 9, '#6f8a80', '#4a625a');
+  },
   garten: (g, b, h) => { g.fillStyle = verlauf(g, 0, 0, 0, h, ['#e6eff2', '#f4f3df']); g.fillRect(0, 0, b, h); for (let i = 0; i < 170; i++) rund(g, z() * b, h * (0.35 + z() * 0.45), 14 + z() * 22, ['#a8bf6a', '#7f9e4c', '#c6d08a'][i % 3]!, '#5d7a38'); g.fillStyle = verlauf(g, 0, h * 0.78, 0, h, ['#b8c67c', '#8ea256']); g.fillRect(0, h * 0.8, b, h * 0.2); for (let i = 0; i < 60; i++) rund(g, z() * b, h * (0.78 + z() * 0.16), 4 + z() * 3, ['#e8748a', '#fff0c8', '#e0a83c'][i % 3]!, '#c8606a'); },
 };
 export function gemaeldeMalen(): HTMLCanvasElement {
