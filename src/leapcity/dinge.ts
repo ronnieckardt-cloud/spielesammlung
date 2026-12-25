@@ -2,6 +2,7 @@ import { rng } from '../core/rng';
 import { parcoursRecks, parcoursTeile } from './parkour';
 import { MOEBEL } from './raeume';
 import { LINIENHAEUSER, radTeile } from './radbau';
+import { STEGE, STEG_HOCH } from './wasser';
 import { HAEUSER, ILM, KARTE, PLAETZE, PLAETZE_ALT, PLAETZE_NEU, STRASSEN, STRASSEN_ALT, STRASSEN_NEU, VORPLATZ, abstand, altstadt, teichBei, zumRand, type Platz, type Strasse, bodenHoehe, dachHoehe, einsortieren, grund, haus, nahe, randHoehe, richtung, strahl, trifft, welt, type Haus, type Kasten, bahnRand } from './stadt';
 
 /**
@@ -11,11 +12,11 @@ import { HAEUSER, ILM, KARTE, PLAETZE, PLAETZE_ALT, PLAETZE_NEU, STRASSEN, STRAS
 export const BOLZPLATZ = { x: -663, z: -118, b: 25, t: 15 } as const;
 /** Das Publikum schaut nach Süden: Im Norden steht der Turm der Gedenkstätte, und der ist keine Kulisse. */
 export const BUEHNE = { x: 92, z: -415 } as const;
-export type DingArt = 'kamin' | 'gaube' | 'markise' | 'schirm' | 'stand' | 'bank' | 'kiste' | 'kuebel' | 'mauer' | 'becken' | 'figur' | 'sockel' | 'saeule' | 'karren' | 'stamm' | 'tisch' | 'auto' | 'laterne' | 'theke' | 'palette' | 'container' | 'trommel' | 'balken' | 'rampe' | 'podest' | 'reifen' | 'kissen' | 'stein' | 'rohr' | 'block' | 'pfosten' | 'wagon' | 'wartehaus' | 'ballen' | 'netzstand' | 'tor' | 'buehne';
+export type DingArt = 'kamin' | 'gaube' | 'markise' | 'schirm' | 'stand' | 'bank' | 'kiste' | 'kuebel' | 'mauer' | 'becken' | 'figur' | 'sockel' | 'saeule' | 'karren' | 'stamm' | 'tisch' | 'auto' | 'laterne' | 'theke' | 'palette' | 'container' | 'trommel' | 'balken' | 'rampe' | 'podest' | 'reifen' | 'kissen' | 'stein' | 'rohr' | 'block' | 'pfosten' | 'wagon' | 'wartehaus' | 'ballen' | 'netzstand' | 'tor' | 'buehne' | 'turm' | 'steg';
 export type Ding = Kasten & { art: DingArt; y0: number; y1: number; nr: number; ton: number; haus: number };
 /** Federndes Tuch: wirft hoch, umso höher, je schneller man fällt. */
 export const FEDERT: ReadonlySet<DingArt> = new Set(['markise', 'schirm', 'stand']);
-const MASS: Record<DingArt, [number, number, number]> = { kamin: [0.95, 0.65, 1], gaube: [1.7, 1.5, 1.5], markise: [5, 1.5, 0.35], schirm: [3, 3, 0.4], stand: [3.4, 2.3, 0.35], bank: [1.9, 0.6, 0.5], kiste: [1.1, 1.1, 1], kuebel: [1.4, 1.4, 0.75], mauer: [5, 0.6, 1.1], becken: [5, 5, 0.85], figur: [1, 1, 3.2], sockel: [3, 2.4, 2.5], saeule: [1.5, 1.5, 3.4], karren: [3, 1.6, 1.25], stamm: [0.5, 0.5, 3], tisch: [0.9, 0.9, 0.75], auto: [4.3, 1.8, 1.42], laterne: [0.3, 0.3, 4.4], theke: [2, 0.8, 1.05], palette: [1.4, 1.2, 0.45], container: [6, 2.4, 2.5], trommel: [1.5, 1.5, 1], balken: [5, 0.7, 0.2], rampe: [3.4, 2, 1.1], podest: [2.4, 1.8, 1.2], reifen: [1.2, 1.2, 0.75], kissen: [9, 7, 1.7], stein: [2, 1.7, 1], rohr: [3, 1.5, 1.5], block: [4.4, 0.5, 1.1], pfosten: [0.14, 0.14, 3.2], wagon: [19, 2.9, 3.8], wartehaus: [4.2, 1.7, 2.6], ballen: [1.7, 1.5, 1.5], netzstand: [3, 2.2, 2.4], tor: [4.4, 1.3, 2.1], buehne: [9, 5, 1] };
+const MASS: Record<DingArt, [number, number, number]> = { turm: [1.4, 2.2, 3], steg: [6, 1.8, 0.16], kamin: [0.95, 0.65, 1], gaube: [1.7, 1.5, 1.5], markise: [5, 1.5, 0.35], schirm: [3, 3, 0.4], stand: [3.4, 2.3, 0.35], bank: [1.9, 0.6, 0.5], kiste: [1.1, 1.1, 1], kuebel: [1.4, 1.4, 0.75], mauer: [5, 0.6, 1.1], becken: [5, 5, 0.85], figur: [1, 1, 3.2], sockel: [3, 2.4, 2.5], saeule: [1.5, 1.5, 3.4], karren: [3, 1.6, 1.25], stamm: [0.5, 0.5, 3], tisch: [0.9, 0.9, 0.75], auto: [4.3, 1.8, 1.42], laterne: [0.3, 0.3, 4.4], theke: [2, 0.8, 1.05], palette: [1.4, 1.2, 0.45], container: [6, 2.4, 2.5], trommel: [1.5, 1.5, 1], balken: [5, 0.7, 0.2], rampe: [3.4, 2, 1.1], podest: [2.4, 1.8, 1.2], reifen: [1.2, 1.2, 0.75], kissen: [9, 7, 1.7], stein: [2, 1.7, 1], rohr: [3, 1.5, 1.5], block: [4.4, 0.5, 1.1], pfosten: [0.14, 0.14, 3.2], wagon: [19, 2.9, 3.8], wartehaus: [4.2, 1.7, 2.6], ballen: [1.7, 1.5, 1.5], netzstand: [3, 2.2, 2.4], tor: [4.4, 1.3, 2.1], buehne: [9, 5, 1] };
 /** Höhe der Oberseite an einer Stelle: Eine Rampe steigt mit ihrer Länge (+x) an, alles andere ist oben eben. */
 export function obenAuf(d: Ding, x: number, z: number): number { return d.art !== 'rampe' ? d.y1 : d.y0 + (d.y1 - d.y0) * Math.max(0, Math.min(1, ((x - d.x) * d.c + (z - d.z) * d.s) / d.b + 0.5)); }
 /** Buden zum Einkehren. Wer verkauft, steht hier; der Tresen steht einen Schritt davor. */
@@ -220,7 +221,7 @@ function bauen(): { dinge: Ding[]; stangen: Stange[] } {
   // Streifenwagen vor der Wache
   { const wache = HAEUSER.find((h) => h.name === 'Polizei')!; for (const s of [-13, -7.5, 8]) { const [x, zz] = welt(wache, s, wache.t / 2 + 4); stellen('auto', x, zz, Math.atan2(wache.s, wache.c) + (s > 0 ? 0 : Math.PI), { ton: STREIFE }, 0.2); } }
   // Freibad: Startblöcke, Liegen und der Sprungturm
-  stellen('podest', -441.5, -212, Math.PI / 2, { b: 3.4, t: 3.2, h: 5, ton: 2 }); for (let i = 0; i < 7; i++) stellen('bank', -492 + i * 7.4, -228.5, 0); for (let i = 0; i < 4; i++) stellen('schirm', -488 + i * 11, -232, 0, { ton: i });
+  stellen('turm', -441.5, -212, 0, { b: 3.4, t: 3.2, h: 5, ton: 2 }); for (let i = 0; i < 7; i++) stellen('bank', -492 + i * 7.4, -228.5, 0); for (let i = 0; i < 4; i++) stellen('schirm', -488 + i * 11, -232, 0, { ton: i });
   // Felder vor der Stadt: Strohballen zum Draufspringen
   for (let i = 0; i < 260; i++) { const [x, zz, w] = [KARTE.x0 + n.zahl() * (KARTE.x1 - KARTE.x0), KARTE.z0 + n.zahl() * (KARTE.z1 - KARTE.z0), n.zahl() * 3]; if (altstadt(x, zz, 8) || zumRand(x, zz) < 8 || x > 190 || (zz > 600 && x > -120) || teichBei(x, zz, 8) || nahe(x, zz, 16).length || STRASSEN.some((s) => abstand(s.p, x, zz).d < s.b / 2 + 12)) continue; stellen('ballen', x, zz, w, {}, 2); }
   // Belvedere: Kübel mit Orangenbäumen im Halbrund, Bänke an den Wegen
@@ -229,6 +230,10 @@ function bauen(): { dinge: Ding[]; stangen: Stange[] } {
   // Der Bolzplatz in Weimar-West und die Bühne, die sich eine Band hinterm Atrium zusammengeklaut hat
   for (const s of [-1, 1]) stellen('tor', BOLZPLATZ.x + s * (BOLZPLATZ.b / 2 + 0.5), BOLZPLATZ.z, s * Math.PI / 2, {}, 0.2);
   stellen('buehne', BUEHNE.x, BUEHNE.z, Math.PI, {}, 0.3);
+  // Der Sprungturm im Schwanseebad: 3, 5, 7,5 und 10 Meter, von Plattform zu Plattform zu erspringen. Jede steht auf ihrem Pfeiler und ragt übers Wasser.
+  for (const [zz, hoch, vor] of [[-218.6, 3, 1.6], [-207.4, 7.5, 1.2], [-203.4, 10, 2.4]] as const) { legen('turm', -441.2, zz, 0, 0, { b: 1.4, t: 2.2, h: hoch - 0.4, ton: 0 }); legen('turm', (-439.6 - 445 - vor) / 2, zz, hoch - 0.4, 0, { b: 5.4 + vor, t: 2.8, h: 0.4, ton: 1 }); }
+  // Bootsstege an der Ilm
+  for (const q of STEGE) legen('steg', q.x, q.z, STEG_HOCH - 0.16, q.w, { b: q.lang, t: 1.8, h: 0.16 });
   for (const q of parcoursRecks()) stangen.push({ nr: stangen.length, ...q, fahne: false, reck: true });
   return { dinge: l, stangen };
 }

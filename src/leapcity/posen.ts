@@ -38,6 +38,9 @@ export const ABLAEUFE = {
   spielt: { bilder: 64, takt: 16, pose: (t) => P({ rumpf: 0.1 + 0.12 * s(t, 2), neig: 0.05 * s(t), nick: -0.1 + 0.2 * s(t, 2, 1), kopfdreh: 0.2 * s(t), al: [-1.05 + 0.4 * s(t, 3), 0.42 + 0.3 * s(t, 2), -0.95 + 0.4 * s(t, 3, 1)], ar: [-1.2 + 0.45 * s(t, 4, 1.4), 0.4 + 0.32 * s(t, 3), -0.9 + 0.45 * s(t, 4, 2)], bl: [-0.12, 0.08, 0.14], br: [0.05, 0.07, 0.05] }) },
   // Für die Duelle: zusammengezogen im Salto und lang ausgestreckt. Gedreht wird die ganze Figur um die Hüfte.
   hocke: { bilder: 2, takt: 1, pose: () => P({ sitz: G.huefte, rumpf: 0.85, nick: 0.35, al: [-1.0, 0.14, -0.7], ar: [-1.0, 0.14, -0.7], bl: [-2.0, 0.12, 2.1], br: [-1.9, 0.12, 2.05], fl: 0.4, fr: 0.4 }) },
+  /** Außer Atem: Hände auf die Knie, der Rücken pumpt. */
+  japst: { bilder: 32, takt: 26, pose: (t) => P({ rumpf: 0.92 + 0.09 * s(t, 1), nick: -0.42 + 0.14 * s(t, 1, 0.5), al: [-1.18, 0.14, -0.32], ar: [-1.18, 0.14, -0.32], bl: [-0.42, 0.13, 0.62], br: [-0.42, 0.13, 0.62] }) },
+  klettert: { bilder: 24, takt: 30, pose: (t) => P({ rumpf: 0.06, nick: -0.5, dreh: 0.14 * s(t), al: [-2.3 - 0.5 * s(t), 0.12, -0.6 + 0.5 * s(t)], ar: [-2.3 + 0.5 * s(t), 0.12, -0.6 - 0.5 * s(t)], bl: [-0.95 + 0.5 * s(t), 0.3, 1.4 - 0.5 * s(t)], br: [-0.95 - 0.5 * s(t), 0.3, 1.4 + 0.5 * s(t)] }) },
   fliegt: { bilder: 2, takt: 1, pose: () => P({ sitz: G.huefte, rumpf: -0.15, nick: -0.5, al: [-0.1, 1.6, -0.08], ar: [-0.1, 1.6, -0.08], bl: [-0.4, 0.2, 1.0], br: [0.45, 0.16, 0.25], fl: 0.6, fr: 0.6 }) },
   rennt: { ...echt('rennt'), takt: 42 },
   // Raufen nach echten Boxern (`raufposen.ts`). Nur Zoff braucht seine Hände für die Gitarre und holt gerechnet aus.

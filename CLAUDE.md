@@ -5162,6 +5162,24 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 - Der Straßenname steht immer oben links (`ui.wo`).
 - **Schleifen sind ebenmäßig** (`ebenmaessig` in `aufnahme.ts`): Der Läufer in der Aufnahme hielt den rechten Arm viel weiter ab als den linken.
 
+### Wasser (Schwimmen, Turm, Kajak)
+
+| Datei | Zweck |
+|---|---|
+| `wasser.ts`, `slalom.ts`, `wassermission.ts` | Spiegel, Pfeiler, Felsen, Stege, Noten; Slalomstrecken; Aufgaben — rein, getestet |
+| `wasser3d.ts` | gekacheltes Becken, Kajak, Tore, Treibholz, Enten, Ringe auf dem Wasser |
+
+- Modus `schwimmt` ab 1,12 m Tiefe, vorher watet Flo. TAUCHEN gehalten geht hinunter, ans Ufer steigt er von selbst. Mit dem Rad gilt weiter der alte Sturz ins Wasser.
+- **Das Becken im Schwanseebad ist ein Loch im Gelände** (`discard` in `bodenBauen`, Boden aus `beckenBoden`). Vorher sah man durchs Wasser die Wiese.
+- Der Teich hat ein unregelmäßiges Ufer (`uferlinie`), dieselbe Funktion auf Karte, Bild und Boden.
+- **Brücken sind für Wände Häuser, fürs Wasser nur Pfeiler** (`PFEILER`), sonst käme niemand hindurch.
+- **Kraularme kreisen:** Ein umlaufender Winkel lässt sich nicht überblenden, darum setzt `zug` ihn direkt.
+- Auf dem Zehner sind die Federsohlen gedrosselt (`vomTurm`), sonst flog er fünfzig Meter weit über das Becken hinweg.
+- Turmspringen: Höhe bringt höchstens 5,5, der Rest kommt aus Tricks; Gezeigtes zählt beim nächsten Sprung kaum noch.
+- Slalom gemessen: Wer die Tore anpeilt, holt zwei Sterne, wer nur in der Mitte treibt, keinen.
+- **Flüchtende rennen über die Dächer** (`flucht.ts`, Wegsuche, Sprünge bis 10 m). Vorher flogen sie 40 m weit im Bogen. Sie bekommen Seitenstechen und geben am Ende des Wegs auf; ein Test holt jeden ein.
+- Prüfhaken zusätzlich: `lauf: 'b-turm' | 'b-s1' … | 'b-bad'`, `tauch`, `held: { modus: 'schwimmt' }`.
+
 ### Tim am Funk (`einsaetze.ts`, `Funk.tsx`)
 
 Ronni: „Man braucht irgendeinen Sinn dafür, warum man die zerschlägt.“ Tim sitzt mit dem Fernglas im Langen Jakob und meldet sich **mitten im Spiel** im Ohr, ohne es anzuhalten: Raub,

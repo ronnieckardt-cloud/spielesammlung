@@ -92,7 +92,8 @@ export function kuerTakt(alt: Kuer, h: Pick<Held, 'modus' | 'rollt'>, e: { druck
   const ereignisse: KuerEreignis[] = [];
   const luft = h.modus === 'luft' && !(h.rollt > 0);
   const dazu = (id: string, name: string, punkte: number) => { const p = wert(k, id, punkte); k.teile = [...k.teile, { id, name, punkte: p }]; return p; };
-  if (e.bewegt.includes('wasser') && (k.trick || k.teile.length)) return { k: KUER_LEER, ereignisse: [{ was: 'sturz', verloren: topf(k) }] };
+  // Mit dem Rad im Fluss ist alles weg. Wer hineinspringt und schwimmt, hat seinen Sprung gestanden, wenn der Trick fertig war.
+  if (e.bewegt.includes('wasser') && h.modus !== 'schwimmt' && (k.trick || k.teile.length)) return { k: KUER_LEER, ereignisse: [{ was: 'sturz', verloren: topf(k) }] };
   k.wand = e.bewegt.includes('wandsprung') ? VON_DER_WAND : Math.max(0, k.wand - dt);
   if (k.trick) {
     const d = liste[k.trick.art];
@@ -103,7 +104,7 @@ export function kuerTakt(alt: Kuer, h: Pick<Held, 'modus' | 'rollt'>, e: { druck
       const [id, name] = wand ? [`w-${art}`, `${d.name} von der Wand`] : [art, d.name];
       ereignisse.push({ was: 'fertig', art, id, name, lang, punkte: dazu(id, name, Math.round((d.punkte + HALTEN * Math.min(2, lang)) * (wand ? 1.4 : 1))) }); k.trick = null;
     }
-    else if (h.modus === 'boden') {
+    else if (h.modus === 'boden' || h.modus === 'schwimmt') {
       ereignisse.push({ was: 'sturz', verloren: topf(k) });
       return { k: KUER_LEER, ereignisse };
     // Wer sich zum Abrollen klein macht, dazu Wand, Seil und Stange brechen nur den Trick ab: Das ist der Notausgang.
@@ -117,7 +118,7 @@ export function kuerTakt(alt: Kuer, h: Pick<Held, 'modus' | 'rollt'>, e: { druck
   if (e.rollt && k.trick === null) { const { id, name, zeit } = e.rollt; const da = k.teile.find((q) => q.id === id); const p = Math.round(Math.min(5, zeit) * 34); if (!da) k.teile = [...k.teile, { id, name, punkte: p }]; else if (p > da.punkte) k.teile = k.teile.map((q) => (q === da ? { ...q, punkte: p } : q)); k.rest = OFFEN; }
   if (k.teile.length || e.bewegt.some((w) => OEFFNET.has(w))) {
     for (const w of new Set(e.bewegt)) { const s = STADT[w]; if (s) { dazu(w, s[0], s[1]); k.rest = OFFEN; ereignisse.push({ was: 'dazu', id: w, name: s[0] }); } }
-    if (h.modus !== 'boden') k.rest = OFFEN;
+    if (h.modus !== 'boden' && h.modus !== 'schwimmt') k.rest = OFFEN;
     else {
       k.rest -= dt;
       if (k.rest <= 0) { ereignisse.push({ was: 'gezaehlt', punkte: topf(k), mal: malVon(k), teile: k.teile.length }); return { k: KUER_LEER, ereignisse }; }

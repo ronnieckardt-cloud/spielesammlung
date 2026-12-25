@@ -96,6 +96,23 @@ export function neuDing(art: string, M: Marken, ton: number, b: number, t: numbe
   if (art === 'ballen') return { name: 'ballen', bau: (f) => ballen(f, M, b, t, h) };
   if (art === 'tor') return { name: 'tor', bau: (f) => tor(f, M, b, t, h) };
   if (art === 'buehne') return { name: 'buehne', bau: (f) => buehne(f, M, b, t, h) };
+  // Sprungturm: Betonpfeiler mit Leiter, darauf die Plattform mit Geländer, vorn offen (−x, zum Wasser)
+  if (art === 'turm' && ton === 2) return { name: 'turm5', bau: (f) => {
+    f.marke = M.matt; f.kasten(0.3, h / 2 - 0.2, 0, b - 1.4, h - 0.4, t - 1, '#e4e2da').kasten(0, h - 0.2, 0, b, 0.4, t, '#e9e7df'); f.marke = M.lack; for (const s of [-1, 1]) f.kasten(0.3, h / 2 - 0.2, s * (t / 2 - 0.49), 0.6, h - 0.4, 0.03, '#2a7fae'); f.kasten(0, h + 0.008, 0, b - 0.2, 0.016, t - 0.2, '#3f93bd').kasten(-b / 2 - 0.012, h - 0.2, 0, 0.03, 0.4, t, '#d8432e');
+    f.marke = M.metall; for (const s of [-1, 1]) { const zz = s * (t / 2 - 0.06); for (const y of [0.55, 1.05]) f.rolle(0.028, 0.028, 2.2, '#d5dcde', [b / 2 - 1.1, h + y, zz], [0, 0, T], 8); for (let i = 0; i <= 2; i++) f.rolle(0.026, 0.026, 1.08, '#d5dcde', [b / 2 - i * 1.08 - 0.03, h + 0.54, zz], [0, 0, 0], 8); }
+  } };
+  if (art === 'turm') return ton === 0 ? { name: `turmpfeiler${h}`, bau: (f) => {
+    f.marke = M.matt; f.kasten(0, h / 2, 0, b, h, t, '#e4e2da'); f.kasten(0, 0.1, 0, b + 0.5, 0.2, t + 0.5, '#b9b5aa'); f.marke = M.lack; for (const s of [-1, 1]) f.kasten(0, h / 2, s * (t / 2 + 0.01), b * 0.34, h, 0.03, '#2a7fae');
+    f.marke = M.metall; for (const s of [-0.26, 0.26]) f.rolle(0.028, 0.028, h + 1.2, '#cfd6d8', [b / 2 + 0.16, (h + 1.2) / 2, s], [0, 0, 0], 8); for (let y = 0.3; y < h + 0.3; y += 0.3) f.rolle(0.018, 0.018, 0.52, '#cfd6d8', [b / 2 + 0.16, y, 0], [T, 0, 0], 6);
+  } } : { name: `turmplatte${b}`, bau: (f) => {
+    f.marke = M.matt; f.kasten(0, h / 2, 0, b, h, t, '#e9e7df'); f.marke = M.lack; f.kasten(0, h + 0.008, 0, b - 0.2, 0.016, t - 0.2, '#3f93bd').kasten(-b / 2 + 0.3, h + 0.02, 0, 0.5, 0.01, t - 0.2, '#f4f2ea').kasten(-b / 2 - 0.012, h / 2, 0, 0.03, h, t, '#d8432e');
+    f.marke = M.metall; const l = b - 2.1; for (const s of [-1, 1]) { const zz = s * (t / 2 - 0.06); for (const y of [0.55, 1.05]) f.rolle(0.028, 0.028, l, '#d5dcde', [b / 2 - l / 2, h + y, zz], [0, 0, T], 8); for (let i = 0; i <= 4; i++) f.rolle(0.026, 0.026, 1.08, '#d5dcde', [b / 2 - (l * i) / 4, h + 0.54, zz], [0, 0, 0], 8); }
+    for (const s of [-1, 1]) f.rolle(0.026, 0.026, 0.8, '#d5dcde', [b / 2 - 0.03, h + 1.05, s * (t / 2 - 0.44)], [T, 0, 0], 8);
+  } };
+  if (art === 'steg') return { name: `steg${b.toFixed(1)}`, bau: (f) => {
+    const n = Math.round(b / 0.2); f.marke = M.holz; for (let i = 0; i < n; i++) f.kasten(-b / 2 + (i + 0.5) * (b / n), h - 0.03, 0, b / n - 0.016, 0.06, t, ['#8d7352', '#97795a', '#7f684a'][(i * 7) % 3]!); for (const s of [-1, 1]) f.kasten(0, h - 0.14, s * (t / 2 - 0.16), b, 0.16, 0.12, '#6b5539');
+    const m = Math.round(b / 2.6); for (let i = 0; i <= m; i++) for (const s of [-1, 1]) { const x = -b / 2 + 0.15 + (i * (b - 0.3)) / m; const hoch = x > b / 2 - 3 ? 0.75 : 0.06; f.marke = M.holz; f.rolle(0.085, 0.1, 2.4 + hoch, '#5a4730', [x, h + hoch - (2.4 + hoch) / 2, s * (t / 2 + 0.05)], [0, 0, 0], 9); if (hoch > 0.5) { f.marke = M.lack; f.rolle(0.09, 0.09, 0.05, '#f1ede2', [x, h + hoch, s * (t / 2 + 0.05)], [0, 0, 0], 9); } }
+  } };
   if (art === 'netzstand') return { name: 'netzstand', bau: (f) => netzstand(f, M, b, h) };
   return null;
 }
@@ -143,7 +160,7 @@ export function neuZierat(M: Marken, an: (h: Haus, bau: (f: Form) => void) => vo
   frei(bad.x, bad.z, (f) => {
     const y = grund(bad.x, bad.z - bad.t / 2 - 2); const [b, t] = [bad.b, bad.t];
     f.marke = M.stein; for (const s of [-1, 1]) f.kasten(bad.x, y + 0.03, bad.z + s * (t / 2 + 0.55), b + 2.4, 0.12, 1.3, '#dcd6c6').kasten(bad.x + s * (b / 2 + 0.55), y + 0.03, bad.z, 1.3, 0.12, t, '#dcd6c6');
-    for (let i = 1; i < 6; i++) for (let k = 0; k < 40; k++) { f.marke = M.matt; f.kasten(bad.x - b / 2 + (k + 0.5) * (b / 40), bad.y + 0.04, bad.z - t / 2 + (i * t) / 6, b / 40 - 0.12, 0.12, 0.12, Math.floor(k / 3) % 2 ? '#f2efe6' : '#c8372c'); }
+    for (let i = 1; i < 6; i++) for (let k = 0; k < 24; k++) { f.marke = M.matt; f.kasten(bad.x - b / 2 + (k + 0.5) * (b / 40), bad.y + 0.04, bad.z - t / 2 + (i * t) / 6, b / 40 - 0.12, 0.12, 0.12, Math.floor(k / 3) % 2 ? '#f2efe6' : '#c8372c'); }
     f.marke = M.metall; for (const s of [-1, 1]) for (const q of [-1, 1]) for (const d of [-0.28, 0.28]) f.rein(new THREE.TorusGeometry(0.42, 0.025, 6, 14, Math.PI).rotateY(T), '#c9cfd1', [bad.x + s * (b / 2 - 4) + d, y + 0.1, bad.z + q * (t / 2 + 0.2)]);
     f.marke = M.lack; for (let i = 0; i < 6; i++) f.kasten(bad.x - b / 2 - 0.5, y + 0.4, bad.z - t / 2 + ((i + 0.5) * t) / 6, 0.7, 0.62, 0.7, '#2f7fa8');
   });

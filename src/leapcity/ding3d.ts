@@ -216,7 +216,7 @@ export function dingeBauen(stoff: THREE.Material) {
   const fern = new Map<string, Haufen>();
   const nah = new Map<string, Haufen>();
   const h = (m: Map<string, Haufen>, x: number, zz: number) => { const k = `${Math.floor(x / S)},${Math.floor(zz / S)}`; let q = m.get(k); if (!q) m.set(k, (q = new Haufen())); return q; };
-  const WEIT = new Set(['kamin', 'gaube', 'stand', 'schirm', 'saeule', 'sockel', 'markise', 'becken', 'container', 'kissen', 'balken', 'podest', 'block', 'wagon']);
+  const WEIT = new Set(['kamin', 'gaube', 'stand', 'schirm', 'saeule', 'sockel', 'markise', 'becken', 'container', 'kissen', 'balken', 'podest', 'block', 'wagon', 'turm', 'steg']);
   for (const d of DINGE) { const v = vorlageFuer(d); if (v) h(WEIT.has(d.art) ? fern : nah, d.x, d.z).stempeln(v.g, lageVon(d, d.y0), v.farbe); }
   // Wimpelketten und ihre Pfosten
   for (const s of SEILE) {
