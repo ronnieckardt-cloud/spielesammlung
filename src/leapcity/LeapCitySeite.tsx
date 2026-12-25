@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { bildzeit } from '../core/bildzeit';
 import type { ReactNode } from 'react';
 import type { GameProps } from '../core/types';
-import { leapCityLesen } from '../shell/speicher';
+import { leapCityLesen, leapCityStartBeginnt, leapCityStartVorbei } from '../shell/speicher';
 import { beschaeftigtMelden, neueFassungBeobachten, neueFassungDa, neueFassungLaden } from '../shell/aktualisierung';
 import { AlteStaende, KontoTafel, useKonto } from './Konto';
 import { halterBauen, type Halter, type Sicherungslage } from './halter';
@@ -250,11 +250,15 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     let [weg, bild, alt] = [false, 0, 0];
     let naechsteUi = 0;
     const start = G.__leapStart;
+    const spar = leapCityStartBeginnt();
+    const gegangen = () => leapCityStartVorbei(false);
+    window.addEventListener('pagehide', gegangen);
+    let gutIn = 0;
     void Promise.all([import('./szene').then((q) => { q.leuteBestellen(); return q; }), import('./held3d').then((q) => Promise.all([q.heldVorbereiten(outfitVon(standRef.current)), q.heldVorbereiten(radOutfit(standRef.current))]))]).then(async ([{ szeneBauen: bauen }]) => {
       if (weg) return;
       setGebaut(0.15);
       await new Promise((q) => setTimeout(q, 30));
-      const fertige = await bauen(c, outfitVon(standRef.current), { ruhig: einstellungen.reducedMotion, fortschritt: (t) => { if (!weg) setGebaut(0.15 + t * 0.5); } });
+      const fertige = await bauen(c, outfitVon(standRef.current), { ruhig: einstellungen.reducedMotion, hoechstens: (3 - spar) as 1 | 2 | 3, fortschritt: (t) => { if (!weg) setGebaut(0.15 + t * 0.5); } });
       if (weg) { fertige.aufraeumen(); return; }
       szene.current = fertige;
       await fertige.vorbereiten((t) => { if (!weg) setGebaut(0.65 + t * 0.33); });
@@ -279,6 +283,8 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       if (weg) return;
       schritt(0.016, start);
       setBereit('da');
+      // Erst nach ein paar Sekunden Spiel gilt der Start als geglückt.
+      gutIn = window.setTimeout(() => leapCityStartVorbei(true), 15000);
       alt = performance.now();
       const glatt = bildzeit();
       const schleife = (t: number) => { if (weg) return; bild = requestAnimationFrame(schleife); const dt = Math.max(0.001, Math.min(0.05, glatt((t - alt) / 1000))); alt = t; if (document.hidden) return; padLesen(dt); if (filmRef.current) return; /* hinter dem Film muss niemand die Stadt zeichnen */ schritt(dt, start); if (t > naechsteUi) { naechsteUi = t + 120; uiBauen(); } };
@@ -1035,7 +1041,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     // Für Bildschirmfotos: springt ohne neues Laden in eine andere Lage.
     if (start) G.__leapSetze = (q) => { Object.assign(start, { tauch: undefined, halt: undefined, stick: undefined, knopf: undefined, ueber: undefined, trick: undefined, dunkel: undefined, hand: undefined, hoch: undefined, korb: undefined }, q); r.aufzug = null; if (q.stand) setStand(standBereinigen({ ...standRef.current, ...q.stand })); if (q.held) r.held = heldAmStart({ y: 0, modus: 'boden', ...q.held }); { const w = q.rad ?? /^[klmtv]\d|^[klmtvqz]-/.test(q.lauf ?? ''); if (w || r.held.rad || q.rad === false) { const alt = r.held; umsteigen(w); r.held = { ...r.held, ...(q.held ?? {}), y: alt.y, ...(w ? { rad: { ...neuesRad(radnummer(standRef.current)), ...(q.held?.rad ?? {}) } } : {}) }; } } r.gier = q.gier ?? r.gier; r.nick = q.nick ?? r.nick; r.tag = q.tag ?? r.tag; r.regen = q.regen ?? 0; r.schau = q.gier !== undefined ? -1e9 : 9; r.zeit = 0; r.rolleAb = r.ueberAb = -9; r.lauf = null; if (q.lauf) { const a = [...GESCHICHTE, ...RADGESCHICHTE, ...[...SEKTIONEN, ...LINIEN].map(sektionauftrag), ...RADRENNEN.map(radrennauftrag), ...RADSHOWS.map(showauftrag), ...EXTRAS.map((g) => g.auftrag())].find((g) => g.id === q.lauf) ?? sprungauftrag(SPRUENGE.find((g) => g.id === q.lauf)!); beginnen(a); if (q.tag !== undefined) r.tag = q.tag; r.lauf = { ...laufAnfang(a), stufe: q.stufe ?? 0 }; if (q.held) { r.aufzug = null; r.held = { ...r.held, ...q.held, ...(r.held.rad ? { rad: { ...r.held.rad, ...(q.held.rad ?? {}) } } : {}) }; r.gier = q.gier ?? r.gier; } } if (q.ereignis !== undefined) { const a = ereignis(q.ereignis, r.held); beginnen(a); } if (q.tafel !== undefined) setTafel(q.tafel); };
     if (start) { G.__leapStand = () => ({ held: r.held, lauf: r.lauf && { id: r.lauf.a.id, stufe: r.lauf.stufe, zahl: r.lauf.zahl, kampf: r.lauf.kampf, art: r.lauf.a.stufen[r.lauf.stufe]?.art, fuss: r.lauf.fuss, uhr: r.lauf.uhr, ziele: zielOrte(r.lauf) }, kick: r.lauf?.kick ?? null, stand: standRef.current, zeit: r.zeit, bande: r.bande && { x: r.bande.leute[0]!.x, z: r.bande.leute[0]!.z, w: r.bande.leute[0]!.blick, strasse: r.bande.strasse, steht: r.bande.steht }, faehrt: r.traeger?.i ?? null, wagen: r.wagen.map((w) => ({ art: w.art, ...wagenOrt(w) })), tag: r.tag, gier: r.gier, aufzug: r.aufzug?.t ?? null, lande: r.lande, knopf: r.knopf, zufall: r.zufall?.titel, kuer: r.kuer, bissen: r.bissen, stueck: klang.current?.stueck() }); }
-    return () => { weg = true; cancelAnimationFrame(bild); aufraeumen(); window.removeEventListener('keydown', ab); window.removeEventListener('keyup', auf); document.removeEventListener('visibilitychange', sicht); szene.current?.aufraeumen(); szene.current = null; klang.current?.ende(); klang.current = null; };
+    return () => { weg = true; window.clearTimeout(gutIn); gegangen(); window.removeEventListener('pagehide', gegangen); cancelAnimationFrame(bild); aufraeumen(); window.removeEventListener('keydown', ab); window.removeEventListener('keyup', auf); document.removeEventListener('visibilitychange', sicht); szene.current?.aufraeumen(); szene.current = null; klang.current?.ende(); klang.current = null; };
     // Die Schleife lebt so lang wie die Seite; alles Veränderliche liegt in Refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

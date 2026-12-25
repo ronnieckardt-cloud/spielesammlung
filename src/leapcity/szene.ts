@@ -58,9 +58,10 @@ function ganoveStellen(g: Gegner, uhr: number): Auftritt {
 /** Welches Rad gerade dasteht. */
 export type Radwahl = { modell: string; lack: string };
 
-export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o: { ruhig: boolean; fortschritt?: (t: number) => void }) {
+export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o: { ruhig: boolean; /** Ist das Laden zuletzt gescheitert, geht es sparsamer los. */ hoechstens?: 1 | 2 | 3; fortschritt?: (t: number) => void }) {
   const atem = async (t: number) => { o.fortschritt?.(t); await new Promise((q) => setTimeout(q, 0)); };
-  const renderer = new THREE.WebGLRenderer({ canvas: leinwand, antialias: true, powerPreference: 'high-performance' });
+  // Geglättet wird im Zwischenbild der Nachbearbeitung, die Leinwand selbst braucht es nicht noch einmal (100 MB auf einem iPad).
+  const renderer = new THREE.WebGLRenderer({ canvas: leinwand, antialias: false, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -216,7 +217,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   const offene = (raum: string, weg: ReadonlySet<string>) => SCHAETZE.filter((q) => q.raum === raum && !weg.has(q.id));
   const funde = Array.from({ length: 6 }, () => { const g = new THREE.Group(); const f = new Form(); for (const s of [-1, 1]) f.rein(new THREE.BoxGeometry(0.2, 0.03, 0.28), '#fff3cf', [s * 0.098, 0.02, 0], [0, 0, s * 0.28]).rein(new THREE.BoxGeometry(0.22, 0.015, 0.31), '#b5722a', [s * 0.102, -0.005, 0], [0, 0, s * 0.28]); g.add(new THREE.Mesh(f.fertig(), new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.5, 1.35, 1) }))); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.012, 6, 40).rotateX(Math.PI / 2), hell('#ffc45a', 1.9)); g.add(ring); g.rotation.order = 'YXZ'; g.children[0]!.rotation.x = 0.75; g.visible = false; szene.add(g); return g; });
   let stufe = 3;
-  const nach = nachbearbeitungBauen(renderer, szene, kamera, (s) => { stufe = s; const an = s >= 2; if (sonne.castShadow !== an) sonne.castShadow = an; }, o.ruhig, '__leapQualitaet', { staerke: 0.4, schwelle: 1.05, vignette: 0.34, nachSzene: () => new TiefenPass(kamera, strahlen) });
+  const nach = nachbearbeitungBauen(renderer, szene, kamera, (s) => { stufe = s; const an = s >= 2; if (sonne.castShadow !== an) sonne.castShadow = an; }, o.ruhig, '__leapQualitaet', { staerke: 0.4, schwelle: 1.05, vignette: 0.34, hoechstens: o.hoechstens ?? 3, nachSzene: () => new TiefenPass(kamera, strahlen) });
 
   const [k0, k1, blick] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const zielpunkt = new THREE.Vector3();

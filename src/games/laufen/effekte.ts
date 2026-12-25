@@ -151,9 +151,9 @@ export function nachbearbeitungBauen(
    * Stärke des Leuchtens und ab welcher Helligkeit es einsetzt. Eine helle Welt am Tag braucht
    * eine höhere Schwelle — sonst leuchtet jede weiße Fläche in der Sonne, und das Bild wird Nebel.
    */
-  leuchten: { staerke: number; schwelle: number; /** Wie dunkel die Ecken werden. */ vignette?: number; /** Eigener Schritt gleich nach der Szene; das gelesene Bild trägt dann eine `depthTexture`. */ nachSzene?: () => Pass } = { staerke: 0.5, schwelle: 1.0 },
+  leuchten: { staerke: number; schwelle: number; /** Wie dunkel die Ecken werden. */ vignette?: number; /** Eigener Schritt gleich nach der Szene; das gelesene Bild trägt dann eine `depthTexture`. */ nachSzene?: () => Pass; /** Mit welcher Stufe es höchstens losgeht. */ hoechstens?: Stufe } = { staerke: 0.5, schwelle: 1.0 },
 ): Nachbearbeitung {
-  let stufe: Stufe = startStufe(haken);
+  let stufe = Math.min(startStufe(haken), leuchten.hoechstens ?? 3) as Stufe;
   let breite = 1;
   let hoehe = 1;
 
@@ -175,6 +175,10 @@ export function nachbearbeitungBauen(
     });
     if (leuchten.nachSzene) ziel.depthTexture = new THREE.DepthTexture(1, 1);
     composer = new EffectComposer(renderer, ziel);
+    // Geglättet wird nur das Bild, in das die Szene gemalt wird. Das zweite dient bloß zum Weiterreichen: Mit eigener
+    // Kantenglättung und Tiefe kostete es auf einem iPad 150 MB für nichts.
+    const zweites = composer.renderTarget1;
+    zweites.samples = 0; zweites.depthBuffer = false; zweites.depthTexture?.dispose(); zweites.depthTexture = null;
     composer.addPass(new RenderPass(szene, kamera));
     if (leuchten.nachSzene) composer.addPass(leuchten.nachSzene());
     // Bloom auf halber Auflösung: Ein Leuchten ist ohnehin weich, und der
@@ -289,6 +293,8 @@ export function nachbearbeitungBauen(
       turboWeich += ((ruhig ? 0 : werte.turbo) - turboWeich) * f;
       grade.uniforms['uTempo']!.value = tempoWeich;
       grade.uniforms['uTurbo']!.value = turboWeich;
+      // Nach einer ungeraden Zahl von Schritten wären die beiden Zwischenbilder im nächsten Bild vertauscht.
+      composer.readBuffer = composer.renderTarget2; composer.writeBuffer = composer.renderTarget1;
       composer.render(dt);
     } else {
       renderer.render(szene, kamera);

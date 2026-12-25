@@ -20,7 +20,12 @@ const DACHTON = ['#944a33', '#74442f', '#5c6168', '#83b39c'];
 
 export function dingStoff3(u: Uni): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, envMapIntensity: 0.55, side: THREE.DoubleSide });
-  einbauen(m, u, 'attribute float marke; varying float vMk; varying vec3 vOrt3;', 'vMk = marke; vOrt3 = position;', 'varying float vMk;', /* glsl */ `
+  einbauen(m, u, 'attribute float marke; varying float vMk; varying vec3 vOrt3;', `#ifdef USE_COLOR_ALPHA
+  vMk = color.a * 255.; vColor = vec4(color.rgb * color.rgb, 1.); /* gestempelt, siehe Haufen */
+#else
+  vMk = marke;
+#endif
+vOrt3 = position;`, 'varying float vMk;', /* glsl */ `
 float mk = floor(vMk + .5); vec3 W = vWelt; float fw = fwidth(W.x) + fwidth(W.y) + fwidth(W.z); float nah = clamp(1.6 - fw * 14., 0., 1.), nahR = clamp(1.7 - fw * 34., 0., 1.), nahF = clamp(1.7 - fw * 70., 0., 1.); vec2 Q = abs(vWeltN.y) > .6 ? W.xz : vec2(abs(vWeltN.x) > .6 ? W.z : W.x, W.y);
 float fl = viel(Q * 2.3); vec3 k = vec3(1.);
 if (mk == 0.) { k *= .82 + .32 * fl + (rausch(Q * 31.) - .5) * .12 * nahR; gRau = .9; }
@@ -44,37 +49,63 @@ if (mk == 3. && dot(normalize(vWeltN), vec3(0., 1., 0.)) < 0.) gLicht += diffuse
 }
 
 /** Ein wachsendes Netz, in das Vorlagen gestempelt werden. Es füllt gleich die Felder, die die Grafikkarte bekommt. */
+type Guss = { p: Float32Array; n: Float32Array; c: Float32Array; g: Float32Array; i: Uint32Array };
+/** Gleiche Ecken einer Vorlage nur einmal: Ohne das trug jede Kugel jede ihrer Ecken sechsmal, in jedem Stück der Stadt aufs Neue. */
+const GUSS = new WeakMap<THREE.BufferGeometry, Guss>();
+function giessen(v: THREE.BufferGeometry): Guss {
+  let q = GUSS.get(v);
+  if (q) return q;
+  const [p, n, c, g] = (['position', 'normal', 'color', 'marke'] as const).map((k) => v.attributes[k]!.array as Float32Array) as [Float32Array, Float32Array, Float32Array, Float32Array];
+  const index = new Uint32Array(p.length / 3);
+  const ecken: number[] = [];
+  const bekannt = new Map<string, number>();
+  for (let i = 0; i < index.length; i++) {
+    const o = i * 3;
+    const k = `${Math.round(p[o]! * 5000)},${Math.round(p[o + 1]! * 5000)},${Math.round(p[o + 2]! * 5000)},${Math.round(n[o]! * 100)},${Math.round(n[o + 1]! * 100)},${Math.round(n[o + 2]! * 100)},${Math.round(c[o]! * 999)},${Math.round(c[o + 1]! * 999)},${Math.round(c[o + 2]! * 999)},${g[i]!}`;
+    let e = bekannt.get(k);
+    if (e === undefined) { e = ecken.length; ecken.push(i); bekannt.set(k, e); }
+    index[i] = e;
+  }
+  const drei = (a: Float32Array) => { const r = new Float32Array(ecken.length * 3); ecken.forEach((i, e) => { r[e * 3] = a[i * 3]!; r[e * 3 + 1] = a[i * 3 + 1]!; r[e * 3 + 2] = a[i * 3 + 2]!; }); return r; };
+  q = { p: drei(p), n: drei(n), c: drei(c), g: Float32Array.from(ecken, (i) => g[i]!), i: index };
+  GUSS.set(v, q);
+  return q;
+}
 export class Haufen {
-  private p = new Float32Array(9000); private n = new Int8Array(9000); private c = new Uint16Array(9000); private g = new Uint8Array(3000); private l = 0;
+  private p = new Float32Array(3000); private n = new Int8Array(4000); private c = new Uint8Array(4000); private l = 0;
+  private ix = new Uint32Array(3000); private li = 0;
   private v = new THREE.Vector3(); private nm = new THREE.Matrix3();
-  private platz(mehr: number) {
-    if ((this.l + mehr) * 3 <= this.p.length) return;
-    const k = Math.max((this.l + mehr) * 3, this.p.length * 2);
-    const p = new Float32Array(k); p.set(this.p); this.p = p; const n = new Int8Array(k); n.set(this.n); this.n = n; const c = new Uint16Array(k); c.set(this.c); this.c = c; const g = new Uint8Array(k / 3 + 1); g.set(this.g); this.g = g;
+  private platz(mehr: number, ixMehr: number) {
+    const [e, i] = [this.l + mehr, this.li + ixMehr];
+    if (e * 4 > this.c.length) { const k = Math.max(e, Math.ceil(this.c.length * 0.4)); const p = new Float32Array(k * 3); p.set(this.p); this.p = p; const n = new Int8Array(k * 4); n.set(this.n); this.n = n; const c = new Uint8Array(k * 4); c.set(this.c); this.c = c; }
+    if (i > this.ix.length) { const x = new Uint32Array(Math.max(i, Math.ceil(this.ix.length * 1.6))); x.set(this.ix); this.ix = x; }
   }
   stempeln(vorlage: THREE.BufferGeometry, m: THREE.Matrix4, farbe?: THREE.Color) {
-    const [a, b, c, g] = [vorlage.attributes['position']!.array, vorlage.attributes['normal']!.array, vorlage.attributes['color']!.array, vorlage.attributes['marke']!.array];
+    const { p: a, n: b, c, g, i: ix } = giessen(vorlage);
     this.nm.getNormalMatrix(m);
-    this.platz(a.length / 3);
-    const voll = (w: number) => Math.max(0, Math.min(65535, Math.round(w * 65535)));
-    for (let i = 0, o = this.l * 3; i < a.length; i += 3, o += 3) {
+    this.platz(g.length, ix.length);
+    // Die Wurzel gibt dunklen Tönen mehr Stufen, der Werkstoff quadriert wieder: So reicht ein Byte je Farbe. Im vierten steckt die Marke.
+    const voll = (w: number) => Math.round(Math.sqrt(Math.max(0, Math.min(1, w))) * 255);
+    for (let e = 0; e < g.length; e++) {
+      const [i, o, q] = [e * 3, (this.l + e) * 3, (this.l + e) * 4];
       const v = this.v.set(a[i]!, a[i + 1]!, a[i + 2]!).applyMatrix4(m); this.p[o] = v.x; this.p[o + 1] = v.y; this.p[o + 2] = v.z;
-      v.set(b[i]!, b[i + 1]!, b[i + 2]!).applyMatrix3(this.nm).normalize(); this.n[o] = Math.round(v.x * 127); this.n[o + 1] = Math.round(v.y * 127); this.n[o + 2] = Math.round(v.z * 127);
+      v.set(b[i]!, b[i + 1]!, b[i + 2]!).applyMatrix3(this.nm).normalize(); this.n[q] = Math.round(v.x * 127); this.n[q + 1] = Math.round(v.y * 127); this.n[q + 2] = Math.round(v.z * 127);
       // Marke + 20: Dieser Teil trägt die Farbe des einzelnen Stücks.
-      const mk = g[i / 3]!;
+      const mk = g[e]!;
       const f = farbe && mk >= 20 ? farbe : null;
-      this.c[o] = voll(c[i]! * (f ? f.r : 1)); this.c[o + 1] = voll(c[i + 1]! * (f ? f.g : 1)); this.c[o + 2] = voll(c[i + 2]! * (f ? f.b : 1)); this.g[o / 3] = mk >= 20 ? mk - 20 : mk;
+      this.c[q] = voll(c[i]! * (f ? f.r : 1)); this.c[q + 1] = voll(c[i + 1]! * (f ? f.g : 1)); this.c[q + 2] = voll(c[i + 2]! * (f ? f.b : 1)); this.c[q + 3] = mk >= 20 ? mk - 20 : mk;
     }
-    this.l += a.length / 3;
+    for (let i = 0; i < ix.length; i++) this.ix[this.li + i] = ix[i]! + this.l;
+    this.l += g.length; this.li += ix.length;
   }
   get leer() { return this.l === 0; }
   fertig() {
     const g = new THREE.BufferGeometry();
-    const k = this.l * 3;
-    g.setAttribute('position', new THREE.BufferAttribute(this.p.slice(0, k), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(this.n.slice(0, k), 3, true));
-    g.setAttribute('color', new THREE.BufferAttribute(this.c.slice(0, k), 3, true));
-    g.setAttribute('marke', new THREE.BufferAttribute(this.g.slice(0, this.l), 1));
+    const k = this.l;
+    g.setAttribute('position', new THREE.BufferAttribute(this.p.slice(0, k * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.n.slice(0, k * 4), 4, true));
+    g.setAttribute('color', new THREE.BufferAttribute(this.c.slice(0, k * 4), 4, true));
+    g.setIndex(new THREE.BufferAttribute(k > 65535 ? this.ix.slice(0, this.li) : Uint16Array.from(this.ix.subarray(0, this.li)), 1));
     g.computeBoundingSphere();
     return g;
   }
@@ -104,7 +135,7 @@ function tisch(f: Form) {
   }
 }
 const VOR = new Map<string, THREE.BufferGeometry>();
-const vorlage = (name: string, bau: (f: Form) => void) => { let g = VOR.get(name); if (!g) { const f = new Form(); wurf = 7 + name.length * 131; for (const c of name) wurf = (wurf * 31 + c.charCodeAt(0)) % 2147483000 + 1; bau(f); VOR.set(name, (g = f.fertig())); } return g; };
+const vorlage = (name: string, bau: (f: Form) => void) => { let g = VOR.get(name); if (!g) { const f = new Form(); wurf = 7 + name.length * 131; for (const c of name) wurf = (wurf * 31 + c.charCodeAt(0)) % 2147483000 + 1; bau(f); VOR.set(name, (g = f.fertig())); /* Gegossen reicht, die lange Fassung darf gehen. */ giessen(g); for (const k of ['position', 'normal', 'color', 'marke']) g.deleteAttribute(k); } return g; };
 
 /** Vorlage samt Farbe für ein Ding. Maße kommen aus dem Ding selbst: Was man sieht, trägt. */
 function vorlageFuer(d: Ding): { g: THREE.BufferGeometry; farbe?: THREE.Color } | null {
@@ -211,13 +242,49 @@ export function klotzschrift(f: Form, text: string, x: number, y: number, z: num
 }
 const lageVon = (d: { x: number; z: number; c: number; s: number }, y: number) => new THREE.Matrix4().compose(new THREE.Vector3(d.x, y, d.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(d.s, d.c)), new THREE.Vector3(1, 1, 1));
 /** Zwei Lagen je Stadtstück: Dachkram sieht man von weitem, Tische nicht. */
-export function dingeBauen(stoff: THREE.Material) {
+/**
+ * Kleinkram gibt es nur rings um den Helden: Die ganze Stadt auf einmal waren 250 MB, und daran ist das iPad beim Laden gescheitert.
+ * Jedes Stück wird gestempelt, wenn man in seine Nähe kommt, und wieder vergessen, wenn man weit weg ist.
+ */
+export type Nahes = { stellen(x: number, z: number): void; netze(): number };
+function nahesBauen(stoff: THREE.Material, wurzel: THREE.Object3D, stuecke: Map<string, Ding[]>, S: number): Nahes {
+  const [SEHEN, BAUEN, WEG] = [150, 178, 235];
+  const alle = [...stuecke].map(([k, dinge]) => { const [i, j] = k.split(',').map(Number) as [number, number]; return { x0: i * S, z0: j * S, dinge, netz: null as THREE.Mesh | null, d: 0 }; });
+  let [vx, vz] = [1e9, 1e9];
+  return {
+    netze: () => alle.filter((q) => q.netz).length,
+    stellen(x, z) {
+      // Nach einem Sprung quer durch die Stadt darf das Bauen einmal stocken, beim Laufen nie.
+      const gesprungen = Math.hypot(x - vx, z - vz) > 60;
+      [vx, vz] = [x, z];
+      const offen: typeof alle = [];
+      for (const q of alle) {
+        q.d = Math.hypot(Math.max(q.x0 - x, 0, x - q.x0 - S), Math.max(q.z0 - z, 0, z - q.z0 - S));
+        if (q.netz) { q.netz.visible = q.d < SEHEN; if (q.d > WEG) { wurzel.remove(q.netz); q.netz.geometry.dispose(); q.netz = null; } } else if (q.d < BAUEN) offen.push(q);
+      }
+      if (!offen.length) return;
+      offen.sort((a, b) => a.d - b.d);
+      const bis = performance.now() + (gesprungen ? 400 : 3);
+      for (const q of offen) {
+        const h = new Haufen();
+        for (const d of q.dinge) { const v = vorlageFuer(d); if (v) h.stempeln(v.g, lageVon(d, d.y0), v.farbe); }
+        const n = new THREE.Mesh(h.fertig(), stoff); n.castShadow = n.receiveShadow = true; n.matrixAutoUpdate = false; n.visible = q.d < SEHEN;
+        q.netz = n; wurzel.add(n);
+        if (performance.now() > bis) break;
+      }
+    },
+  };
+}
+export function dingeBauen(stoff: THREE.Material, wurzel: THREE.Object3D) {
   const S = 88;
   const fern = new Map<string, Haufen>();
-  const nah = new Map<string, Haufen>();
+  const nah = new Map<string, Ding[]>();
   const h = (m: Map<string, Haufen>, x: number, zz: number) => { const k = `${Math.floor(x / S)},${Math.floor(zz / S)}`; let q = m.get(k); if (!q) m.set(k, (q = new Haufen())); return q; };
   const WEIT = new Set(['kamin', 'gaube', 'stand', 'schirm', 'saeule', 'sockel', 'markise', 'becken', 'container', 'kissen', 'balken', 'podest', 'block', 'wagon', 'turm', 'steg']);
-  for (const d of DINGE) { const v = vorlageFuer(d); if (v) h(WEIT.has(d.art) ? fern : nah, d.x, d.z).stempeln(v.g, lageVon(d, d.y0), v.farbe); }
+  for (const d of DINGE) {
+    if (!WEIT.has(d.art)) { const k = `${Math.floor(d.x / S)},${Math.floor(d.z / S)}`; const q = nah.get(k); if (q) q.push(d); else nah.set(k, [d]); continue; }
+    const v = vorlageFuer(d); if (v) h(fern, d.x, d.z).stempeln(v.g, lageVon(d, d.y0), v.farbe);
+  }
   // Wimpelketten und ihre Pfosten
   for (const s of SEILE) {
     const f = new Form();
@@ -251,8 +318,8 @@ export function dingeBauen(stoff: THREE.Material) {
   zierat((x, zz) => h(fern, x, zz));
   radZierat(M, (x, zz, f, m) => h(fern, x, zz).stempeln(f.fertig(), m));
   const netze = (m: Map<string, Haufen>) => [...m.values()].map((q) => { const n = new THREE.Mesh(q.fertig(), stoff); n.castShadow = n.receiveShadow = true; n.matrixAutoUpdate = false; return n; });
-  const erg = { fern: netze(fern), nah: netze(nah) };
-  for (const g of VOR.values()) g.dispose(); VOR.clear();
+  const erg = { fern: netze(fern), nah: nahesBauen(stoff, wurzel, nah, S) };
+  VOR.clear();
   return erg;
 }
 /** Goldene Zeichen auf den Zunftschildern: Brezel, Schlüssel, Kanne, Schere, Stern, Ginkgo. */

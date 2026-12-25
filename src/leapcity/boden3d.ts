@@ -13,7 +13,7 @@ const SZ = Math.round((SX * TIEF) / BREIT);
 /** Aus Weltmaßen die Stelle auf den Karten, für den Shader. */
 export const KARTENUV = (p: string) => `(${p} - vec2(${KARTE.x0.toFixed(1)}, ${KARTE.z0.toFixed(1)})) / vec2(${BREIT.toFixed(1)}, ${TIEF.toFixed(1)})`;
 /** R Asphalt, G Pflaster, B Parkweg, A Stadt: je Abstand zum Rand in Metern. */
-function abstandskarte(): { bild: THREE.DataTexture; k: Float32Array[] } {
+function abstandskarte(): { bild: THREE.DataTexture; weit: (n: number, c: number) => number } {
   const k = [0, 1, 2, 3].map(() => new Float32Array(SX * SZ).fill(9));
   const m = BREIT / SX;
   const linie = (f: Float32Array, ax: number, az: number, bx: number, bz: number, halb: number, rund: number) => {
@@ -46,7 +46,8 @@ function abstandskarte(): { bild: THREE.DataTexture; k: Float32Array[] } {
   for (let i = 0; i < SX * SZ; i++) for (let c = 0; c < 4; c++) d[i * 4 + c] = THREE.DataUtils.toHalfFloat(k[c]![i]!);
   const t = new THREE.DataTexture(d, SX, SZ, THREE.RGBAFormat, THREE.HalfFloatType);
   t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
-  return { bild: t, k };
+  // Wer später nach Wiese fragt, liest dasselbe Bild: Die vier genauen Felder daneben zu behalten kostete 42 MB.
+  return { bild: t, weit: (n, c) => THREE.DataUtils.fromHalfFloat(d[n * 4 + c]!) };
 }
 /** R Hausschatten, G Baumschatten, B Laternenlicht. Weich gemalt: Ohne das schweben die Häuser. */
 export function lichtkarte(): THREE.CanvasTexture {
@@ -77,7 +78,7 @@ export function lichtkarte(): THREE.CanvasTexture {
 }
 
 export function bodenBauen(u: Uni, licht: THREE.Texture) {
-  const { bild: karte, k: abstaende } = abstandskarte();
+  const { bild: karte, weit } = abstandskarte();
   const stoff = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0, envMapIntensity: 0.25 });
   // Im Schwanseebad ist der Boden offen: Dort steht das gekachelte Becken (`beckenBauen`).
   const bad = TEICHE[1]!;
@@ -159,7 +160,7 @@ if (gGlas > .01) { vec3 n = normalize(nw + vec3(rausch(vWelt.xz * 3. + uZeit) - 
     const m = new THREE.Mesh(g, stoff); m.receiveShadow = true; m.matrixAutoUpdate = false; netze.push(m);
   }
   /** Wiese ist, wo weder Straße noch Pflaster, Weg oder Hof liegt; dieselbe Karte wie im Bild. */
-  const wiese = (x: number, z: number) => { if (teichBei(x, z)) return false; const [i, j] = [Math.floor(((x - KARTE.x0) / BREIT) * SX), Math.floor(((z - KARTE.z0) / TIEF) * SZ)]; if (i < 0 || j < 0 || i >= SX || j >= SZ) return false; const q = j * SX + i; return abstaende[0]![q]! > 0.4 && abstaende[1]![q]! > 0.4 && abstaende[2]![q]! > 0.6 && abstaende[3]![q]! > 1.2; };
+  const wiese = (x: number, z: number) => { if (teichBei(x, z)) return false; const [i, j] = [Math.floor(((x - KARTE.x0) / BREIT) * SX), Math.floor(((z - KARTE.z0) / TIEF) * SZ)]; if (i < 0 || j < 0 || i >= SX || j >= SZ) return false; const q = j * SX + i; return weit(q, 0) > 0.4 && weit(q, 1) > 0.4 && weit(q, 2) > 0.6 && weit(q, 3) > 1.2; };
   return { netze, karte, wiese, aufraeumen() { karte.dispose(); } };
 }
 

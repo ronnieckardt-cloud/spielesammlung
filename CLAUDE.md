@@ -5327,6 +5327,18 @@ dreht: Was dabei springt, flackert.
 - **Die Größe der Leinwand nur vor dem Zeichnen setzen** (`effekte.ts`): Danach gesetzt, bleibt sie ein Bild lang leer.
 - Helligkeit vor dem Leuchten deckeln, die Schattenkarte in ganzen Bildpunkten nachführen, das Tiefenbild nur mit `texelFetch` lesen.
 
+### Speicher: „Ein wiederholtes Problem ist aufgetreten“
+
+So meldet Safari, dass iOS die Seite beim Laden mehrfach beendet hat, weil sie zu viel Speicher will. Nach v140 startete LEAP CITY bei Ronni nicht mehr:
+1.272 MB in der Spitze, dazu 880 MB auf der Grafikkarte. Kein Test und kein Browser hier meldet das. Jetzt 807 und 580.
+
+- **Kleinkram gibt es nur rings um den Helden** (`nahesBauen` in `ding3d.ts`), Stück für Stück gebaut und wieder vergessen. Neue Dinge gehören nur dann in `WEIT`, wenn man sie
+  von weitem sehen muss.
+- `Haufen` speichert gleiche Ecken einmal, 20 Byte je Ecke: Farbe als Wurzel in einem Byte, im vierten die Marke. Der Werkstoff erkennt es an `USE_COLOR_ALPHA`.
+- Nur **ein** Zwischenbild der Nachbearbeitung hat Kantenglättung und Tiefe, die Leinwand selbst keine.
+- **Netz darunter:** Bricht ein Start ab, lädt der nächste sparsamer (`leapCityStartBeginnt` in `speicher.ts`).
+- Wer viel dazubaut, misst nach: höchster Speicher des Renderer-Prozesses beim Laden mit 1194 × 834, doppelte Dichte, Stufe 3. Unter 900 MB bleiben.
+
 ### Trial-Rad (dieselbe Stadt, zweite Geschichte)
 
 Sieben Kapitel mit Tilda, acht Trial-Sektionen, vier Dachlinien mit Bauaufzug, fünf Rennen, sechs Shows, 30 Ventilkappen, sechs Räder, Lacke und

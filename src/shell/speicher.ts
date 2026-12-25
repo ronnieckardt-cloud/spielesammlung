@@ -319,6 +319,25 @@ export function leapCitySchreiben(stand: unknown): void {
 }
 
 /** Wem der Spielstand auf diesem Gerät gehört. Meldet sich jemand anderes an, werden die beiden nicht vermischt. */
+/**
+ * Bricht iOS die Seite beim Laden ab (zu wenig Speicher), merkt das niemand außer dem nächsten Start: `offen` steht dann noch.
+ * Jeder gescheiterte Start macht den nächsten eine Stufe sparsamer, acht gute Starts nehmen eine Stufe zurück.
+ */
+type Startversuch = { offen: boolean; spar: number; gut: number };
+const startversuch = (): Startversuch => { const q = lesen<Partial<Startversuch> | null>(`${LEAPCITY}-start`, null) ?? {}; return { offen: q.offen === true, spar: Math.max(0, Math.min(2, Number(q.spar) || 0)), gut: Number(q.gut) || 0 }; };
+export function leapCityStartBeginnt(): number {
+  const q = startversuch();
+  const spar = q.offen ? Math.min(2, q.spar + 1) : q.spar;
+  schreiben(`${LEAPCITY}-start`, { offen: true, spar, gut: q.offen ? 0 : q.gut });
+  return spar;
+}
+/** Es läuft (`gut`), oder jemand ist von selbst gegangen. Beides ist kein Absturz. */
+export function leapCityStartVorbei(gut: boolean): void {
+  const q = startversuch();
+  if (!q.offen) return;
+  const zahl = gut ? q.gut + 1 : q.gut;
+  schreiben(`${LEAPCITY}-start`, { offen: false, spar: zahl >= 8 ? Math.max(0, q.spar - 1) : q.spar, gut: zahl >= 8 ? 0 : zahl });
+}
 export const leapCityBesitzer = (): string | null => { const q = lesen<unknown>(`${LEAPCITY}-besitzer`, null); return typeof q === 'string' ? q : null; };
 export const leapCityBesitzerSetzen = (id: string): void => schreiben(`${LEAPCITY}-besitzer`, id);
 
