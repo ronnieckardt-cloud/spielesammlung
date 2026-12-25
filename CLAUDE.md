@@ -5350,6 +5350,19 @@ dreht: Was dabei springt, flackert.
 - **Die Größe der Leinwand nur vor dem Zeichnen setzen** (`effekte.ts`): Danach gesetzt, bleibt sie ein Bild lang leer.
 - Helligkeit vor dem Leuchten deckeln, die Schattenkarte in ganzen Bildpunkten nachführen, das Tiefenbild nur mit `texelFetch` lesen.
 
+### Damit nichts ruckelt
+
+Ronni: „Ich habe den Eindruck, dass es manchmal ruckelt.“ Einzelne Bilder dauerten beim Laufen bis zu 100 ms. *Merksatz:* Nach dem Durchschnitt sieht so etwas
+gut aus, man muss die **längsten** Bilder messen.
+
+- **Nichts Großes in einem einzigen Bild.** Kleinkram (`nahesBauen`, 1,6 ms je Bild, auch mitten in einem Ding unterbrechbar), Gras (`saeen`, Ring für Ring) und der gebackene
+  Stadtschatten (acht Kacheln in eine zweite Karte, dann Tausch) entstehen über mehrere Bilder. Im langsamen Browser hier braucht ein neuer Schatten deshalb zehn Sekunden.
+- **Alles, was es gibt, wird hinter dem Ladebalken einmal gezeichnet** (`aufwaermen`): Sonst übersetzt das Gerät Oberflächen beim ersten Sprung, Regen oder Aufsteigen. Wer umzieht, legt den alten Flo
+  erst nach dem nächsten Bild ab, sonst sind dessen Übersetzungen weg.
+- Ein Werkstoff für verschieden gebaute Netze (Knochen, Schwarm, eigene Farbe) kostet sechzig Suchen je Bild: `bauartenTrennen`.
+- Der nächste Himmel wird im Menü, im Gespräch oder im Haus gerechnet.
+- `laufen/takthalter.ts` (rein, getestet, nur mit `fluessig`) nimmt ab 15 Prozent verpassten Bildern Schärfe weg, lange bevor Schatten fallen. Bringt es nichts, wird wieder scharf gestellt.
+
 ### Speicher: „Ein wiederholtes Problem ist aufgetreten“
 
 So meldet Safari, dass iOS die Seite beim Laden mehrfach beendet hat, weil sie zu viel Speicher will. Nach v140 startete LEAP CITY bei Ronni nicht mehr:

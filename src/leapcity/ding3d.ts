@@ -75,18 +75,22 @@ export class Haufen {
   private p = new Float32Array(3000); private n = new Int8Array(4000); private c = new Uint8Array(4000); private l = 0;
   private ix = new Uint32Array(3000); private li = 0;
   private v = new THREE.Vector3(); private nm = new THREE.Matrix3();
+  /** Wer vorher weiß, wie viel hineinkommt, spart das Umkopieren beim Wachsen und am Ende. */
+  constructor(private genau?: { ecken: number; index: number }) { if (genau) { this.p = new Float32Array(genau.ecken * 3); this.n = new Int8Array(genau.ecken * 4); this.c = new Uint8Array(genau.ecken * 4); this.ix = (genau.ecken > 65535 ? new Uint32Array(genau.index) : new Uint16Array(genau.index)) as typeof this.ix; } }
   private platz(mehr: number, ixMehr: number) {
     const [e, i] = [this.l + mehr, this.li + ixMehr];
     if (e * 4 > this.c.length) { const k = Math.max(e, Math.ceil(this.c.length * 0.4)); const p = new Float32Array(k * 3); p.set(this.p); this.p = p; const n = new Int8Array(k * 4); n.set(this.n); this.n = n; const c = new Uint8Array(k * 4); c.set(this.c); this.c = c; }
     if (i > this.ix.length) { const x = new Uint32Array(Math.max(i, Math.ceil(this.ix.length * 1.6))); x.set(this.ix); this.ix = x; }
   }
-  stempeln(vorlage: THREE.BufferGeometry, m: THREE.Matrix4, farbe?: THREE.Color) {
+  /** `von` und `hoechstens` stempeln nur einen Teil der Ecken: Ein einzelnes großes Ding dauert sonst länger als ein ganzes Bild. Liefert, wie weit es kam. */
+  stempeln(vorlage: THREE.BufferGeometry, m: THREE.Matrix4, farbe?: THREE.Color, von = 0, hoechstens = Infinity): number {
     const { p: a, n: b, c, g, i: ix } = giessen(vorlage);
     this.nm.getNormalMatrix(m);
-    this.platz(g.length, ix.length);
+    if (!von) this.platz(g.length, ix.length);
+    const bis = Math.min(g.length, von + hoechstens);
     // Die Wurzel gibt dunklen Tönen mehr Stufen, der Werkstoff quadriert wieder: So reicht ein Byte je Farbe. Im vierten steckt die Marke.
     const voll = (w: number) => Math.round(Math.sqrt(Math.max(0, Math.min(1, w))) * 255);
-    for (let e = 0; e < g.length; e++) {
+    for (let e = von; e < bis; e++) {
       const [i, o, q] = [e * 3, (this.l + e) * 3, (this.l + e) * 4];
       const v = this.v.set(a[i]!, a[i + 1]!, a[i + 2]!).applyMatrix4(m); this.p[o] = v.x; this.p[o + 1] = v.y; this.p[o + 2] = v.z;
       v.set(b[i]!, b[i + 1]!, b[i + 2]!).applyMatrix3(this.nm).normalize(); this.n[q] = Math.round(v.x * 127); this.n[q + 1] = Math.round(v.y * 127); this.n[q + 2] = Math.round(v.z * 127);
@@ -95,13 +99,19 @@ export class Haufen {
       const f = farbe && mk >= 20 ? farbe : null;
       this.c[q] = voll(c[i]! * (f ? f.r : 1)); this.c[q + 1] = voll(c[i + 1]! * (f ? f.g : 1)); this.c[q + 2] = voll(c[i + 2]! * (f ? f.b : 1)); this.c[q + 3] = mk >= 20 ? mk - 20 : mk;
     }
+    if (bis < g.length) return bis;
     for (let i = 0; i < ix.length; i++) this.ix[this.li + i] = ix[i]! + this.l;
     this.l += g.length; this.li += ix.length;
+    return bis;
   }
   get leer() { return this.l === 0; }
   fertig() {
     const g = new THREE.BufferGeometry();
     const k = this.l;
+    if (this.genau && k === this.genau.ecken) {
+      g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.n, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(this.c, 4, true)); g.setIndex(new THREE.BufferAttribute(this.ix, 1));
+      return g;
+    }
     g.setAttribute('position', new THREE.BufferAttribute(this.p.slice(0, k * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(this.n.slice(0, k * 4), 4, true));
     g.setAttribute('color', new THREE.BufferAttribute(this.c.slice(0, k * 4), 4, true));
@@ -247,9 +257,26 @@ const lageVon = (d: { x: number; z: number; c: number; s: number }, y: number) =
  * Jedes Stück wird gestempelt, wenn man in seine Nähe kommt, und wieder vergessen, wenn man weit weg ist.
  */
 export type Nahes = { stellen(x: number, z: number): void; netze(): number };
+/** Eine Kugel um alle Ecken, in einem einzigen Durchgang. */
+function kugelUm(p: Float32Array): THREE.Sphere {
+  let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i += 3) { const [x, y, z] = [p[i]!, p[i + 1]!, p[i + 2]!]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  return new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2);
+}
 function nahesBauen(stoff: THREE.Material, wurzel: THREE.Object3D, stuecke: Map<string, Ding[]>, S: number): Nahes {
   const [SEHEN, BAUEN, WEG] = [150, 178, 235];
+  /** So lange darf das Bauen je Bild dauern, in Millisekunden. Ein ganzes Stück auf einmal waren bis zu hundert: Daran ruckelte das Laufen. */
+  const JE_BILD = 1.6;
   const alle = [...stuecke].map(([k, dinge]) => { const [i, j] = k.split(',').map(Number) as [number, number]; return { x0: i * S, z0: j * S, dinge, netz: null as THREE.Mesh | null, d: 0 }; });
+  // Alle Vorlagen entstehen hinter dem Ladebalken. Ein einziges Auto kostet sonst mitten im Lauf ein paar Bilder.
+  for (const q of alle) for (const d of q.dinge) vorlageFuer(d);
+  type Stueck = (typeof alle)[number];
+  let bau: { q: Stueck; h: Haufen; i: number; ecke: number } | null = null;
+  const beginnen = (q: Stueck) => {
+    let [ecken, index] = [0, 0];
+    for (const d of q.dinge) { const v = vorlageFuer(d); if (v) { const g = giessen(v.g); ecken += g.g.length; index += g.i.length; } }
+    return { q, h: new Haufen({ ecken, index }), i: 0, ecke: 0 };
+  };
   let [vx, vz] = [1e9, 1e9];
   return {
     netze: () => alle.filter((q) => q.netz).length,
@@ -257,21 +284,30 @@ function nahesBauen(stoff: THREE.Material, wurzel: THREE.Object3D, stuecke: Map<
       // Nach einem Sprung quer durch die Stadt darf das Bauen einmal stocken, beim Laufen nie.
       const gesprungen = Math.hypot(x - vx, z - vz) > 60;
       [vx, vz] = [x, z];
-      const offen: typeof alle = [];
       for (const q of alle) {
         q.d = Math.hypot(Math.max(q.x0 - x, 0, x - q.x0 - S), Math.max(q.z0 - z, 0, z - q.z0 - S));
-        if (q.netz) { q.netz.visible = q.d < SEHEN; if (q.d > WEG) { wurzel.remove(q.netz); q.netz.geometry.dispose(); q.netz = null; } } else if (q.d < BAUEN) offen.push(q);
+        if (q.netz) { q.netz.visible = q.d < SEHEN; if (q.d > WEG) { wurzel.remove(q.netz); q.netz.geometry.dispose(); q.netz = null; } }
       }
-      if (!offen.length) return;
-      offen.sort((a, b) => a.d - b.d);
-      const bis = performance.now() + (gesprungen ? 400 : 3);
-      for (const q of offen) {
-        const h = new Haufen();
-        for (const d of q.dinge) { const v = vorlageFuer(d); if (v) h.stempeln(v.g, lageVon(d, d.y0), v.farbe); }
-        const n = new THREE.Mesh(h.fertig(), stoff); n.castShadow = n.receiveShadow = true; n.matrixAutoUpdate = false; n.visible = q.d < SEHEN;
-        q.netz = n; wurzel.add(n);
-        if (performance.now() > bis) break;
-      }
+      const bis = performance.now() + (gesprungen ? 400 : JE_BILD);
+      if (bau && (gesprungen || bau.q.d > WEG)) bau = null;
+      do {
+        if (!bau) {
+          let naechstes: Stueck | null = null;
+          for (const q of alle) if (!q.netz && q.d < BAUEN && (!naechstes || q.d < naechstes.d)) naechstes = q;
+          if (!naechstes) return;
+          bau = beginnen(naechstes);
+        }
+        const { q, h } = bau;
+        while (bau.i < q.dinge.length && performance.now() < bis) {
+          const d = q.dinge[bau.i]!; const v = vorlageFuer(d);
+          if (v) { const n = giessen(v.g).g.length; bau.ecke = h.stempeln(v.g, lageVon(d, d.y0), v.farbe, bau.ecke, 1500); if (bau.ecke < n) continue; }
+          bau.i += 1; bau.ecke = 0;
+        }
+        if (bau.i < q.dinge.length) return;
+        const g = h.fertig(); g.boundingSphere = kugelUm(g.attributes['position']!.array as Float32Array);
+        const n = new THREE.Mesh(g, stoff); n.castShadow = n.receiveShadow = true; n.matrixAutoUpdate = false; n.visible = q.d < SEHEN;
+        q.netz = n; wurzel.add(n); bau = null;
+      } while (performance.now() < bis);
     },
   };
 }
@@ -318,9 +354,9 @@ export function dingeBauen(stoff: THREE.Material, wurzel: THREE.Object3D) {
   zierat((x, zz) => h(fern, x, zz));
   radZierat(M, (x, zz, f, m) => h(fern, x, zz).stempeln(f.fertig(), m));
   const netze = (m: Map<string, Haufen>) => [...m.values()].map((q) => { const n = new THREE.Mesh(q.fertig(), stoff); n.castShadow = n.receiveShadow = true; n.matrixAutoUpdate = false; return n; });
-  const erg = { fern: netze(fern), nah: nahesBauen(stoff, wurzel, nah, S) };
+  const f = netze(fern);
   VOR.clear();
-  return erg;
+  return { fern: f, nah: nahesBauen(stoff, wurzel, nah, S) };
 }
 /** Goldene Zeichen auf den Zunftschildern: Brezel, Schlüssel, Kanne, Schere, Stern, Ginkgo. */
 function zeichen(f: Form, art: number, x: number, y: number, zz: number) {

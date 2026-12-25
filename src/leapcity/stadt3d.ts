@@ -138,22 +138,31 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
   gras.frustumCulled = false; gras.receiveShadow = true; gras.count = 0; wurzel.add(gras);
   let [gx, gz] = [1e9, 1e9];
   const zufall = (i: number, j: number, k: number) => { const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
+  // Gesät wird Ring für Ring über mehrere Bilder in ein zweites Feld. Auf einen Schlag kostete es alle anderthalb Meter acht Millisekunden.
+  const [W, R] = [0.42, 14.5];
+  const saat = { i0: 0, j0: 0, r: -1, n: 0, feld: new Float32Array(G * 16) };
+  function zelle(a: number, b: number) {
+    if (saat.n >= G) return;
+    const [px, pz] = [(a + zufall(a, b, 1)) * W, (b + zufall(a, b, 2)) * W];
+    if (!boden.wiese(px, pz)) return;
+    const y = grund(px, pz);
+    if (y < -4.3 || nahe(px, pz, 0.1).length) return;
+    const s = 0.55 + zufall(a, b, 3) * 0.75;
+    const w = zufall(a, b, 4) * 6.28;
+    const [c, si, q, f] = [Math.cos(w) * s * 1.15, Math.sin(w) * s * 1.15, saat.n++ * 16, saat.feld];
+    f[q] = c; f[q + 2] = -si; f[q + 5] = s; f[q + 8] = si; f[q + 10] = c; f[q + 12] = px; f[q + 13] = y - 0.02; f[q + 14] = pz; f[q + 15] = 1;
+  }
   function saeen(x: number, z: number) {
-    gx = x; gz = z;
-    let n = 0;
-    const [W, R] = [0.42, 14.5];
-    const [i0, j0] = [Math.floor(x / W), Math.floor(z / W)];
-    for (let r = 0; r <= R / W && n < G; r++) for (let i = -r; i <= r && n < G; i++) for (const j of Math.abs(i) === r ? Array.from({ length: r * 2 + 1 }, (_, q) => q - r) : [-r, r]) {
-      if (n >= G) break;
-      const [a, b] = [i0 + i, j0 + j];
-      const [px, pz] = [(a + zufall(a, b, 1)) * W, (b + zufall(a, b, 2)) * W];
-      if (!boden.wiese(px, pz)) continue;
-      const y = grund(px, pz);
-      if (y < -4.3 || nahe(px, pz, 0.1).length) continue;
-      const s = 0.55 + zufall(a, b, 3) * 0.75;
-      o.position.set(px, y - 0.02, pz); o.rotation.set(0, zufall(a, b, 4) * 6.28, 0); o.scale.set(s * 1.15, s, s * 1.15); o.updateMatrix(); gras.setMatrixAt(n, o.matrix); n++;
-    }
-    gras.count = n; gras.instanceMatrix.needsUpdate = true;
+    const weg = Math.hypot(x - gx, z - gz);
+    if (saat.r < 0 || weg > 6) { if (weg <= 1.5) return; gx = x; gz = z; saat.i0 = Math.floor(x / W); saat.j0 = Math.floor(z / W); saat.r = saat.n = 0; }
+    const bis = performance.now() + (weg > 6 ? 30 : 0.8);
+    const { i0, j0 } = saat;
+    do {
+      const r = saat.r++;
+      if (r === 0) zelle(i0, j0);
+      else { for (let i = -r; i <= r; i++) { zelle(i0 + i, j0 - r); zelle(i0 + i, j0 + r); } for (let j = 1 - r; j < r; j++) { zelle(i0 - r, j0 + j); zelle(i0 + r, j0 + j); } }
+      if (saat.r > R / W || saat.n >= G) { gras.instanceMatrix.array.set(saat.feld); gras.count = saat.n; gras.instanceMatrix.needsUpdate = true; saat.r = -1; return; }
+    } while (performance.now() < bis);
   }
 
   // --- Laternenschein bei Nacht ---
@@ -177,7 +186,7 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
       for (const q of kronen) { const n = Math.max(Math.abs(q.x - k.x), Math.abs(q.z - k.z)) < weit && zumRand(q.x, q.z) > -20; if (q.nah.visible !== n) { q.nah.visible = n; q.fern.visible = !n; } }
       dinge.nah.stellen(k.x, k.z);
       gras.visible = stufe >= 1 && !winter;
-      if (gras.visible && Math.hypot(h.x - gx, h.z - gz) > 1.5) saeen(h.x, h.z);
+      if (gras.visible) saeen(h.x, h.z);
       schein.visible = u.uNacht.value > 0.02;
     },
     aufraeumen() { licht.dispose(); schilder.dispose(); boden.aufraeumen(); laub.map?.dispose(); nadeln.map?.dispose(); kahl.map?.dispose(); },
