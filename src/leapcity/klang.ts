@@ -4,7 +4,7 @@ import { noten, STUECKE, type Instrument, type Note, type Stueck } from './musik
  * Klang von LEAP CITY: alles gerechnet, keine Tondatei. `musik.ts` schreibt die Noten, hier werden sie gespielt — Trommeln aus
  * vorberechneten Proben, Tasten und Bass aus Schwingungen, darüber das Knistern einer Schallplatte.
  */
-type Laut = 'gitarre' | 'hau' | 'bong' | 'klirr' | 'wuff' | 'luft' | 'los' | 'laden' | 'feder' | 'gleiten' | 'stange' | 'schwung' | 'laub' | 'taler' | 'kauf' | 'essen' | 'huf' | 'rollen' | 'seite' | 'scratch' | 'turmuhr' | 'seil' | 'perfekt' | 'sprung' | 'landung' | 'stuetz' | 'griff' | 'sauber' | 'hart' | 'aua' | 'ansage' | 'kern' | 'ring' | 'geschafft' | 'schade' | 'knopf' | 'platsch' | 'wand' | 'huepf' | 'punkt' | 'fuss' | 'abgang' | 'stoss' | 'kissen' | 'pfiff' | 'aufzug';
+type Laut = 'funk' | 'umfall' | 'gitarre' | 'hau' | 'bong' | 'klirr' | 'wuff' | 'luft' | 'los' | 'laden' | 'feder' | 'gleiten' | 'stange' | 'schwung' | 'laub' | 'taler' | 'kauf' | 'essen' | 'huf' | 'rollen' | 'seite' | 'scratch' | 'turmuhr' | 'seil' | 'perfekt' | 'sprung' | 'landung' | 'stuetz' | 'griff' | 'sauber' | 'hart' | 'aua' | 'ansage' | 'kern' | 'ring' | 'geschafft' | 'schade' | 'knopf' | 'platsch' | 'wand' | 'huepf' | 'punkt' | 'fuss' | 'abgang' | 'stoss' | 'kissen' | 'pfiff' | 'aufzug';
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
 export function klangBauen() {
@@ -102,7 +102,12 @@ export function klangBauen() {
   const L: Record<Laut, (t: number, k: number) => void> = {
     luft: (t) => { zisch(effekte, t, 0.2, 0.2, 600, 2600, 1); ton(effekte, 420, t, 0.16, 0.08, 'triangle', 880); },
     // Treffer im Zeichentrick: ein Plopp, kein Knochen. Die Pfanne macht BONG.
-    hau: (t, k) => { ton(effekte, 260 + k * 40, t, 0.12, 0.3, 'triangle', 90); zisch(effekte, t, 0.07, 0.3, 1800, 500, 1.2); ton(effekte, 520 + k * 90, t + 0.02, 0.09, 0.08, 'sine', 900 + k * 120); },
+    // Ein dumpfer Bums, darüber das Klatschen auf der Jacke. Mit der Folge wird er etwas heller.
+    hau: (t, k) => { ton(effekte, 190 + k * 9, t, 0.13, 0.55, 'sine', 62, 0.002); ton(effekte, 420 + k * 22, t, 0.05, 0.16, 'triangle', 150, 0.002); zisch(effekte, t, 0.05, 0.5, 2600, 700, 0.8); zisch(effekte, t + 0.012, 0.09, 0.22, 900, 260, 0.7); },
+    /** Jemand fällt um: erst die Knie, dann der Rest. */
+    umfall: (t) => { ton(effekte, 130, t, 0.09, 0.26, 'sine', 70, 0.003); ton(effekte, 150, t + 0.13, 0.2, 0.5, 'sine', 48, 0.003); zisch(effekte, t + 0.13, 0.18, 0.3, 700, 180, 0.6); },
+    /** Funkgerät: Rauschen geht auf, zwei Pieptöne, Rauschen geht zu. */
+    funk: (t, k) => { zisch(effekte, t, k ? 0.08 : 0.16, 0.16, 3200, 1500, 1.4); if (!k) { ton(effekte, 1180, t + 0.15, 0.09, 0.09, 'square'); ton(effekte, 1560, t + 0.27, 0.14, 0.09, 'square'); zisch(effekte, t + 0.44, 0.1, 0.12, 2600, 1200, 1.4); } },
     bong: (t, k) => { for (const [h, l, d] of [[1, 0.2, 0.9], [2.4, 0.1, 0.6], [3.9, 0.06, 0.4]] as const) ton(effekte, (410 + k * 25) * h, t, d, l, 'sine'); zisch(effekte, t, 0.05, 0.25, 2400, 900, 2); },
     klirr: (t) => { zisch(effekte, t, 0.16, 0.2, 5200, 3600, 2); for (let i = 0; i < 6; i++) ton(effekte, 2600 + ((i * 743) % 1900), t + i * 0.026, 0.12, 0.035, 'sine'); },
     wuff: (t) => { for (const q of [0, 0.2]) { ton(effekte, 300, t + q, 0.13, 0.22, 'sawtooth', 130); zisch(effekte, t + q, 0.1, 0.16, 900, 400, 1.4); } },

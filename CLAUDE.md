@@ -5122,7 +5122,7 @@ Weimar-West, im Süden Villen, Schloss Belvedere und Orangerie (+27 m).
 
 ### Raufereien und Fälle
 
-Gerauft wird **nur** in den Fällen der Kommissare Brandt und Wieland (`faelle.ts`) und im Kampfmodus, nie im freien Spiel und nie in der Geschichte. Ronni wünschte sich
+Gerauft wird **nur** in den Fällen der Kommissare Brandt und Wieland (`faelle.ts`), in Tims Einsätzen und im Kampfmodus, nie im freien Spiel und nie in der Geschichte. Ronni wünschte sich
 die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trockenem Humor, keine Namen und Gesichter aus dem Fernsehen.
 
 - `gauner.ts` (rein, mit Testspieler): Jeder Angriff kündigt sich an, höchstens zwei holen zugleich aus. **SCHLAG** ist der ÜBER-Knopf, sobald jemand in
@@ -5138,11 +5138,27 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 - Leute, die Schwarz tragen, heißen im Text „Kapuze“, nie „Schwarze“.
 - Vier ältere Fälle: Kunstraub, Junokopf, Bolzplatz (Weimar-West, `BOLZPLATZ`), Dreieinhalb Dosen (Punkband, `BUEHNE`). Die Bühne schaut nach Norden, damit der Turm der
   Gedenkstätte nie hinter ihr steht. Sprecher aus einer Bande gehören in `Bande` (`auftrag.ts`).
-- Wer genug hat, sitzt mit Sternen über dem Kopf. Hunde werden verscheucht. Verlieren kostet nichts, Flo steht wieder am Eingang.
+- **Keine Sterne, kein Konfetti** (Ronni). Wer genug hat, fällt um und liegt da, auch wenn der Auftrag vorbei ist, und ist nach zweieinhalb Minuten weg
+  (`liegenTakt`, höchstens 14). Hunde werden verscheucht. Verlieren kostet nichts, Flo steht wieder am Eingang.
+- **Schläge und Stürze sind Aufnahmen** (`raufposen.ts`, rein: ein echter Boxer, ein Tritt, Aufstehen rückwärts gelesen als Sturz). Der Schlag trifft erst, wenn die Faust da ist
+  (`TRIFFT_NACH`), dann steht das Bild kurz fast still (`stopp`). Der Stand in der Deckung ist gerechnet, in der Aufnahme hüpft er.
+- **Die anderen schlagen ernsthaft zurück**, ab vier Leuten holen drei zugleich aus (`holtAus`), dafür hat Flo acht Herzen. Der Schutz während des eigenen Schlags (0,08 s) und nach dem
+  Ausweichen (0,8 s) entscheidet fast allein über die Schwierigkeit: kleine Schritte, `kampfmodus.test.ts` misst nach.
 - Waffen (`WAFFEN`, Tafel „Rucksack“ in der Pause): Pfanne, Holzschwert, Theaterdegen, Stab. Alles Zeichentrick, nichts mit Klinge oder Schuss.
 - Plätze für Raufereien brauchen 9 m freie Fläche **ohne Bäume**: Eine Tanne verdeckt sonst alles. `faelle.test.ts` spielt jeden Fall durch.
 - Neue Gegner in `GANOVEN` (`typen.ts`); Hosen brauchen auch von weitem ein feines Netz, sonst wachsen die Beine zu Röcken zusammen.
 - Bilder prüfen: `__leapStart = { spiel: true, lauf: 'f-kunstraub', stufe: 3 }`.
+
+### Tim am Funk (`einsaetze.ts`, `Funk.tsx`)
+
+Ronni: „Man braucht irgendeinen Sinn dafür, warum man die zerschlägt.“ Tim sitzt mit dem Fernglas im Langen Jakob und meldet sich **mitten im Spiel** im Ohr, ohne es anzuhalten: Raub,
+Kunstraub, die Geige für eine Million. Hinter allem steckt der Sammler, acht Einsätze, der letzte ist sein großer Coup.
+
+- Der erste Funkspruch kommt nach 15 Minuten Spielzeit (`spielzeit`, `funk` im Stand), dann alle sieben Minuten. „Später“ heißt drei Minuten.
+- Ein Kapitel, in dem gerade nichts läuft, wartet (`stoertNicht`, `geparkt`) und geht danach an derselben Stelle weiter.
+- Beeilen lohnt sich (`eile`), zu spät kommen kostet nichts. Die Bande steht schon da, bevor es losgeht (`wartend`).
+- Jeder Einsatz und jeder Kampf braucht einen **guten Grund** und sagt am Ende, was gerettet ist. „Die haben jemanden geschubst“ ist keiner.
+- Kennungen `n-…`; `e-` gehört den kleinen Ereignissen.
 
 ### Missionsliste, Kampfmodus, „Gleich hin“
 
@@ -5150,8 +5166,8 @@ Ronni und Flo hatten **keinen einzigen Fall gefunden**: Sie standen nur als klei
 einer großen Stadt suchen muss, gibt es für ein Kind nicht. Neue Missionen gehören in `Missionen.tsx`, nicht nur auf die Karte.
 
 - Die Liste (Hauptmenü, Faust oben im Spiel, Pause, Stadtplan) stellt Flo sofort davor und beginnt. Aus dem Hauptmenü geht das auch ganz ohne Spielstand.
-- **Kampfmodus** (`kampfmodus.ts`, rein): zehn Kämpfe und „Immer weiter“. Sterne nach übrigen Herzen (`kaempfe`, `truppen` im Stand). `heim` schickt die Besiegten
-  weg, sonst füllt sich der Platz. Der Testspieler schafft jeden Kampf; wer nie ausweicht, scheitert an den schweren.
+- **Kampfmodus** (`kampfmodus.ts`, rein): zehn Kämpfe und „Immer weiter“. Sterne nach übrigen Herzen (`kaempfe`, `truppen` im Stand).
+  Der Testspieler schafft jeden Kampf; wer nie ausweicht, scheitert an den schweren.
 - **Kräfte** (`KRAEFTE` in `gauner.ts`, im Rucksack zu kaufen, eine ist dabei): Treffer laden sie, Ausweichen lädt schneller. Gemessen in „Immer weiter“: Jede gekaufte bringt
   einen, der ausweicht, weiter, aber wer nur draufhaut, kommt mit keiner auch nur halb so weit wie ein Ausweichender ohne Kraft (Test). Ein Goldherz mit zwei Herzen war unschlagbar.
 - „Immer weiter“ wird mit jeder Truppe schneller (`eile`). Weggelaufen ist nur, wer auch keinen Gegner mehr um sich hat; vorher brach ein Kampf ab, der über den Platz gewandert war.
@@ -5189,8 +5205,8 @@ Rathaus mit Uhrturm, Atrium, Goethes Gartenhaus, Schillers Wohnhaus**. Je Haus e
 
 ### Der Vorspann
 
-Läuft beim Laden als fertiges Video (`Film.tsx`, `public/film/`), weil das Gerät nebenher die Stadt baut. Wer schon gespielt hat, steigt bei der Stadt ein und
-wird abgeblendet, sobald sie fertig ist. Klappt das Abspielen nicht, steht das alte Ladebild da. Der Service Worker legt ihn nicht in den Vorrat.
+Läuft **nur beim allerersten Mal** (`film` im Stand) als fertiges Video (`Film.tsx`, `public/film/`), weil das Gerät nebenher die Stadt baut. Danach
+steht dort das Ladebild, den Film gibt es unter Optionen. Klappt das Abspielen nicht, steht das alte Ladebild da. Der Service Worker legt ihn nicht in den Vorrat.
 
 - `film/schnitt.ts` ist der Plan: Geschnitten wird auf den Schlag der Musik, die Untertitel stehen im HTML, nicht im Bild.
 - Neu drehen (`werkzeuge/film/`): `stadt.mjs` und `zimmer.mjs` je Format, `ton.mjs`, dann `schneiden.mjs`. Je Format rund 20 Minuten.

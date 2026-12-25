@@ -20,8 +20,10 @@ import { Film } from './Film';
 import { FAUST, KRAFT_FORM, Waffen } from './Waffen';
 import { Missionen, type Liste } from './Missionen';
 import { abkuerzung, davor } from './abkuerzung';
+import { EINSAETZE, FUNK_WARTET, NAECHSTER_FUNK, PUENKTLICH_TALER, SPAETER, einsatzVon, einsatzauftrag, funkspruch, naechsterEinsatz, stoertNicht, type Einsatz } from './einsaetze';
+import { Funkbild } from './Funk';
 import { kampfauftrag, kampfSterne, kampfStart, kampfVon, naechsterKampf } from './kampfmodus';
-import { ANFUEHRER, KRAEFTE, REICH_KNOPF, WAFFEN, WERTE, kampfTakt, lohn, offen, zielFuer, type Ereignis as Raufmeldung } from './gauner';
+import { ANFUEHRER, KRAEFTE, REICH_KNOPF, WAFFEN, WERTE, kampfTakt, lohn, offen, zielFuer, liegenTakt, type Ereignis as Raufmeldung, type Liegender } from './gauner';
 import { Kleiderschrank } from './Kleiderschrank';
 import type { Garderobe, Outfit, Stueck } from './kleider';
 import { outfitAus } from './kleider';
@@ -59,7 +61,7 @@ const MEDAILLE = ['', 'Bronze', 'Silber', 'Gold'];
 const weit = (a: Ort, b: Ort) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const punkteText = (n: number) => n.toLocaleString('de-DE');
 const flach = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-const wer = (q: Zeile['wer']): { farbe: string; rolle: string } => (q === 'Juno' ? { farbe: '#6fe8ff', rolle: 'am Funk' } : q === 'Flo' ? { farbe: '#ffb648', rolle: 'das bist du' } : ausDerBande(q) ? { farbe: '#ff9d8a', rolle: 'sitzt auf dem Boden' } : steckbrief(q));
+const wer = (q: Zeile['wer']): { farbe: string; rolle: string } => (q === 'Juno' ? { farbe: '#6fe8ff', rolle: 'am Funk' } : q === 'Flo' ? { farbe: '#ffb648', rolle: 'das bist du' } : ausDerBande(q) ? { farbe: '#ff9d8a', rolle: 'liegt am Boden' } : steckbrief(q));
 const BRUNNEN = [{ x: 2, z: -15 }, { x: -20, z: 200 }];
 /** Auf dem Rad bleibt der Helm auf, egal welche Kappe man anprobiert. */
 const ohneKopf = ({ kopf: _k, kopfton: _t, kopf2: _z, ...o }: Outfit) => o;
@@ -117,15 +119,16 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   const rufUhr = useRef(0);
   const [bereit, setBereit] = useState<'laden' | 'da' | 'fehler'>('laden');
   const [gebaut, setGebaut] = useState(0);
-  /** Der Vorspann läuft beim Laden. Wer weniger Bewegung will, sieht ihn nur auf Wunsch (Optionen). */
-  const [film, setFilm] = useState<'laden' | 'wunsch' | null>(() => (einstellungen.reducedMotion || G.__leapStart ? null : 'laden'));
-  const filmRef = useRef(film); filmRef.current = film;
+  /** Der Vorspann läuft beim ersten Laden. Wer weniger Bewegung will, sieht ihn nur auf Wunsch (Optionen). */
   const [spielt, setSpielt] = useState(false);
   const [tafel, setTafel] = useState<Tafel>(null);
   const [liste, setListe] = useState<Liste>('kampf');
   /** Wie der letzte Kampf im Kampfmodus ausging. */
   const [kampfende, setKampfende] = useState<{ id: string; sterne: number; truppen: number; rekord: boolean; taler: number; folge: number } | null>(null);
   const [stand, setStandBild] = useState<Stand>(() => standBereinigen({ ...(leapCityLesen() as object | null), ...G.__leapStart?.stand }));
+  // Den Vorspann sieht man genau einmal. Wer kurz draußen war, will zurück ins Spiel und nicht noch einmal ins Kino.
+  const [film, setFilm] = useState<'laden' | 'wunsch' | null>(() => (einstellungen.reducedMotion || G.__leapStart || stand.film || stand.begonnen ? null : 'laden'));
+  const filmRef = useRef(film); filmRef.current = film;
   const [probe, setProbe] = useState<Garderobe>(stand.an);
   const [radprobe, setRadprobe] = useState<Radprobe>({ rad: stand.rad.modell, lack: stand.rad.lack, helm: stand.rad.helm });
   /** Ein neues Spiel darf auch gleich mit dem Rad beginnen. */
@@ -133,12 +136,14 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   const [ui, setUi] = useState<Ui | null>(null);
   const blende = useRef<HTMLDivElement>(null);
   const [meld, setMeld] = useState<Meld | null>(null);
+  const [funk, setFunk] = useState<{ text: string; frage: boolean } | null>(null);
   const [plausch, setPlausch] = useState<Zeile | null>(null);
   const uiAlt = useRef('');
   const r = useRef({
     held: heldAmStart(), uhr: { rest: 0 }, wagen: verkehrAmStart(), koerper: koerperAmStart(), lauf: null as Lauf | null, zeile: 0, antwort: null as Zeile | null, /** Was gerade gesagt wird und seit wann: So lange bewegt sich der Mund. */ satz: null as Zeile | PersonId | null, satzAb: 0, zeit: 0, tag: 0.05, regen: 0, dunkel: 0, sterne: 0,
     gier: 0, nick: -0.08, schau: 9, kopfNah: false, stick: { id: -1, x0: 0, y0: 0, x: 0, y: 0 }, /** Letzte Stellung des Sticks, und wann er und wann der Sprungknopf losgelassen wurden. */ gezielt: { x: 0, y: 0, wann: -1e9, los: 0 }, blick: { id: -1, x: 0, y: 0 }, knopf: false, knopfId: -1, /** Wann ÜBER und ROLLE zuletzt getippt wurden: Beides darf ein wenig zu früh kommen. */ ueberAb: -9, rolleAb: -9, hartGelandet: 0, hart: 0, salto: 0, rolle: 0, geladen: false,
     tasten: new Set<string>(), pad: PAD_AUS, ereignisNr: Math.floor(stand.ereignisse) + 1, ereignisIn: 45, zufall: null as Auftrag | null, zufallRest: 0, heute: stand.heute, heuteSeit: 0, marke: null as Ort | null, aua: 0, gefunden: new Set([...stand.blaetter, ...stand.seiten, ...stand.rad.kappen, ...stand.schaetze]), sperre: null as string | null, meldNr: 0,
+    /** Wer noch am Boden liegt. Tim am Funk: gespielte Sekunden, der laufende Spruch, was seinetwegen wartet, und ob Flo den Weg übersprungen hat. */ liegen: [] as readonly Liegender[], stopp: 0, spielzeit: stand.spielzeit, ruhe: 0, funkruf: null as { q: Einsatz | null; saetze: readonly string[]; nr: number; uhr: number } | null, geparkt: null as Lauf | null, abgekuerzt: false,
     schlagAb: false, kraftAb: false, getippt: -1e9, /** Wo Flo stand, als die Rauferei begann. */ vorRauf: null as Ort | null, bestFolge: 0, talerWeg: new Set<number>(), talerKette: 0, talerUhr: 0, bissen: null as Bissen | null, hand: 0, gesprochen: {} as Partial<Record<PersonId, number>>, plauschBei: null as PersonId | null, gekauft: {} as Passiert, schwung: 0, lande: null as ReturnType<typeof landeOrt>, landeBei: { x: 0, z: 0 }, kuer: KUER_LEER as Kuer, trickTaste: false, rollTaste: false, geste: null as Geste | null, gesteId: -1, gesteX: 0, gesteY: 0, lupe: 0, bildNr: 0, fehl: 0, glocke: -1, seite: 0, hoch: false, hochId: -1, aufzug: null as { q: Sektion; t: number } | null, zuFuss: false, winter: false,
   }).current;
   const standRef = useRef(stand);
@@ -169,11 +174,11 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     const alt = standRef.current;
     const neu = { ...alt, ...dazu, xp: alt.xp + xp, taler: (dazu.taler ?? alt.taler) + Math.round(taler * SCHWEREN[alt.schwer].taler), zeit: ((r.tag % 1) + 1) % 1, heute: r.heute };
     setStand(neu);
-    if (stufe(neu.xp).stufe > stufe(alt.xp).stufe) window.setTimeout(() => { melden(`Stufe ${stufe(neu.xp).stufe}`, 'Neue Fähigkeit im Pausenmenü', true); ton('geschafft'); }, 1200);
+    if (stufe(neu.xp).stufe > stufe(alt.xp).stufe) window.setTimeout(() => { melden(`Stufe ${stufe(neu.xp).stufe}`, 'Neue Fähigkeit im Pausenmenü', true); ton('geschafft'); }, 3900);
     const radNeu = RAEDER.find((q) => q.fuer && radGehoert(neu, { art: 'rad', id: q.id }) && !radGehoert(alt, { art: 'rad', id: q.id }));
-    if (radNeu) window.setTimeout(() => { melden(`Gewonnen: ${radNeu.name}`, 'Steht in der Rad-Werkstatt', true); ton('kauf'); }, 4300);
+    if (radNeu) window.setTimeout(() => { melden(`Gewonnen: ${radNeu.name}`, 'Steht in der Rad-Werkstatt', true); ton('kauf'); }, 7400);
     const offen = neuGewonnen(alt, neu)[0];
-    if (offen) window.setTimeout(() => { melden(`Gewonnen: ${offen.name}`, 'Anprobieren im Kleiderschrank', true); ton('kauf'); }, 4300);
+    if (offen) window.setTimeout(() => { melden(`Gewonnen: ${offen.name}`, 'Anprobieren im Kleiderschrank', true); ton('kauf'); }, 7400);
   }, [melden, r, setStand, ton]);
 
   const radVerdienen = useCallback((xp: number, dazu: Partial<Radstand>, taler = 0) => verdienen(xp, { rad: { ...standRef.current.rad, ...dazu } }, taler), [verdienen]);
@@ -190,6 +195,9 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   const hinstellen = useCallback((q: Sektion, zahl: number) => { const o = stelle(q, zahl); r.held = heldAmStart({ x: o.x, y: o.y, z: o.z, blick: o.blick, modus: 'boden', dauer: 9, rad: neuesRad(radnummer(standRef.current)) }); r.gier = o.blick; r.nick = -0.24; r.schau = 0; r.knopf = false; r.kuer = KUER_LEER; }, [r]);
   const hinauf = useCallback((q: Sektion) => { r.aufzug = { q, t: 0 }; r.kuer = KUER_LEER; ton('aufzug'); }, [r, ton]);
 
+  /** Tim sagt etwas. Mit Einsatz wartet er auf Antwort, sonst ist es nur eine Bemerkung. */
+  const funkSagen = useCallback((saetze: readonly string[], q: Einsatz | null = null) => { r.funkruf = { q, saetze, nr: 0, uhr: 0 }; setFunk({ text: saetze[0]!, frage: !!q }); }, [r]);
+  const funkSpaeter = useCallback(() => { r.funkruf = null; setFunk(null); const z = Math.floor(r.spielzeit); setStand({ ...standRef.current, spielzeit: z, funk: z + SPAETER }); }, [r, setStand]);
   const beginnen = useCallback((a: Auftrag) => {
     r.lauf = laufAnfang(a); r.kuer = KUER_LEER; r.zeile = 0; r.antwort = null; r.gekauft = {};
     // Drei Kapitel haben ihre eigene Stunde.
@@ -204,7 +212,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     klang.current ??= klangBauen();
     klang.current?.wecken();
     const alt = standRef.current;
-    const s: Stand = neu ? { ...STAND_NEU, spiel: `s${Date.now().toString(36)}`, ersetzt: alt.begonnen ? [...alt.ersetzt, alt.spiel].slice(-40) : [], begonnen: true, schwer: schwer ?? 1, musik: alt.musik, effekte: alt.effekte, blick: alt.blick } : alt;
+    const s: Stand = neu ? { ...STAND_NEU, film: true, spiel: `s${Date.now().toString(36)}`, ersetzt: alt.begonnen ? [...alt.ersetzt, alt.spiel].slice(-40) : [], begonnen: true, schwer: schwer ?? 1, musik: alt.musik, effekte: alt.effekte, blick: alt.blick } : alt;
     klang.current?.laut(einstellungen.sound ? s.musik : 0, einstellungen.sound ? s.effekte : 0);
     if (neu) { if (alt.begonnen) halter.current?.vorErsetzen(); setStand(s); r.gefunden = new Set(); }
     const g = kapitel(s, aufRad);
@@ -213,8 +221,9 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     // Weiter geht es ein paar Schritte vor der nächsten Szene, sonst auf dem Markt.
     const start = gleich ? { ...g!.start } : neu ? { x: 9, y: 0, z: 7 } : g ? { x: g.start.x + (g.start.x > 0 ? -12 : 12), y: 0, z: g.start.z + 6 } : { x: 9, y: 0, z: 7 };
     r.held = heldAmStart({ x: start.x, z: start.z, y: bodenHoehe(start.x, start.z, 3), modus: 'boden', blick: neu || gleich ? Math.PI : Math.atan2((g?.start.z ?? 0) - start.z, (g?.start.x ?? -20) - start.x) });
-    Object.assign(r, { gier: r.held.blick, nick: 0.02, lauf: null, zufall: null, tag: neu ? 0.04 : s.zeit, talerWeg: new Set<number>(), bissen: null, ereignisIn: 60, sperre: null, koerper: koerperAmStart() });
+    Object.assign(r, { gier: r.held.blick, nick: 0.02, lauf: null, zufall: null, tag: neu ? 0.04 : s.zeit, talerWeg: new Set<number>(), bissen: null, ereignisIn: 60, sperre: null, liegen: [], funkruf: null, geparkt: null, spielzeit: s.spielzeit, ruhe: 0, koerper: koerperAmStart() });
     umsteigen(aufRad);
+    setFunk(null);
     setPlausch(null);
     setTafel(null);
     setSpielt(true);
@@ -242,7 +251,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       const ro = new ResizeObserver(messen);
       ro.observe(c);
       if (start?.spiel) {
-        const a = [...GESCHICHTE, ...RADGESCHICHTE, ...[...SEKTIONEN, ...LINIEN].map(sektionauftrag), ...RADRENNEN.map(radrennauftrag), ...RADSHOWS.map(showauftrag), ...EXTRAS.map((q) => q.auftrag())].find((q) => q.id === start.lauf) ?? null;
+        const a = [...GESCHICHTE, ...RADGESCHICHTE, ...[...SEKTIONEN, ...LINIEN].map(sektionauftrag), ...RADRENNEN.map(radrennauftrag), ...RADSHOWS.map(showauftrag), ...EXTRAS.map((q) => q.auftrag()), ...EINSAETZE.map((q) => einsatzauftrag(q, null))].find((q) => q.id === start.lauf) ?? null;
         const mitRad = start.rad ?? (!!a && /^[klmtv]/.test(a.id));
         r.held = heldAmStart({ y: 0, modus: 'boden', ...(a ? { ...a.start } : { x: 0, z: 0 }), ...start.held });
         if (mitRad) umsteigen(true);
@@ -325,6 +334,8 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       let dt = haken?.halt !== undefined && r.zeit > haken.halt ? 0 : dtRoh;
       const echt = dt;
       // Ein großer Trick mit viel Luft darunter läuft kurz langsamer: Man sieht ihn, und man kann zielen.
+      // Trifft ein Schlag, steht das Bild einen Wimpernschlag lang fast still. Daran spürt man die Wucht.
+      if (r.stopp > 0) { r.stopp -= echt; dt *= 0.12; }
       if (r.lupe > 0) { dt *= 1 - 0.42 * Math.min(1, r.lupe / 0.22); r.lupe -= echt; }
       r.zeit += tafelRef.current && !umkleide ? 0 : dt;
       if (haken?.tag === undefined && spieltRef.current && !tafelRef.current) { r.tag += dt / TAG_LANG; const g = Math.floor(r.tag * 4); if (r.glocke >= 0 && g > r.glocke) ton('turmuhr', 1 + (g % 4)); r.glocke = g; }
@@ -354,7 +365,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       const spricht = !satz ? null : typeof satz === 'string' ? (r.zeit - r.satzAb < 3.5 ? satz : null) : r.zeit - r.satzAb < 0.6 + satz.text.length * 0.055 ? satz.wer : null;
       const b: Bild = {
         spricht,
-        held, zusatz: { hart: r.hart, traegt: l?.traegt != null, aua: r.aua, salto: r.salto, rolle: r.rolle, trick: haken?.trick ?? r.kuer.trick, rauf: l?.kampf && offen(l.kampf) > 0 && jetzt?.art === 'rauferei' ? { schlag: Math.min(1, l.kampf.schlag / (WAFFEN[sd.waffe].dauer * (l.kampf.griff === 3 ? 1.4 : 1))), griff: l.kampf.griff, ding: sd.waffe !== 'faust' } : null }, waffe: sd.waffe, wagen: r.wagen, koerper: r.koerper, uhr: haken?.uhr !== undefined ? haken.uhr + r.zeit : r.zeit, tag: r.tag, regen: r.regen, dunkel: r.dunkel, winter: haken?.winter ?? r.winter,
+        liegen: r.liegen, held, zusatz: { hart: r.hart, traegt: l?.traegt != null, aua: r.aua, salto: r.salto, rolle: r.rolle, trick: haken?.trick ?? r.kuer.trick, rauf: l?.kampf && (offen(l.kampf) > 0 || l.kampf.schlag > 0) && jetzt?.art === 'rauferei' ? { hiebe: l.kampf.hiebe, seite: l.kampf.hiebe % 2 ? 1 : -1, griff: l.kampf.griff, ding: sd.waffe !== 'faust' } : null }, waffe: sd.waffe, wagen: r.wagen, koerper: r.koerper, uhr: haken?.uhr !== undefined ? haken.uhr + r.zeit : r.zeit, tag: r.tag, regen: r.regen, dunkel: r.dunkel, winter: haken?.winter ?? r.winter,
         lauf: l, korb: haken?.korb ?? (r.aufzug ? { x: held.x, y: held.y, z: held.z } : null), naechster: kapitel(sd, !!r.held.rad) ?? null, ziele: spieltRef.current ? (l ? zielOrte(l) : ziele().slice(0, 1)).map((q) => durchDieTuer(r.held, q)) : [], angebote: frei && r.held.rad ? [...nahDran([...SEKTIONEN, ...LINIEN].map((q) => ({ o: q.start })), 2, 260), ...nahDran(RADRENNEN.map((q) => ({ o: q.start })), 1, 320), ...nahDran(RADSHOWS.map((q) => ({ o: q.ort })), 1, 160), ...lockt(true)].map((q) => q.o).slice(0, r.marke ? 4 : 5).concat(r.marke ? [r.marke] : []) : frei ? [...nahDran(RENNEN.map((q) => ({ o: q.start })), 2, 320), ...nahDran(SPRUENGE.map((q) => ({ o: q.von })), 1, 110), ...nahDran(KUEREN.map((q) => ({ o: q.ort })), 1, 160), ...lockt(false)].map((q) => q.o).slice(0, r.marke ? 4 : 5).concat(r.marke ? [r.marke] : []) : [],
         spruenge: frei && !r.held.rad ? nahDran(SPRUENGE.map((q) => ({ o: q.von, q })), 2, 60).map((w) => w.q) : [], gefunden: r.gefunden, talerWeg: r.talerWeg, lande: SCHWEREN[sd.schwer].ring ? lande : null, gier: r.gier, nick: r.nick, dt: Math.max(0.001, dt), menue: !spieltRef.current || umkleide, umkleide: umkleide ? (c!.clientWidth > c!.clientHeight ? { oben: 1, links: 0.46, kopf: haken?.kopf ?? (r.kopfNah && tafelRef.current === 'kleider') } : { oben: 1 - Math.min(0.56, 480 / c!.clientHeight), links: 1, kopf: haken?.kopf ?? (r.kopfNah && tafelRef.current === 'kleider') }) : null, partner: gegen,
         hand: jetzt?.art === 'hin' && jetzt.traegt ? jetzt.traegt : haken?.hand ?? (r.hand > 0 && r.bissen ? r.bissen.art : null),
@@ -604,16 +615,38 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
         if (r.sperre) { const o = [...RADRENNEN.map((q) => ({ id: q.id, o: q.start })), ...[...SEKTIONEN, ...LINIEN].map((q) => ({ id: q.id, o: q.start })), ...RADSHOWS.map((q) => ({ id: q.id, o: q.ort })), ...RENNEN.map((q) => ({ id: q.id, o: q.start })), ...KUEREN.map((q) => ({ id: q.id, o: q.ort })), ...EXTRAS.map((q) => ({ id: q.id, o: q.drin ?? q.ort })), ...(g ? [{ id: g.id, o: g.start }] : [])].find((q) => q.id === r.sperre); if (!o || weit(o.o, h) > 14) r.sperre = null; }
         if (r.marke && Math.hypot(r.marke.x - h.x, r.marke.z - h.z) < 12) r.marke = null;
         // Die Geschichte beginnt von allein, sobald man am Lichtkegel ankommt.
-        if (g && !r.zufall && r.sperre !== g.id && weit(g.start, h) < 7) beginnen(g);
+        if (g && !r.zufall && !r.funkruf && r.sperre !== g.id && weit(g.start, h) < 7) beginnen(g);
         else if (r.zufall) { r.zufallRest -= dt; if (weit(r.zufall.start, h) < 32) { beginnen(r.zufall); r.zufall = null; } else if (r.zufallRest < 0) { r.zufall = null; r.ereignisIn = 40; } }
-        else if (!rad && !drin && sd.geschichte > 1) { r.ereignisIn -= dt; if (r.ereignisIn < 0) { r.zufall = ereignis(r.ereignisNr++, h); r.zufallRest = 75; r.ereignisIn = 70; ton('ansage'); melden(r.zufall.titel, 'Ganz in der Nähe. Folge dem Pfeil, wenn du magst'); } }
+        else if (!rad && !drin && !r.funkruf && sd.geschichte > 1) { r.ereignisIn -= dt; if (r.ereignisIn < 0) { r.zufall = ereignis(r.ereignisNr++, h); r.zufallRest = 75; r.ereignisIn = 70; ton('ansage'); melden(r.zufall.titel, 'Ganz in der Nähe. Folge dem Pfeil, wenn du magst'); } }
       }
       tagwerk(passiert, rad, takte, geringt);
+      funken(dt, redet || !!drin);
+    }
+    /** Tim im Ohr: Er meldet sich mitten im Spiel, spricht Satz für Satz und wartet dann eine Weile auf Antwort. */
+    function funken(dt: number, geradeNicht: boolean) {
+      const sd = standRef.current;
+      r.spielzeit += dt; r.ruhe = geradeNicht || !stoertNicht(r.lauf) || r.zufall || r.plauschBei || r.aufzug ? 0 : r.ruhe + dt;
+      if (r.spielzeit - sd.spielzeit > 30) setStand({ ...sd, spielzeit: Math.floor(r.spielzeit) });
+      const f = r.funkruf;
+      if (!f) {
+        if (r.spielzeit < standRef.current.funk || r.ruhe < 6) return;
+        const q = naechsterEinsatz(sd.einsaetze, r.spielzeit);
+        funkSagen(funkspruch(q, sd.einsaetze.includes(q.id)), q);
+        ton('funk'); haptik('gut');
+        return;
+      }
+      f.uhr += dt;
+      const lang = 1.6 + f.saetze[f.nr]!.length * 0.052;
+      if (f.nr < f.saetze.length - 1) { if (f.uhr > lang) { f.nr++; f.uhr = 0; ton('funk', 1); setFunk({ text: f.saetze[f.nr]!, frage: !!f.q }); } }
+      // Sobald die ersten Schläge fallen, will niemand mehr lesen.
+      else if (f.uhr > (f.q ? FUNK_WARTET : r.lauf?.kampf && r.lauf.kampf.hiebe > 1 ? 3 : lang)) { if (f.q) funkSpaeter(); else { r.funkruf = null; setFunk(null); } }
+      else if (f.q && !stoertNicht(r.lauf)) funkSpaeter();
     }
     /** Steht jemand so nah, dass aus ÜBER der Schlag wird? */
     function raufNah(): boolean { const k = r.lauf?.kampf; return !!k && !r.held.rad && k.herzen > 0 && ['boden', 'luft'].includes(r.held.modus) && !!zielFuer(k, r.held, REICH_KNOPF); }
     function raufen(dt: number, sprung: boolean, rad: boolean) {
       const l = r.lauf;
+      r.liegen = liegenTakt(r.liegen, l?.kampf ?? null, r.zeit);
       if (!l?.kampf) { r.schlagAb = r.kraftAb = false; return; }
       const sd = standRef.current;
       const q = kampfTakt(l.kampf, r.held, { schlag: r.schlagAb && !rad, sprung: sprung && !rad, waffe: sd.waffe, schwer: sd.schwer, kraft: (r.kraftAb || r.tasten.has('KeyR')) && !rad ? sd.kraft : null }, dt);
@@ -627,19 +660,19 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       const sz = szene.current!;
       const treffer = standRef.current.waffe === 'pfanne' ? 'bong' : 'hau';
       switch (e.was) {
-        case 'treffer': ton(treffer, Math.min(6, folge)); haptik('gut'); sz.funken(e.x, e.y + 0.2, e.z, 'taler'); if (folge > 1) rufen(folge % 4 === 0 ? 'Rundumtritt!' : `${folge} Treffer`); break;
+        case 'treffer': ton(treffer, Math.min(6, folge)); haptik('gut'); sz.funken(e.x, e.y + 0.3, e.z, 'staub'); r.stopp = 0.05; if (folge > 1) rufen(folge % 4 === 0 ? 'Volltreffer!' : `${folge} Treffer`); break;
         case 'konter': ton('perfekt'); haptik('perfekt'); rufen('Konter!'); break;
-        case 'genug': ton(treffer, 6); ton('feder'); haptik('jubel'); sz.funken(e.x, e.y + 0.3, e.z, 'konfetti'); sz.jubel(); break;
+        case 'genug': ton(treffer, 6); haptik('hart'); sz.funken(e.x, e.y + 0.3, e.z, 'staub'); r.stopp = 0.11; window.setTimeout(() => ton('umfall'), 520); rufen('K. o.!'); break;
         case 'verscheucht': ton('wuff'); rufen('Husch!'); break;
         case 'ansage': ton(e.art === 'hund' ? 'wuff' : 'ansage'); break;
         case 'ausgewichen': ton('luft'); r.salto = 1; if (!einstellungen.reducedMotion) r.lupe = 0.35; rufen('Ausgewichen!'); break;
-        case 'aua': ton('aua'); haptik('hart'); r.aua = 1; sz.funken(e.x, e.y, e.z, 'aua'); break;
+        case 'aua': ton('hau', 0); ton('aua'); haptik('hart'); r.aua = 1; r.stopp = 0.06; sz.funken(e.x, e.y + 0.3, e.z, 'staub'); break;
         case 'voll': ton('ring', 10); haptik('gut'); rufen('Kraft ist voll!'); break;
         case 'kraft': { const id = standRef.current.kraft; ton(id === 'stampf' ? 'abgang' : id === 'zeit' ? 'gleiten' : id === 'herz' ? 'perfekt' : id === 'tauben' ? 'laub' : 'schwung'); ton('feder'); haptik('jubel'); sz.kraftFunken(id, r.held); rufen(KRAEFTE[id].ruf); break; }
         case 'welle': ton('gitarre'); break;
         case 'wolke': ton('schwung'); sz.funken(e.x, e.y, e.z, 'wolke'); break;
-        case 'benommen': ton('hart'); sz.funken(e.x, e.y - 0.8, e.z, 'aua'); rufen('Er sieht Sterne!'); break;
-        case 'klirr': ton('klirr'); sz.funken(e.x, e.y + 1.1, e.z, 'taler'); break;
+        case 'benommen': ton('hart'); sz.funken(e.x, e.y - 0.8, e.z, 'staub'); rufen('Jetzt ist er offen!'); break;
+        case 'klirr': ton('klirr'); sz.funken(e.x, e.y + 1.1, e.z, 'staub'); break;
         case 'wurf': case 'daneben': ton('schwung'); break;
         default:
       }
@@ -696,10 +729,10 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
         const xp = Math.round(lohn(q.truppen.slice(0, truppen).flat(), k?.herzen ?? 0) * (gut && !alt ? 1 : q.endlos ? 0.5 : gut ? 0.3 : 0));
         const taler = Math.round(xp / 5);
         r.lauf = null; r.sperre = null;
-        if (gut) { ton('geschafft'); sz.jubel(); sz.funken(r.held.x, r.held.y + 1.4, r.held.z, 'konfetti'); } else ton('schade');
+        if (gut) { ton('geschafft'); sz.jubel(); } else ton('schade');
         verdienen(xp, { kaempfe: q.endlos ? sd.kaempfe : n > alt ? { ...sd.kaempfe, [q.id]: n } : sd.kaempfe, truppen: q.endlos ? Math.max(sd.truppen, truppen) : sd.truppen }, taler);
         setKampfende({ id: q.id, sterne: n, truppen, rekord: !!q.endlos && truppen > sd.truppen, taler: Math.round(taler * SCHWEREN[sd.schwer].taler), folge: r.bestFolge });
-        // Kurz stehen lassen: Man will die Bande sitzen sehen, und der Daumen tippt noch.
+        // Kurz stehen lassen: Man will die Bande liegen sehen, und der Daumen tippt noch.
         window.setTimeout(() => { if (spieltRef.current && !r.lauf && !tafelRef.current) setTafel('kampfende'); }, gut ? 1700 : 900);
         return;
       }
@@ -709,7 +742,9 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
         else if (m === 'gescheitert') { ton('schade'); melden('Kurz verschnaufen', 'Flo hat sich weggeschlichen. Gleich noch einmal', true); const o = r.vorRauf; if (o) { r.held = heldAmStart({ ...o, modus: 'boden', blick: Math.atan2(jetzt.ort.z - o.z, jetzt.ort.x - o.x) }); r.gier = r.held.blick; } r.lauf!.d = 2.5; }
         return;
       }
-      if (vorher.a.stufen[vorher.stufe]?.art === 'rauferei' && m === 'weiter') { const s3 = vorher.a.stufen[vorher.stufe] as Extract<(typeof vorher.a.stufen)[number], { art: 'rauferei' }>; const n = lohn(s3.truppen.flat(), vorher.kampf?.herzen ?? 0); sz.jubel(); sz.funken(r.held.x, r.held.y + 1.4, r.held.z, 'konfetti'); melden('Alle sitzen!', `Beste Folge ${r.bestFolge} · ${Math.round(n / 5)} Taler`, true); verdienen(n, {}, Math.round(n / 5)); }
+      if (vorher.a.stufen[vorher.stufe]?.art === 'rauferei' && m === 'weiter') { const s3 = vorher.a.stufen[vorher.stufe] as Extract<(typeof vorher.a.stufen)[number], { art: 'rauferei' }>; const n = lohn(s3.truppen.flat(), vorher.kampf?.herzen ?? 0); sz.jubel(); melden('Gewonnen!', `Beste Folge ${r.bestFolge} · ${Math.round(n / 5)} Taler`, true); verdienen(n, {}, Math.round(n / 5)); }
+      const kam = vorher.a.stufen[vorher.stufe];
+      if (kam?.art === 'hin' && kam.eile && m === 'weiter') { const puenktlich = !r.abgekuerzt && vorher.uhr < kam.eile * SCHWEREN[sd.schwer].zeit; ton(puenktlich ? 'perfekt' : 'ansage'); melden(puenktlich ? 'Rechtzeitig da!' : 'Da sind sie!', puenktlich ? `${Math.round(PUENKTLICH_TALER * SCHWEREN[sd.schwer].taler)} Taler fürs Beeilen` : undefined, true); if (puenktlich) verdienen(20, {}, PUENKTLICH_TALER); return; }
       if (jetzt?.art === 'schleichen' && m === 'gescheitert') { ton('schade'); haptik('hart'); melden('Psst! Zu laut', 'Zurück. Langsam gehen oder über die Dächer', true); const o = jetzt.von; r.held = heldAmStart({ ...o, modus: 'boden', blick: Math.atan2(jetzt.ort.z - o.z, jetzt.ort.x - o.x) }); r.gier = r.held.blick; return; }
       if (jetzt?.art === 'lava' && (m === 'zurueck' || m === 'gescheitert')) { ton('schade'); sz.funken(r.held.x, r.held.y + 0.3, r.held.z, 'aua'); melden(m === 'zurueck' ? 'Heiß! Zurück aufs Dach' : 'Fünfmal im Heißen', m === 'zurueck' ? `Patzer ${r.lauf!.fuss} von ${FUSS_MAX}` : 'Noch einmal von vorn', m !== 'zurueck'); aufsDach(r.lauf!); return; }
       if (jetzt?.art === 'probe') { if (m === 'fund') { ton('ring', 4 + r.lauf!.zahl * 2); return; } if (m === 'daneben') { ton('schade'); melden('Die Folge ist gerissen', `Von vorn: ${jetzt.ziel}`); return; } }
@@ -725,8 +760,16 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       else if (m === 'weiter') { r.zeile = 0; r.antwort = null; ton('ring', 7); if (jetzt?.art === 'sektion') { ton('pfiff'); if (jetzt.sektion.oben) hinauf(jetzt.sektion); else if (flach(r.held, jetzt.sektion.start) < 14) hinstellen(jetzt.sektion, 0); } else if (vorher.a.stufen[vorher.stufe]?.art === 'sektion') { sz.jubel(); sz.funken(r.held.x, r.held.y + 1.2, r.held.z, 'konfetti'); melden(vorher.fuss ? `Geschafft mit ${vorher.fuss} ${vorher.fuss === 1 ? 'Fuß' : 'Füßen'}` : 'Null Fehler!', undefined, true); wertungMerken(vorher); } }
       else {
         const a = vorher.a;
-        ton('geschafft'); sz.jubel(); sz.funken(r.held.x, r.held.y + 1.2, r.held.z, 'konfetti');
+        ton('geschafft'); sz.jubel(); if (!einsatzVon(a.id) && extra(a.id)?.art !== 'fall') sz.funken(r.held.x, r.held.y + 1.2, r.held.z, 'konfetti');
         r.lauf = null; r.zeile = 0;
+        const einsatz = einsatzVon(a.id);
+        if (einsatz) {
+          // Die Geschichte hat gewartet und geht dort weiter, wo Tim gestört hat.
+          const neuer = !standRef.current.einsaetze.includes(a.id); const n = neuer ? 120 : 30;
+          r.lauf = r.geparkt; r.geparkt = null; r.ruhe = 0; if (!r.lauf) r.sperre = kapitel(sd, false)?.id ?? null;
+          melden('Gerettet!', `${einsatz.gerettet} · ${Math.round(n * SCHWEREN[sd.schwer].taler)} Taler`, true);
+          verdienen(neuer ? a.xp : 60, { einsaetze: neuer ? [...standRef.current.einsaetze, a.id] : standRef.current.einsaetze, spielzeit: Math.floor(r.spielzeit), funk: Math.floor(r.spielzeit) + NAECHSTER_FUNK }, n); return;
+        }
         const ex = extra(a.id);
         if (ex) {
           const bisher = ex.sterne(sd);
@@ -855,7 +898,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       const kuerUhr = s?.art === 'kuer' ? Math.max(0, s.dauer * SCHWEREN[sd.schwer].zeit - l!.uhr) : null;
       const naechsterTrick = h.modus === 'luft' && l?.traegt == null ? ((q) => trickAus(q[1], q[0]).art)(stickJetzt()) : null;
       const teile = r.kuer.teile;
-      const frist = s?.art === 'zuruf' && l!.aktiv ? Math.max(0, gerufen(l!)!.zeit * SCHWEREN[sd.schwer].zeit - l!.uhr) : s && 'frist' in s && s.frist && (l!.aktiv || s.art === 'hin') ? Math.max(0, s.frist * SCHWEREN[sd.schwer].zeit - l!.uhr) : null;
+      const frist = s?.art === 'zuruf' && l!.aktiv ? Math.max(0, gerufen(l!)!.zeit * SCHWEREN[sd.schwer].zeit - l!.uhr) : s && 'frist' in s && s.frist && (l!.aktiv || s.art === 'hin') ? Math.max(0, s.frist * SCHWEREN[sd.schwer].zeit - l!.uhr) : s?.art === 'hin' && s.eile && !r.abgekuerzt ? Math.max(0, s.eile * SCHWEREN[sd.schwer].zeit - l!.uhr) || null : null;
       const angebot = angebotJetzt();
       const neu: Ui = {
         kmh: kmh(h), stufe: sf.stufe, xp: Math.round((sf.rest / sf.braucht) * 50) / 50, titel: l?.a.titel ?? (r.zufall ? r.zufall.titel : ortsName(h.x, h.z, h.y)), taler: sd.taler, bissen: r.bissen ? { art: r.bissen.art, rest: Math.ceil(r.bissen.rest / 5) * 5 } : null,
@@ -922,10 +965,13 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     r.gier = blick; r.nick = -0.1; r.schau = 0; r.kuer = KUER_LEER; r.lande = null; r.aufzug = null;
   };
   /** Aus dem Hauptmenü muss das Spiel erst anfangen. Die Geschichte bleibt dabei, wo sie war. */
-  const bereitMachen = () => { if (!spieltRef.current) { losgehen(!standRef.current.begonnen, 1, false); spieltRef.current = true; } else if (r.held.rad) umsteigen(false); r.lauf = null; r.zufall = null; r.plauschBei = null; setPlausch(null); setTafel(null); };
-  const kampfLos = (id: string) => { const q = kampfVon(id); if (!q) return; bereitMachen(); const a = kampfauftrag(q); beginnen(a); hinspringen(kampfStart(q), a.start); };
+  const bereitMachen = () => { if (!spieltRef.current) { losgehen(!standRef.current.begonnen, 1, false); spieltRef.current = true; } else if (r.held.rad) umsteigen(false); r.lauf = null; r.geparkt = null; r.funkruf = null; setFunk(null); r.zufall = null; r.plauschBei = null; setPlausch(null); setTafel(null); };
+  const kampfLos = (id: string, nochmal = false) => { const q = kampfVon(id); if (!q) return; bereitMachen(); const a = kampfauftrag(q); beginnen(a); hinspringen(kampfStart(q), a.start); if (!nochmal) funkSagen([q.grund]); };
+  const einsatzLos = (q: Einsatz) => { bereitMachen(); r.abgekuerzt = true; beginnen(einsatzauftrag(q, null)); hinspringen(davor(q.ort), q.ort); };
+  /** „Bin unterwegs!“: Ein laufendes Kapitel wartet, das Rad bleibt stehen. */
+  const funkAn = () => { const q = r.funkruf?.q; r.funkruf = null; setFunk(null); if (!q || !stoertNicht(r.lauf)) return; if (r.held.rad) umsteigen(false); r.geparkt = r.lauf; r.abgekuerzt = false; r.zufall = null; r.plauschBei = null; setPlausch(null); beginnen(einsatzauftrag(q, r.held)); ton('funk', 1); };
   const extraLos = (q: Extra) => { bereitMachen(); const a = q.auftrag(); beginnen(a); const zu = q.drin ?? a.start; hinspringen(davor(zu), zu); };
-  const gleichHin = () => { const q = abkuerzung(r.lauf, r.held); if (!q) return; ton('schwung'); hinspringen(q.nach, q.ziel); };
+  const gleichHin = () => { const q = abkuerzung(r.lauf, r.held); if (!q) return; r.abgekuerzt = true; ton('schwung'); hinspringen(q.nach, q.ziel); };
 
   // --- Kaufen, Reden, Loslegen: der Knopf, der nur da ist, wenn es etwas zu tun gibt ---
   const annehmen = (a: Angebot) => {
@@ -1096,7 +1142,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
         </div>
       )}
 
-      {film && bereit !== 'fehler' && <Film kurz={film === 'laden' && stand.begonnen} geladen={gebaut} fertig={bereit === 'da'} ton={einstellungen.sound && stand.musik > 0} onEnde={() => setFilm(null)} />}
+      {film && bereit !== 'fehler' && <Film geladen={gebaut} fertig={bereit === 'da'} ton={einstellungen.sound && stand.musik > 0} onEnde={() => { setFilm(null); if (!standRef.current.film) setStand({ ...standRef.current, film: true }); }} />}
 
       {/* --- Hauptmenü --- */}
       {bereit === 'da' && !spielt && !tafel && !film && (
@@ -1141,16 +1187,17 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
                 <button type="button" data-pad="pause" aria-label="Pause" className="pointer-events-auto relative grid size-12 shrink-0 place-items-center rounded-xl text-white" style={{ background: 'rgba(8,20,28,.62)', touchAction: 'none' }} onClick={() => setTafel('pause')}><svg viewBox="0 0 24 24" className="size-6" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>{frei > 0 && <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-[#ffb648] text-xs font-bold text-[#17232a]">{frei}</span>}</button>
               </div>
               {/* Beim Reden braucht niemand die Zielzeile, dort stehen jetzt zwei Gesichter. */}
-              <div className="mt-2 flex max-w-md items-center gap-2.5 rounded-xl px-3 py-2 text-white" style={{ background: 'rgba(8,20,28,.62)', visibility: ui.reden || plausch ? 'hidden' : 'visible' }}>
+              <div className="mt-2 flex max-w-md items-center gap-2.5 rounded-xl px-3 py-2 text-white" style={{ background: 'rgba(8,20,28,.62)', display: funk && ui.rauf ? 'none' : undefined, visibility: ui.reden || plausch ? 'hidden' : 'visible' }}>
                 <div ref={pfeil} className="grid size-8 shrink-0 place-items-center" style={{ display: 'none' }}><svg viewBox="0 0 24 24" className="size-8"><path d="M12 2l7 18-7-4-7 4z" fill="#ffb648" stroke="#14222a" strokeWidth="1" /></svg></div>
                 <div className="min-w-0 flex-1 leading-tight"><p className="truncate text-xs text-white/80">{ui.titel}{ui.weit !== null && ` · ${ui.weit} m`}</p><p className="text-[15px] font-semibold">{ui.ziel}</p></div>
                 {ui.zaehler && <span className="shrink-0 text-base font-bold tabular-nums">{ui.zaehler}</span>}
                 {ui.frist !== null && <span className="shrink-0 rounded-md px-1.5 text-lg font-bold tabular-nums" style={{ background: ui.frist < 10 ? '#ff7a5c' : 'transparent', color: ui.frist < 10 ? '#14222a' : '#fff' }}>{ui.frist} s</span>}
               </div>
+              {funk && !ui.reden && !plausch && <Funkbild text={funk.text} frage={funk.frage ? <div className="pointer-events-auto mt-2 grid grid-cols-[1.6fr_1fr] gap-2">{([['Bin unterwegs!', funkAn, true], ['Später', funkSpaeter, false]] as const).map(([n, tun, stark]) => <button key={n} type="button" data-pad={stark ? 'los' : undefined} className="relative rounded-xl px-2 text-base font-black" style={{ minHeight: 48, touchAction: 'manipulation', background: stark ? '#ffb648' : 'rgba(255,255,255,.16)', color: stark ? '#17232a' : '#fff' }} {...antippen(tun)}>{n}{stark && taste('Y')}</button>)}</div> : undefined} />}
               {ui.rad?.fuss != null && !ui.reden && <p className="mt-2 flex items-center gap-1.5 self-start rounded-lg px-2.5 py-1.5 text-sm font-bold text-white" style={{ background: 'rgba(8,20,28,.62)' }} aria-label={`${ui.rad.fuss} von ${FUSS_MAX} Füßen`}>Füße {Array.from({ length: FUSS_MAX }, (_, i) => <span key={i} className="grid size-5 place-items-center rounded text-[13px] font-black leading-none" style={{ background: i < ui.rad!.fuss! ? '#ff7a5c' : 'rgba(255,255,255,.16)', color: '#17232a' }}>{i < ui.rad!.fuss! ? '✕' : ''}</span>)}</p>}
               {ui.laut !== null && !ui.reden && <div className="mt-2 flex items-center gap-2.5 self-start rounded-xl px-3 py-2 text-sm font-bold text-white" style={{ background: 'rgba(8,20,28,.72)' }} role="img" aria-label={`Lärm ${Math.round(ui.laut * 100)} Prozent`}><svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M8 20c3 0 3-3 5-5s4-3.5 4-7a5.5 5.5 0 00-11 0M9.5 9a2.5 2.5 0 015 0c0 2-2 2-2 4" /></svg><span>{ui.laut > 0.6 ? 'Zu laut!' : ui.laut > 0.05 ? 'Vorsicht' : 'Leise'}</span><span className="block h-2.5 w-28 overflow-hidden rounded-full bg-white/25"><span className="block h-full rounded-full" style={{ width: `${ui.laut * 100}%`, background: ui.laut > 0.6 ? '#ff7a5c' : '#8fe3ff' }} /></span></div>}
               {ui.rauf && !ui.reden && <div className="mt-2 flex items-center gap-3 self-start rounded-xl px-3 py-2 text-white" style={{ background: 'rgba(8,20,28,.72)' }}>
-                <span className="flex gap-1" role="img" aria-label={`${ui.rauf.herzen} von ${ui.rauf.voll} Herzen`}>{Array.from({ length: ui.rauf.voll }, (_, i) => <svg key={i} viewBox="0 0 24 24" className="size-6"><path d="M12 21C5 15.5 2.5 12 2.5 8.2A5.2 5.2 0 0112 5.3a5.2 5.2 0 019.5 2.9C21.5 12 19 15.5 12 21z" fill={i < ui.rauf!.herzen ? '#ff6a5c' : 'none'} stroke={i < ui.rauf!.herzen ? '#ff6a5c' : 'rgba(255,255,255,.55)'} strokeWidth="2" /></svg>)}</span>
+                <span className="flex max-w-[84px] flex-wrap gap-[3px]" role="img" aria-label={`${ui.rauf.herzen} von ${ui.rauf.voll} Herzen`}>{Array.from({ length: ui.rauf.voll }, (_, i) => <svg key={i} viewBox="0 0 24 24" className="size-[18px]"><path d="M12 21C5 15.5 2.5 12 2.5 8.2A5.2 5.2 0 0112 5.3a5.2 5.2 0 019.5 2.9C21.5 12 19 15.5 12 21z" fill={i < ui.rauf!.herzen ? '#ff6a5c' : 'none'} stroke={i < ui.rauf!.herzen ? '#ff6a5c' : 'rgba(255,255,255,.55)'} strokeWidth="2" /></svg>)}</span>
                 <span className="text-sm font-bold leading-tight">Noch {ui.rauf.offen}{ui.rauf.wellen > 1 && <span className="block whitespace-nowrap text-xs font-semibold text-white/80">Truppe {ui.rauf.welle}/{ui.rauf.wellen}</span>}</span>
                 {ui.rauf.chef && <span className="w-24 text-xs font-bold leading-tight">{ui.rauf.chef.name}<span className="mt-1 block h-2 overflow-hidden rounded-full bg-white/25"><span className="block h-full rounded-full bg-[#ff8a5c]" style={{ width: `${ui.rauf.chef.rest * 100}%` }} /></span></span>}
                 {ui.rauf.folge > 1 && <span className="text-lg font-black tabular-nums text-[#ffb648]">{ui.rauf.folge}×</span>}
@@ -1243,13 +1290,13 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
               {r.lauf && r.lauf.a.id !== 'ende' && <Knopf onClick={() => { r.sperre = r.lauf!.a.id; r.lauf = null; r.aufzug = null; setTafel(null); melden('Abgebrochen', 'Du kannst jederzeit neu anfangen'); }}>Auftrag abbrechen</Knopf>}
               <Knopf onClick={zurueckZumMenue}>Zum Hauptmenü</Knopf>
             </>}
-            {tafel === 'missionen' && <Missionen liste={liste} stand={stand} laeuft={spielt && r.lauf && r.lauf.a.id !== 'ende' ? r.lauf.a.titel : null} onListe={(l) => { ton('knopf'); setListe(l); }} onKampf={kampfLos} onExtra={extraLos} />}
+            {tafel === 'missionen' && <Missionen liste={liste} stand={stand} laeuft={spielt && r.lauf && r.lauf.a.id !== 'ende' ? r.lauf.a.titel : null} onListe={(l) => { ton('knopf'); setListe(l); }} onKampf={(id) => kampfLos(id)} onEinsatz={einsatzLos} onExtra={extraLos} />}
             {tafel === 'kampfende' && kampfende && (() => { const q = kampfVon(kampfende.id)!; const n = naechsterKampf(q.id, stand.kaempfe); return <>
-              <div className="text-center"><p className="text-lg font-bold text-white/80">{q.name}</p><p className="text-4xl font-black">{q.endlos ? `${kampfende.truppen} ${kampfende.truppen === 1 ? 'Truppe' : 'Truppen'}` : kampfende.sterne ? 'Alle sitzen!' : 'Kurz verschnaufen'}</p>
+              <div className="text-center"><p className="text-lg font-bold text-white/80">{q.name}</p><p className="text-4xl font-black">{q.endlos ? `${kampfende.truppen} ${kampfende.truppen === 1 ? 'Truppe' : 'Truppen'}` : kampfende.sterne ? 'Gewonnen!' : 'Kurz verschnaufen'}</p>
                 {!q.endlos && <p className="text-5xl" style={{ color: '#ffd24a' }} role="img" aria-label={`${kampfende.sterne} von 3 Sternen`}>{'★'.repeat(kampfende.sterne)}{'☆'.repeat(3 - kampfende.sterne)}</p>}
-                <p className="mt-1 text-white/85">{q.endlos ? (kampfende.rekord ? 'Neuer Rekord!' : `Dein Rekord: ${stand.truppen}`) : kampfende.sterne === 3 ? 'Kaum ein Kratzer' : kampfende.sterne ? 'Mit mehr Herzen gibt es mehr Sterne' : 'Spring weg, sobald ein ! erscheint. Dein nächster Treffer zählt dann doppelt'}</p>
+                <p className="mt-1 text-white/85">{q.endlos ? (kampfende.rekord ? 'Neuer Rekord!' : `Dein Rekord: ${stand.truppen}`) : kampfende.sterne ? q.danach : kampfende.sterne === 3 ? '' : kampfende.sterne ? 'Mit mehr Herzen gibt es mehr Sterne' : 'Spring weg, sobald ein ! erscheint. Dein nächster Treffer zählt dann doppelt'}</p>
                 <p className="text-white/85">Beste Folge {kampfende.folge}{kampfende.taler > 0 && ` · ${kampfende.taler} Taler`}</p></div>
-              {kampfende.sterne > 0 && !q.endlos ? <><Knopf stark onClick={() => kampfLos(n.id)}>Weiter: {n.name}</Knopf><Knopf onClick={() => kampfLos(q.id)}>Noch einmal</Knopf></> : <Knopf stark onClick={() => kampfLos(q.id)}>Noch einmal</Knopf>}
+              {kampfende.sterne > 0 && !q.endlos ? <><Knopf stark onClick={() => kampfLos(n.id)}>Weiter: {n.name}</Knopf><Knopf onClick={() => kampfLos(q.id, true)}>Noch einmal</Knopf></> : <Knopf stark onClick={() => kampfLos(q.id, true)}>Noch einmal</Knopf>}
               <Knopf onClick={() => zeigListe('kampf')}>Andere Bande</Knopf><Knopf onClick={() => setTafel('rucksack')}>Rucksack und Kräfte{Object.entries(KRAEFTE).some(([id, k]) => k.preis && !stand.kraefte.includes(id as keyof typeof KRAEFTE) && stand.taler >= k.preis) ? ' · neue Kraft zu haben' : ''}</Knopf><Knopf onClick={() => setTafel(null)}>Zurück in die Stadt</Knopf></>; })()}
             {tafel === 'karte' && <Knopf stark onClick={() => zeigListe('faelle')}>Alle Missionen als Liste</Knopf>}
             {tafel === 'karte' && <Karte zeichen={zeichen} blick={r.gier} rad={!!r.held.rad} onMarke={(o) => { r.marke = o; setTafel(null); }} />}

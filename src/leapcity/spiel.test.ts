@@ -141,7 +141,7 @@ describe('Orte', () => {
 describe('Spielstand', () => {
   it('übersteht Müll und behält Echtes', () => {
     for (const m of [null, 7, 'x', [], { xp: NaN, blaetter: 'nein', rennen: 4, an: 3, faehig: ['luft', 'quatsch'], taler: -5 }]) { const s = standBereinigen(m); expect(s).toEqual({ ...STAND_NEU, begonnen: false }); }
-    const s: Stand = { ...STAND_NEU, begonnen: true, geschichte: 3, xp: 900, taler: 55, schwer: 2, blaetter: [BLAETTER[2]!.id], rennen: { [RENNEN[1]!.id]: 3 }, spruenge: { [SPRUENGE[0]!.id]: 2 }, kueren: { [KUEREN[2]!.id]: 1 }, kuer: 4200, faehig: ['luft'], besitz: ['o-senf'], an: { ...GARDEROBE_NEU, oben: 'o-senf', kopf: 'k-caph' } };
+    const s: Stand = { ...STAND_NEU, begonnen: true, film: true, geschichte: 3, xp: 900, taler: 55, schwer: 2, blaetter: [BLAETTER[2]!.id], rennen: { [RENNEN[1]!.id]: 3 }, spruenge: { [SPRUENGE[0]!.id]: 2 }, kueren: { [KUEREN[2]!.id]: 1 }, kuer: 4200, faehig: ['luft'], besitz: ['o-senf'], an: { ...GARDEROBE_NEU, oben: 'o-senf', kopf: 'k-caph' } };
     expect(standBereinigen(JSON.parse(JSON.stringify(s)))).toEqual(s);
     // Getragen wird nur, was einem gehört.
     expect(standBereinigen({ ...s, besitz: [] }).an.oben).toBe(GARDEROBE_NEU.oben);

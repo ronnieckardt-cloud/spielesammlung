@@ -3,7 +3,7 @@ import { bodenHoehe, glaetten, hinaus, nahe, ort, type Weg } from './stadt';
 import { dingeNah } from './dinge';
 
 /** Wer in Weimar einen Namen hat. Goethe und die anderen Berühmten sind Darsteller im Kostüm; was sie erzählen, stimmt. */
-export type PersonId = 'Goethe' | 'Schiller' | 'Anna Amalia' | 'Liszt' | 'Rosi' | 'Elli' | 'Mika' | 'Tilda' | 'Kolja' | 'Vera' | 'Brandt' | 'Wieland';
+export type PersonId = 'Goethe' | 'Schiller' | 'Anna Amalia' | 'Liszt' | 'Rosi' | 'Elli' | 'Mika' | 'Tilda' | 'Kolja' | 'Vera' | 'Brandt' | 'Wieland' | 'Tim' | 'Sammler';
 export type Person = { id: PersonId; rolle: string; farbe: string; ort?: Ort; blick?: number; weg?: Weg; tempo?: number; spricht: readonly string[] };
 /** Ein Spaziergang neben der Kutschenspur: Von allen Abständen zur Mitte wird der genommen, auf dem am wenigsten im Weg steht. */
 const weg = (p: readonly (readonly [number, number])[]): Weg => {
@@ -46,8 +46,8 @@ export const PERSONEN: readonly Person[] = [
   { id: 'Elli', rolle: 'im Eiscafé', farbe: '#9fe8d0', ...an('b-eis'), spricht: ['Zwei Kugeln? Ich empfehle Holunder und Walnuss.', 'Schiller hätte Zitrone genommen. Behaupte ich einfach mal.', 'Eis macht leicht. Zumindest springst du danach so.'] },
   { id: 'Mika', rolle: 'im „Sprungbrett“', farbe: '#ffd23f', ...an('b-laden'), spricht: ['Weit, eng, kurz, lang: Hauptsache, du kannst drin springen.', 'Die Baggys sind gerade erst reingekommen. Vorsicht an den Regenrinnen.', 'Aufdrucke mache ich selbst. Der Ginkgo ist mein Liebling, den gibt es aber nicht für Geld.'] },
 ];
-/** Drei gibt es nur in der Geschichte. Sie stehen dort, wo ihr Kapitel spielt, und sonst nirgends in der Stadt. */
-const NUR_GESCHICHTE: Readonly<Partial<Record<PersonId, { rolle: string; farbe: string }>>> = { Tilda: { rolle: 'zieht die Rathausuhr auf', farbe: '#b9d98a' }, Kolja: { rolle: 'Dachdeckermeister', farbe: '#ffa25c' }, Vera: { rolle: 'hat das Lichtnetz gebaut', farbe: '#d3b8ff' }, Brandt: { rolle: 'Kommissarin', farbe: '#9cc7ff' }, Wieland: { rolle: 'Kommissar, wie der Dichter', farbe: '#e6d29a' } };
+/** Sie gibt es nur in der Geschichte. Sie stehen dort, wo ihr Kapitel spielt, und sonst nirgends in der Stadt. */
+const NUR_GESCHICHTE: Readonly<Partial<Record<PersonId, { rolle: string; farbe: string }>>> = { Tilda: { rolle: 'zieht die Rathausuhr auf', farbe: '#b9d98a' }, Kolja: { rolle: 'Dachdeckermeister', farbe: '#ffa25c' }, Vera: { rolle: 'hat das Lichtnetz gebaut', farbe: '#d3b8ff' }, Brandt: { rolle: 'Kommissarin', farbe: '#9cc7ff' }, Wieland: { rolle: 'Kommissar, wie der Dichter', farbe: '#e6d29a' }, Tim: { rolle: 'am Funk, mit Fernglas', farbe: '#8fd6ff' }, Sammler: { rolle: 'mit Zylinder und Handschuhen', farbe: '#d9b8ff' } };
 /** Kommissarin Brandt und Kommissar Wieland warten am Schloss auf jemanden, der schneller ist als ihre Leute. */
 export const WACHE: Ort = amBoden(104, -56);
 export const WACHE_FRAUENPLAN: Ort = amBoden(-66, 150);

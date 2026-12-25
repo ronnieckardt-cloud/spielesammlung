@@ -51,7 +51,7 @@ describe('Fälle der Kommissare', () => {
     expect(auftragTakt({ ...q.l, d: 2 }, platz(REVIERE.herder), {}, 0.016).l.aktiv).toBe(false);
   });
   it('lässt den Dieb über die Dächer springen, nie durch sie hindurch', () => {
-    for (const q of FAELLE) for (const s of q.auftrag.stufen) if (s.art === 'jagd' && s.wer) { const lang = s.weg.slice(1).reduce((n, b, i) => n + Math.hypot(b.x - s.weg[i]!.x, b.y - s.weg[i]!.y, b.z - s.weg[i]!.z), 0); let hoch = 0; for (let d = 0; d < lang; d += 1) hoch = Math.max(hoch, zurFlucht(s.weg, d).y); expect(hoch).toBeGreaterThan(Math.max(...s.weg.map((w) => w.y))); expect(WERTE[s.wer]).toBeTruthy(); }
+    for (const q of FAELLE) for (const s of q.auftrag.stufen) if (s.art === 'jagd' && s.wer) { const lang = s.weg.slice(1).reduce((n, b, i) => n + Math.hypot(b.x - s.weg[i]!.x, b.y - s.weg[i]!.y, b.z - s.weg[i]!.z), 0); let hoch = 0; for (let d = 0; d < lang; d += 1) hoch = Math.max(hoch, zurFlucht(s.weg, d).y); expect(hoch).toBeGreaterThan(Math.max(...s.weg.map((w) => w.y))); expect(WERTE[s.wer as 'gangster']).toBeTruthy(); }
   });
   it('merkt sich gelöste Fälle und Gekauftes auch über zwei Geräte', () => {
     const a = standBereinigen({ ...STAND_NEU, begonnen: true, faelle: ['f-kunstraub', 'quatsch'], waffen: ['pfanne', 'kanone'], waffe: 'pfanne' });

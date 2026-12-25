@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { nachbearbeitungBauen } from '../games/laufen/effekte';
-import { auftritteVon, type Auftrag, type Lauf } from './auftrag';
+import { wartend, auftritteVon, type Auftrag, type Lauf } from './auftrag';
 import { tempo, type Ereignis, type Held } from './bewegung';
 import { SEILE, seilPunkt } from './dinge';
 import { radBauen } from './rad3d';
@@ -8,7 +8,8 @@ import { lack, modell } from './raeder';
 import { KAPPEN } from './radorte';
 import { drohneBauen, katzeBauen } from './figuren3d';
 import { raufBauen } from './rauf3d';
-import { WERTE as RAUFWERTE, offen, steht, type Gegner, type KraftId, type WaffeId } from './gauner';
+import { hiebBild, STURZ_BILDER, type HiebId } from './raufposen';
+import { WERTE as RAUFWERTE, offen, steht, type Gegner, type KraftId, type Liegender, type WaffeId } from './gauner';
 import { Form } from './form3d';
 import { heldBauen, type Zusatz } from './held3d';
 import type { Koerper } from './koerper';
@@ -27,7 +28,7 @@ import { TiefenPass } from './tiefe';
 
 export { leuteBestellen } from './leute3d';
 export type Bild = {
-  held: Held; zusatz: Zusatz; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number; /** Schnee liegt, die Lichter hängen. */ winter: boolean;
+  held: Held; zusatz: Zusatz; /** Wer k. o. am Boden liegt. */ liegen: readonly Liegender[]; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number; /** Schnee liegt, die Lichter hängen. */ winter: boolean;
   lauf: Lauf | null; /** Der nächste Teil der Geschichte: Wer ihn erzählt, steht schon da. */ naechster: Auftrag | null; ziele: Ort[]; /** Blätter und Seiten, die schon gefunden sind. */ gefunden: ReadonlySet<string>; talerWeg: ReadonlySet<number>;
   /** Wer gerade etwas sagt. */ spricht: string | null; waffe: WaffeId; gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number; /** Beim Aussuchen der Kappe rückt das Gesicht heran. */ kopf?: boolean } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | 'mappe' | null;
 };
@@ -37,13 +38,15 @@ const zweihaendig = (q: string | null) => !!q && ['paket', 'bild', 'kopf', 'poka
 function ganoveStellen(g: Gegner, uhr: number): Auftritt {
   const v = Math.hypot(g.vx, g.vz);
   const grund = { id: g.art === 'chef' ? 'glatze' : g.art === 'zoff' ? 'punk' : g.art, nr: g.art === 'chef' ? 2 : g.art === 'zoff' ? 1 : g.farbe, groesse: g.art === 'chef' ? 1.17 : g.art === 'zoff' ? 1.06 : 1, redet: false, ort: { x: g.x, y: g.y, z: g.z }, blick: g.blick };
+  const hieb: HiebId = g.art === 'punk' ? 'wurf' : (g.nr + Math.round(g.leben)) % 2 ? 'hiebA' : 'hiebB';
   switch (g.zustand) {
     case 'wartet': return { ...grund, ablauf: 'droht' };
-    case 'ansage': return { ...grund, ablauf: 'holtaus', bild: Math.min(15, (g.uhr / RAUFWERTE[g.art].ansage) * 16) };
-    case 'schlag': if (g.art === 'chef') return { ...grund, ablauf: 'rennt', bild: uhr * v * 8 }; return { ...grund, ablauf: 'haut', bild: Math.min(7, (g.uhr / 0.2) * 7) };
-    case 'erholt': return { ...grund, ablauf: g.uhr < 0.2 ? 'haut' : 'rauft', ...(g.uhr < 0.2 ? { bild: 7 } : {}) };
-    case 'taumelt': return { ...grund, ablauf: 'wankt', bild: g.uhr < 0 ? 5 + Math.sin(uhr * 7) * 3 : Math.min(15, (g.uhr / 0.45) * 16) };
-    case 'sitzt': return { ...grund, ablauf: 'hockt' };
+    case 'ansage': return g.art === 'zoff' ? { ...grund, ablauf: 'holtaus', bild: Math.min(15, (g.uhr / RAUFWERTE.zoff.ansage) * 16) } : { ...grund, ablauf: hieb, bild: hiebBild(hieb, 'ansage', g.uhr / RAUFWERTE[g.art].ansage) };
+    case 'schlag': return g.art === 'chef' ? { ...grund, ablauf: 'rennt', bild: uhr * v * 8 } : g.art === 'zoff' ? { ...grund, ablauf: 'holtaus', bild: 4 } : { ...grund, ablauf: hieb, bild: hiebBild(hieb, 'schlag', g.uhr / 0.2) };
+    case 'erholt': return g.art === 'zoff' ? { ...grund, ablauf: 'rauft' } : { ...grund, ablauf: hieb, bild: hiebBild(hieb, 'erholt', g.uhr / 0.55) };
+    case 'taumelt': return g.uhr < 0 ? { ...grund, ablauf: 'benommen', bild: uhr * 26 + g.nr * 9 } : { ...grund, ablauf: g.seite > 0 ? 'getroffenL' : 'getroffenR', bild: Math.min(15, (g.uhr / 0.45) * 15) };
+    // Mal nach hinten, mal vornüber, und dann liegt er da.
+    case 'sitzt': { const wie = g.nr % 3 ? 'Rueck' : 'Vor'; const n = g.uhr * 32; return n < STURZ_BILDER - 1 ? { ...grund, ablauf: `stuerzt${wie}`, bild: n } : { ...grund, ablauf: `liegt${wie}`, bild: uhr * 11 + g.nr * 7 }; }
     default: return v > 2.4 ? { ...grund, ablauf: 'rennt', bild: uhr * v * 10 + g.nr * 5 } : { ...grund, ablauf: 'rauft' };
   }
 }
@@ -329,9 +332,10 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     kamera.getWorldDirection(k0);
     const st = b.lauf?.a.stufen[b.lauf.stufe] ?? null;
     const auftritte: Auftritt[] = auftritteVon(b.lauf, b.naechster, b.uhr, b.menue || b.held.rad ? null : b.held).map((a) => ({ ...a }));
-    const kampf = b.lauf?.kampf ?? null;
+    const kampf = b.lauf?.kampf ?? wartend(b.lauf);
     for (const g of kampf?.leute ?? []) if (g.art !== 'hund') auftritte.push(ganoveStellen(g, b.uhr));
-    raufen.stellen(kampf, b.uhr, o.ruhig);
+    for (const q of b.liegen) auftritte.push(ganoveStellen({ ...q.g, uhr: 99, vx: 0, vz: 0 }, b.uhr));
+    raufen.stellen(kampf, b.uhr, o.ruhig, b.liegen);
     raufen.kraft(kampf, h, b.uhr, o.ruhig);
     const kiste = [0, 1, 2].map((i) => b.lauf?.a.stufen[b.lauf.stufe - i]).find((q) => q?.art === 'schleichen'); klingelkiste.visible = !!kiste; if (kiste?.art === 'schleichen') { klingelkiste.position.set(kiste.ort.x, kiste.ort.y, kiste.ort.z); }
     raufen.lauschen(st?.art === 'schleichen' ? st.lauscher : [], b.lauf?.d ?? 0);
@@ -451,7 +455,9 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       if (art === 'herz') streuen(h.x, h.y + 0.9, h.z, 30, '#ffc45a', { v: 3, hoch: 5, s: 0.08, hell: 2, dauer: 1.1, g: 3 });
       if (art === 'tauben') streuen(h.x, h.y + 2.4, h.z, 26, '#e6ebee', { v: 4, hoch: 2, s: 0.09, hell: 1, dauer: 1.6, g: 1.2 });
     },
-    funken(x: number, y: number, zz: number, art: 'kern' | 'aua' | 'taler' | 'konfetti' | 'wolke') {
+    funken(x: number, y: number, zz: number, art: 'kern' | 'aua' | 'taler' | 'konfetti' | 'wolke' | 'staub') {
+      // Ein Schlag auf die Jacke staubt. Mehr nicht: keine Sterne, kein Konfetti.
+      if (art === 'staub') { streuen(x, y, zz, 8, '#a89c8a', { v: 1.9, hoch: 1.1, s: 0.03, hell: 0.6, dauer: 0.32, g: 3 }); ruettel = Math.max(ruettel, 0.2); }
       if (art === 'wolke') for (const f of ['#8d929c', '#b9bdc6', '#6b7079']) streuen(x, y, zz, 26, f, { v: 2.4, hoch: 2, s: 0.085, hell: 0.8, dauer: 0.75, g: 1 });
       if (art === 'kern') streuen(x, y, zz, 22, '#ffc45a', { v: 5, hoch: 5, s: 0.09, hell: 2, dauer: 0.9, g: 5 });
       if (art === 'taler') streuen(x, y, zz, 6, '#ffd766', { v: 2.5, hoch: 3, s: 0.05, hell: 2, dauer: 0.5, g: 6 });

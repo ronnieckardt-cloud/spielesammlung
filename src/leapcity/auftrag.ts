@@ -30,10 +30,10 @@ export type Lernen = 'laufen' | 'springen' | 'gross' | 'luftsprung' | 'wand' | '
 export type Stufe =
   | { art: 'reden'; ziel: string; ort?: Ort; zeilen: Zeile[]; wahl?: { text: string; antwort: Zeile }[] }
   | { art: 'lernen'; ziel: string; tipp: string; was: Lernen; anzahl: number; orte?: Ort[] }
-  | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; /** Ein Rätsel: So viele Sekunden lang zeigt kein Licht, wo es hingeht. */ raet?: number; traegt?: 'eis' | 'wurst' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | 'mappe' }
+  | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; /** Ein Rätsel: So viele Sekunden lang zeigt kein Licht, wo es hingeht. */ raet?: number; /** Tims Einsätze: Wer in so vielen Sekunden da ist, bekommt mehr. Zu spät kommen kostet nichts. */ eile?: number; traegt?: 'eis' | 'wurst' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | 'mappe' }
   | { art: 'ringe'; ziel: string; ringe: Ort[]; frist?: number }
   | { art: 'suchen'; ziel: string; orte: Ort[]; /** Läuft ab dem ersten Fund. */ frist?: number }
-  | { art: 'jagd'; ziel: string; weg: Ort[]; tempo: number; /** Wer flüchtet. Ohne Angabe ist es Veras Drohne. */ wer?: GanoveId }
+  | { art: 'jagd'; ziel: string; weg: Ort[]; tempo: number; /** Wer flüchtet. Ohne Angabe ist es Veras Drohne. */ wer?: GanoveId | 'Sammler' }
   | { art: 'retten'; ziel: string; von: Ort[]; nach: Ort; frist: number }
   | { art: 'sprung'; ziel: string; sprung: Sprung; sterne: number }
   | { art: 'kuer'; ziel: string; ort: Ort; dauer: number; marken: readonly [number, number, number] }
@@ -47,7 +47,7 @@ export type Stufe =
   /** Eine Rauferei: Truppe um Truppe, bis keiner mehr steht. */
   /** Schleichen: Wer in der Nähe eines Lauschers rennt oder hart landet, macht Lärm. Ist das Maß voll, geht es bei `von` weiter. */
   | { art: 'schleichen'; ziel: string; von: Ort; ort: Ort; nah: number; lauscher: readonly Ort[] }
-  | { art: 'rauferei'; ziel: string; ort: Ort; truppen: readonly (readonly GegnerArt[])[]; /** Kampfmodus: Wer sitzt, geht heim, sobald die nächste Truppe kommt. */ heim?: true; /** Ein Herz gibt es nur nach jeder so vielten Truppe zurück. */ herzAlle?: number };
+  | { art: 'rauferei'; ziel: string; ort: Ort; truppen: readonly (readonly GegnerArt[])[]; /** Ein Herz gibt es nur nach jeder so vielten Truppe zurück. */ herzAlle?: number };
 export type Auftrag = { id: string; titel: string; start: Ort; xp: number; stufen: Stufe[]; danach?: Zeile[] };
 
 export const sagt = (wer: Wer) => (text: string): Zeile => ({ wer, text });
@@ -213,7 +213,7 @@ const weit = (a: Ort, b: Ort) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 function naechste(l: Lauf): { l: Lauf; meldung: Meldung } {
   const letzte = l.stufe + 1 >= l.a.stufen.length;
-  return { l: { ...laufAnfang(l.a), stufe: l.stufe + 1, /* Wer hingesetzt wurde, bleibt sitzen, bis die Polizei da war. */ kampf: l.kampf && offen(l.kampf) === 0 ? l.kampf : null }, meldung: letzte ? 'geschafft' : 'weiter' };
+  return { l: { ...laufAnfang(l.a), stufe: l.stufe + 1, /* Wer am Boden liegt, bleibt da. */ kampf: l.kampf && offen(l.kampf) === 0 ? l.kampf : null }, meldung: letzte ? 'geschafft' : 'weiter' };
 }
 /** So weit hört ein Lauscher, und bis zu diesem Tempo hört er nichts. */
 export const LAUSCHT = 13;
@@ -381,7 +381,7 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
         // Nach einem verlorenen Versuch ist kurz Ruhe.
         if (l.d && l.d > 0) { l.d -= dt; return { l, meldung: null }; }
         if (Math.hypot(h.x - s.ort.x, h.z - s.ort.z) > 13 || Math.abs(h.y - s.ort.y) > 7) return { l, meldung: null };
-        l.aktiv = true; l.zahl = 0; l.kampf = truppe(kampfAnfang(), s.truppen[0]!, s.ort, h);
+        l.aktiv = true; l.zahl = 0; const da = wartend({ ...l, kampf: null })!; l.kampf = { ...da, leute: da.leute.map((g) => ({ ...g, blick: Math.atan2(h.z - g.z, h.x - g.x) })) };
         return { l, meldung: 'welle' };
       }
       if (k.herzen <= 0) return { l: nochmal(l), meldung: 'gescheitert' };
@@ -397,8 +397,7 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
       const w = Math.hypot(s.ort.x - h.x, s.ort.z - h.z);
       const fern = w > 28 && Math.abs(h.y - s.ort.y) < 7;
       const ort = fern ? { x: h.x + ((s.ort.x - h.x) / w) * 8, y: h.y, z: h.z + ((s.ort.z - h.z) / w) * 8 } : s.ort;
-      l.kampf = truppe({ ...k, eile: s.herzAlle ? Math.max(0.45, 1 - l.zahl * 0.0135) : 1, herzen: Math.min(k.voll, k.herzen + (l.zahl % (s.herzAlle ?? 1) === 0 ? 1 : 0)), schutz: 1 }, s.truppen[l.zahl]!, ort, h);
-      if (s.heim) for (const g of l.kampf.leute) if (g.zustand === 'sitzt') { g.zustand = 'weg'; g.uhr = 0; g.blick = Math.atan2(g.z - h.z, g.x - h.x); }
+      l.kampf = truppe({ ...k, eile: s.herzAlle ? Math.max(0.4, 1 - l.zahl * 0.018) : 1, herzen: Math.min(k.voll, k.herzen + (l.zahl % (s.herzAlle ?? 1) === 0 ? 1 : 0)), schutz: 1 }, s.truppen[l.zahl]!, ort, h);
       return { l, meldung: 'welle' };
     }
     case 'rollen': {
@@ -445,6 +444,17 @@ export function zielOrte(l: Lauf): Ort[] {
     case 'probe': case 'duell': case 'zuruf': return [];
   }
 }
+/** Wer schon dasteht, während Flo noch unterwegs ist: Man soll die Bande sehen, bevor es losgeht. */
+const wartende = new WeakMap<object, Kampf>();
+export function wartend(l: Lauf | null): Kampf | null {
+  if (!l || l.kampf) return null;
+  const [s, n] = [l.a.stufen[l.stufe], l.a.stufen[l.stufe + 1]];
+  const q = s?.art === 'rauferei' ? s : s?.art === 'hin' && n?.art === 'rauferei' && Math.hypot(n.ort.x - s.ort.x, n.ort.z - s.ort.z) < 40 ? n : null;
+  if (!q) return null;
+  // Immer mit dem Gesicht nach Süden, sonst stünden sie beim Loslegen plötzlich woanders.
+  if (!wartende.has(q)) wartende.set(q, truppe(kampfAnfang(), q.truppen[0]!, q.ort, { x: q.ort.x, z: q.ort.z + 8 }));
+  return wartende.get(q)!;
+}
 /** Ein Flüchtender mit Federsohlen: Er rennt über die Dächer und springt in hohem Bogen von einem zum nächsten. */
 export function zurFlucht(weg: readonly Ort[], s: number): { y: number; blick: number; luft: boolean } {
   let [n, rest] = [0, s];
@@ -477,7 +487,7 @@ function geschichteAuftritte(l: Lauf | null, naechster: Auftrag | null, uhr: num
     const s = a.stufen[i];
     if (s?.art === 'reden' && s.ort) {
       const ort = s.ort;
-      const wer = [...new Set(s.zeilen.map((q) => q.wer))].filter((w): w is PersonId => w !== 'Flo' && w !== 'Juno' && !ausDerBande(w));
+      const wer = [...new Set(s.zeilen.map((q) => q.wer))].filter((w): w is PersonId => w !== 'Flo' && w !== 'Juno' && w !== 'Tim' && !ausDerBande(w));
       return wer.filter((w) => { const p = PERSONEN.find((q) => q.id === w); return !p?.ort || weit(personOrt(p, uhr), ort) > 4; }).map((id, k) => ({ id, ort: { x: ort.x + (k % 2 ? -1.1 : k ? 1.1 : 0), y: ort.y, z: ort.z - (k ? 0.5 : 0) }, redet: i === nr && !!l }));
     }
   }
