@@ -1,5 +1,6 @@
 import { KICKMARKEN, type Kick, type Partie } from './fussball';
 import type { Schicht } from './wurst';
+import type { Kassenschicht } from './kasse';
 import { naechstesTor, ortVon, slalomAnfang, slalomTakt, type Kurs, type Slalom } from './slalom';
 import { ZEHNER, aufDerIlm, sprungnote } from './wasser';
 import { fluchtort, fluchtweg } from './flucht';
@@ -41,6 +42,7 @@ export type Stufe =
   | { art: 'springen'; ziel: string; anzahl: number; marken: readonly [number, number, number] }
   | { art: 'fussball'; ziel: string; partie: Partie }
   | { art: 'wurst'; ziel: string; schicht: Schicht }
+  | { art: 'kasse'; ziel: string; schicht: Kassenschicht }
   | { art: 'boot'; ziel: string; ort: Ort }
   | { art: 'suchen'; ziel: string; orte: Ort[]; /** So nah muss man heran, sonst fünf Meter. */ nah?: number; /** Läuft ab dem ersten Fund. */ frist?: number }
   | { art: 'jagd'; ziel: string; weg: Ort[]; tempo: number; /** Wer flüchtet. Ohne Angabe ist es Veras Drohne. */ wer?: GanoveId | 'Sammler' }
@@ -281,7 +283,7 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
       const n = naechste(l);
       return { ...n, l: { ...n.l, zahl: q.punkte } };
     }
-    case 'fussball': case 'wurst': {
+    case 'fussball': case 'wurst': case 'kasse': {
       if (p.kick) l.kick = p.kick;
       const [punkte, aus, marken] = s.art === 'fussball' ? [l.kick ? l.kick.tore[0] - l.kick.tore[1] : 0, !!l.kick?.vorbei, KICKMARKEN] : [p.kasse ?? 0, p.kasse !== undefined, s.schicht.marken];
       l.zahl = punkte; l.aktiv = true;
@@ -502,7 +504,7 @@ export function zielOrte(l: Lauf): Ort[] {
     case 'parcours': return s.parcours.tore.slice(l.zahl, l.zahl + 1).map((q) => ({ x: q.x, y: q.y, z: q.z }));
     case 'lava': return s.lava.daecher.slice(l.zahl + 1, l.zahl + 2);
     case 'rauferei': return l.aktiv ? [] : [s.ort];
-    case 'probe': case 'duell': case 'zuruf': case 'fussball': case 'wurst': return [];
+    case 'probe': case 'duell': case 'zuruf': case 'fussball': case 'wurst': case 'kasse': return [];
   }
 }
 /** Wer schon dasteht, während Flo noch unterwegs ist: Man soll die Bande sehen, bevor es losgeht. */

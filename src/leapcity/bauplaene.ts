@@ -7,7 +7,7 @@ import type { Haus } from './stadt';
  * Hier stehen nur **Zimmer, Türen und Durchbrüche**. Die Mauern rechnet `mauern` selbst aus: Überall, wo kein Zimmer ist, ist Stein. So kann
  * keine Wand vergessen werden, und jede Tür ist wirklich offen.
  */
-export const RAEUME = ['saal', 'goethe', 'schloss', 'rathaus', 'atrium', 'garten', 'schiller'] as const;
+export const RAEUME = ['saal', 'goethe', 'schloss', 'rathaus', 'atrium', 'garten', 'schiller', 'theater'] as const;
 export type RaumId = (typeof RAEUME)[number];
 /** Die Häuser liegen in einer Reihe weit im Osten, alle 400 Meter eins. */
 export const ABSTAND = 400;
@@ -326,4 +326,43 @@ const schiller: Plan = {
     g.stueck('bett', -13.2, 4.6, 2, 1, E2, 0.6, O); g.stueck('nachttisch', -11.9, 5.9, 0.6, 0.6, E2, 0.75); g.stueck('schrank', -7.3, 5.9, 1.3, 0.75, E2, 1.75, N); g.stueck('waschtisch', -0.4, 5.9, 1.1, 0.6, E2, 0.85, N); g.stueck('kleiderhaken', 1.6, 1.95, 1.6, 0.4, E2, 1.9, S, true);
   },
 };
-export const PLAENE: readonly Plan[] = [schloss, rathaus, atrium, gartenhaus, schiller];
+// ---------------------------------------------------------------- Deutsches Nationaltheater
+/** Foyer mit Kasse, Zuschauerraum mit Rang, die Bühne einen Meter höher, dahinter Garderobe, Fundus und Hinterbühne. */
+export const THEATER = { rang: 5, buehne: 1, /** Auf der Bühne: Kulissenfels, Podest, Beleuchtersteg. */ fels: 3.6, podest: 6.2, steg: 8.8 } as const;
+/** Der Platz hinter der Kasse: Hier verkauft Flo die Karten, mit Blick ins Foyer. */
+export const KASSE = { x: 11.5, z: 15, blick: Math.PI } as const;
+const [RG, BB] = [THEATER.rang, THEATER.buehne];
+const theater: Plan = {
+  raum: 'theater',
+  zimmer: [
+    ['foyerth', 'Foyer', -13, 13, 10, 21, 0, 5.6], ['parkett', 'Zuschauerraum', -11, 11, -8, 10, 0, 11.5], ['buehne', 'Bühne', -9, 9, -20, -8, BB, 14], ['treppth', 'Treppe zum Rang', 11, 15, -8, 10, 0, 9.4],
+    ['garderobe', 'Garderobe', 9, 19, -20, -10, BB, 4], ['fundus', 'Kostümfundus', -19, -9, -20, -10, BB, 4], ['hinterb', 'Hinterbühne', -9, 9, -27, -20, BB, 4.6],
+  ],
+  tueren: [[-5, 10, true, 2, 0, 3], [5, 10, true, 2, 0, 3], [12, 10, true, 1.3, 0, 2.7], [11, -3, false, 1.5, RG, 2.8], [0, -8, true, 13, BB, 7], [9, -15, false, 1.6, BB, 2.8], [-9, -15, false, 1.6, BB, 2.8], [-4, -20, true, 2.4, BB, 3]],
+  fenster: [...[-9, -5, 5, 9].map((x) => [0, 1, x, 21, 1.6, 0.8, 4.4] as const), [1, 0, 15, 4, 1.4, 5.6, 8.4], [0, -1, 5, -27, 1.5, BB + 1, BB + 3.6]],
+  einbau: [
+    ['parkett', 'rang', -11, 11, 5, 10, RG - 0.5, RG], ...[-1, 1].map((s) => ['parkett', 'rang', s < 0 ? -11 : 8, s < 0 ? -8 : 11, -6, 5, RG - 0.5, RG] as const),
+    // Zwei kleine Treppen hinauf auf die Bühne
+    ...[-1, 1].flatMap((s) => [0, 1, 2].map((i) => ['parkett', 'stufe', s * 5.4 - 0.9, s * 5.4 + 0.9, -7.8, -5.4 - i * 0.7, TIEF, [0.34, 0.67, 1][i]!] as const)),
+    ['treppth', 'podest', 11, 15, -8, -0.5, RG - 0.4, RG],
+    ['buehne', 'fels', 4.6, 8, -19.4, -16.8, BB - 0.2, THEATER.fels], ['buehne', 'bohlen', -8.4, -5, -19.4, -16.6, THEATER.podest - 0.3, THEATER.podest], ['buehne', 'steg', -8.8, 8.8, -14.2, -13, THEATER.steg - 0.2, THEATER.steg],
+  ],
+  moebel: (g) => {
+    g.stiege('holztreppe', 13, 4, 9, 3.2, N, 0, RG);
+    brust(g, 'gelaender3', -8, 5.1, 8, 5.1, RG); for (const s of [-1, 1]) { brust(g, 'gelaender3', s * 8.1, -6, s * 8.1, 5.1, RG); brust(g, 'gelaender3', s * 8.1, -5.9, s * 10.8, -5.9, RG); }
+    // Foyer: die Kasse, Bänke, zwei Kostüme zum Anschauen
+    g.stueck('kartenkasse', 10.2, KASSE.z, 4.4, 0.9, 0, 1.08, W); g.stueck('bank2', -12.2, 13.4, 2.4, 0.6, 0, 0.5, O); g.stueck('bank2', -12.2, 17.6, 2.4, 0.6, 0, 0.5, O); g.stueck('bank2', 0, 10.8, 2.6, 0.6, 0, 0.5, S);
+    for (const x of [-6.6, 2.6]) g.stueck('ionisch', x, 18.8, 0.7, 0.7, 0, 5.6, 0, true); g.stueck('kostuem', -8.6, 11, 0.9, 0.9, 0, 2, S, true); g.stueck('kostuem', 8.4, 11, 0.9, 0.9, 0, 2, S, true); g.stueck('goethebueste', -12.2, 11, 0.62, 0.62, 0, 2.4, O, true); g.stueck('schillerbueste', -12.2, 20, 0.62, 0.62, 0, 2.4, O, true);
+    // Zuschauerraum
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) g.stueck('kinositze', s * 3.9, 3.6 - i * 1.3, 6, 0.7, 0, 0.95, N); for (const s of [-1, 1]) for (const zz of [6.6, 8.4]) g.stueck('kinositze', s * 4.2, zz, 6, 0.7, RG, 0.95, N);
+    // Bühne: das Zimmer des Hexenmeisters
+    g.stueck('hexenkessel', -2.6, -16.6, 1.5, 1.5, BB, 1); g.stueck('schrankregal', 8.35, -11.6, 2.2, 0.5, BB, 2.4, W, true); g.stueck('esstisch', 1.6, -17.8, 2.4, 1.2, BB, 0.8); g.stueck('eimer', -0.8, -15.2, 0.5, 0.5, BB, 0.45); g.stueck('eimer', -4.4, -15.4, 0.5, 0.5, BB, 0.45);
+    // Garderobe
+    for (const zz of [-18, -15, -12]) { g.stueck('schminktisch', 18.4, zz, 1.7, 0.6, BB, 1.95, W, true); g.stueck('hocker', 17.3, zz, 0.5, 0.5, BB, 0.5); } g.stueck('kleiderstange', 13.4, -10.7, 2.6, 0.7, BB, 1.6, 0, true); g.stueck('sofa', 13.4, -19.2, 2.4, 0.8, BB, 0.5, S); g.stueck('schirmstaender', 10, -19.2, 0.5, 0.5, BB, 0.75);
+    // Fundus: Stangen voller Kostüme, dazwischen schmale Gänge
+    for (const zz of [-18.4, -16.6, -13, -11.2]) g.stueck('kleiderstange', -15.4, zz, 4.6, 0.7, BB, 1.7, 0, true); g.stueck('kostuem', -18, -14.8, 0.9, 0.9, BB, 2, O, true); g.stueck('reisekoffer', -10.8, -19.2, 1.1, 0.6, BB, 0.5); g.stueck('truhe', -10.6, -11, 1.5, 0.75, BB, 0.85, S); g.stueck('korb', -12, -19, 0.8, 0.8, BB, 0.45);
+    // Hinterbühne
+    g.stueck('werkbank', 6.6, -26, 2.6, 0.9, BB, 0.9, S); g.stueck('holzstapel', -7.4, -26, 2.4, 0.9, BB, 1.2, S); g.stueck('schaukelpferd', 2.2, -25.6, 1.2, 0.5, BB, 0.8, 0.5); g.stueck('globus', -2, -26, 1, 1, BB, 1.5, 0, true); g.stueck('fass', 0.4, -26, 1, 1, BB, 1.1);
+  },
+};
+export const PLAENE: readonly Plan[] = [schloss, rathaus, atrium, gartenhaus, schiller, theater];

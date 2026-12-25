@@ -5,6 +5,7 @@ import { HAEUSER } from './stadt';
 import { spiegel } from './wasser';
 import { auflegen, laeufer, springer } from './aufnahme';
 import { floDeckung, floSchlag, floTreffer } from './raufposen';
+import { FEDER_NEU, federTakt } from './federkraft';
 import { figurLage } from './figurlage';
 import type { TrickArt } from './tricks';
 import { Form } from './form3d';
@@ -36,7 +37,7 @@ const unterBruecke = (h: Held) => HAEUSER.some((q) => q.art === 'bruecke' && Mat
 const H = (o: Partial<Haltung>): Haltung => ({ rumpf: 0, dreh: 0, kopf: 0, al: [0, 0.14, -0.2], ar: [0, 0.14, -0.2], bl: [0, 0.05, 0.05], br: [0, 0.05, 0.05], tief: 0, kipp: 0, ...o });
 const FELDER = ['rumpf', 'dreh', 'kopf', 'tief', 'kipp'] as const;
 const GLIEDER = ['al', 'ar', 'bl', 'br'] as const;
-export type Zusatz = { traegt: boolean; aua: number; /** Tief eingeknickt nach einer harten Landung, 1 bis 0. */ hart?: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null; /** Auf dem Rad: wo Hände, Füße und Hüfte hingehören. */ sitz?: Radsitz | null; /** Offenes Lachen statt Lächeln: im Gespräch, beim Feiern, in der Umkleide. */ lacht?: boolean; /** Spricht gerade: Der Mund bewegt sich. */ redet?: boolean; /** Mitten in einer Rauferei: der wievielte Schlag überhaupt, welcher der Folge, ob er etwas in der Hand hält, und von welcher Seite er zuletzt getroffen wurde. */ rauf?: { hiebe: number; griff: number; ding: boolean; seite?: number; /** Nur zum Prüfen: Sekunden seit dem Schlag. */ seit?: number } | null };
+export type Zusatz = { traegt: boolean; /** Weniger Bewegung: kein Strecken und Stauchen. */ ruhig?: boolean; aua: number; /** Tief eingeknickt nach einer harten Landung, 1 bis 0. */ hart?: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null; /** Auf dem Rad: wo Hände, Füße und Hüfte hingehören. */ sitz?: Radsitz | null; /** Offenes Lachen statt Lächeln: im Gespräch, beim Feiern, in der Umkleide. */ lacht?: boolean; /** Spricht gerade: Der Mund bewegt sich. */ redet?: boolean; /** Mitten in einer Rauferei: der wievielte Schlag überhaupt, welcher der Folge, ob er etwas in der Hand hält, und von welcher Seite er zuletzt getroffen wurde. */ rauf?: { hiebe: number; griff: number; ding: boolean; seite?: number; /** Nur zum Prüfen: Sekunden seit dem Schlag. */ seit?: number } | null };
 const HAUTTON = '#e4b498';
 const HAAR = '#6d5340';
 /** Größe der Figur und des Kopfes gegenüber dem erwachsenen Grundmaß: Kinder haben verhältnismäßig große Köpfe. */
@@ -181,6 +182,12 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     an(fe, q.f, von, sohle);
   }
 
+  // Unter jeder Platte eine Spirale mit Fuß: am Boden eingefahren, in der Luft sieht man sie arbeiten.
+  const windung = new THREE.CatmullRomCurve3(Array.from({ length: 55 }, (_, i) => { const w = (i / 54) * Math.PI * 2 * 4.5; return new THREE.Vector3(Math.cos(w) * 0.037, -i / 54, Math.sin(w) * 0.037 + 0.02); }));
+  const stahl = merken(new THREE.MeshStandardMaterial({ color: a.sohle, roughness: 0.3, metalness: 0.55, emissive: a.sohle, emissiveIntensity: 0.5 }));
+  const spiralen = [bl, br].map((q) => { const g = new THREE.Group(); g.position.set(0, -0.085, 0); const w = new THREE.Mesh(merken(new THREE.TubeGeometry(windung, 90, 0.0085, 6)), stahl); const p = new THREE.Mesh(merken(new THREE.CapsuleGeometry(0.042, 0.085, 4, 12).rotateX(Math.PI / 2).scale(1, 0.24, 1)), stahl); p.position.z = 0.02; w.castShadow = p.castShadow = true; g.add(w, p); g.visible = false; q.f.add(g); return { g, w, p }; });
+  let feder = FEDER_NEU; let flog = false;
+
   // --- Bewegen ---
   let z = H({});
   /** Laufen und Stehen nach echten Aufnahmen; `echt` blendet zwischen ihnen und den gerechneten Haltungen. */
@@ -300,6 +307,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
   let faust = 0.1;
   function stellen(h: Held, w: Zusatz, dt: number, uhr: number): void {
     if (w.sitz) {
+      for (const q of spiralen) q.g.visible = false; feder = FEDER_NEU; flog = false;
       sitzen(w.sitz, h, uhr);
       sass = true; erst = true; nahe.grip.visible = false;
       blink.value = (uhr + Math.sin(uhr * 0.31) * 0.8) % 3.7 < 0.16 ? 1 : 0;
@@ -587,6 +595,14 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     { const f = w.rauf ? 1 : h.modus === 'boot' ? 1 : h.modus === 'seil' || h.modus === 'stange' ? 0.9 : h.modus === 'boden' ? 0.12 + 0.5 * Math.min(1, Math.hypot(h.vx, h.vz) / 7) : 0.2; faust += (f - faust) * Math.min(1, 9 * dt); greifen(faust, faust * 0.85); }
     nahe.grip.visible = h.modus === 'seil';
     if (h.modus === 'seil') { wurzel.updateMatrixWorld(true); inv.copy(wurzel.matrixWorld).invert(); v0.setFromMatrixPosition(al.h.matrixWorld).add(v2.setFromMatrixPosition(ar.h.matrixWorld)).multiplyScalar(0.5).applyMatrix4(inv); nahe.grip.position.copy(v0); nahe.grip.position.y -= 0.02; }
+    {
+      const inLuft = h.modus === 'luft'; const los = inLuft && !flog && h.vy > 1; const da = !inLuft && flog && h.modus === 'boden';
+      feder = federTakt(feder, { luft: inLuft, stoss: los ? Math.min(1, h.vy / 16) : 0, aufprall: da ? Math.min(1, 0.35 + (w.hart ?? 0)) : 0, vy: h.vy, ruhig: !!w.ruhig }, dt); flog = inLuft;
+      const zeigt = feder.lang > 0.012 && (inLuft || h.modus === 'boden');
+      for (const q of spiralen) { q.g.visible = zeigt; if (zeigt) { q.w.scale.y = feder.lang; q.p.position.y = -feder.lang; } }
+      stahl.emissiveIntensity = 0.35 + Math.min(1.6, Math.abs(feder.v) * 0.5);
+      if (Math.abs(feder.zug) > 0.002 && (inLuft || h.modus === 'boden') && w.rolle <= 0) { const k = 1 + feder.zug; wurzel.scale.set(GROESSE / Math.sqrt(k), GROESSE * k, GROESSE / Math.sqrt(k)); }
+    }
     sohle.emissiveIntensity = 0.25 + lad * 2.6;
     if (w.aua > 0 || rot) { rot = w.aua > 0; for (const m2 of stoffe) m2.emissive.setRGB(w.aua * 0.2, w.aua * 0.02, 0); }
   }

@@ -2352,3 +2352,7 @@ html.eigenstaendig body {
 /* Tims Funkspruch in LEAP CITY rutscht von oben herein. */
 .funk-auf { animation: funk-auf 0.28s var(--kurve-raus, ease-out); }
 @keyframes funk-auf { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* LEAP CITY: Sterne auf der Ergebnisseite springen einmal auf und stehen dann still. */
+@keyframes leap-auf { 0% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+.leap-auf { animation: leap-auf .45s var(--kurve-raus, ease-out); }

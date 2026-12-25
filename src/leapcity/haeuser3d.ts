@@ -4,7 +4,7 @@ import type { BildId } from './gemaelde';
 import { Form, ton } from './form3d';
 import { I, type Lichtquelle } from './innenstoff';
 import { G, GOLD, O, anWand, bild, drehen, fenster, gesims, vorn, type Wegpunkt } from './innenteile';
-import { ATRIUM, HALB, PLAENE, SCHLOSS, TURM, mitteVon, type Kiste, type RaumId, type Zimmer } from './bauplaene';
+import { ATRIUM, HALB, PLAENE, SCHLOSS, THEATER, TURM, mitteVon, type Kiste, type RaumId, type Zimmer } from './bauplaene';
 import { EINBAUTEN, FENSTER, MOEBEL, TUEREN, raumBei, tuer, zimmerIn } from './raeume';
 import { hausrat, laden, schild, schildRahmen } from './hausrat3d';
 import { moebelForm } from './moebel3d';
@@ -49,6 +49,8 @@ const KLEID: Readonly<Record<string, Kleid>> = {
   treppensch: kl('#ddd4bc', I.stuck, '#8a6746', I.hell, '#e8e3d6', '#c9bfa6', { leuchte: 'keine', hell: 1.6 }),
   hallesch: kl('#d2c7a8', I.marmorsockel, STEIN, I.platten, '#e6e1d4', '#c9bfa6', { leuchte: 'krone' }), diener: kl('#c9bd98', I.stuck, '#94745a', I.hell, '#e2dccd', '#c9bfa6', { leuchte: 'krone', gardine: '#e9e2d0' }), kuechesch: kl('#e6dfcc', I.stuck, STEIN, I.platten, '#dcd5c4', '#c9bfa6', { art: 'balken', leuchte: 'krone' }), lager: kl('#bdb298', I.stuck, STEIN, I.platten, '#cfc7b4', '#a89c80', { art: 'balken', leuchte: 'krone' }),
   essen: tapete('#cdb873'), salon: tapete('#7fa8a0'), charlotte: tapete('#cf9f9c'), chschlaf: tapete('#a8b8c8'), kinder: tapete('#dcc987'),
+  foyerth: kl('#f0e6d2', I.stuck, '#c9b48e', I.marmor, '#f6f0e2', '#f4efe4', { art: 'kassetten', leuchte: 'gross', gardine: '#8e2430', hell: 1.2 }), parkett: kl('#a8424a', I.dichter, '#6e2028', I.stoff, '#f4ead4', '#f0e2c0', { art: 'rahmen', leuchte: 'gross' }), buehne: kl('#33303a', I.matt, '#7a5634', I.hell, '#1a181e', '#2a2630', { leuchte: 'keine' }),
+  treppth: kl('#ecdcc0', I.stuck, '#8a6746', I.hell, '#f2eada', '#e2d4b8', { leuchte: 'krone', hell: 2 }), garderobe: kl('#f0dcd0', I.stuck, '#a07a54', I.hell, '#f6f0e6', '#ffffff', { leuchte: 'kugel' }), fundus: kl('#c8c0b0', I.stuck, '#8a6a4a', I.hell, '#dcd6c8', '#a89c84', { art: 'balken', leuchte: 'kugel' }), hinterb: kl('#a8553c', I.ziegel, '#8a6a4a', I.hell, '#4a4440', '#8a7a64', { art: 'balken', leuchte: 'kugel' }),
   empfang: tapete('#93b08c'), gesell: tapete('#c49a68'), arbeitsch: tapete('#8dab6c'), kammersch: tapete('#bdb79c'), ankleide: tapete('#aca6bc'),
 };
 /** Ein Teil, das sich bewegt. */
@@ -140,7 +142,7 @@ function haustuer(b: Bau, raum: RaumId, glas: boolean) {
   });
 }
 const EINBAU: Readonly<Record<string, readonly [oben: string, obenArt: number, seite: string, seiteArt: number]>> = {
-  stein: ['#d8d0c0', I.platten, '#efe9dc', I.stuck], stufe: ['#d8d0c0', I.platten, '#efe9dc', I.quader], gebaelk: ['#f2eee4', I.stuck, '#f2eee4', I.stuck], galerie: ['#a8713e', I.parkett, '#f4ecd8', I.stuck], bohlen: ['#86643f', I.hell, '#6a4a2e', I.holz], balken: ['#6e4c2e', I.holz, '#6a4a2e', I.holz], ebene: ['#d2cdc2', I.granit, '#f2f4f5', I.stuck], steg: ['#c2c8cc', I.granit, '#f2f4f5', I.stuck], kinostufe: ['#54222e', I.stoff, '#7a2c3c', I.stoff], podest: ['#8a6746', I.hell, '#e2dccb', I.matt],
+  stein: ['#d8d0c0', I.platten, '#efe9dc', I.stuck], stufe: ['#d8d0c0', I.platten, '#efe9dc', I.quader], gebaelk: ['#f2eee4', I.stuck, '#f2eee4', I.stuck], galerie: ['#a8713e', I.parkett, '#f4ecd8', I.stuck], bohlen: ['#86643f', I.hell, '#6a4a2e', I.holz], balken: ['#6e4c2e', I.holz, '#6a4a2e', I.holz], ebene: ['#d2cdc2', I.granit, '#f2f4f5', I.stuck], steg: ['#c2c8cc', I.granit, '#f2f4f5', I.stuck], kinostufe: ['#54222e', I.stoff, '#7a2c3c', I.stoff], podest: ['#8a6746', I.hell, '#e2dccb', I.matt], rang: ['#6e2028', I.stoff, '#f4ead4', I.stuck], fels: ['#7a746c', I.granit, '#6a645e', I.granit],
   ...Object.fromEntries(['#e84a3e', '#f2b430', '#3a84d8', '#58b04a', '#b45ac0', '#f08a30'].map((c, i) => [`wuerfel${i}`, [c, I.plastik, c, I.plastik] as const])), ...Object.fromEntries(['#e84a3e', '#f2b430', '#3a84d8', '#58b04a'].map((c, i) => [`schaum${i}`, [c, I.plastik, ton(c, 0.85), I.plastik] as const])),
 };
 function einbauten(b: Bau, raum: RaumId) {
@@ -240,6 +242,26 @@ function schiller3(b: Bau) {
   h('hallesch', 'o', -4.6, 2, 'platz', 0.7, 'schwarz'); h('essen', 's', 9.4, 2.1, 'amalia', 0.95); h('essen', 'w', -1.4, 2.1, 'see', 0.7); h('salon', 's', -3.4, 2.1, 'rotmantel', 0.95); h('salon', 'w', -1.4, 2.1, 'rom', 0.7); h('charlotte', 's', -8.3, 2.1, 'amalia', 0.8); h('charlotte', 'w', -0.9, 2.1, 'garten', 0.6); h('kinder', 'n', -4.4, 2, 'putten', 0.55, 'schwarz'); h('chschlaf', 'w', 3, 2, 'see', 0.5);
   h('empfang', 'o', -2.4, 2.1, 'rotmantel', 1); h('empfang', 's', 9.6, 2.1, 'rom', 0.7); h('gesell', 's', -1.6, 2.1, 'hochzeit', 0.8); h('gesell', 'o', -1.9, 2.1, 'tempel', 0.6); s('arbeitsch', 'w', -5.6, 2.1, 'schweiz', 0.95); s('arbeitsch', 'n', -10.1, 2.15, 'romweit', 0.42); h('arbeitsch', 'w', -0.5, 2.05, 'blatt', 0.6, 'schwarz'); s('arbeitsch', 's', -8.3, 2.1, 'schweiz', 0.7); h('arbeitsch', 'o', -1.4, 2.1, 'tempel', 0.5, 'schwarz'); h('ankleide', 'n', -4.6, 2, 'blatt', 0.5, 'schwarz'); h('treppensch', 'o', 6.4, 2.4, 'rom', 0.8); h('treppensch', 'w', 7.4, 6.8, 'see', 0.8);
 }
+function theater3(b: Bau, licht: Lichtquelle[]) {
+  const [X, Z] = mitteVon('theater'); const B1 = THEATER.buehne;
+  const s = (id: string, w: Seite, u: number, y: number, was: SchildId, gr: number) => wandstelle(b, 'theater', id, w, u, y, () => schildRahmen(b, was, gr, true)); const h = (id: string, w: Seite, u: number, y: number, was: BildId, gr: number) => wandstelle(b, 'theater', id, w, u, y, () => bild(b, was, gr, 'gold'));
+  s('foyerth', 'w', 13.6, 2.6, 'faust', 1.7); s('foyerth', 'w', 15.6, 2.6, 'zauber', 1.7); s('foyerth', 'w', 17.6, 2.6, 'tell', 1.7); s('foyerth', 'n', 0, 2.5, 'zauber', 1.9); h('foyerth', 'o', 19, 2.5, 'amalia', 1.1); h('foyerth', 'o', 11.6, 2.5, 'rotmantel', 1.1); h('treppth', 'o', -4.4, THEATER.rang + 1.9, 'hochzeit', 1); s('hinterb', 'w', -23.6, 1.8, 'faust', 1.1); s('fundus', 's', -14, 1.8, 'tell', 0.9);
+  // Roter Samt: der große Vorhang links und rechts gerafft, oben die Schabracke mit Fransen
+  b.raum = 10 + 1; { const f = new Form(); f.marke = I.stoff; for (const u of [-1, 1]) for (let i = 0; i < 9; i++) { const x = u * (6.7 - i * 0.24); f.haut([[x, 8.3, -7.62], [x * 0.98 + u * 0.05, 5.4, -7.6], [u * (6.62 - i * 0.1), 3, -7.56], [u * (6.75 - i * 0.07), B1 + 0.05, -7.6]], [[0.14, 0.1, 0.09], [0.13, 0.1, 0.09], [0.07, 0.09, 0.07], [0.11, 0.1, 0.08]], i % 2 ? '#a01c28' : '#8e1822', 9); }
+    for (let i = 0; i < 27; i++) { const x = -6.8 + (i * 13.6) / 26; f.haut([[x, 8.9, -7.58], [x, 8.2, -7.52], [x, 7.35 - Math.sin((i / 26) * Math.PI * 5) ** 2 * 0.4, -7.55]], [[0.28, 0.08, 0.08], [0.3, 0.13, 0.12], [0.24, 0.07, 0.06]], '#9c1c28', 9); } f.marke = G; for (let i = 0; i < 70; i++) { const x = -6.8 + (i * 13.6) / 69; f.kugel(0.05, GOLD, [x, 7.28 - Math.sin((i / 69) * Math.PI * 5) ** 2 * 0.4, -7.5], [0.8, 1.7, 0.8], [0, 0, 0], 6); } for (const u of [-1, 1]) f.rein(new THREE.TorusGeometry(0.42, 0.05, 6, 18), GOLD, [u * 6.35, 3, -7.55], [O, 0, 0], [1, 0.5, 1]); b.form(f); }
+  // Goldener Rahmen um die Bühne
+  for (const u of [-1, 1]) b.kasten(u * 7.15, 5, -7.7, 0.5, 9.6, 0.22, '#e0b860', G); b.kasten(0, 9.4, -7.7, 14.8, 0.7, 0.24, '#e0b860', G); b.an(0, 9.5, -7.55, 0, () => { b.kasten(0, 0, 0, 1.6, 1.3, 0.1, '#f4ead4', I.stuck); schild(b, 'wappen', 0.9, 1.05, 0.06); });
+  // Brüstung des Rangs: goldene Leisten und kleine Lampen
+  for (let i = 0; i < 9; i++) { b.kasten(-7.2 + i * 1.8, THEATER.rang - 0.25, 4.97, 1.4, 0.3, 0.04, GOLD, G); } for (const u of [-1, 1]) for (let i = 0; i < 6; i++) b.kasten(u * 7.97, THEATER.rang - 0.25, -5 + i * 1.8, 0.04, 0.3, 1.4, GOLD, G);
+  { const f = new Form(); f.marke = I.lampe; for (let i = 0; i < 6; i++) for (const u of [-1, 1]) f.kugel(0.1, '#ffe0a0', [u * 7.86, THEATER.rang + 0.1, -5 + i * 1.8 + 0.9], [1, 1, 1], [0, 0, 0], 9); for (let i = 0; i < 8; i++) f.kugel(0.1, '#ffe0a0', [-6.3 + i * 1.8, THEATER.rang + 0.1, 4.86], [1, 1, 1], [0, 0, 0], 9); b.form(f); }
+  // Bühnenbild, Rampenlichter, Scheinwerfer unter dem Steg, schwarze Seitenschals
+  wandstelle(b, 'theater', 'buehne', 'n', 3.1, 3.4, () => schild(b, 'prospekt', 11, 4.4, 0.04)); b.raum = 10 + 2;
+  { const f = new Form(); f.marke = I.metall; for (let i = 0; i < 11; i++) f.kasten(-6 + i * 1.2, B1 + 0.06, -8.5, 0.5, 0.12, 0.16, '#2a2c30'); for (let i = 0; i < 7; i++) { const x = -7.2 + i * 2.4; f.rolle(0.16, 0.2, 0.42, '#2a2c30', [x, THEATER.steg - 0.55, -13.6], [0.7, 0, 0], 14).kasten(x, THEATER.steg - 0.3, -13.6, 0.05, 0.3, 0.05, '#2a2c30'); } for (const u of [-1, 1]) for (const zz of [-14.1, -13.1]) f.rolle(0.02, 0.02, 6, '#5a5c60', [u * 6, THEATER.steg + 3, zz], [0, 0, 0], 6); for (const zz of [-14.12, -13.08]) f.rolle(0.03, 0.03, 17.4, '#8a8c90', [0, THEATER.steg + 0.95, zz], [0, 0, O], 7);
+    f.marke = I.lampe; for (let i = 0; i < 11; i++) f.kugel(0.07, '#ffe8b0', [-6 + i * 1.2, B1 + 0.13, -8.6], [1.6, 0.8, 0.6], [0, 0, 0], 8); for (let i = 0; i < 7; i++) f.kugel(0.15, ['#ffd0a0', '#ffe8c0', '#a8d0ff'][i % 3]!, [-7.2 + i * 2.4, THEATER.steg - 0.72, -13.45], [1, 0.5, 1], [0.7, 0, 0], 10); f.marke = I.stoff; for (const u of [-1, 1]) for (const zz of [-9.4, -12.4]) for (let i = 0; i < 5; i++) f.haut([[u * (8.6 - i * 0.26), 8.4, zz], [u * (8.6 - i * 0.26), 4, zz + 0.04], [u * (8.6 - i * 0.26), B1 + 0.03, zz]], [[0.14, 0.08, 0.08], [0.14, 0.09, 0.08], [0.15, 0.08, 0.08]], '#1c1a22', 7); b.form(f); }
+  const l = (x: number, y: number, zz: number, ny: number, nz: number, raum: number, tag: number, nacht: number) => { if (tag) licht.push({ x: X + x, y, z: Z + zz, nx: 0, ny, nz, raum: 10 + raum, tag, nacht: 0 }); if (nacht) licht.push({ x: X + x, y, z: Z + zz, nx: 0, ny, nz, raum: 10 + raum, tag: -1, nacht }); };
+  for (const x of [-5, 5]) { l(x, THEATER.steg - 1, -12.4, -1, -0.3, 2, 46, 34); l(x, B1 + 0.5, -9, 0.4, -1, 2, 8, 6); l(x, 11, -14, -1, 0, 2, 14, 10); }
+  for (const x of [-6, 6]) { l(x, 10.4, 0, -1, 0, 1, 34, 0); l(x, 1.5, 7.5, 1, 0, 1, 5, 5); } l(0, 7, -5, 0, 1, 1, 14, 9); l(0, 9.6, 8, -1, 0, 1, 14, 8); l(-8, 4.8, 15.5, -1, 0, 0, 12, 12); l(9, 4.8, 15.5, -1, 0, 0, 12, 12);
+}
 function rolltreppenstufen(bewegt: Bewegt[], raum: number) {
   for (const m of MOEBEL) if (m.stueck === 'rolltreppe') { const l = Math.hypot(m.b, m.y1 - m.y0); const w = Math.atan2(m.y1 - m.y0, m.b); const k = new Bau(); k.raum = raum; const takt = 0.42; const n = Math.floor(l / takt) - 1; for (let i = 0; i < n; i++) { const d = -l / 2 + (i + 0.5) * takt; const [x, y] = [d * Math.cos(w), d * Math.sin(w)]; k.kasten(x, y - 0.13, 0, takt * Math.cos(w) + 0.02, 0.3, m.t - 0.34, '#6a727a', I.metall); k.kasten(x - takt * 0.4, y + 0.022, 0, 0.035, 0.012, m.t - 0.36, '#f0c030', I.plastik); } bewegt.push({ netz: k.fertig(), art: 'stufen', x: m.x - 1200, y: (m.y0 + m.y1) / 2, z: m.z - 1600, w: m.w, tempo: 0.55, takt, steil: w }); }
 }
@@ -254,7 +276,7 @@ export function hausBauen(b: Bau, raum: RaumId): Gebaut {
   });
   if (raum !== 'rathaus') for (const l of plan.leer ?? []) { b.raum = nrIn(raum, X + (l.x0 + l.x1) / 2, l.y1, Z + (l.z0 + l.z1) / 2); lochwand(b, l, '#e2dccb'); }
   einbauten(b, raum); haustuer(b, raum, raum === 'atrium');
-  if (raum === 'schloss') schloss(b, licht); else if (raum === 'rathaus') rathaus(b, licht, bewegt); else if (raum === 'atrium') { atrium(b, licht, glas); kino(b, licht); rolltreppenstufen(bewegt, 10); } else if (raum === 'garten') garten3(b); else schiller3(b);
+  if (raum === 'schloss') schloss(b, licht); else if (raum === 'rathaus') rathaus(b, licht, bewegt); else if (raum === 'atrium') { atrium(b, licht, glas); kino(b, licht); rolltreppenstufen(bewegt, 10); } else if (raum === 'garten') garten3(b); else if (raum === 'theater') theater3(b, licht); else schiller3(b);
   let nr = 0;
   for (const m of MOEBEL) {
     if (raumBei(m.x, m.z) !== raum) continue; nr++; b.raum = nrIn(raum, m.x, m.y0 + 0.1, m.z); const h = m.y1 - m.y0;

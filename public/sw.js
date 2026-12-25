@@ -10,7 +10,7 @@
  * Beim Veröffentlichen einer neuen Fassung die Zahl in SPEICHER erhöhen.
  */
 
-const SPEICHER = 'flow-games-v141';
+const SPEICHER = 'flow-games-v142';
 const GRUNDGERUEST = ['/', '/index.html', '/manifest.webmanifest', '/leapcity/index.html', '/leapcity.webmanifest'];
 
 /**

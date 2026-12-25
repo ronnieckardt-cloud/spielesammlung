@@ -12,7 +12,7 @@ import { WASSERMISSIONEN } from './wassermission';
 export type ExtraArt = 'parcours' | 'probe' | 'lava' | 'duell' | 'zuruf' | 'fall' | 'haus' | 'wasser' | 'mini';
 export type Extra = { id: string; art: ExtraArt; name: string; titel: string; /** Wo es auf dem Stadtplan steht. */ ort: Ort; /** Beginnt drinnen, hinter der Haustür. */ drin?: Ort; rad: boolean; auftrag: () => Auftrag; text: string; /** 0 = noch nie geschafft. Proben und Duelle kennen nur 3. */ sterne: (s: Stand) => number };
 export const EXTRAS: readonly Extra[] = [
-  ...MINISPIELE.map((q): Extra => ({ id: q.id, art: 'mini', name: q.name, titel: q.name, ort: q.ort, rad: false, auftrag: () => q.auftrag, text: q.text, sterne: (s) => s.wasser[q.id] ?? 0 })),
+  ...MINISPIELE.map((q): Extra => ({ id: q.id, art: 'mini', name: q.name, titel: q.name, ort: q.ort, ...(q.drin ? { drin: q.drin } : {}), rad: false, auftrag: () => q.auftrag, text: q.text, sterne: (s) => s.wasser[q.id] ?? 0 })),
   ...WASSERMISSIONEN.map((q): Extra => ({ id: q.id, art: 'wasser', name: q.name, titel: q.name, ort: q.ort, rad: false, auftrag: () => q.auftrag, text: q.text, sterne: (s) => s.wasser[q.id] ?? 0 })),
   ...HAUSMISSIONEN.map((q): Extra => ({ id: q.id, art: 'haus', name: q.name, titel: q.name, ort: vorDerTuer(q.raum), drin: q.ort, rad: false, auftrag: () => q.auftrag, text: q.text, sterne: (s) => (s.haeuser.includes(q.id) ? 3 : 0) })),
   ...FAELLE.map((q): Extra => ({ id: q.id, art: 'fall', name: q.name, titel: `Fall: ${q.name}`, ort: q.auftrag.start, rad: false, auftrag: () => q.auftrag, text: q.text, sterne: (s) => (s.faelle.includes(q.id) ? 3 : 0) })),

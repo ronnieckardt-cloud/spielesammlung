@@ -1,3 +1,4 @@
+import { rekordeZusammen, verlaufZusammen } from './erfolge';
 import type { Stand } from './stand';
 
 /**
@@ -21,6 +22,7 @@ export function verschmelzen(a: Stand, b: Stand): Stand {
     ...j, ersetzt: alle(a.ersetzt, b.ersetzt), geschichte: Math.max(a.geschichte, b.geschichte), xp: Math.max(a.xp, b.xp), kuer: Math.max(a.kuer, b.kuer), ereignisse: Math.max(a.ereignisse, b.ereignisse), gegessen: Math.max(a.gegessen, b.gegessen), truppen: Math.max(a.truppen, b.truppen), spielzeit: Math.max(a.spielzeit, b.spielzeit), film: a.film || b.film, einsaetze: alle(a.einsaetze, b.einsaetze),
     blaetter: alle(a.blaetter, b.blaetter), seiten: alle(a.seiten, b.seiten), aussichten: alle(a.aussichten, b.aussichten), proben: alle(a.proben, b.proben), duelle: alle(a.duelle, b.duelle), faelle: alle(a.faelle, b.faelle), haeuser: alle(a.haeuser, b.haeuser), schaetze: alle(a.schaetze, b.schaetze), waffen: alle(a.waffen, b.waffen), kraefte: alle(a.kraefte, b.kraefte), besitz: alle(a.besitz, b.besitz), faehig: alle(j.faehig, j === a ? b.faehig : a.faehig),
     rennen: beste(a.rennen, b.rennen), spruenge: beste(a.spruenge, b.spruenge), kueren: beste(a.kueren, b.kueren), lava: beste(a.lava, b.lava), wasser: beste(a.wasser, b.wasser), parcours: beste(a.parcours, b.parcours), kaempfe: beste(a.kaempfe, b.kaempfe),
+    erfolge: alle(a.erfolge, b.erfolge), rekorde: rekordeZusammen(a.rekorde, b.rekorde), verlauf: verlaufZusammen(a.verlauf, b.verlauf), bilanz: beste(a.bilanz as Record<string, number>, b.bilanz as Record<string, number>),
     rad: {
       ...j.rad, kapitel: Math.max(a.rad.kapitel, b.rad.kapitel), show: Math.max(a.rad.show, b.rad.show), sektionen: beste(a.rad.sektionen, b.rad.sektionen), linien: beste(a.rad.linien, b.rad.linien), rennen: beste(a.rad.rennen, b.rad.rennen), shows: beste(a.rad.shows, b.rad.shows), zurufe: beste(a.rad.zurufe, b.rad.zurufe),
       proben: alle(a.rad.proben, b.rad.proben), kappen: alle(a.rad.kappen, b.rad.kappen), besitz: alle(a.rad.besitz, b.rad.besitz),

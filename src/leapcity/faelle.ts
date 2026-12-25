@@ -4,6 +4,8 @@ import { WACHE, WACHE_FRAUENPLAN } from './personen';
 import { BOLZPLATZ, first } from './dinge';
 import { TRESEN } from './hausmission';
 import { haus } from './stadt';
+import { KASSE, THEATER } from './bauplaene';
+import { imRaum } from './raeume';
 
 /**
  * Die Fälle der Kommissarin — rein. Eigene Aufträge neben der Geschichte, und die einzigen, in denen gerauft wird. Man kann sie von Anfang
@@ -18,6 +20,10 @@ const grill = amBoden(-638, -230);
 const [aa, ps, sch] = [sagt('Anna Amalia'), sagt('Psst'), sagt('Kapuze')];
 const BUECHER = amBoden(92, 36);
 const RATHAUS = amBoden(-50, -35);
+const [li, VORPLATZ] = [sagt('Liszt'), amBoden(-288, -20)];
+/** Mitten auf dem Theaterplatz, derselbe Platz wie bei Tims Einsatz dort. */
+const DENKMAL = amBoden(-268, 0);
+const THEATERKASSE = imRaum('theater', 7.6, 0, KASSE.z);
 /** Wo die Banden stehen: am Herderplatz, viermal in Weimar-West, zweimal an der Gerberstraße, hinter dem Atrium, vor der geklauten Bühne, im Park und vor der Orangerie. */
 export const REVIERE = { herder: amBoden(-74, -188), west: amBoden(-660, -184), block: amBoden(-691, -369), gerber: amBoden(123, -323), atrium: amBoden(-45, -425), bolzplatz: amBoden(BOLZPLATZ.x, BOLZPLATZ.z), hinterhof: amBoden(-642, -420), hof: amBoden(130, -285), buehne: amBoden(92, -431), park: amBoden(142, 162), orangerie: amBoden(-4, 724) } as const;
 
@@ -127,6 +133,27 @@ export const FAELLE: readonly Fall[] = [
         { art: 'reden', ziel: 'Hör zu, was er flüstert', zeilen: [ps('Ich wollte doch nur, dass es einmal still ist.'), f('Und deshalb klaust du der ganzen Stadt die Klingeln?'), ps('Ich wohne über einer Punkband.'), f('… Oh.'), ps('Dreieinhalb Dosen. Jede Nacht. Dann las ich das Gedicht: Über allen Gipfeln ist Ruh. Und ich dachte: Da will ich hin.'), f('Ich kenne einen Ort, da ist es immer still. Aber die Mappe kommt mit, und die Klingeln gehen zurück. Alle.')] },
         { art: 'hin', ziel: 'Bring die Mappe in den Saal der Bibliothek', ort: TRESEN, nah: 3.5, traegt: 'mappe' },
         { art: 'reden', ziel: 'Übergib die Mappe', ort: TRESEN, zeilen: [aa('Da ist sie ja! Goethe schrieb das Gedicht 1780 mit Bleistift an die Wand einer Holzhütte, auf einem Berg bei Ilmenau.'), f('An die Wand? Hat er Ärger bekommen?'), aa('Er war Minister. Da traut sich keiner. Hör zu, so geht es aus:'), aa('„Die Vögelein schweigen im Walde. Warte nur, balde ruhest du auch.“'), f('Das ist schön. Und wirklich leise.'), aa('Der Herr mit den Ohrenschützern hat gefragt, ob er hier Bücher sortieren darf. Unter Aufsicht. Er war glücklich.'), w('(flüstert) Bekomme ich jetzt meine Trillerpfeife wieder?'), aa('Psst!')] },
+      ],
+    },
+  },
+  {
+    id: 'f-karten', name: 'Falsche Karten', text: 'Hundert Leute, ein Platz: Jemand verkauft gefälschte Theaterkarten. Prüfen, suchen, Verfolgung, und am Ende geht der Vorhang auf',
+    auftrag: {
+      id: 'f-karten', titel: 'Falsche Karten', start: VORPLATZ, xp: 340,
+      stufen: [
+        { art: 'reden', ziel: 'Sprich mit den Kommissaren vor dem Theater', ort: VORPLATZ, zeilen: [b('Flo, heute Abend ist Premiere. Und hundert Leute haben eine Karte für Reihe eins, Platz sieben.'), w('Ich auch. Hat mich vierzig Taler gekostet.'), f('Die ist mit Buntstift gemalt.'), w('Ich dachte, das ist Kunst.'), b('Jemand verkauft Fälschungen. Alte Leute, Familien mit Kindern, alle reingefallen. Geh zu Liszt ins Foyer, er hat eine echte.')] },
+        { art: 'reden', ziel: 'Lass dir im Foyer eine echte Karte zeigen', ort: THEATERKASSE, zeilen: [li('Eine echte Karte? Bitte: goldener Rand, und wenn man sie ins Licht hält, sieht man eine kleine Note.'), f('Und die Falschen?'), li('Riechen nach Bratfett! Und noch etwas: Aus unserem Haus fehlen Stempel und Goldfarbe. Der Täter war hier drin.'), f('Dann hat er vielleicht etwas verloren.')] },
+        { art: 'hin', ziel: '„Ich bin voller Kleider und gehe niemals aus.“ Dort fehlte der Stempel', ort: imRaum('theater', -14.4, THEATER.buehne, -14.8), nah: 2.4, raet: 35 },
+        { art: 'reden', ziel: 'Schau dich zwischen den Kostümen um', zeilen: [f('Goldene Fußspuren. Größe sechsundvierzig, dicke Sohle.'), j('Und hier hängt ein Faden von einer Trainingsjacke. Die Spur geht aufs Dach!'), f('Natürlich geht sie aufs Dach.')] },
+        { art: 'suchen', ziel: 'Sammle die gefälschten Karten auf den Dächern ein', orte: [dach(-240, 46), dach(-200, 80), dach(-215, -60)] },
+        { art: 'reden', ziel: 'Sieh dir die Karten genau an', zeilen: [f('Reihe eins, Platz sieben. Reihe eins, Platz sieben. Reihe eins, Platz … achtundsiebzig?'), j('Auf der Rückseite steht: „Verkauf um sechs am Denkmal.“ Das ist gleich!'), f('Dann kaufe ich mal eine.')] },
+        { art: 'rauferei', ziel: 'Stell die Fälscher am Denkmal', ort: DENKMAL, truppen: [['gangster', 'gangster'], ['gangster', 'punk', 'gangster'], ['glatze', 'gangster', 'hund', 'gangster']] },
+        { art: 'reden', ziel: 'Hör zu, was sie sagen', zeilen: [sagt('Gangster')('Schon gut! Wir verkaufen nur. Das Geld hat Gustav, der Maler.'), f('Der mit den Buntstiften?'), sagt('Gangster')('Der wollte mal auf die Kunstschule. Jetzt malt er eben Karten. Da oben rennt er!')] },
+        { art: 'jagd', wer: 'gangster', ziel: 'Hol Gustav mit der Kasse ein', weg: strecke([[-180, -120], [-100, -170], [-40, -150], [20, -170], [60, -230]]), tempo: 9.4 },
+        { art: 'reden', ziel: 'Rede mit Gustav', zeilen: [sagt('Gangster')('Okay, okay! Hier ist das Geld. Alles. Ich hab nur eine Bratwurst davon gekauft.'), f('Daher das Bratfett. Sag mal … der Löwe auf der Karte ist richtig gut.'), sagt('Gangster')('Echt? Findet sonst keiner.'), f('Die suchen im Theater jemanden für die Kulissen. Aber zuerst gibst du den Leuten ihr Geld zurück. Jedem.')] },
+        { art: 'hin', ziel: 'Bring das Geld zum Theater, bevor die Vorstellung beginnt', ort: amBoden(-296, 0), nah: 6, frist: 75, traegt: 'mappe' },
+        { art: 'hin', ziel: 'Hinein ins Foyer, zur Kasse', ort: THEATERKASSE, nah: 3, traegt: 'mappe' },
+        { art: 'reden', ziel: 'Gib Liszt das Geld für die Leute', ort: THEATERKASSE, zeilen: [li('Alle bekommen ihr Geld zurück. Und weil wir noch Platz haben, auch eine echte Karte!'), w('Auch ich?'), li('Reihe eins, Platz sieben. Diesmal wirklich.'), b('Gustav streicht morgen früh die neue Kulisse. Unter Aufsicht. Ein Schloss mit Löwe.'), f('Und ich?'), li('Du sitzt neben dem Kommissar. Weck ihn, falls er schnarcht.'), w('Ich schnarche nicht. Ich genieße laut.')] },
       ],
     },
   },
