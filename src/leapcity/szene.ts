@@ -14,6 +14,7 @@ import { Form } from './form3d';
 import { heldBauen, type Zusatz } from './held3d';
 import type { Koerper } from './koerper';
 import type { Bande } from './banden';
+import { wirkungBauen } from './wirkung3d';
 import { wagenStrahl, type Wagen } from './leben';
 import { denkmaelerBauen, lebenBauen, type Auftritt } from './leben3d';
 import { lichtBauen } from './licht3d';
@@ -129,6 +130,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     for (let i = 0; i < n; i++) { const a = z() * 6.28; const t = tp[tn]!; const r = (0.4 + z() * 0.6) * (k.v ?? 4); Object.assign(t, { x, y, z: zz, vx: Math.cos(a) * r, vz: Math.sin(a) * r, vy: (k.hoch ?? 3) * (0.3 + z()), alter: 0, dauer: (k.dauer ?? 0.7) * (0.6 + z() * 0.6), g: k.g ?? 12, s: (k.s ?? 0.09) * (0.5 + z()) }); teil.setColorAt(tn, new THREE.Color(farbe).multiplyScalar(k.hell ?? 1)); tn = (tn + 1) % P; }
     teil.instanceColor!.needsUpdate = true;
   };
+
+  const wirkung = wirkungBauen(szene, u); let [korn, vorher] = [0, 0];
 
   // --- Regen und Fahrtwind: Striche um die Kamera ---
   const linien = (n: number, farbe: string, additiv: boolean) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: farbe, transparent: true, opacity: 0, depthWrite: false, ...(additiv ? { blending: THREE.AdditiveBlending } : {}) })); l.frustumCulled = false; szene.add(l); return { l, p: Array.from({ length: n }, () => new THREE.Vector3((z() - 0.5) * 40, z() * 26, (z() - 0.5) * 40)) }; };
@@ -256,7 +259,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     // Beim Abrollen liegt das Rad daneben, und Flo macht seine Rolle allein.
     if (sitz && h.rad!.liegt <= 0) held.stellen(h, { ...zusatz, trick: null, sitz }, dt, b.uhr);
     else if (sitz) { const q = Math.min(1, (1.2 - h.rad!.liegt) * 2.2); held.stellen({ ...h, x: h.x + Math.sin(h.blick) * 0.7 + Math.cos(h.blick) * q * 0.9, z: h.z - Math.cos(h.blick) * 0.7 + Math.sin(h.blick) * q * 0.9, modus: 'boden', dauer: 9 }, { ...zusatz, trick: null, salto: 0, rolle: Math.max(0, 1 - (1.2 - h.rad!.liegt) / 0.55) }, dt, b.uhr); }
-    else held.stellen(h, zweihaendig(b.hand) ? { ...zusatz, traegt: true } : zusatz, dt, b.uhr);
+    else held.stellen(h, zweihaendig(b.hand) ? { ...zusatz, traegt: true, ruhig: o.ruhig } : { ...zusatz, ruhig: o.ruhig }, dt, b.uhr);
     // --- Kamera ---
     const st0 = b.lauf?.a.stufen[b.lauf.stufe];
     zielpunkt.set(h.x, h.y + 1.5, h.z);
@@ -347,7 +350,16 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     };
     striche2(regen, 3, -26, 1, 0.03, drin || o.ruhig || b.winter ? 0 : b.regen * 0.42, 40, 26);
     striche2(wind, 0, 0, 0, 0, 0, 34, 24);
-    if (!o.ruhig && v3 > 20 && !b.menue) { const w = Math.min(1, (v3 - 20) / 30); const m = wind.l.material as THREE.LineBasicMaterial; wind.l.visible = true; m.opacity = w * 0.32; const p = wind.l.geometry.attributes['position']!; wind.p.forEach((t, i) => { const um = (a: number, c: number, r: number) => ((((a - c + r / 2) % r) + r) % r) + c - r / 2; t.set(um(t.x, kamera.position.x, 34), um(t.y, kamera.position.y, 24), um(t.z, kamera.position.z, 34)); const nah = Math.hypot(t.x - kamera.position.x, t.y - kamera.position.y, t.z - kamera.position.z) < 4 ? 0 : 0.055; p.setXYZ(i * 2, t.x, t.y, t.z); p.setXYZ(i * 2 + 1, t.x - h.vx * nah, t.y - h.vy * nah, t.z - h.vz * nah); }); p.needsUpdate = true; }
+    if (!o.ruhig && v3 > (h.rad ? 9 : 20) && !b.menue) { const w = h.rad ? Math.min(1, (v3 - 9) / 14) : Math.min(1, (v3 - 20) / 30); const m = wind.l.material as THREE.LineBasicMaterial; wind.l.visible = true; m.opacity = w * 0.32; const p = wind.l.geometry.attributes['position']!; wind.p.forEach((t, i) => { const um = (a: number, c: number, r: number) => ((((a - c + r / 2) % r) + r) % r) + c - r / 2; t.set(um(t.x, kamera.position.x, 34), um(t.y, kamera.position.y, 24), um(t.z, kamera.position.z, 34)); const nah = Math.hypot(t.x - kamera.position.x, t.y - kamera.position.y, t.z - kamera.position.z) < 4 ? 0 : 0.055; p.setXYZ(i * 2, t.x, t.y, t.z); p.setXYZ(i * 2 + 1, t.x - h.vx * nah, t.y - h.vy * nah, t.z - h.vz * nah); }); p.needsUpdate = true; }
+
+    wirkung.stellen(kamera.position, bodenHoehe, !!drin, stufe, dt);
+    // Schnell auf dem Rad: Hinter dem Hinterrad fliegen Körner, beim Bremsen auf Pflaster Funken.
+    if (h.rad && h.modus === 'boden' && !o.ruhig && !drin && (korn += dt) > 0.07) {
+      const v4 = Math.hypot(h.vx, h.vz); korn = 0; const [hx, hz] = [h.x - Math.cos(h.blick) * 0.52, h.z - Math.sin(h.blick) * 0.52];
+      if (vorher - v4 > 0.9 && v4 > 5) streuen(hx, h.y + 0.04, hz, 5, '#ffb648', { v: 2.6, hoch: 1.6, s: 0.03, hell: 3, dauer: 0.35, g: 9 });
+      else if (v4 > 8) streuen(hx, h.y + 0.04, hz, 1, '#a9a196', { v: 1, hoch: 1.8, s: 0.04, g: 7, dauer: 0.5 });
+      vorher = v4;
+    }
 
     // --- Dinge der Welt ---
     if (!drin) stadt.stellen(kamera.position, h, stufe);
@@ -458,11 +470,17 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     groesse(b: number, h: number) { kamera.aspect = b / h; kamera.updateProjectionMatrix(); nach.groesse(b, h); },
     /** Stellt ein anderes Rad hin. */
     rad: aufstellen,
-    anziehen(a: Outfit) { szene.remove(held.wurzel); held.aufraeumen(); held = heldBauen(a, u); szene.add(held.wurzel); spurFarbe.set(a.sohle); },
+    anziehen(a: Outfit) { szene.remove(held.wurzel); held.aufraeumen(); held = heldBauen(a, u); szene.add(held.wurzel); spurFarbe.set(a.sohle); outfit = a; },
     bewegt(was: Ereignis, h: Held, kraft: number) {
       if (was === 'perfekt' || was === 'feder' || was === 'schwung') weite = 9; else if (was === 'gross' || was === 'wandsprung' || was === 'luftsprung') weite = Math.max(weite, 6);
       if (was === 'landung' || was === 'punkt' || was === 'kissen' || was === 'rolle' || was === 'hart' || was === 'sauber') senkV -= 0.6 + kraft * 5;
       if (was === 'gross' || was === 'luftsprung' || was === 'wandsprung') streuen(h.x, h.y + 0.1, h.z, 9, '#ffc45a', { v: 3.5, hoch: 1.5, s: 0.05, hell: 2, dauer: 0.4, g: 4 });
+      // Ein Lichtreif in der Farbe der Sohlen beim Abstoßen, ein Staubring beim Aufkommen.
+      if (was === 'gross' || was === 'perfekt' || was === 'feder' || was === 'luftsprung' || was === 'wandsprung') wirkung.ring(h.x, h.y, h.z, was === 'perfekt' ? 2.6 : 1.9, outfit.sohle, { glut: true, kraft: 0.9, dauer: 0.42 });
+      if (was === 'gross' || was === 'perfekt') wirkung.ring(h.x, h.y, h.z, 1.7, '#c9bfae', { kraft: 0.55, dauer: 0.55 });
+      if ((was === 'landung' || was === 'rolle' || was === 'hart' || was === 'sauber' || was === 'punkt') && kraft > 0.12) wirkung.ring(h.x, h.y, h.z, 1.1 + kraft * 2.6, '#c9bfae', { kraft: 0.5 + kraft * 0.4, dauer: 0.45 + kraft * 0.3 });
+      if ((was === 'hart' || (was === 'landung' && kraft > 0.6)) && !h.rad) streuen(h.x, h.y + 0.05, h.z, 12, outfit.sohle, { v: 4.5, hoch: 2.2, s: 0.035, hell: 2.4, dauer: 0.4, g: 9 });
+      if (h.rad && (was === 'landung' || was === 'stoss') && kraft > 0.25) streuen(h.x, h.y + 0.05, h.z, 14, '#ffb648', { v: 5, hoch: 2, s: 0.03, hell: 3, dauer: 0.4, g: 9 });
       if (was === 'perfekt') streuen(h.x, h.y + 0.3, h.z, 18, '#ffd98a', { v: 6, hoch: 3, s: 0.06, hell: 2.2, dauer: 0.5, g: 5 });
       if (was === 'laub') streuen(h.x, h.y + 0.5, h.z, 34, '#c9852a', { v: 5, hoch: 7, s: 0.1, g: 7, dauer: 1.3 });
       if (was === 'feder') streuen(h.x, h.y + 0.1, h.z, 12, '#f4efe2', { v: 4, hoch: 3, s: 0.07, g: 8 });

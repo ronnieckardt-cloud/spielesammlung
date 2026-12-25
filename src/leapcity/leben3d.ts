@@ -46,8 +46,8 @@ export function lebenBauen(szene: THREE.Scene, u: Uni, dingStoff: THREE.Material
         let a: AblaufName = m.haltung === 'geht' ? (stock || t.id === 'kleid' ? 'gehtEcht' : m.tempo > 1.36 ? 'gehtFlott' : GAENGE[m.nr % GAENGE.length]!) : m.haltung === 'steht' ? (stock ? 'stehtEcht' : STAENDE[m.nr % STAENDE.length]!) : ABLAUF[m.haltung];
         let wohin = m.blick;
         const dh = Math.hypot(m.x - h.x, m.z - h.z);
-        // Wer steht, schaut dem Springer nach; einige reißen die Arme hoch, andere filmen.
-        if (m.haltung !== 'geht' && m.haltung !== 'sitzt' && dh < 30 && (h.y > m.y + 3 || ['luft', 'ueber', 'kante', 'wand', 'stange'].includes(h.modus))) { a = jubel > 0 && m.nr % 3 !== 0 ? 'jubelt' : m.nr % 4 === 1 ? 'handy' : 'staunt'; wohin = Math.atan2(h.z - m.z, h.x - m.x); }
+        // Wer steht, schaut dem Springer nach; einer zeigt hinauf, einer filmt, und nach einem Kunststück jubeln sie.
+        if (m.haltung !== 'geht' && m.haltung !== 'sitzt' && dh < 30 && (h.y > m.y + 3 || (h.y > m.y + 1.4 && ['luft', 'kante', 'wand', 'stange'].includes(h.modus)))) { a = jubel > 0 && m.nr % 3 !== 0 ? 'jubelt' : m.nr % 5 === 1 ? 'handy' : m.nr % 5 === 2 ? 'staunt' : 'schautHoch'; wohin = Math.atan2(h.z - m.z, h.x - m.x); }
         else if (m.haltung === 'schaut' && m.nr % 3 === 0) a = 'handy';
         else if (m.haltung === 'geht' && jubel > 1 && dh < 14 && m.nr % 2) { a = 'jubelt'; wohin = Math.atan2(h.z - m.z, h.x - m.x); }
         // Ein Schritt ist so lang wie der Weg: Kein Fuß rutscht.

@@ -50,11 +50,11 @@ export const WERTE: Readonly<Record<GegnerArt, Wert>> = {
 export type WaffeId = 'faust' | 'pfanne' | 'holzschwert' | 'degen' | 'stab';
 export type Waffe = { name: string; preis: number; kraft: number; reich: number; dauer: number; text: string };
 export const WAFFEN: Readonly<Record<WaffeId, Waffe>> = {
-  faust: { name: 'Hände und Füße', preis: 0, kraft: 1, reich: 1.7, dauer: 0.2, text: 'Hat man immer dabei' },
-  pfanne: { name: 'Bratpfanne', preis: 60, kraft: 1.6, reich: 1.8, dauer: 0.28, text: 'Langsam, aber sie macht BONG' },
-  holzschwert: { name: 'Holzschwert', preis: 90, kraft: 1.35, reich: 2.2, dauer: 0.21, text: 'Schnell und reicht weiter' },
-  degen: { name: 'Theaterdegen', preis: 140, kraft: 1.2, reich: 2.6, dauer: 0.16, text: 'Aus dem Nationaltheater, mit Knopf an der Spitze. Der schnellste' },
-  stab: { name: 'Kampfstab', preis: 180, kraft: 1.5, reich: 2.9, dauer: 0.24, text: 'Hält alle auf Abstand' },
+  faust: { name: 'Hände und Füße', preis: 0, kraft: 1, reich: 1.7, dauer: 0.15, text: 'Hat man immer dabei' },
+  pfanne: { name: 'Bratpfanne', preis: 60, kraft: 1.6, reich: 1.8, dauer: 0.22, text: 'Langsam, aber sie macht BONG' },
+  holzschwert: { name: 'Holzschwert', preis: 90, kraft: 1.35, reich: 2.2, dauer: 0.16, text: 'Schnell und reicht weiter' },
+  degen: { name: 'Theaterdegen', preis: 140, kraft: 1.2, reich: 2.6, dauer: 0.125, text: 'Aus dem Nationaltheater, mit Knopf an der Spitze. Der schnellste' },
+  stab: { name: 'Kampfstab', preis: 180, kraft: 1.5, reich: 2.9, dauer: 0.185, text: 'Hält alle auf Abstand' },
 };
 /**
  * Kräfte: Treffer und vor allem Ausweichen laden auf, dann setzt man sie im richtigen Augenblick ein. Die erste hat jeder, die anderen kosten Taler.
@@ -64,14 +64,14 @@ export type KraftId = 'wirbel' | 'stampf' | 'zeit' | 'herz' | 'tauben';
 export type Kraft = { name: string; ruf: string; preis: number; dauer: number; text: string; gut: string };
 export const KRAEFTE: Readonly<Record<KraftId, Kraft>> = {
   wirbel: { name: 'Wirbelwind', ruf: 'Wirbelwind!', preis: 0, dauer: 0.7, text: 'Du drehst dich, und alle um dich herum fliegen zurück', gut: 'Gut, wenn sie dich einkreisen' },
-  stampf: { name: 'Erdbeben', ruf: 'Rumms!', preis: 80, dauer: 0.9, text: 'Der Boden bebt. Drei Sekunden lang kann keiner zuschlagen', gut: 'Gut gegen viele auf einmal' },
+  stampf: { name: 'Erdbeben', ruf: 'Rumms!', preis: 80, dauer: 0.9, text: 'Der Boden bebt. Dreieinhalb Sekunden lang kann keiner zuschlagen', gut: 'Gut gegen viele auf einmal' },
   zeit: { name: 'Zeitlupe', ruf: 'Gaaanz langsam …', preis: 120, dauer: 5, text: 'Fünf Sekunden lang sind alle langsam, nur du nicht', gut: 'Gut gegen Flaschen und Schallwellen' },
   herz: { name: 'Goldherz', ruf: 'Goldherz!', preis: 150, dauer: 1.6, text: 'Ein Herz zurück, und einen Augenblick lang tut dir keiner was', gut: 'Gut, wenn es eng wird' },
   tauben: { name: 'Taubenschwarm', ruf: 'Gurr!', preis: 200, dauer: 6, text: 'Die Tauben vom Markt helfen. Sechs Sekunden lang kann keiner ausholen', gut: 'Gut gegen die Anführer' },
 };
 /** So viel lädt ein Treffer, ein Konter und ein Sprung im letzten Augenblick. */
 export const LADEN = { treffer: 0.035, konter: 0.08, ausgewichen: 0.07 } as const;
-const [WIRBEL_WEIT, BEBEN_WEIT, BEBEN_LANG, LANGSAM] = [4.6, 10, 3, 0.32];
+const [WIRBEL_WEIT, BEBEN_WEIT, BEBEN_LANG, LANGSAM] = [4.6, 10, 3.5, 0.32];
 export const FOLGE_ZEIT = 1.7;
 /** So weit darf man weglaufen, bevor die Rauferei abgeblasen ist. */
 export const ABBRUCH = 55;
@@ -208,7 +208,7 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
       h.blick = Math.atan2(z.z - h.z, z.x - h.x);
       // Der Schlag zieht heran, damit er nicht ins Leere geht. Aus der Luft weiter: Das ist der Sprungtritt.
       const halt = Math.min(d, e.waffe === 'faust' ? (k.griff === 3 ? 1.12 : 0.9) : W.reich * 0.72);
-      const weg = Math.max(TRIFFT_NACH[k.griff]!, (d - halt) / (luft ? 40 : 32));
+      const weg = Math.max(TRIFFT_NACH[k.griff]!, (d - halt) / (luft ? 52 : 46));
       k.schlag += weg - TRIFFT_NACH[k.griff]!;
       const war = k.konter > 0;
       const kraft = W.kraft * (k.griff === 3 ? 1.6 : 1) * (war ? 2 : 1) * (luft ? 1.7 : 1);

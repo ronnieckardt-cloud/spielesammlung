@@ -1,6 +1,6 @@
 import type { Auftrag, Zeile } from './auftrag';
 import { amBoden, type Ort } from './orte';
-import { ATRIUM, ETAGE, OBEN_GH, SCHLOSS, TURM, WUERFEL } from './bauplaene';
+import { ATRIUM, ETAGE, OBEN_GH, SCHLOSS, THEATER, TURM, WUERFEL } from './bauplaene';
 import { HAUSNAME, STOCK, SAAL, imRaum, tuer, type RaumId } from './raeume';
 
 /** Je Haus eine Aufgabe, die nur dort geht — rein. Die Rätsel sind mit dem zu lösen, was im Zimmer steht. */
@@ -12,12 +12,13 @@ const haus = (x: number, z: number): Ort => imRaum('goethe', x, STOCK, z);
 export const TRESEN = saal(-14.6, 6);
 const TISCH = haus(-2.6, -3.3);
 const ort = (r: RaumId) => (x: number, y: number, z: number): Ort => imRaum(r, x, y, z);
-const [sl, rh, at, gh, sw] = [ort('schloss'), ort('rathaus'), ort('atrium'), ort('garten'), ort('schiller')];
+const [sl, rh, at, gh, sw, th] = [ort('schloss'), ort('rathaus'), ort('atrium'), ort('garten'), ort('schiller'), ort('theater')];
 const BALL = sl(0, SCHLOSS.stock, -22);
 const [TURMFUSS, UHR] = [rh(0.6, TURM.unten, 12.4), rh(1.4, TURM.ebenen[3], 17.5)];
 const INFO = at(-18.4, 0, 3);
 const PULT = gh(-8.2, OBEN_GH, -4.4);
 const TELL = sw(-9.6, ETAGE * 2, -2.6);
+const RAMPE = th(0, THEATER.buehne, -11);
 /** Auf einem Würfel im Lichthof. */
 const auf = (i: number): Ort => { const [x, z, y] = WUERFEL[i]!; return at(x, y, z); };
 export const HAUSMISSIONEN: readonly Hausmission[] = [
@@ -114,6 +115,19 @@ export const HAUSMISSIONEN: readonly Hausmission[] = [
         { art: 'hin', ziel: 'Bring den Brief zu Goethes Haus am Frauenplan', ort: amBoden(-49.4, 210.6), nah: 5, frist: 60, traegt: 'paket' },
         { art: 'hin', ziel: 'Goethe hat gleich geantwortet. Zurück zu Schiller, bevor die Kerze ausgeht', ort: TELL, nah: 3, frist: 85, traegt: 'paket' },
         { art: 'reden', ziel: 'Gib Schiller die Antwort', ort: TELL, zeilen: [sch('Was schreibt er? „Vortrefflich! Aber lüfte einmal.“'), f('Da hat er recht.'), sch('Freunde dürfen das. Ohne ihn hätte ich halb so viel fertig bekommen. Er sagt, umgekehrt auch.')] },
+      ],
+    },
+  },
+  {
+    id: 'i-theater', raum: 'theater', name: 'Toi, toi, toi', text: 'Gleich geht der Vorhang auf, und der Besen fehlt', ort: RAMPE,
+    auftrag: {
+      id: 'i-theater', titel: 'Toi, toi, toi', start: RAMPE, xp: 220, stufen: [
+        { art: 'reden', ziel: 'Sprich mit Schiller auf der Bühne', ort: RAMPE, zeilen: [sch('In zehn Minuten kommt das Publikum! „Der Zauberlehrling“. Und was fehlt? Der Besen!'), f('Ohne Besen ist es nur ein Lehrling.'), sch('Eben! Und der Hut, der Eimer und das Zauberbuch sind auch weg. Hier räumt ständig jemand auf.'), f('Wo soll ich suchen?'), sch('Überall. In der Garderobe, im Fundus, hinter der Bühne. Den Besen hat zuletzt jemand auf dem Rang gesehen.')] },
+        { art: 'suchen', ziel: 'Finde Besen, Hut, Eimer und Zauberbuch im ganzen Theater', orte: [th(-9.4, THEATER.rang, 3), th(17, THEATER.buehne, -13.4), th(-13, THEATER.buehne, -14.8), th(3.6, THEATER.buehne, -23)] },
+        { art: 'reden', ziel: 'Bring alles auf die Bühne', ort: RAMPE, zeilen: [sch('Wunderbar! Jetzt nur noch das Licht. Der Beleuchter hat Schnupfen.'), f('Wo geht das an?'), sch('Ganz oben auf dem Steg. Auf den Felsen, auf das Podest, dann hinüber. Aber bitte nicht pfeifen!'), f('Warum nicht?'), sch('Weil sonst eine Kulisse herunterkommt. Frag nicht. Theater!')] },
+        { art: 'ringe', ziel: 'Hinauf auf den Steg, und schalte die drei Scheinwerfer an', frist: 70, ringe: [th(6.3, THEATER.fels, -18), th(-6.6, THEATER.podest, -18), th(-5, THEATER.steg, -13.6), th(0, THEATER.steg, -13.6), th(5, THEATER.steg, -13.6)] },
+        { art: 'hin', ziel: 'Das Licht ist an! Schnell auf einen Platz in der ersten Reihe', ort: th(0, 0, -4.4), nah: 2.4, frist: 25 },
+        { art: 'reden', ziel: 'Schau dir den Anfang an', ort: RAMPE, zeilen: [sch('„Walle! walle manche Strecke, dass zum Zwecke Wasser fließe …“'), f('Und dann hört der Besen nicht mehr auf.'), sch('Weil der Lehrling das Zauberwort vergessen hat. Das passiert, wenn man nur halb zuhört.'), f('Kenn ich.'), sch('Toi, toi, toi, mein Freund! Und wehe, du sagst jetzt danke. Das bringt Pech.'), f('Dann sag ich … bis bald.')] },
       ],
     },
   },

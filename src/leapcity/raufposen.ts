@@ -69,14 +69,16 @@ export function hiebBild(id: HiebId, teil: 'ansage' | 'schlag' | 'erholt', t: nu
 /** Flos vier Schläge der Reihe nach: links, rechts, Aufwärtshaken, Tritt. */
 const FLO_FOLGE = ['linke', 'rechte', 'haken', 'tritt'] as const;
 /** So lange nach dem Tippen trifft der Schlag: Erst fliegt die Faust, dann der andere. */
-export const TRIFFT_NACH = [0.055, 0.055, 0.065, 0.09] as const;
+export const TRIFFT_NACH = [0.045, 0.045, 0.05, 0.07] as const;
+/** Die Hand kommt schneller zurück als in der Aufnahme: Der nächste Schlag wartet schon. */
+const ZURUECK = 1.7;
 const VORLAUF = [0.13, 0.13, 0.16, 0.22] as const;
 /** Haltung im Schlag Nummer `griff`, `t` Sekunden nach dem Tippen. Null, wenn er vorbei ist. `spiegelt` sich nie: Die Fäuste wechseln von selbst. */
 export function floSchlag(griff: number, t: number): { d: Float32Array; g: number } | null {
   const n = FLO_FOLGE[griff]!; const a = aufnahme(n); const [mitte, vor, nach] = [a.trifft * a.dauer, VORLAUF[griff]!, TRIFFT_NACH[griff]!];
-  const s = t < nach ? mitte - vor + (t / nach) * vor : mitte + (t - nach);
+  const s = t < nach ? mitte - vor + (t / nach) * vor : mitte + (t - nach) * ZURUECK;
   if (s >= a.dauer) return null;
-  return { d: boden(bei(n, s / a.dauer)), g: Math.min(1, t / 0.045) * weich((a.dauer - s) / 0.12) };
+  return { d: boden(bei(n, s / a.dauer)), g: Math.min(1, t / 0.03) * weich((a.dauer - s) / 0.16) };
 }
 export const floDeckung = (uhr: number): Float32Array => boden(deckung(uhr / 1.05));
 /** Flo steckt ein: `n` läuft von 1 auf 0. */

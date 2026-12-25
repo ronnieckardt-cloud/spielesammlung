@@ -214,12 +214,13 @@ export const HAUSTUEREN: readonly Haustuer[] = [
   { id: 'atrium', haus: 'Atrium', aussen: { x: 22, z: -360.3, blick: -Math.PI / 2 }, innen: { x: 1200 - 28.9, y: 0, z: 1600 - 1, blick: 0 } },
   { id: 'garten', haus: 'Goethes Gartenhaus', aussen: { x: 319.5, z: 214, blick: 0 }, innen: { x: 1200 + 1.4, y: 0, z: 2000 + 6.4, blick: -Math.PI / 2 } },
   { id: 'schiller', haus: 'Schillers Wohnhaus', aussen: { x: -149.4, z: 83.8, blick: 1.945 }, innen: { x: 1200 + 6, y: 0, z: 2400 - 5.9, blick: Math.PI / 2 } },
+  { id: 'theater', haus: 'Nationaltheater', aussen: { x: -301.2, z: 0, blick: Math.PI }, innen: { x: 1200, y: 0, z: 2800 + 19.9, blick: -Math.PI / 2 } },
 ];
-export const HAUSNAME: Readonly<Record<RaumId, string>> = { saal: 'Herzogin Anna Amalia Bibliothek', goethe: 'Goethes Wohnhaus', schloss: 'Stadtschloss', rathaus: 'Rathaus', atrium: 'Atrium', garten: 'Goethes Gartenhaus', schiller: 'Schillers Wohnhaus' };
+export const HAUSNAME: Readonly<Record<RaumId, string>> = { saal: 'Herzogin Anna Amalia Bibliothek', goethe: 'Goethes Wohnhaus', schloss: 'Stadtschloss', rathaus: 'Rathaus', atrium: 'Atrium', garten: 'Goethes Gartenhaus', schiller: 'Schillers Wohnhaus', theater: 'Nationaltheater' };
 /** In welchem Haus man gerade ist. */
 export const raumBei = (x: number, z: number): RaumId | null => (drinnen(x) ? RAEUME[Math.max(0, Math.min(RAEUME.length - 1, Math.round(z / ABSTAND)))]! : null);
 /** Im Museum trägt man Filzpantoffeln: langsamer, und die Federn sind gedämpft. Im Rathaus und im Atrium darf man springen. */
-export const PANTOFFELN: Readonly<Record<RaumId, { tempo: number; sprung: number }>> = { saal: { tempo: 0.62, sprung: 0.9 }, goethe: { tempo: 0.62, sprung: 0.9 }, garten: { tempo: 0.58, sprung: 0.9 }, schiller: { tempo: 0.6, sprung: 0.9 }, schloss: { tempo: 0.75, sprung: 0.95 }, rathaus: { tempo: 0.75, sprung: 1 }, atrium: { tempo: 0.9, sprung: 1 } };
+export const PANTOFFELN: Readonly<Record<RaumId, { tempo: number; sprung: number }>> = { saal: { tempo: 0.62, sprung: 0.9 }, goethe: { tempo: 0.62, sprung: 0.9 }, garten: { tempo: 0.58, sprung: 0.9 }, schiller: { tempo: 0.6, sprung: 0.9 }, schloss: { tempo: 0.75, sprung: 0.95 }, rathaus: { tempo: 0.75, sprung: 1 }, atrium: { tempo: 0.9, sprung: 1 }, theater: { tempo: 0.85, sprung: 1 } };
 /** Eine Rolltreppe nimmt einen mit: so viele Meter in der Sekunde, solange man auf ihr steht. */
 export function rollband(h: Ort3): { x: number; z: number } | null {
   if (raumBei(h.x, h.z) !== 'atrium') return null;
@@ -298,6 +299,12 @@ export const SCHAETZE: readonly Schatz[] = ([
   ['schiller', -12.4, -5.4, 9.8, 'Faule Äpfel', 'In seiner Schublade lagen faule Äpfel, heißt es. Schiller soll den Geruch zum Schreiben gebraucht haben.'],
   ['schiller', -8.6, -1, 9.8, 'Das letzte Stück', 'Schiller starb 1805 in diesem Zimmer, mit 45 Jahren. Sein Stück „Demetrius“ blieb unvollendet.'],
   ['schiller', -4.4, -4.4, 9.8, 'Zwei Freunde', 'Goethe und Schiller schrieben einander rund tausend Briefe. Dabei wohnten sie zuletzt nur ein paar Minuten auseinander.'],
+  ['theater', -9, 16, 1, 'Eine Verfassung', '1919 tagte hier die Nationalversammlung. In diesem Haus beschloss sie die erste demokratische Verfassung für ganz Deutschland.'],
+  ['theater', 8.6, 19.4, 1, 'Zweimal gebaut', '1945 traf eine Bombe das Theater. Schon 1948 wurde wieder gespielt, als viele Häuser ringsum noch Ruinen waren.'],
+  ['theater', 0, -4.4, 1, 'Der Pudel', 'Goethe leitete das Theater 26 Jahre lang. 1817 hörte er auf, weil in einem Stück ein dressierter Pudel auftreten sollte.'],
+  ['theater', 0, 9.2, 6, 'Lohengrin', 'Franz Liszt dirigierte 1850 in Weimar die erste Aufführung von „Lohengrin“. Der Komponist Wagner war da gerade auf der Flucht.'],
+  ['theater', 3, -11, 2, 'Pfeifen verboten', 'Auf der Bühne pfeift man nicht. Früher gaben sich die Leute an den Seilen so Zeichen, und dann kam eine Kulisse herunter.'],
+  ['theater', 15.6, -14.4, 2, 'Toi, toi, toi', 'So wünscht man sich im Theater Glück, über die linke Schulter. Danke sagen darf man nicht, das bringt Pech.'],
 ] as const).map(([raum, x, z, y, was, satz], i) => ({ id: `h-${i}`, raum, x: MITTE[raum][0] + x, y, z: MITTE[raum][1] + z, was, satz }));
 /** Orte in einem Haus, vom Mittelpunkt aus gemessen. */
 export const imRaum = (raum: RaumId, x: number, y: number, z: number): Ort3 => ({ x: MITTE[raum][0] + x, y, z: MITTE[raum][1] + z });

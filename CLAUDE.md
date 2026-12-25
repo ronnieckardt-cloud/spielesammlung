@@ -5044,7 +5044,7 @@ getestet: `raum.ts` (Grundrisse, Besetzung), `kraefte.ts`, `logik.ts`, `bot.ts`.
 ## LEAP CITY — Parkour durch Weimar (`src/leapcity/`)
 
 Offene Stadt in 3-D: Flo überwindet Mauern, klettert Hauswände hoch, zieht sich an Dachkanten und springt mit Federsohlen von First zu First, oder er fährt Trial-Rad. Eigener Bereich (`#/leapcity`), **kein**
-`GameApi`-Spiel. Zehn Kapitel, zwei Fälle mit Raufereien, 70 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, 6 Parcours, 20 Trickproben, 8 Lavaketten, 4 Duelle F-L-O-H, Rennen, kleine Ereignisse, drei Aufgaben je Tag, 250 Taler, Kleiderschrank.
+`GameApi`-Spiel. Zehn Kapitel, sechs Fälle mit Raufereien, 70 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, 6 Parcours, 20 Trickproben, 8 Lavaketten, 4 Duelle F-L-O-H, Rennen, kleine Ereignisse, drei Aufgaben je Tag, 250 Taler, Kleiderschrank.
 
 **Weimar ist frei nachempfunden**, zusammengerückt und nicht maßstäblich, damit man von Dach zu Dach kommt. Goethe, Schiller, Anna Amalia
 und Liszt sind ausdrücklich **Darsteller**. Zitate sind gemeinfrei. Echte Marken gibt es nicht: Ronni nannte Fahrrad- und Schuhmarken,
@@ -5153,7 +5153,7 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 
 - **Banden** (`banden.ts`, rein, getestet) kommen nach anderthalb Minuten, die erste durch die Schillerstraße. Jede hat etwas geklaut (`grund`). Neue Kennung `y-`, der Bandenname
   ist der Titel. Geschlagene liegen da, dann dauert es rund 40 Sekunden bis zur nächsten. Auf dem Stadtplan stehen sie als „!!“.
-- **Schläge treffen nach 0,055 s**, ein zu früher Tipp wird 0,22 s gemerkt (`will`). Damit Draufhauen allein nicht reicht, halten Gegner rund ein Drittel mehr aus und holen öfter aus. Neu
+- **Schläge treffen nach 0,045 bis 0,07 s**, ein zu früher Tipp wird 0,22 s gemerkt (`will`). Damit Draufhauen allein nicht reicht, halten Gegner rund ein Drittel mehr aus und holen öfter aus. Neu
   messen, sobald sich an einem der drei Werte etwas ändert: mit Tippabstand 0,2 **und** 0,34 s.
 - **Auf Autos, Bussen und Kutschen kann man stehen und mitfahren.** `fahrendeDinge` macht aus Wagen für ein Bild gewöhnliche Dinge (`fahrendeSetzen`), die Bewegung weiß nichts davon.
   `mitgenommen` trägt Flo mit. `AUFBAU` muss zu den Modellen in `auto3d.ts` passen. `wagenStrahl` hält die Kamera aus dem Bus.
@@ -5220,8 +5220,8 @@ einer großen Stadt suchen muss, gibt es für ein Kind nicht. Neue Missionen geh
 
 ### Häuser von innen
 
-Sieben Häuser sind begehbar, nach Fotos und Grundrissen gebaut, rund anderthalbmal so groß wie das Vorbild: Rokokosaal der Anna Amalia Bibliothek, Goethes Wohnhaus, **Stadtschloss,
-Rathaus mit Uhrturm, Atrium, Goethes Gartenhaus, Schillers Wohnhaus**. Je Haus eine Aufgabe (`hausmission.ts`) und sechs leuchtende Fundstücke mit einem wahren Satz (`SCHAETZE`).
+Acht Häuser sind begehbar, nach Fotos und Grundrissen gebaut, rund anderthalbmal so groß wie das Vorbild: Rokokosaal der Anna Amalia Bibliothek, Goethes Wohnhaus, **Stadtschloss,
+Rathaus mit Uhrturm, Atrium, Goethes Gartenhaus, Schillers Wohnhaus, Nationaltheater**. Je Haus eine Aufgabe (`hausmission.ts`) und sechs leuchtende Fundstücke mit einem wahren Satz (`SCHAETZE`).
 
 | Datei | Zweck |
 |---|---|
@@ -5246,6 +5246,19 @@ Rathaus mit Uhrturm, Atrium, Goethes Gartenhaus, Schillers Wohnhaus**. Je Haus e
 - Kunst nur, was gemeinfrei ist, und immer selbst gemalt. Statuen sind bekleidet.
 - Prüfhaken: `__leapStart = { held: { x: 1200, y: 5, z: 800 } }` (Schloss, Obergeschoss), `lauf: 'i-schloss'`. Hausmitten liegen bei (1200, 400 · Nummer).
 - Dabei gefunden: **Wer schnell auf ein Dach fiel, wurde seitlich hinuntergeschoben** (549 von 789 Fällen). `ausHaeusern` lässt jetzt in Ruhe, wer eben noch darüber war.
+
+- **Das Nationaltheater ist das achte Haus** (Foyer, Parkett, Rang, Bühne, Garderobe, Fundus, Hinterbühne, Beleuchtersteg). Nach jedem neuen Haus den Speicher beim Laden nachmessen.
+- **Theaterkasse** (`kasse.ts` rein mit Testspieler, `Theaterkasse.tsx`): Karten antippen, dann Rückgeld herausgeben. Drei Schichten, die Hilfe beim Rechnen nimmt ab. Fehler kosten
+  vier Punkte, sonst gewann blindes Tippen. Vorn steht nur, wer bedient wird, die Schlange dahinter kommt von `kundenStellen`. Angebote in Häusern brauchen `drin` **und** einen freien Platz auf dem Plan (`ort`).
+- **Sechster Fall `f-karten`** und die Hausmission `i-theater`. Prüfen: `lauf: 'j-kasse1' … 'j-kasse3'`.
+
+### Erfolge, Bestzeiten, Effekte
+
+- `erfolge.ts` (rein): Bilanz, Bestzeiten, Verlauf, 38 Erfolge. `werten` in der Seite **vor** `verdienen` aufrufen, sonst fehlt der Vergleich mit vorher. Alles steht in `verschmelzen`.
+- `federkraft.ts` (rein) schwingt die Spiralen unter den Sohlen, `wirkung3d.ts` malt Ringe, Rauch und Dampf. Halbdurchsichtiges braucht hier viel Deckung (0,6 und mehr): Mit 0,3 war der Rauch da und
+  trotzdem nicht zu sehen.
+- **Arme über dem Kopf spreizt ein umgekehrtes Vorzeichen** (`ARM_AUF`). In `posen.ts` fehlte das, die Leute kreuzten beim Jubeln die Arme.
+- Übersicht für Ronni: `docs/leapcity-aufwertung.md`.
 
 ### Der Vorspann
 
@@ -5272,12 +5285,12 @@ nirgends eine Kopie. Seitdem liegt der Stand an drei Orten (`halter.ts`): kleine
 
 ### Bestellt von Ronni und Flo, noch nicht gebaut
 
-- **Weitere Fälle:** Bisher gibt es fünf. **Nie Schusswaffen, nie Blut.** Der geplante Faden-Modus ist gestrichen: Springen und Hangeln reicht.
+- **Weitere Fälle:** Bisher gibt es sechs. **Nie Schusswaffen, nie Blut.** Der geplante Faden-Modus ist gestrichen: Springen und Hangeln reicht.
 - **Gegner** (alle sind gebaut und kommen in den Fällen vor): Skinheads (Glatze, Bomberjacke, Stiefel, ab und zu ein bulliger Hund, der angreift; **keine** verbotenen Zeichen), Punks aus der
   Gerberstraße (werfen Flaschen), Autonome in Schwarz, Gangster aus Weimar-West (Trainingsanzug, Bauchtasche, Kette, Messer). Man erkennt sie an
   Kleidung und Haltung, **nie an Hautfarbe oder Herkunft**: Jede Gruppe ist gemischt. Auch der Hund wird nur vertrieben, nie verletzt.
 - **Mehr für die Taler:** Ketten, mehr Kleidung, Teile fürs Rad, Kombos zum Freischalten (etwa Kickflip).
-- **Weitere Häuser von innen**, nach und nach je eins mit einer Mission darin: Langer Jakob, Gerberstraße, Theater …
+- **Weitere Häuser von innen**, nach und nach je eins mit einer Mission darin: Langer Jakob, Gerberstraße …
 - Missionen: Goethes Statue zurückholen, Handschrift aus dem Schloss in die Bibliothek.
 - **Freunde treffen:** Bekannte sollen mit dem vorhandenen Konto (Spielname, Passwort, Code) mitspielen. Wer gleichzeitig in LEAP CITY ist, sieht den
   anderen und kann ihn herausfordern: Treffpunkt im Park, dann Rennen oder Trampolin-Salti. **Die Federsohlen sind dabei aus:** klassischer

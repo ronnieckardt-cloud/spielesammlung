@@ -6,7 +6,7 @@ import { HAUSMISSIONEN } from './hausmission';
 import { steckbrief } from './personen';
 import { verschmelzen } from './sicherung';
 import { STAND_NEU, standBereinigen } from './stand';
-import { ATRIUM, RAEUME, SCHLOSS, WUERFEL } from './bauplaene';
+import { ATRIUM, RAEUME, THEATER, SCHLOSS, WUERFEL } from './bauplaene';
 import { VERSUCHE, sprungVersuch } from './bot';
 import { FENSTER, HAUSTUEREN, SAAL, SCHAETZE, ZIMMER, drinnen, durchDieTuer, hinterDerTuer, imRaum, oval, raumBei, zimmerName, type RaumId } from './raeume';
 import { bodenHoehe, deckeUeber, grund, haus, hinaus, nahe, ortsName, randHoehe, strahl } from './stadt';
@@ -35,7 +35,7 @@ function begehen(raum: RaumId) {
 const wege = Object.fromEntries(RAEUME.map((r) => [r, begehen(r)])) as unknown as Readonly<Record<RaumId, { x: number; y: number; z: number }[]>>;
 const MIT_ZIMMERN = RAEUME.filter((r) => r !== 'saal');
 /** Auf den Würfeln, dem Steg und den Turmbalken: Da kommt man nur springend hin. */
-const springen = (o: { x: number; y: number; z: number }) => (raumBei(o.x, o.z) === 'atrium' && (WUERFEL.some(([, , y]) => y === o.y) || o.y > 15)) || (raumBei(o.x, o.z) === 'rathaus' && [7.3, 11.7, 16.1, 20.5].includes(o.y));
+const springen = (o: { x: number; y: number; z: number }) => (raumBei(o.x, o.z) === 'atrium' && (WUERFEL.some(([, , y]) => y === o.y) || o.y > 15)) || (raumBei(o.x, o.z) === 'rathaus' && [7.3, 11.7, 16.1, 20.5].includes(o.y)) || (raumBei(o.x, o.z) === 'theater' && [THEATER.fels, THEATER.podest, THEATER.steg].includes(o.y as 3.6));
 /** In irgendeinem Zimmer, auch der Höhe nach. */
 const imZimmer = (p: { x: number; y: number; z: number }, luft = 0.4) => ZIMMER.some((q) => p.x > q.x0 - luft && p.x < q.x1 + luft && p.z > q.z0 - luft && p.z < q.z1 + luft && p.y > (q.raum === 'goethe' ? 0 : q.y) - 0.3 && p.y < q.y + q.h + 0.5);
 
@@ -104,12 +104,22 @@ describe('Die Würfel im Atrium', () => {
   });
 });
 
+describe('Die Bühne im Theater', () => {
+  const o = (x: number, y: number, z: number) => imRaum('theater', x, y, z); const T = THEATER;
+  it.each([['auf das Podest', o(5.2, T.fels, -18), o(-6.6, T.podest, -18)], ['auf den Steg', o(-6.6, T.podest, -17.4), o(-5, T.steg, -13.6)]] as const)('ist mit den Federsohlen bis zum Beleuchtersteg zu erspringen: %s', (_, von, ziel) => { expect(Math.min(...VERSUCHE.map((v) => sprungVersuch(von, ziel, v)))).toBeLessThan(0.9); });
+  it('fängt mit einem Felsen an, auf den man klettert', () => {
+    let h: Held = heldAmStart({ ...o(6.3, T.buehne, -14.5), modus: 'boden', dauer: 9 }); const uhr = { rest: 0 };
+    for (let i = 0; i < 420 && !(h.modus === 'boden' && h.y > T.fels - 0.1); i++) h = takt(h, { ...KEINE, z: -1 }, ANFANG, 1 / 60, uhr).h;
+    expect(h.y).toBeCloseTo(T.fels, 1);
+  });
+});
+
 describe('Türen und Wege', () => {
   it('stehen draußen frei auf der Straße vor ihrem Haus', () => {
     for (const t of HAUSTUEREN) {
       const k = haus(t.haus);
       expect(frei(t.aussen.x, grund(t.aussen.x, t.aussen.z), t.aussen.z), t.id).toBe(true);
-      expect(Math.hypot(t.aussen.x - k.x, t.aussen.z - k.z)).toBeLessThan(t.id === 'atrium' ? 32 : t.id === 'schloss' ? 60 : 12);
+      expect(Math.hypot(t.aussen.x - k.x, t.aussen.z - k.z)).toBeLessThan(t.id === 'atrium' || t.id === 'theater' ? 32 : t.id === 'schloss' ? 60 : 12);
       const s = strahl(t.aussen.x, 2, t.aussen.z, Math.cos(t.aussen.blick), 0, Math.sin(t.aussen.blick), 6);
       expect(t.id === 'atrium' ? 'Atrium' : s?.haus.name, t.id).toBe(t.haus); expect(s, t.id).toBeTruthy();
       expect(frei(t.innen.x, t.innen.y, t.innen.z), t.id).toBe(true);
