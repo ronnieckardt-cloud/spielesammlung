@@ -5180,6 +5180,19 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 - **Flüchtende rennen über die Dächer** (`flucht.ts`, Wegsuche, Sprünge bis 10 m). Vorher flogen sie 40 m weit im Bogen. Sie bekommen Seitenstechen und geben am Ende des Wegs auf; ein Test holt jeden ein.
 - Prüfhaken zusätzlich: `lauf: 'b-turm' | 'b-s1' … | 'b-bad'`, `tauch`, `held: { modus: 'schwimmt' }`.
 
+### Minispiele: Fußball und Bratwurststand
+
+`minispiele.ts` macht beide zu Aufträgen (Kennung `j-`), ihre Sterne liegen bei denen vom Wasser (`stand.wasser`). In der Missionsliste stehen sie unter „Spiele“.
+
+- **Fußball** (`fussball.ts` rein, `fussball3d.ts` Bild) auf dem Bolzplatz, drei Partien. Der Ball läuft bei jedem Schritt voraus, wer zu scharf abbiegt, verliert ihn.
+  Jede Grätsche hat ein Ausrufezeichen, FINTE lässt sie ins Leere rutschen. SCHUSS halten lädt; ungefähr aufs Tor gezielt geht aufs Tor (`schussziel`).
+- **Der Torwart braucht eine Reaktionszeit.** Ein schnellerer oder langsamerer hielt sonst entweder jeden Schuss oder keinen (gemessen: 0 oder 35 Tore).
+- Nach jedem Tor haben die anderen Anstoß. Testspieler: Wer täuscht und zielt, gewinnt, wer nur nach vorn rennt, nie.
+- **Bratwurststand** (`wurst.ts` rein, `Wurststand.tsx`): Die Theke ist SVG, die Kunden stehen wirklich in der Stadt. `kundenStellen` rechnet sie genau über ihre Spalten,
+  die Kamera steht fest (`Bild.fest`). Ein Tipp auf den Rost, quer wischen für Senf, hochziehen oder den Kunden antippen zum Verkaufen.
+- Der Stand ist nur mit Berührung spielbar, nicht mit dem Controller.
+- Messen: `MESSEN=1 npx vitest run src/leapcity/minispiel.test.ts --disable-console-intercept`. Prüfhaken: `lauf: 'j-kick1' … 'j-wurst3'`.
+
 ### Tim am Funk (`einsaetze.ts`, `Funk.tsx`)
 
 Ronni: „Man braucht irgendeinen Sinn dafür, warum man die zerschlägt.“ Tim sitzt mit dem Fernglas im Langen Jakob und meldet sich **mitten im Spiel** im Ohr, ohne es anzuhalten: Raub,

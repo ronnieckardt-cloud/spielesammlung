@@ -4,7 +4,7 @@ import { noten, STUECKE, type Instrument, type Note, type Stueck } from './musik
  * Klang von LEAP CITY: alles gerechnet, keine Tondatei. `musik.ts` schreibt die Noten, hier werden sie gespielt — Trommeln aus
  * vorberechneten Proben, Tasten und Bass aus Schwingungen, darüber das Knistern einer Schallplatte.
  */
-type Laut = 'taucht' | 'quak' | 'funk' | 'umfall' | 'gitarre' | 'hau' | 'bong' | 'klirr' | 'wuff' | 'luft' | 'los' | 'laden' | 'feder' | 'gleiten' | 'stange' | 'schwung' | 'laub' | 'taler' | 'kauf' | 'essen' | 'huf' | 'rollen' | 'seite' | 'scratch' | 'turmuhr' | 'seil' | 'perfekt' | 'sprung' | 'landung' | 'stuetz' | 'griff' | 'sauber' | 'hart' | 'aua' | 'ansage' | 'kern' | 'ring' | 'geschafft' | 'schade' | 'knopf' | 'platsch' | 'wand' | 'huepf' | 'punkt' | 'fuss' | 'abgang' | 'stoss' | 'kissen' | 'pfiff' | 'aufzug';
+type Laut = 'zischt' | 'kick' | 'netz' | 'senf' | 'taucht' | 'quak' | 'funk' | 'umfall' | 'gitarre' | 'hau' | 'bong' | 'klirr' | 'wuff' | 'luft' | 'los' | 'laden' | 'feder' | 'gleiten' | 'stange' | 'schwung' | 'laub' | 'taler' | 'kauf' | 'essen' | 'huf' | 'rollen' | 'seite' | 'scratch' | 'turmuhr' | 'seil' | 'perfekt' | 'sprung' | 'landung' | 'stuetz' | 'griff' | 'sauber' | 'hart' | 'aua' | 'ansage' | 'kern' | 'ring' | 'geschafft' | 'schade' | 'knopf' | 'platsch' | 'wand' | 'huepf' | 'punkt' | 'fuss' | 'abgang' | 'stoss' | 'kissen' | 'pfiff' | 'aufzug';
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
 export function klangBauen() {
@@ -159,6 +159,10 @@ export function klangBauen() {
     aufzug: (t) => { ton(effekte, 90, t, 2.3, 0.09, 'sawtooth', 130); ton(effekte, 181, t, 2.3, 0.04, 'square', 262); zisch(effekte, t + 2.2, 0.2, 0.3, 900, 300, 1); },
     platsch: (t, k) => { zisch(effekte, t, 0.5 + k * 0.5, 0.3 + k * 0.25, 1400, 260, 0.5); ton(effekte, 200, t, 0.3, 0.16 + k * 0.12, 'sine', 60); },
     taucht: (t, k) => { zisch(effekte, t, 0.28, 0.1 + k * 0.12, 900, 420, 0.8); },
+    zischt: (t) => { zisch(effekte, t, 0.7, 0.16, 5200, 3600, 0.8); },
+    kick: (t, k) => { ton(effekte, 170 + k * 60, t, 0.1, 0.4, 'sine', 70, 0.002); zisch(effekte, t, 0.05, 0.3, 1900, 600, 0.8); },
+    netz: (t) => { zisch(effekte, t, 0.35, 0.3, 2400, 900, 0.7); ton(effekte, 120, t, 0.16, 0.2, 'sine', 60); },
+    senf: (t) => { zisch(effekte, t, 0.16, 0.1, 700, 1300, 2.5); },
     quak: (t) => { for (const i of [0, 1]) { ton(effekte, 520, t + i * 0.16, 0.11, 0.09, 'sawtooth', 340); zisch(effekte, t + i * 0.16, 0.1, 0.08, 900, 700, 3); } },
   };
   let [hufUhr, vogelUhr] = [0, 0];
