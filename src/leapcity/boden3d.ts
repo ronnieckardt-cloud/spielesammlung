@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BAEUME, DINGE } from './dinge';
-import { FELD, FM, FN, HAEUSER, HOEHEN, grund, ILM, KARTE, PLAETZE, STRASSEN, TEICHE, WASSER, WEGE, welt, zumRand } from './stadt';
+import { FELD, FM, FN, HAEUSER, HOEHEN, grund, ILM, KARTE, PLAETZE, STRASSEN, TEICHE, WASSER, teichBei, WEGE, welt, zumRand } from './stadt';
 import { einbauen, mitSonne, type Uni } from './stoffe3d';
 
 /**
@@ -79,13 +79,15 @@ export function lichtkarte(): THREE.CanvasTexture {
 export function bodenBauen(u: Uni, licht: THREE.Texture) {
   const { bild: karte, k: abstaende } = abstandskarte();
   const stoff = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0, envMapIntensity: 0.25 });
+  // Im Schwanseebad ist der Boden offen: Dort steht das gekachelte Becken (`beckenBauen`).
+  const bad = TEICHE[1]!;
   einbauen(stoff, { ...u, uKarte: { value: karte }, uLa: { value: licht } } as Uni, '', '', /* glsl */ `uniform sampler2D uKarte, uLa;
 // Segmentbogen: kleine Steine in Fächern, wie sie hier überall liegen. Liefert Farbe des Steins und Fugentiefe.
 vec4 faecher(vec2 P, float w, float s){ float x = P.x / w; float ix = floor(x); float fx = (fract(x) - .5) * 2.; float y = P.y / s + (1. - fx * fx) * w * .25 / s; float iy = floor(y); float lx = asin(clamp(fx * .6, -1., 1.)) * w * .84 / s + mod(iy, 2.) * .5; vec2 id = vec2(floor(lx) + ix * 37., iy); vec2 f = vec2(fract(lx), fract(y)); f = abs(f - .5); float d = length(max(f - .3, 0.)); return vec4(h1(id), h1(id + 41.), smoothstep(.1, .2, d), max(0., 1. - d * 4.)); }
 // Runde Kiesel am Ufer, jeder ein wenig anders groß und getönt. Liefert Ton und Wölbung.
 vec2 kiesel(vec2 q){ vec2 i = floor(q), f = fract(q); vec2 e = vec2(0.); for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { vec2 g = vec2(float(a), float(b)); float z = h1(i + g); vec2 d = f - g - .5 - .5 * (vec2(h1(i + g + 7.), h1(i + g + 19.)) - .5); d.x *= .75 + .5 * z; float w = 1. - length(d) / (.3 + .2 * z); if (w > e.y) e = vec2(.55 + .6 * h1(i + g + 31.), w); } return e; }
 vec4 reihen(vec2 P, vec2 s){ vec2 q = P / s; q.x += mod(floor(q.y), 2.) * .5; vec2 id = floor(q); vec2 f = abs(fract(q) - .5) * s; vec2 r = s * .5 - f; float d = min(r.x, r.y); return vec4(h1(id), h1(id + 41.), 1. - smoothstep(.0, .022, d), smoothstep(0., .05, d)); }`, /* glsl */ `
-vec2 P = vWelt.xz; vec2 uv = ${KARTENUV('P')}; float fw = max(fwidth(P.x), fwidth(P.y)) + .0005; float nah = clamp(1.7 - fw * 26., 0., 1.); float nahG = clamp(1.7 - fw * 7., 0., 1.);
+vec2 P = vWelt.xz; if (abs(P.x - (${bad.x.toFixed(1)})) < ${(bad.b / 2).toFixed(1)} && abs(P.y - (${bad.z.toFixed(1)})) < ${(bad.t / 2).toFixed(1)}) discard; vec2 uv = ${KARTENUV('P')}; float fw = max(fwidth(P.x), fwidth(P.y)) + .0005; float nah = clamp(1.7 - fw * 26., 0., 1.); float nahG = clamp(1.7 - fw * 7., 0., 1.);
 // Was feiner ist als ein Bildpunkt, rauscht bei jeder Bewegung: Jedes Muster blendet aus, bevor es so weit ist.
 float nahF = clamp(1.7 - fw * 75., 0., 1.), nahR = clamp(1.7 - fw * 42., 0., 1.);
 vec4 K = texture2D(uKarte, uv); float zit = (rausch(P * 1.3) - .5) * .5; vec3 fg; float korn = mix(.5, rausch(P * 14.), clamp(1.8 - fw * 24., 0., 1.)); float gross = viel(P * .06); float pf = 0.; gRau = .93;
@@ -157,7 +159,7 @@ if (gGlas > .01) { vec3 n = normalize(nw + vec3(rausch(vWelt.xz * 3. + uZeit) - 
     const m = new THREE.Mesh(g, stoff); m.receiveShadow = true; m.matrixAutoUpdate = false; netze.push(m);
   }
   /** Wiese ist, wo weder Straße noch Pflaster, Weg oder Hof liegt; dieselbe Karte wie im Bild. */
-  const wiese = (x: number, z: number) => { const [i, j] = [Math.floor(((x - KARTE.x0) / BREIT) * SX), Math.floor(((z - KARTE.z0) / TIEF) * SZ)]; if (i < 0 || j < 0 || i >= SX || j >= SZ) return false; const q = j * SX + i; return abstaende[0]![q]! > 0.4 && abstaende[1]![q]! > 0.4 && abstaende[2]![q]! > 0.6 && abstaende[3]![q]! > 1.2; };
+  const wiese = (x: number, z: number) => { if (teichBei(x, z)) return false; const [i, j] = [Math.floor(((x - KARTE.x0) / BREIT) * SX), Math.floor(((z - KARTE.z0) / TIEF) * SZ)]; if (i < 0 || j < 0 || i >= SX || j >= SZ) return false; const q = j * SX + i; return abstaende[0]![q]! > 0.4 && abstaende[1]![q]! > 0.4 && abstaende[2]![q]! > 0.6 && abstaende[3]![q]! > 1.2; };
   return { netze, karte, wiese, aufraeumen() { karte.dispose(); } };
 }
 
@@ -249,11 +251,13 @@ export function teicheBauen(u: Uni): THREE.Mesh {
   const [p, uvw, idx]: number[][] = [[], [], []];
   for (const q of TEICHE) { const e = p.length / 3; const [b, t] = q.rund ? [q.b / 2 + 2, q.t / 2 + 2] : [q.b / 2 - 0.1, q.t / 2 - 0.1]; for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) { p.push(q.x + x * b, q.y, q.z + z * t); uvw.push(x * b, z * t, q.rund ? 0 : 1); } idx.push(e, e + 2, e + 1, e, e + 3, e + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute('lage3', new THREE.Float32BufferAttribute(uvw, 3)); g.setIndex(idx);
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.2, metalness: 0, envMapIntensity: 0.2, transparent: true });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.2, metalness: 0, envMapIntensity: 0.2, transparent: true, side: THREE.DoubleSide, depthWrite: false });
   einbauen(m, u, 'attribute vec3 lage3; varying vec3 vLage3;', 'vLage3 = lage3;', 'varying vec3 vLage3;', /* glsl */ `
-bool bad = vLage3.z > .5; vec2 W = vWelt.xz; if (bad) { vec2 q = vLage3.xy + vec2(sin(W.y * 2.1 + uZeit), cos(W.x * 1.7 + uZeit * 1.2)) * .09; float ka = min(fract(q.x * 2.), fract(q.y * 2.)); vec3 c = vec3(.07,.42,.55) * (.92 + .1 * h1(floor(q * 2.))); c = mix(c, vec3(.2,.6,.7), step(ka, .07) * .5); float bahn = abs(fract(q.y / 2.5) - .5) * 2.5; if (abs(q.x) < 22.) c = mix(c, vec3(.02,.1,.2), 1. - smoothstep(.12, .16, bahn)); float li = pow(1. - abs(viel(W * 1.5 + uZeit * .25) - .5) * 2., 14.); c += vec3(.3,.42,.4) * li * (1. - uNacht); diffuseColor = vec4(mix(c, vec3(.42,.52,.56), uSchnee), 1.); }
-else { diffuseColor = vec4(mix(vec3(.07,.1,.055), vec3(.03,.065,.05), .5 + .5 * rausch(W * .2)), .93); if (uSchnee > .01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42,.52,.58), uSchnee); }`, /* glsl */ `
-float g3 = (1. - uSchnee * .96) / (1. + length(vWelt - cameraPosition) * .03); vec2 p3 = vWelt.xz * .8 + uZeit * .12; vec2 e3 = vec2(.12, 0.); float h3 = viel(p3) ; vec3 n3 = normalize(vec3((h3 - viel(p3 + e3.xy)) * .9 * g3 + .0001, 1., (h3 - viel(p3 + e3.yx)) * .9 * g3)); vec3 r3 = reflect(sicht, n3); r3.y = abs(r3.y) + .02; float f3 = .035 + .965 * pow(1. - max(0., -dot(sicht, n3)), 5.); gLicht += himmel(normalize(r3)) * f3 * .8;`);
+bool bad = vLage3.z > .5; vec2 W = vWelt.xz; float fl0 = pow(1. - abs(dot(normalize(cameraPosition - vWelt), vec3(0., 1., 0.))), 3.);
+// Das Bad ist klar und im Winter beheizt: Man sieht bis auf die Kacheln. Der Teich ist trüb, am Rand friert er zu.
+if (bad) { float funkel = smoothstep(.75, .82, viel(W * 1.1 + uZeit * .2)) * .1; diffuseColor = vec4(vec3(.1,.42,.52) + funkel, .16 + .5 * fl0); }
+else { diffuseColor = vec4(mix(vec3(.07,.1,.055), vec3(.03,.065,.05), .5 + .5 * rausch(W * .2)), .8 + .16 * fl0); if (uSchnee > .01) diffuseColor = mix(diffuseColor, vec4(.42,.52,.58,1.), uSchnee * smoothstep(.62, .7, length(vLage3.xy / vec2(17., 20.)) + (viel(W * .4) - .5) * .3)); }`, /* glsl */ `
+float g3 = 1. / (1. + length(vWelt - cameraPosition) * .03); vec2 p3 = vWelt.xz * .8 + uZeit * .12; vec2 e3 = vec2(.12, 0.); float h3 = viel(p3) ; vec3 n3 = normalize(vec3((h3 - viel(p3 + e3.xy)) * .9 * g3 + .0001, 1., (h3 - viel(p3 + e3.yx)) * .9 * g3)); vec3 r3 = reflect(sicht, n3); r3.y = abs(r3.y) + .02; float f3 = .035 + .965 * pow(1. - max(0., -dot(sicht, n3)), 5.); gLicht += himmel(normalize(r3)) * f3 * .8;`);
   const n = new THREE.Mesh(g, mitSonne(m, u));
   n.receiveShadow = true; n.renderOrder = 1; n.matrixAutoUpdate = false;
   return n;

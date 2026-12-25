@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AUGE, FLO, GELENK as G, KNOCHEN, KURZHOSE, type Leib } from './anatomie';
-import type { Held } from './bewegung';
+import { TREIBT, type Held } from './bewegung';
+import { HAEUSER } from './stadt';
+import { spiegel } from './wasser';
 import { auflegen, laeufer, springer } from './aufnahme';
 import { floDeckung, floSchlag, floTreffer } from './raufposen';
 import { figurLage } from './figurlage';
@@ -28,6 +30,9 @@ type D3 = [number, number, number];
 const ARM_AUF = -0.3;
 const v3k = new THREE.Vector3();
 type Haltung = { rumpf: number; dreh: number; kopf: number; al: D3; ar: D3; bl: D3; br: D3; tief: number; kipp: number };
+/** Wie weit er unter die Lage getaucht ist, in der er oben schwimmt. */
+const spiegelTief = (h: Held) => { const s = spiegel(h.x, h.z); return s === null ? 0 : s - TREIBT - h.y; };
+const unterBruecke = (h: Held) => HAEUSER.some((q) => q.art === 'bruecke' && Math.abs(q.x - h.x) < 14 && Math.abs(q.z - h.z) < 14 && ((h.x - q.x) * -q.s + (h.z - q.z) * q.c) ** 2 < (q.t / 2 + 1.8) ** 2);
 const H = (o: Partial<Haltung>): Haltung => ({ rumpf: 0, dreh: 0, kopf: 0, al: [0, 0.14, -0.2], ar: [0, 0.14, -0.2], bl: [0, 0.05, 0.05], br: [0, 0.05, 0.05], tief: 0, kipp: 0, ...o });
 const FELDER = ['rumpf', 'dreh', 'kopf', 'tief', 'kipp'] as const;
 const GLIEDER = ['al', 'ar', 'bl', 'br'] as const;
@@ -186,6 +191,8 @@ export function heldBauen(a: Outfit, u: Uni | null) {
   let [hiebNr, seitHieb, rauft] = [0, 9, 0]; let hieb: ReturnType<typeof floSchlag> = null; let raufhaltung: Float32Array | null = null;
   let echt = 0; let echtArme = 0; let tempo = 0;
   let phase = 0;
+  /** 0 aufrecht im Wasser, 1 liegt lang auf der Oberfläche. */
+  let flach = 0;
   /** Abstand der Figur vom gerechneten Punkt, geglättet: an der Rinne und auf steilen Dächern. */
   const weg = new THREE.Vector3();
   let erst = true;
@@ -381,6 +388,22 @@ export function heldBauen(a: Outfit, u: Uni | null) {
         const [aV, aH]: [D3, D3] = [[-1.35, 0.2, -0.5], [0.65, 0.45, -0.7]];
         ziel = H({ rumpf: 0.32, kopf: -0.2, dreh: li ? 0.2 : -0.2, al: li ? aH : aV, ar: li ? aV : aH, bl: li ? voran : nachz, br: li ? nachz : voran });
       }
+    } else if (h.modus === 'schwimmt') {
+      // Kraulen, wenn er vorankommt, sonst Wassertreten; unter Wasser große Brustzüge. Die Arme beim Kraulen kreisen, das macht `zug` weiter unten.
+      const v = vh; const unten = spiegelTief(h) > 0.35;
+      flach += (Math.min(1, unten ? 0.75 + v * 0.2 : v / 1.7) - flach) * (erst ? 1 : 1 - Math.exp(-4.5 * dt));
+      phase += dt * (unten ? 2.6 + v * 0.7 : flach > 0.4 ? 4.4 + v * 0.75 : 3.4);
+      const s = Math.sin(phase); const c = Math.cos(phase);
+      if (unten) { const q = (1 - Math.cos(phase)) / 2; const auf = Math.max(0, s); schnell = 14;
+        ziel = H({ rumpf: 0.02, kopf: -0.62, al: [-2.95 + q * 2.35, ARM_AUF * (1 - q) + 1.15 * auf + 0.12 * q, -0.12 - auf * 0.9], ar: [-2.95 + q * 2.35, ARM_AUF * (1 - q) + 1.15 * auf + 0.12 * q, -0.12 - auf * 0.9], bl: [-0.75 * auf, 0.08 + 0.5 * auf, 1.5 * auf + 0.08], br: [-0.75 * auf, 0.08 + 0.5 * auf, 1.5 * auf + 0.08] }); }
+      else if (flach > 0.4) { const k = phase * 3; schnell = 26; ziel = H({ rumpf: -0.06, kopf: -0.78, dreh: s * 0.34, kipp: s * 0.05, bl: [Math.sin(k) * 0.24 + 0.04, 0.05, 0.16 + Math.max(0, Math.cos(k)) * 0.42], br: [-Math.sin(k) * 0.24 + 0.04, 0.05, 0.16 + Math.max(0, -Math.cos(k)) * 0.42] }); }
+      else { schnell = 9; ziel = H({ rumpf: 0.14, kopf: -0.14, al: [-0.95 + c * 0.16, 0.85 + s * 0.34, -0.75 - s * 0.2], ar: [-0.95 + c * 0.16, 0.85 + s * 0.34, -0.75 - s * 0.2], bl: [-0.75 + s * 0.35, 0.3, 1.15 - c * 0.45], br: [-0.75 - s * 0.35, 0.3, 1.15 + c * 0.45] }); }
+    } else if (h.modus === 'boot') {
+      // Im Kajak: Beine lang nach vorn unter das Deck, der Oberkörper führt das Paddel, links und rechts im Wechsel. Unter tiefen Brücken duckt er sich.
+      schnell = 16; flach = 0;
+      phase += dt * (vh < 0.7 ? 0.9 : 2.2 + vh * 0.42) * (h.wandpause > 0.2 ? 1.7 : 1);
+      const e = Math.min(1, 0.25 + vh / 4); const [s, c] = [Math.sin(phase) * e, Math.cos(phase) * e]; const duck = unterBruecke(h) ? 1 : 0;
+      ziel = H({ rumpf: 0.12 + duck * 0.85, kopf: -0.08 - duck * 0.1, dreh: -c * 0.42, kipp: -s * 0.07, tief: 0.81, al: [-1.2 + s * 0.42 - c * 0.12, 0.2 + Math.max(0, s) * 0.14, -0.72 + s * 0.34], ar: [-1.2 - s * 0.42 + c * 0.12, 0.2 + Math.max(0, -s) * 0.14, -0.72 - s * 0.34], bl: [-1.52, 0.05, 0.02], br: [-1.52, 0.05, 0.02] });
     } else if (h.modus === 'seil') {
       const s = Math.sin(uhr * 3.1) * 0.12;
       ziel = H({ rumpf: -0.12, kopf: -0.1, al: [-2.98, 0.02, -0.12], ar: [-2.98, 0.02, -0.12], bl: [-0.75 + s, 0.05, 0.9], br: [-0.35 - s, 0.05, 1.05] });
@@ -451,6 +474,13 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     for (const f of FELDER) z[f] = mische(z[f], ziel[f], erst ? 1 : g);
     for (const f of GLIEDER) z[f] = [0, 1, 2].map((i) => mische(z[f][i]!, ziel[f][i]!, erst ? 1 : g)) as D3;
 
+    if (h.modus !== 'schwimmt') flach = 0;
+    // Kraularme kreisen: vorn eintauchen, unter dem Körper durchziehen, seitlich zurück. Ein Winkel, der umläuft, lässt sich nicht überblenden.
+    else if (flach > 0.4 && spiegelTief(h) <= 0.35) {
+      const zug = (a: number, alt: D3): D3 => { const w2 = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI; const k = Math.min(1, (flach - 0.4) / 0.35); const rueck = Math.max(0, Math.sin(w2)); const vorn2 = Math.max(0, -Math.cos(w2)); const n: D3 = [w2, 0.1 + 0.62 * rueck * (1 - vorn2) + ARM_AUF * vorn2, -0.1 - 0.75 * Math.max(0, -Math.sin(w2)) - 0.3 * rueck]; return k > 0.95 ? n : [alt[0] + Math.atan2(Math.sin(n[0] - alt[0]), Math.cos(n[0] - alt[0])) * k, mische(alt[1], n[1], k), mische(alt[2], n[2], k)]; };
+      z.al = zug(phase, z.al); z.ar = zug(phase + Math.PI, z.ar);
+    }
+
     // --- Lage im Raum ---
     weg.lerp(v2.set(lage.x - h.x, lage.y - h.y, lage.z - h.z), erst ? 1 : 1 - Math.exp(-22 * dt));
     wurzel.position.set(h.x, h.y, h.z).add(weg);
@@ -465,6 +495,14 @@ export function heldBauen(a: Outfit, u: Uni | null) {
       else if (h.dauer > 0.5 && vh < 3.5 && h.vy < 7.5) v1.set(-n.nx, 0, -n.nz);
       else if (Math.abs(h.vy) > vh) { v0.set(n.nx, 0.42, n.nz).normalize(); v1.set(h.vx, Math.max(2, h.vy), h.vz); ab = 0.32; }
       else { v0.set(n.nx * 0.72, 1, n.nz * 0.72).normalize(); v1.set(h.vx, h.vy * 0.4, h.vz); }
+    } else if (h.modus === 'schwimmt') {
+      // Vom Stehen ins Liegen: Der Kopf zeigt voraus, die Brust nach unten. Unter Wasser folgt der Körper der Richtung, in die er taucht.
+      const unten = spiegelTief(h) > 0.35; const [c, s] = [Math.cos(h.blick), Math.sin(h.blick)];
+      const steigt = unten ? Math.max(-1.1, Math.min(0.8, h.vy / Math.max(1.1, vh))) : 0.1;
+      v3.set(c, steigt, s).normalize(); v0.set(0, 1, 0).lerp(v3, THREE.MathUtils.smoothstep(flach, 0, 1)).normalize(); v1.set(c * (1 - flach), -flach - 0.02, s * (1 - flach));
+      const mitte = 0.92 * GROESSE; const m2 = h.y + mitte + (unten ? 0 : flach * (TREIBT - mitte - 0.13) + (1 - flach) * Math.sin(uhr * 2.1) * 0.035);
+      wurzel.position.set(h.x - v0.x * mitte, m2 - v0.y * mitte, h.z - v0.z * mitte);
+    } else if (h.modus === 'boot') { wurzel.position.set(h.x - Math.cos(h.blick) * 0.36, h.y - 0.02, h.z - Math.sin(h.blick) * 0.36);
     } else if (h.modus === 'stange' && h.stange) {
       // Der ganze Körper hängt an der Stange und schwingt mit ihr.
       const [si, co] = [Math.sin(h.stange.w), Math.cos(h.stange.w)];
@@ -505,7 +543,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     for (const [q, s, g2] of [[al, 1, z.al], [ar, -1, z.ar]] as const) { const hoch = THREE.MathUtils.smoothstep(Math.max(Math.abs(g2[0]), Math.abs(g2[1])), 0.6, 2.6); q.o.position.set(s * (G.schulterX - SCHMAL - hoch * 0.03), G.schulterY - G.brust - 0.086 + hoch * 0.141, G.schulterZ + (g2[0] < 0 ? hoch * 0.012 : -hoch * 0.02)); }
     bl.o.rotation.set(z.bl[0], 0, z.bl[1], 'ZXY'); bl.u.rotation.x = z.bl[2];
     br.o.rotation.set(z.br[0], 0, -z.br[1], 'ZXY'); br.u.rotation.x = z.br[2];
-    for (const [q, b, i] of [[bl, z.bl, 1], [br, z.br, -1]] as const) q.f.rotation.set(h.modus === 'boden' || h.modus === 'wand' ? fussWinkel(b, vh, i) : 0.42, 0, 0);
+    for (const [q, b, i] of [[bl, z.bl, 1], [br, z.br, -1]] as const) q.f.rotation.set(h.modus === 'boden' || h.modus === 'wand' ? fussWinkel(b, vh, i) : h.modus === 'schwimmt' || h.modus === 'boot' ? 1.05 : 0.42, 0, 0);
     {
       const frei = h.modus === 'boden' && um === 0 && w.rolle <= 0 && !w.trick && !(w.rauf && (hieb || vh < 3)) && !steil && !h.rutscht && !(h.schmal && vh < 7) && h.satz <= 0.1;
       const feder = Math.max(1 - h.dauer / 0.24, Math.min(1, (w.hart ?? 0) * 2.2), Math.min(1, lad * 6));
@@ -546,7 +584,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     const [bx, by] = [Math.sin(Math.floor(uhr * 0.9) * 12.9) * 0.16, Math.sin(Math.floor(uhr * 0.9) * 7.7) * 0.07];
     for (const q of augen) q.rotation.set(q.rotation.x + (by - q.rotation.x) * 0.4, q.rotation.y + (bx - q.rotation.y) * 0.4, 0);
     // Im Lauf ballen sich die Hände halb, an Seil und Kante greifen sie zu.
-    { const f = w.rauf ? 1 : h.modus === 'seil' || h.modus === 'stange' ? 0.9 : h.modus === 'boden' ? 0.12 + 0.5 * Math.min(1, Math.hypot(h.vx, h.vz) / 7) : 0.2; faust += (f - faust) * Math.min(1, 9 * dt); greifen(faust, faust * 0.85); }
+    { const f = w.rauf ? 1 : h.modus === 'boot' ? 1 : h.modus === 'seil' || h.modus === 'stange' ? 0.9 : h.modus === 'boden' ? 0.12 + 0.5 * Math.min(1, Math.hypot(h.vx, h.vz) / 7) : 0.2; faust += (f - faust) * Math.min(1, 9 * dt); greifen(faust, faust * 0.85); }
     nahe.grip.visible = h.modus === 'seil';
     if (h.modus === 'seil') { wurzel.updateMatrixWorld(true); inv.copy(wurzel.matrixWorld).invert(); v0.setFromMatrixPosition(al.h.matrixWorld).add(v2.setFromMatrixPosition(ar.h.matrixWorld)).multiplyScalar(0.5).applyMatrix4(inv); nahe.grip.position.copy(v0); nahe.grip.position.y -= 0.02; }
     sohle.emissiveIntensity = 0.25 + lad * 2.6;

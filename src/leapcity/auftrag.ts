@@ -1,3 +1,6 @@
+import { naechstesTor, ortVon, slalomAnfang, slalomTakt, type Kurs, type Slalom } from './slalom';
+import { ZEHNER, aufDerIlm, sprungnote } from './wasser';
+import { fluchtort, fluchtweg } from './flucht';
 import { rng } from '../core/rng';
 import type { GanoveId } from './typen';
 import type { Held } from './bewegung';
@@ -9,7 +12,7 @@ import { torGenommen, type Parcours } from './parkour';
 import { PERSONEN, WACHE, WACHE_FRAUENPLAN, personOrt, type PersonId } from './personen';
 import { PATZER_MAX, RIVALEN, probeTakt, zuruf, type Lava, type Probe, type Zuruf } from './proben';
 import { FUSS_MAX, sektionSterne, stelle, type Sektion } from './radorte';
-import { grund, haus, strahl } from './stadt';
+import { WASSER, grund, haus, strahl } from './stadt';
 import { kuerSterne } from './tricks';
 
 /**
@@ -32,7 +35,10 @@ export type Stufe =
   | { art: 'lernen'; ziel: string; tipp: string; was: Lernen; anzahl: number; orte?: Ort[] }
   | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; /** Ein Rätsel: So viele Sekunden lang zeigt kein Licht, wo es hingeht. */ raet?: number; /** Tims Einsätze: Wer in so vielen Sekunden da ist, bekommt mehr. Zu spät kommen kostet nichts. */ eile?: number; traegt?: 'eis' | 'wurst' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | 'mappe' }
   | { art: 'ringe'; ziel: string; ringe: Ort[]; frist?: number }
-  | { art: 'suchen'; ziel: string; orte: Ort[]; /** Läuft ab dem ersten Fund. */ frist?: number }
+  | { art: 'slalom'; ziel: string; kurs: Kurs }
+  | { art: 'springen'; ziel: string; anzahl: number; marken: readonly [number, number, number] }
+  | { art: 'boot'; ziel: string; ort: Ort }
+  | { art: 'suchen'; ziel: string; orte: Ort[]; /** So nah muss man heran, sonst fünf Meter. */ nah?: number; /** Läuft ab dem ersten Fund. */ frist?: number }
   | { art: 'jagd'; ziel: string; weg: Ort[]; tempo: number; /** Wer flüchtet. Ohne Angabe ist es Veras Drohne. */ wer?: GanoveId | 'Sammler' }
   | { art: 'retten'; ziel: string; von: Ort[]; nach: Ort; frist: number }
   | { art: 'sprung'; ziel: string; sprung: Sprung; sterne: number }
@@ -204,11 +210,11 @@ export const duellauftrag = (q: Rivale): Auftrag => ({ id: q.id, titel: `F-L-O-H
 export const zurufauftrag = (q: Zuruf): Auftrag => ({ id: q.id, titel: q.name, start: q.ort, xp: 40, stufen: [{ art: 'zuruf', ziel: 'Mach, was Tilda ruft', zuruf: q }] });
 
 // --- Ablauf ---
-export type Lauf = { a: Auftrag; stufe: number; zahl: number; uhr: number; erledigt: number[]; traegt: number | null; drohne: { s: number; x: number; y: number; z: number } | null; aktiv: boolean; /** Sprungprobe: gerade in der Luft, und der Abstand der letzten Landung zur Mitte. */ fliegt: boolean; d: number | null; /** Trial: abgesetzte Füße. Lava: Bodenberührungen. Zuruf: Patzer. */ fuss: number; duell: Duell | null; /** Läuft eine Rauferei, steht sie hier. */ kampf: Kampf | null };
+export type Lauf = { a: Auftrag; stufe: number; zahl: number; uhr: number; erledigt: number[]; traegt: number | null; drohne: { s: number; x: number; y: number; z: number; /** Ein Flüchtender: was er gerade macht, wohin er schaut, wie lange er schon rennt. */ art?: 'lauf' | 'satz' | 'kletter' | 'japst'; blick?: number; atem?: number } | null; aktiv: boolean; slalom?: Slalom | null; /** Turmspringen: die Noten, und was schon gezeigt wurde. */ noten?: number[]; gezeigt?: string[]; /** Sprungprobe: gerade in der Luft, und der Abstand der letzten Landung zur Mitte. */ fliegt: boolean; d: number | null; /** Trial: abgesetzte Füße. Lava: Bodenberührungen. Zuruf: Patzer. */ fuss: number; duell: Duell | null; /** Läuft eine Rauferei, steht sie hier. */ kampf: Kampf | null };
 export const laufAnfang = (a: Auftrag): Lauf => ({ a, stufe: 0, zahl: 0, uhr: 0, erledigt: [], traegt: null, drohne: null, aktiv: false, fliegt: false, d: null, fuss: 0, duell: null, kampf: null });
 export type Meldung = 'welle' | 'weg' | 'weiter' | 'geschafft' | 'gescheitert' | 'ring' | 'fund' | 'aufgenommen' | 'abgesetzt' | 'daneben' | 'fuss' | 'zurueck' | null;
 /** Was in diesem Bild geschah. `seite` ist der Stand der gefundenen Seiten, `rollt` die Zahl der Dinge im Kreis. */
-export type Passiert = Partial<Record<Lernen, number>> & { rollt?: number; /** Punkte einer eben gezählten Kür, und ob noch eine offen ist. */ kuer?: number; offen?: boolean; /** Fertige Tricks und Kunststücke dieses Bildes, der Reihe nach. */ folge?: string[]; /** Eine Kür ging eben verloren. */ sturz?: boolean; /** Abgesetzte Füße und Abgänge in diesem Bild. */ fuss?: number; abgang?: number };
+export type Passiert = Partial<Record<Lernen, number>> & { rollt?: number; /** Punkte einer eben gezählten Kür, und ob noch eine offen ist. */ kuer?: number; offen?: boolean; /** Fertige Tricks und Kunststücke dieses Bildes, der Reihe nach. */ folge?: string[]; /** Eine Kür ging eben verloren. */ sturz?: boolean; /** Ein Sprung ins Schwimmbecken: Höhe, fertige Tricks, und ob einer unfertig war. */ platsch?: { tief: number; teile: string[]; offen: boolean }; /** Das Kajak ist angestoßen. */ rums?: boolean; /** Abgesetzte Füße und Abgänge in diesem Bild. */ fuss?: number; abgang?: number };
 const weit = (a: Ort, b: Ort) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 function naechste(l: Lauf): { l: Lauf; meldung: Meldung } {
@@ -221,6 +227,8 @@ export const LEISE = 4.4;
 /** Von vorn an der laufenden Stufe: Scheitern kostet nichts als Zeit. */
 export const nochmal = (l: Lauf): Lauf => ({ ...laufAnfang(l.a), stufe: l.stufe });
 
+/** Wie lange ein Flüchtender am Stück rennt und wie lange er danach nach Luft schnappt, in Sekunden. */
+export const rennpause = (uhr: number): [number, number] => [Math.max(4, 11 - uhr / 9), Math.min(5, 2.4 + uhr / 40)];
 export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam = 1): { l: Lauf; meldung: Meldung; duell?: DuellEreignis[] } {
   const s = alt.a.stufen[alt.stufe];
   if (!s) return { l: alt, meldung: null };
@@ -258,6 +266,26 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
       l.zahl += 1; l.aktiv = true;
       return l.zahl >= s.ringe.length ? naechste(l) : { l, meldung: 'ring' };
     }
+    case 'boot': return h.modus === 'boot' ? naechste(l) : { l, meldung: null };
+    case 'slalom': {
+      if (h.modus !== 'boot') return { l, meldung: null };
+      l.aktiv = true;
+      const { q, fertig } = slalomTakt(l.slalom ?? slalomAnfang(h.x, h.z), s.kurs, h.x, h.z, !!p.rums, dt);
+      l.slalom = q; l.zahl = q.punkte;
+      if (!fertig) return { l, meldung: q.was === 'tor' ? 'ring' : null };
+      if (kuerSterne(q.punkte, s.kurs.marken) < 1) return { l: { ...nochmal(l), zahl: q.punkte }, meldung: 'gescheitert' };
+      const n = naechste(l);
+      return { ...n, l: { ...n.l, zahl: q.punkte } };
+    }
+    case 'springen': {
+      if (!p.platsch) return { l, meldung: null };
+      l.noten = [...(l.noten ?? []), sprungnote(p.platsch.tief, p.platsch.teile, p.platsch.offen, l.gezeigt)]; l.gezeigt = [...(l.gezeigt ?? []), ...p.platsch.teile]; l.aktiv = true;
+      l.zahl = l.noten.reduce((a, b) => a + b, 0);
+      if (l.noten.length < s.anzahl && !(s.anzahl === 1 && l.zahl < s.marken[0])) return { l, meldung: 'fund' };
+      if (kuerSterne(l.zahl, s.marken) < 1) return { l: { ...nochmal(l), zahl: l.zahl }, meldung: s.anzahl === 1 ? 'daneben' : 'gescheitert' };
+      const n = naechste(l);
+      return { ...n, l: { ...n.l, zahl: l.zahl } };
+    }
     case 'parcours': {
       if (!l.aktiv) { l.aktiv = Math.hypot(h.x - s.parcours.start.x, h.z - s.parcours.start.z) > 1.2; return { l, meldung: null }; }
       if (!torGenommen(s.parcours, s.parcours.tore[l.zahl]!, h)) return { l, meldung: null };
@@ -265,19 +293,36 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
       return l.zahl >= s.parcours.tore.length ? naechste(l) : { l, meldung: 'ring' };
     }
     case 'suchen': {
-      const i = s.orte.findIndex((o, n) => !l.erledigt.includes(n) && weit(h, o) < 5);
+      const i = s.orte.findIndex((o, n) => !l.erledigt.includes(n) && weit(h, o) < (s.nah ?? 5));
       if (i < 0) return { l, meldung: null };
       l.erledigt.push(i); l.aktiv = true;
       return l.erledigt.length >= s.orte.length ? naechste(l) : { l, meldung: 'fund' };
     }
     case 'jagd': {
+      if (s.wer) {
+        // Er rennt wirklich über die Dächer, bekommt aber mit der Zeit Seitenstechen: erst selten, dann oft. Am Ende des Wegs gibt er auf.
+        const f = fluchtweg(s.weg); const d = l.drohne ?? { s: 0, ...fluchtort(f, 0), art: 'lauf' as const, atem: 0 };
+        const ab = weit(h, d);
+        if (!l.aktiv && ab > 45) return { l: { ...l, drohne: d }, meldung: null };
+        l.aktiv = true;
+        const [renn, pause] = rennpause(l.uhr); let atem = (d.atem ?? 0) + dt; const o0 = fluchtort(f, d.s);
+        const ende = d.s >= f.lang - 0.5; if (atem > renn + pause) atem = 0;
+        // Verschnauft wird nur, wo er sicher steht, nie mitten im Sprung. Ist Flo weit weg, wartet er und ruft.
+        const steht = ende || (o0.art === 'lauf' && (atem > renn || ab > 60));
+        const s2 = steht ? d.s : Math.min(f.lang, d.s + s.tempo * Math.max(0.62, 0.95 - l.uhr / 220) * (o0.art === 'kletter' ? 0.65 : 1) * dt);
+        if (!steht && atem > renn) atem = renn;
+        const o = fluchtort(f, s2);
+        l.drohne = { s: s2, x: o.x, y: o.y, z: o.z, blick: o.blick, art: steht ? 'japst' : o.art, atem };
+        return weit(h, l.drohne) < 3.6 ? naechste(l) : { l, meldung: null };
+      }
       const lang = (n: number) => weit(s.weg[n]!, s.weg[n + 1]!);
       const d = l.drohne ?? { s: 0, ...s.weg[0]! };
       // Sie wartet, bis man kommt, und wird langsamer, wenn man weit zurückliegt.
       const ab = weit(h, d);
       if (!l.aktiv && ab > 45) return { l: { ...l, drohne: d }, meldung: null };
       l.aktiv = true;
-      let ort = d.s + s.tempo * (ab > 55 ? 0.4 : ab > 30 ? 0.75 : 1) * dt;
+      // Ihr Akku lässt nach: Nach einer Minute hat sie jeder.
+      let ort = d.s + s.tempo * (ab > 55 ? 0.4 : ab > 30 ? 0.75 : 1) * Math.max(0.45, 1 - l.uhr / 120) * dt;
       const gesamt = s.weg.slice(1).reduce((q, _, n) => q + lang(n), 0);
       ort %= gesamt;
       let [n, rest] = [0, ort];
@@ -430,6 +475,9 @@ export function zielOrte(l: Lauf): Ort[] {
     case 'hin': return s.raet && l.uhr < s.raet ? [] : [s.ort];
     case 'reden': return s.ort ? [s.ort] : [];
     case 'ringe': return s.ringe.slice(l.zahl, l.zahl + 1);
+    case 'boot': return [s.ort];
+    case 'slalom': { const t = naechstesTor(s.kurs, l.slalom ?? null); return t ? [ortVon(t, 0)] : [{ ...aufDerIlm(s.kurs.bis), y: WASSER }]; }
+    case 'springen': return [ZEHNER];
     case 'suchen': return s.orte.filter((_, i) => !l.erledigt.includes(i));
     case 'jagd': return [l.drohne ?? s.weg[0]!];
     case 'retten': return l.traegt !== null ? [s.nach] : s.von.filter((_, i) => !l.erledigt.includes(i));
@@ -455,23 +503,12 @@ export function wartend(l: Lauf | null): Kampf | null {
   if (!wartende.has(q)) wartende.set(q, truppe(kampfAnfang(), q.truppen[0]!, q.ort, { x: q.ort.x, z: q.ort.z + 8 }));
   return wartende.get(q)!;
 }
-/** Ein Flüchtender mit Federsohlen: Er rennt über die Dächer und springt in hohem Bogen von einem zum nächsten. */
-export function zurFlucht(weg: readonly Ort[], s: number): { y: number; blick: number; luft: boolean } {
-  let [n, rest] = [0, s];
-  const lang = (i: number) => weit(weg[i]!, weg[i + 1]!);
-  while (n < weg.length - 2 && rest > lang(n)) { rest -= lang(n); n++; }
-  const [a, b, l] = [weg[n]!, weg[n + 1]!, lang(n) || 1];
-  const q = Math.min(1, rest / l);
-  // Die ersten und letzten Schritte läuft er auf dem First, dazwischen trägt ihn der Sprung.
-  const t = Math.max(0, Math.min(1, (q - 0.12) / 0.76));
-  return { y: a.y + (b.y - a.y) * t + Math.sin(t * Math.PI) * l * 0.2, blick: Math.atan2(b.z - a.z, b.x - a.x), luft: t > 0 && t < 1 };
-}
 /** Wer gerade wo auftritt: Wer in der Geschichte spricht, steht schon da, wenn man kommt, und bleibt noch einen Schritt lang. */
-export type Auftreten = { id: PersonId | GanoveId | 'frau' | 'mann'; ort: Ort; redet: boolean; ablauf?: 'winkt' | 'schaut' | 'steht' | 'hocke' | 'fliegt' | 'sitzt' | 'jubelt' | 'rennt'; nr?: number; tempo?: number; /** Drehung um die Hüfte und die Blickrichtung dabei. */ dreh?: { um: 'x' | 'y' | 'schraeg'; w: number }; blick?: number };
+export type Auftreten = { id: PersonId | GanoveId | 'frau' | 'mann'; ort: Ort; redet: boolean; ablauf?: 'winkt' | 'schaut' | 'steht' | 'hocke' | 'fliegt' | 'sitzt' | 'jubelt' | 'rennt' | 'japst' | 'klettert'; nr?: number; tempo?: number; /** Drehung um die Hüfte und die Blickrichtung dabei. */ dreh?: { um: 'x' | 'y' | 'schraeg'; w: number }; blick?: number };
 export function auftritteVon(l: Lauf | null, naechster: Auftrag | null, uhr: number, /** Zu Fuß und ohne Auftrag warten die Gegner auf ihren Plätzen. */ frei: Ort | null = null): Auftreten[] {
   const sd = l?.a.stufen[l.stufe];
   if (sd?.art === 'duell') { const q = rivaleBild(l!.duell ?? DUELL_NEU); const o = sd.rivale.ort; return [{ id: sd.rivale.wer, ort: { x: o.x, y: o.y + q.hoch, z: o.z }, redet: false, ablauf: q.ablauf, dreh: { um: q.achse, w: q.dreh } }]; }
-  if (sd?.art === 'jagd' && sd.wer) { const d = l!.drohne; const w = d ?? sd.weg[0]!; const n = zurFlucht(sd.weg, d?.s ?? 0); return [{ id: sd.wer, nr: 0, ort: { x: w.x, y: n.y, z: w.z }, redet: false, ablauf: !l!.aktiv ? 'winkt' : n.luft ? 'fliegt' : 'rennt', ...(l!.aktiv ? { blick: n.blick } : {}), tempo: 1.6 }]; }
+  if (sd?.art === 'jagd' && sd.wer) { const w = l!.drohne ?? fluchtort(fluchtweg(sd.weg), 0); const art = l!.drohne?.art; return [{ id: sd.wer, nr: 0, ort: { x: w.x, y: w.y, z: w.z }, redet: false, ablauf: !l!.aktiv ? 'winkt' : art === 'japst' ? 'japst' : art === 'satz' ? 'fliegt' : art === 'kletter' ? 'klettert' : 'rennt', ...(l!.aktiv && w.blick !== undefined ? { blick: w.blick } : {}), tempo: 1.6 }]; }
   if (sd?.art === 'schleichen') return sd.lauscher.map((ort, nr) => ({ id: 'autonom', nr, ort, redet: false, ablauf: 'schaut' }));
   const wartet: Auftreten[] = frei && !l ? RIVALEN.filter((q) => Math.hypot(q.ort.x - frei.x, q.ort.z - frei.z) < 60).map((q) => ({ id: q.wer, ort: q.ort, redet: false, ablauf: Math.hypot(q.ort.x - frei.x, q.ort.z - frei.z) < 7 ? 'winkt' : 'schaut' })) : [];
   const wache = frei && !l ? [WACHE, WACHE_FRAUENPLAN].find((o) => Math.hypot(o.x - frei.x, o.z - frei.z) < 70) : undefined;

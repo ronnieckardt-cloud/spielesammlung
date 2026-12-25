@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type PointerEvent as Zeiger } from 'react';
 import { GANZ, HOCH, NAH, schieben, umOrt, zoomen } from './kartenblatt';
 import type { Ort } from './orte';
-import { HAEUSER, ILM, KARTE, PLAETZE, STRASSEN, TEICHE } from './stadt';
+import { HAEUSER, ILM, KARTE, PLAETZE, STRASSEN, TEICHE, uferlinie } from './stadt';
 
-export type Zeichen = Ort & { art: 'held' | 'ziel' | 'geschichte' | 'rennen' | 'sprung' | 'ereignis' | 'blatt' | 'aussicht' | 'marke' | 'wurst' | 'eis' | 'laden' | 'kuer' | 'sektion' | 'linie' | 'kappe' | 'parcours' | 'probe' | 'lava' | 'duell' | 'zuruf' | 'fall' | 'haus' | 'werk' | 'halt' };
+export type Zeichen = Ort & { art: 'held' | 'ziel' | 'geschichte' | 'rennen' | 'sprung' | 'ereignis' | 'blatt' | 'aussicht' | 'marke' | 'wurst' | 'eis' | 'laden' | 'kuer' | 'sektion' | 'linie' | 'kappe' | 'parcours' | 'probe' | 'lava' | 'duell' | 'zuruf' | 'fall' | 'haus' | 'wasser' | 'werk' | 'halt' };
 /** Farbe, Zeichen, Größe. Jede Art hat ihr eigenes Zeichen, die Farbe allein sagt nichts. */
 const ZEICHEN: Record<Exclude<Zeichen['art'], 'held'>, [string, string, number]> = {
-  ziel: ['#ffb648', '◆', 22], geschichte: ['#ffb648', '★', 23], rennen: ['#5fd0e8', '◎', 17], sprung: ['#ff8a5c', '⤴', 16], kuer: ['#8a63d8', '↻', 17], ereignis: ['#ff7a5c', '!', 22], blatt: ['#e0a92e', '', 7], aussicht: ['#8fce7a', '▲', 17], marke: ['#d0342c', '✕', 20], wurst: ['#b5532a', 'W', 16], eis: ['#d76f92', 'E', 16], laden: ['#4a78c8', 'K', 16], werk: ['#e0523f', 'V', 16], halt: ['#8fb8d8', 'H', 15], sektion: ['#e2824b', 'T', 18], linie: ['#b9a0ff', '⌂', 18], kappe: ['#f2b632', '', 7], parcours: ['#8fe3a4', '⊓', 18], probe: ['#7fe3f2', '✓', 15], lava: ['#ff6a3c', '≈', 17], duell: ['#ffd24a', 'F', 17], zuruf: ['#f29ac0', '☎', 16], fall: ['#ff8a5c', '!!', 27], haus: ['#f0c27a', '∩', 18],
+  ziel: ['#ffb648', '◆', 22], geschichte: ['#ffb648', '★', 23], rennen: ['#5fd0e8', '◎', 17], sprung: ['#ff8a5c', '⤴', 16], kuer: ['#8a63d8', '↻', 17], ereignis: ['#ff7a5c', '!', 22], blatt: ['#e0a92e', '', 7], aussicht: ['#8fce7a', '▲', 17], marke: ['#d0342c', '✕', 20], wurst: ['#b5532a', 'W', 16], eis: ['#d76f92', 'E', 16], laden: ['#4a78c8', 'K', 16], werk: ['#e0523f', 'V', 16], halt: ['#8fb8d8', 'H', 15], sektion: ['#e2824b', 'T', 18], linie: ['#b9a0ff', '⌂', 18], kappe: ['#f2b632', '', 7], parcours: ['#8fe3a4', '⊓', 18], probe: ['#7fe3f2', '✓', 15], lava: ['#ff6a3c', '≈', 17], duell: ['#ffd24a', 'F', 17], zuruf: ['#f29ac0', '☎', 16], fall: ['#ff8a5c', '!!', 27], haus: ['#f0c27a', '∩', 18], wasser: ['#4fb7e6', '≋', 20],
 };
 const klein = (a: Zeichen['art']) => a === 'blatt' || a === 'kappe';
 /** Fälle, Ziel und Flo liegen obenauf. */
@@ -67,7 +67,7 @@ export function Karte({ zeichen, blick, rad, onMarke }: { zeichen: Zeichen[]; bl
     // Der Park beiderseits der Ilm
     zug([...ILM.map(([x, z]) => [x - 92, z] as const), ...[...ILM].reverse().map(([x, z]) => [x + 80, z] as const)]); g.fillStyle = '#b9cf8c'; g.fill();
     zug(ILM); g.strokeStyle = '#5f9db0'; g.lineWidth = 15 * k; g.stroke(); g.strokeStyle = '#8cc3d0'; g.lineWidth = 10 * k; g.stroke();
-    for (const q of TEICHE) { g.beginPath(); if (q.rund) g.ellipse(px(q.x), pz(q.z), (q.b / 2) * k, (q.t / 2) * k, 0, 0, 7); else g.rect(px(q.x - q.b / 2), pz(q.z - q.t / 2), q.b * k, q.t * k); g.fillStyle = q.rund ? '#8cc3d0' : '#5fc3dc'; g.fill(); }
+    for (const q of TEICHE) { g.beginPath(); if (q.rund) for (let a = 0; a < 6.3; a += 0.12) { const r = uferlinie(Math.atan2(Math.sin(a), Math.cos(a))); g.lineTo(px(q.x + Math.cos(a) * (q.b / 2) * r), pz(q.z + Math.sin(a) * (q.t / 2) * r)); } else g.rect(px(q.x - q.b / 2), pz(q.z - q.t / 2), q.b * k, q.t * k); g.fillStyle = q.rund ? '#8cc3d0' : '#5fc3dc'; g.fill(); }
     // Gleise hinter dem Bahnhof
     for (const z of [-713, -720, -727]) { zug([[KARTE.x0, z], [KARTE.x1, z]]); g.strokeStyle = '#8a7d6c'; g.lineWidth = 2; g.setLineDash([10, 5]); g.stroke(); g.setLineDash([]); }
     for (const rand of [true, false]) {

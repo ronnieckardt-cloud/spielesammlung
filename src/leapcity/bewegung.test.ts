@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bildzeit } from '../core/bildzeit';
-import { ANFANG, KEINE, heldAmStart, imBild, landeOrt, standHoehe, takt, type Eingabe, type Ereignis, type Held, type Uhr } from './bewegung';
+import { ANFANG, KEINE, ausDemWasser, heldAmStart, imBild, landeOrt, standHoehe, takt, type Eingabe, type Ereignis, type Held, type Uhr } from './bewegung';
 import { rennen } from './bot';
 import { BAEUME, DAECHER, DINGE, SEILE, STANGEN, dingeNah, first } from './dinge';
 import { koerperAmStart, koerperTakt } from './koerper';
@@ -112,10 +112,10 @@ describe('Flo', () => {
     const hoch = [4, 10].map((f) => { const r = lauf(heldAmStart({ x: d.x, y: d.y1 + f, z: d.z, modus: 'luft' }), 0.6 + f * 0.09, () => ({})); expect(r.was).toContain('feder'); let h = r.h; const uhr = { rest: 0 }; let m = h.y; for (let i = 0; i < 55; i++) { h = takt(h, KEINE, ANFANG, 1 / 60, uhr).h; m = Math.max(m, h.y); if (h.vy < 0) break; } return m; });
     expect(hoch[1]!).toBeGreaterThan(hoch[0]!);
   });
-  it('taucht nach einem Bad am trockenen Ufer wieder auf', () => {
+  it('schwimmt, wenn er in die Ilm fällt, und findet notfalls den nächsten trockenen Fleck', () => {
     const r = lauf(heldAmStart({ x: 222, y: 2, z: 60, modus: 'luft' }), 3, () => ({}));
-    expect(r.was).toContain('wasser');
-    expect(imWasser(r.h.x, r.h.z)).toBe(false);
+    expect(r.was).toContain('wasser'); expect(r.h.modus).toBe('schwimmt');
+    const o = ausDemWasser(r.h); expect(imWasser(o.x, o.z)).toBe(false); expect(o.modus).toBe('boden');
   });
   it('zeigt mit dem Landering, wo er wirklich landet', () => {
     for (const vx of [6, 14, 22]) {

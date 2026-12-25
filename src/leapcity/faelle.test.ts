@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { GESCHICHTE, LAUSCHT, ausDerBande, auftragTakt, laufAnfang, zurFlucht, type Lauf } from './auftrag';
+import { GESCHICHTE, LAUSCHT, ausDerBande, auftragTakt, laufAnfang, type Lauf } from './auftrag';
+import { standHoehe } from './bewegung';
+import { EINSAETZE, einsatzauftrag } from './einsaetze';
+import { SATZ, fluchtort, fluchtweg } from './flucht';
 import { heldAmStart } from './bewegung';
 import { BOLZPLATZ, DINGE, baeumeNah, dingeNah } from './dinge';
 import { EXTRAS } from './extras';
@@ -50,8 +53,19 @@ describe('Fälle der Kommissare', () => {
     expect(q.meldung).toBe('gescheitert'); expect(q.l.stufe).toBe(nr);
     expect(auftragTakt({ ...q.l, d: 2 }, platz(REVIERE.herder), {}, 0.016).l.aktiv).toBe(false);
   });
-  it('lässt den Dieb über die Dächer springen, nie durch sie hindurch', () => {
-    for (const q of FAELLE) for (const s of q.auftrag.stufen) if (s.art === 'jagd' && s.wer) { const lang = s.weg.slice(1).reduce((n, b, i) => n + Math.hypot(b.x - s.weg[i]!.x, b.y - s.weg[i]!.y, b.z - s.weg[i]!.z), 0); let hoch = 0; for (let d = 0; d < lang; d += 1) hoch = Math.max(hoch, zurFlucht(s.weg, d).y); expect(hoch).toBeGreaterThan(Math.max(...s.weg.map((w) => w.y))); expect(WERTE[s.wer as 'gangster']).toBeTruthy(); }
+  it('lässt Flüchtende auf den Dächern rennen, nur kurz über Gassen springen und immer einzuholen sein', () => {
+    const jagden = [...FAELLE.map((q) => q.auftrag), ...EINSAETZE.map((q) => einsatzauftrag(q, null))].flatMap((a) => a.stufen.map((s, nr) => ({ a, s, nr }))).filter((q) => q.s.art === 'jagd' && q.s.wer);
+    expect(jagden.length).toBeGreaterThan(5);
+    for (const { a, s, nr } of jagden) {
+      if (s.art !== 'jagd') continue;
+      const f = fluchtweg(s.weg); const laeuft = f.teile.filter((q) => q.art === 'lauf').reduce((n, q) => n + q.lang, 0);
+      expect(laeuft / f.lang, a.id).toBeGreaterThan(0.6); for (const q of f.teile) if (q.art === 'satz') expect(q.lang, a.id).toBeLessThan(SATZ + 3);
+      let alt = fluchtort(f, 0); for (let d = 0; d < f.lang; d += 0.5) { const o = fluchtort(f, d); if (o.art === 'lauf') expect(Math.abs(o.y - standHoehe(o.x, o.z, o.y + 0.3)), a.id).toBeLessThan(1.1); expect(Math.hypot(o.x - alt.x, o.z - alt.z)).toBeLessThan(1.6); alt = o; }
+      // Einer, der ihm mit gewöhnlichem Tempo hinterherläuft und an jeder Wand kurz braucht.
+      let l: Lauf = { ...laufAnfang(a), stufe: nr }; let [weg, zeit, da] = [0, 0, false];
+      for (; zeit < 120 && !da; zeit += 0.1) { const o = fluchtort(f, Math.min(weg, (l.drohne?.s ?? 0))); if (zeit > 2) weg += 8.2 * (o.art === 'lauf' ? 1 : 0.6) * 0.1; const q = auftragTakt(l, platz(o), {}, 0.1); if (zeit > 2) { da = q.meldung !== null; } else if (q.meldung) { l = { ...l, drohne: { s: 22, ...fluchtort(f, 22) }, aktiv: true }; continue; } l = q.l; }
+      expect(da, `${a.id} nach ${zeit}`).toBe(true); expect(zeit, a.id).toBeLessThan(75); expect(WERTE[s.wer as 'gangster'] ?? s.wer).toBeTruthy();
+    }
   });
   it('merkt sich gelöste Fälle und Gekauftes auch über zwei Geräte', () => {
     const a = standBereinigen({ ...STAND_NEU, begonnen: true, faelle: ['f-kunstraub', 'quatsch'], waffen: ['pfanne', 'kanone'], waffe: 'pfanne' });

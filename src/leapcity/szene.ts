@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { nachbearbeitungBauen } from '../games/laufen/effekte';
 import { wartend, auftritteVon, type Auftrag, type Lauf } from './auftrag';
-import { tempo, type Ereignis, type Held } from './bewegung';
+import { TREIBT, tempo, type Ereignis, type Held } from './bewegung';
 import { SEILE, seilPunkt } from './dinge';
 import { radBauen } from './rad3d';
 import { lack, modell } from './raeder';
@@ -20,7 +20,9 @@ import { lichtBauen } from './licht3d';
 import { BLAETTER, SEITEN, SPRUNGRINGE, TALER, type Ort, type Sprung } from './orte';
 import { innenBauen, type Innen } from './innen3d';
 import { SCHAETZE, raumBei } from './raeume';
-import { bodenHoehe, strahl } from './stadt';
+import { bodenHoehe, grund, strahl, teichBei } from './stadt';
+import { spiegel } from './wasser';
+import { paddelForm, wasserBauen } from './wasser3d';
 import { stadtBauen } from './stadt3d';
 import type { Outfit } from './kleider';
 import { dampfBauen, fontaenenBauen, laubfallBauen, sammelBauen, schneefallBauen } from './schmuck3d';
@@ -29,7 +31,7 @@ import { TiefenPass } from './tiefe';
 
 export { leuteBestellen } from './leute3d';
 export type Bild = {
-  held: Held; zusatz: Zusatz; /** Wer k. o. am Boden liegt. */ liegen: readonly Liegender[]; /** Eine Bande, die durch die Straßen zieht. */ bande: Bande | null; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number; /** Schnee liegt, die Lichter hängen. */ winter: boolean;
+  held: Held; /** Von welchem Steg das Kajak stammt, in dem er sitzt. */ steg?: number; zusatz: Zusatz; /** Wer k. o. am Boden liegt. */ liegen: readonly Liegender[]; /** Eine Bande, die durch die Straßen zieht. */ bande: Bande | null; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number; /** Schnee liegt, die Lichter hängen. */ winter: boolean;
   lauf: Lauf | null; /** Der nächste Teil der Geschichte: Wer ihn erzählt, steht schon da. */ naechster: Auftrag | null; ziele: Ort[]; /** Blätter und Seiten, die schon gefunden sind. */ gefunden: ReadonlySet<string>; talerWeg: ReadonlySet<number>;
   /** Wer gerade etwas sagt. */ spricht: string | null; waffe: WaffeId; gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number; /** Beim Aussuchen der Kappe rückt das Gesicht heran. */ kopf?: boolean } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | 'mappe' | null;
 };
@@ -79,6 +81,9 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   let gesehen: boolean[] = [];
   await atem(0.9);
   const leben = lebenBauen(szene, u, stadt.dingStoff);
+  const wasser = wasserBauen(szene, u, stadt.dingStoff);
+  const paddel = (() => { const f = new Form(); paddelForm(f); const m = new THREE.Mesh(f.fertig(), stadt.dingStoff); m.castShadow = true; m.visible = false; szene.add(m); return m; })();
+  let taucht = 0;
   let held = heldBauen(outfit, u);
   szene.add(held.wurzel);
   let rad: ReturnType<typeof radBauen> | null = null;
@@ -275,6 +280,13 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     if (!o.ruhig && !b.menue) kamera.position.y += Math.max(-0.42, senk);
     ruettel = Math.max(0, ruettel - dt * 3);
     if (ruettel > 0 && !o.ruhig) { kamera.position.y += Math.sin(b.uhr * 61) * ruettel * 0.12; kamera.position.x += Math.cos(b.uhr * 53) * ruettel * 0.08; }
+    // Im Wasser bleibt sie über dem Spiegel, bis er wirklich taucht. Dann geht sie mit hinunter und nie durch die Beckenwand.
+    const wspiegel = h.modus === 'schwimmt' || h.modus === 'boot' ? spiegel(h.x, h.z) : null;
+    if (wspiegel !== null) {
+      const tief = h.modus === 'schwimmt' ? wspiegel - TREIBT - h.y : 0;
+      if (tief < 0.75) kamera.position.y = Math.max(kamera.position.y, wspiegel + 0.45);
+      else { kamera.position.y = Math.min(kamera.position.y, wspiegel - 0.3); for (let n = 0; n < 12 && abstand > 1.2 && (spiegel(kamera.position.x, kamera.position.z) === null || grund(kamera.position.x, kamera.position.z) > kamera.position.y - 0.3); n++) { abstand -= 0.35; const y = kamera.position.y; kamera.position.copy(zielpunkt).addScaledVector(k1, abstand); kamera.position.y = Math.min(y + 0.1, wspiegel - 0.3); } blick.y = Math.min(blick.y, h.y + 1.1); }
+    }
     kamera.up.set(0, 1, 0);
     kamera.lookAt(blick);
     const quer = h.modus === 'wand' && h.wand && !o.ruhig && Math.hypot(h.vx, h.vz) > Math.abs(h.vy) ? Math.sign(-h.wand.nx * -Math.sin(b.gier) - h.wand.nz * Math.cos(b.gier)) * -0.14 : 0;
@@ -294,7 +306,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     if (drin) licht.drinnen(h, nacht); else licht.folgen(h.x + Math.cos(b.gier) * 22, h.z + Math.sin(b.gier) * 22);
     const boden = bodenHoehe(h.x, h.z, h.y + 0.5);
     const ab = h.y - boden;
-    fleck.visible = ab < 40 && h.modus !== 'wand' && boden > -2;
+    fleck.visible = ab < 40 && h.modus !== 'schwimmt' && h.modus !== 'boot' && h.modus !== 'wand' && boden > -2;
     fleck.position.set(h.x, boden + 0.05, h.z); fleck.scale.setScalar(1 + ab * 0.05); fleck.material.uniforms['k']!.value = 0.85 * Math.max(0.12, 1 - ab / 40);
     // In der Umkleide und im Gespräch wird dasselbe Licht zum Fotolicht: weich von vorn, seitlich über der Kamera.
     const foto = b.umkleide ? 1 : gespraech * 0.7;
@@ -404,6 +416,14 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     voegel.instanceMatrix.needsUpdate = falten.needsUpdate = true;
     obj.rotation.set(0, 0, 0);
     kuppel.position.copy(kamera.position);
+    wasser.stellen(h, o.ruhig ? 0 : b.uhr, dt, !!drin, o.ruhig, b.steg ?? -1);
+    { const sl = st?.art === 'slalom' && !drin ? st : null; wasser.spiel(sl?.kurs ?? null, b.lauf?.slalom ?? null, st?.art === 'suchen' && b.lauf!.a.id === 'b-teich' ? st.orte.filter((_, i) => !b.lauf!.erledigt.includes(i)) : [], h, o.ruhig ? 0 : b.uhr); }
+    paddel.visible = h.modus === 'boot' && held.wurzel.visible;
+    if (paddel.visible) { const [l, r2] = held.haende(k0, k1); paddel.position.copy(l).lerp(r2, 0.5); paddel.quaternion.setFromUnitVectors(achse.set(1, 0, 0), k1.sub(k0).normalize()); }
+    // Unter Wasser liegt alles im Blau: Der Dunst wird dicht, der Himmel verschwindet.
+    const sp2 = drin ? null : spiegel(kamera.position.x, kamera.position.z); taucht = sp2 !== null && kamera.position.y < sp2 ? 1 : 0;
+    if (!drin) kuppel.visible = !taucht;
+    if (taucht && szene.fog instanceof THREE.FogExp2) { const klar = teichBei(kamera.position.x, kamera.position.z)?.name === 'Schwanseebad'; szene.fog.density = klar ? 0.055 : 0.15; szene.fog.color.set(klar ? '#1d7f9e' : '#2c4a35').multiplyScalar(1 - nacht * 0.8); szene.background = szene.fog.color; } else if (szene.background) szene.background = null;
     // Beim Drehen des Introfilms (werkzeuge/film) führt der Film die Kamera, und nichts Gemaltes schwebt im Bild.
     const film = (globalThis as { __leapKamera?: { von: [number, number, number]; nach: [number, number, number]; fov: number } }).__leapKamera;
     // Der Glockenturm von Buchenwald ist keine Kulisse: weder für einen Vorspann noch hinter einer Rauferei.
@@ -448,7 +468,10 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       if (was === 'stoss') { streuen(h.x + Math.cos(h.blick) * 0.7, h.y + 0.5, h.z + Math.sin(h.blick) * 0.7, 6 + Math.round(kraft * 10), '#ffd27a', { v: 3, hoch: 2, s: 0.05, hell: 1.6, dauer: 0.35 }); ruettel = Math.max(ruettel, kraft * 0.6); }
       if (was === 'kissen') { streuen(h.x, h.y + 0.2, h.z, 34, '#eef2f0', { v: 7, hoch: 3, s: 0.12, g: 5, dauer: 0.9 }); ruettel = 0.5; }
       if (was === 'wand') streuen(h.x, h.y + 1, h.z, 5, '#a9a196', { v: 2, hoch: 1, s: 0.07, g: 6 });
-      if (was === 'wasser') streuen(h.x, Math.max(-1.5, h.y), h.z, 26, '#d5eef2', { v: 5, hoch: 8, s: 0.13, g: 16 });
+      if (was === 'wasser') { const s = spiegel(h.x, h.z) ?? h.y; const k = 0.35 + kraft; streuen(h.x, s + 0.05, h.z, Math.round(20 + kraft * 50), '#d5eef2', { v: 2 + 5 * k, hoch: 3 + 8 * k, s: 0.11, g: 16 }); for (let i = 0; i < 3; i++) wasser.ring(h.x, s, h.z, 1.4 + i * 1.3 * k); if (kraft > 0.5) ruettel = Math.max(ruettel, kraft * 0.5); }
+      if (was === 'raus') streuen(h.x, h.y + 0.6, h.z, 16, '#d5eef2', { v: 1.8, hoch: 1.4, s: 0.06, g: 12, dauer: 0.7 });
+      if (was === 'zug') streuen(h.x - Math.sin(h.blick) * h.bein * 0.9, h.y + 0.1, h.z + Math.cos(h.blick) * h.bein * 0.9, 9, '#d5eef2', { v: 1.6, hoch: 2.4, s: 0.07, g: 14, dauer: 0.6 });
+      if (was === 'rums') { streuen(h.x + Math.cos(h.blick) * 1.7, h.y + 0.15, h.z + Math.sin(h.blick) * 1.7, 12, '#d5eef2', { v: 3, hoch: 3, s: 0.08, g: 14 }); ruettel = Math.max(ruettel, kraft * 0.7); }
     },
     /** Der Moment, in dem Flo seine Kraft zündet. */
     kraftFunken(art: KraftId, h: { x: number; y: number; z: number }) {
@@ -467,6 +490,6 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       if (art === 'konfetti') for (const f of ['#ff5d4a', '#ffd23f', '#5ac8a8', '#5aa0ff']) streuen(x, y, zz, 12, f, { v: 5, hoch: 9, s: 0.08, hell: 1.2, dauer: 1.6, g: 9 });
       if (art === 'aua') { streuen(x, y, zz, 8, '#ff7a4a', { v: 4, hoch: 3, s: 0.08 }); ruettel = 0.6; }
     },
-    aufraeumen() { leinwand.removeEventListener('webglcontextrestored', wieder); raufen.aufraeumen(); innen?.aufraeumen(); stadt.aufraeumen(); leben.aufraeumen(); rad?.aufraeumen(); held.aufraeumen(); licht.aufraeumen(); szene.traverse((q) => { const n = q as THREE.Mesh; if (n.geometry) { n.geometry.dispose(); for (const m of [n.material].flat()) m?.dispose(); } }); nach.aufraeumen(); renderer.dispose(); renderer.forceContextLoss(); },
+    aufraeumen() { leinwand.removeEventListener('webglcontextrestored', wieder); raufen.aufraeumen(); innen?.aufraeumen(); stadt.aufraeumen(); wasser.aufraeumen(); leben.aufraeumen(); rad?.aufraeumen(); held.aufraeumen(); licht.aufraeumen(); szene.traverse((q) => { const n = q as THREE.Mesh; if (n.geometry) { n.geometry.dispose(); for (const m of [n.material].flat()) m?.dispose(); } }); nach.aufraeumen(); renderer.dispose(); renderer.forceContextLoss(); },
   };
 }

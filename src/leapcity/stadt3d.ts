@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bodenBauen, ilmBauen, landBauen, lichtkarte, mahnmalBauen, teicheBauen, tunnelBauen } from './boden3d';
 import { BAEUME, BUDENORTE, DINGE } from './dinge';
+import { beckenBauen } from './wasser3d';
 import { aufschriften, dingStoff3, dingeBauen, Haufen, M } from './ding3d';
 import { Form } from './form3d';
 import { haeuserBauen, hausStoff, schilderBild } from './haus3d';
@@ -75,7 +76,7 @@ export async function stadtBauen(szene: THREE.Scene, u: Uni, atem: (t: number) =
   const ilm = ilmBauen(u);
   const land = landBauen(u);
   const mahnmal = mahnmalBauen(); mahnmal.name = 'mahnmal';
-  wurzel.add(...haeuser, ...boden.netze, ...dinge.fern, ...dinge.nah, wort, ilm, land, teicheBauen(u), mahnmal, tunnelBauen());
+  wurzel.add(...haeuser, ...boden.netze, ...dinge.fern, ...dinge.nah, wort, ilm, land, teicheBauen(u), beckenBauen(u), mahnmal, tunnelBauen());
 
   // --- Bäume ---
   const laub = laubStoff(u);

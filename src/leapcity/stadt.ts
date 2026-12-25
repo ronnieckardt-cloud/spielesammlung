@@ -171,10 +171,12 @@ const glatt = (a: number, b: number, v: number) => { const t = Math.max(0, Math.
 /** Teiche und Becken: flaches Wasser auf Höhe der Wiese. `rund` ist eine Ellipse, sonst ein Rechteck. */
 export type Teich = { name: string; x: number; z: number; b: number; t: number; rund: boolean; /** Wasserspiegel und Tiefe darunter. */ y: number; tief: number };
 export const TEICHE: readonly Teich[] = [
-  { name: 'Hallenparkteich', x: -358, z: -234, b: 34, t: 40, rund: true, y: -0.35, tief: 1.6 }, { name: 'Schwanseebad', x: -470, z: -212, b: 50, t: 24, rund: false, y: -0.25, tief: 3 },
+  { name: 'Hallenparkteich', x: -358, z: -234, b: 34, t: 40, rund: true, y: -0.35, tief: 3.6 }, { name: 'Schwanseebad', x: -470, z: -212, b: 50, t: 24, rund: false, y: -0.25, tief: 4.6 },
 ];
 /** 0 am Ufer, 1 in der Mitte, negativ draußen. */
-export const teichTiefe = (q: Teich, x: number, z: number) => (q.rund ? 1 - Math.hypot((x - q.x) / (q.b / 2), (z - q.z) / (q.t / 2)) : Math.min(1 - Math.abs(x - q.x) / (q.b / 2), 1 - Math.abs(z - q.z) / (q.t / 2)));
+/** Das Ufer eines Teichs in Richtung `a`, als Anteil der Ellipse: mit Bucht und Landzunge, kein Teich ist rund. */
+export const uferlinie = (a: number) => 0.76 + 0.13 * Math.sin(2 * a + 0.5) + 0.1 * Math.sin(3 * a + 2.2);
+export const teichTiefe = (q: Teich, x: number, z: number) => (q.rund ? 1 - Math.hypot((x - q.x) / (q.b / 2), (z - q.z) / (q.t / 2)) / uferlinie(Math.atan2((z - q.z) / (q.t / 2), (x - q.x) / (q.b / 2))) : Math.min(1 - Math.abs(x - q.x) / (q.b / 2), 1 - Math.abs(z - q.z) / (q.t / 2)));
 export const teichBei = (x: number, z: number, luft = 0): Teich | null => TEICHE.find((q) => Math.abs(x - q.x) < q.b / 2 + luft && Math.abs(z - q.z) < q.t / 2 + luft && (luft > 0 || teichTiefe(q, x, z) > 0)) ?? null;
 /** Die drei Anhöhen rings um die alte Stadt: Belvedere, der Bahnhofsberg und Weimar-West. In der Altstadt sind sie genau null. */
 export function anhoehe(x: number, z: number): number {
@@ -195,7 +197,7 @@ function parkrampe(x: number, z: number, y: number): number {
 }
 function gelaende(x: number, z: number): number {
   const mulde = teichBei(x, z, 0);
-  return parkrampe(x, z, damm(x, z, ilmtal(x, z))) + anhoehe(x, z) - (mulde ? mulde.tief : 0);
+  return parkrampe(x, z, damm(x, z, ilmtal(x, z))) + anhoehe(x, z) - (mulde?.rund ? mulde.tief * glatt(0, 0.6, teichTiefe(mulde, x, z)) : 0);
 }
 function ilmtal(x: number, z: number): number {
   const { d, seite } = abstand(ILM, x, z);
@@ -212,8 +214,12 @@ export const FELD = 4;
 export const FN = (KARTE.x1 - KARTE.x0) / FELD + 1;
 export const FM = (KARTE.z1 - KARTE.z0) / FELD + 1;
 export const HOEHEN = (() => { const f = new Float32Array(FN * FM); for (let j = 0; j < FM; j++) for (let i = 0; i < FN; i++) f[j * FN + i] = gelaende(i * FELD + KARTE.x0, j * FELD + KARTE.z0); return f; })();
+const BAD = TEICHE[1]!;
+/** Der Boden im Schwimmbecken: im Westen kann man stehen, unter dem Sprungturm ist es tief. Senkrechte Wände, darum steht es nicht im Höhenraster. */
+export const beckenBoden = (x: number): number => BAD.y - 1.35 - (BAD.tief - 1.35) * glatt(BAD.x - 6, BAD.x + 8, x);
 export function grund(x: number, z: number): number {
   if (drinnen(x)) return 0;
+  if (Math.abs(x - BAD.x) < BAD.b / 2 && Math.abs(z - BAD.z) < BAD.t / 2) return beckenBoden(x);
   const [u, v] = [Math.max(0, Math.min(FN - 1.001, (x - KARTE.x0) / FELD)), Math.max(0, Math.min(FM - 1.001, (z - KARTE.z0) / FELD))];
   const [i, j] = [u | 0, v | 0];
   const [a, b] = [u - i, v - j];

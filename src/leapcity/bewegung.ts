@@ -1,5 +1,6 @@
 import { FEDERT, SEILE, obenAuf, STANGEN, baeumeNah, dingeNah, seilPunkt, stangenNah, type Ding } from './dinge';
-import { WASSER, bodenHoehe, dachNeigung, deckeUeber, grund, hinaus, imLand, imWasser, lokal, nahe, neigung, randHoehe, untergetaucht, zumRand, type Haus } from './stadt';
+import { WASSER, bodenHoehe, dachNeigung, deckeUeber, grund, hinaus, imLand, imWasser, lokal, nahe, neigung, randHoehe, teichBei, zumRand, type Haus } from './stadt';
+import { PFEILER, felsenNah, spiegel, stroemung } from './wasser';
 
 /**
  * Flos Bewegung — rein, getestet, das Herz des Spiels.
@@ -18,7 +19,7 @@ import { WASSER, bodenHoehe, dachNeigung, deckeUeber, grund, hinaus, imLand, imW
  */
 import type { Rad } from './rad';
 export type P3 = { x: number; y: number; z: number };
-export type Modus = 'boden' | 'luft' | 'wand' | 'seil' | 'stange' | 'ueber' | 'kante';
+export type Modus = 'boden' | 'luft' | 'wand' | 'seil' | 'stange' | 'ueber' | 'kante' | 'schwimmt' | 'boot';
 /** Wie ein Hindernis genommen wird. `auf`: Dahinter ist kein Platz, also oben drauf. `hoch`: zu hoch zum Überspringen, also ein Klimmzug. */
 export type Ueberart = 'huerde' | 'kong' | 'flanke' | 'lazy' | 'dash' | 'auf' | 'hoch';
 export type Ueber = { art: Ueberart; t: number; dauer: number; ax: number; ay: number; az: number; bx: number; by: number; bz: number; /** Oberkante, und wo auf dem Weg (0 bis 1) das Hindernis liegt. */ oben: number; vor: number; nach: number; /** Tempo danach. */ aus: number; stil: boolean };
@@ -72,11 +73,11 @@ export type Held = P3 & {
   rad?: Rad;
 };
 /** `x`/`z` zeigt in der Welt, wohin man will, Länge 0 bis 1. */
-export type Eingabe = { x: number; z: number; knopf: boolean; /** In der Luft: abrollen; an der Kante: loslassen. */ rolle?: boolean; /** Am Boden: das nächste Hindernis im Stil nehmen. */ ueber?: boolean; /** Im Lauf springt schon der Druck, Halten macht den Sprung länger. Ohne das lädt jeder Druck, und erst Loslassen springt. */ sofort?: boolean; /** Nur Rad: Vorderrad hoch, oder Hinterrad hoch. */ hoch?: boolean; vorn?: boolean };
+export type Eingabe = { x: number; z: number; knopf: boolean; /** Im Wasser: So lange gehalten, taucht er. */ tauch?: boolean; /** In der Luft: abrollen; an der Kante: loslassen. */ rolle?: boolean; /** Am Boden: das nächste Hindernis im Stil nehmen. */ ueber?: boolean; /** Im Lauf springt schon der Druck, Halten macht den Sprung länger. Ohne das lädt jeder Druck, und erst Loslassen springt. */ sofort?: boolean; /** Nur Rad: Vorderrad hoch, oder Hinterrad hoch. */ hoch?: boolean; vorn?: boolean };
 export const KEINE: Eingabe = { x: 0, z: 0, knopf: false };
 export type Koennen = { sprung: number; luft: number; luftspruenge: number; wand: number; tempo: number; /** Schwung nach einer Überwindung im Stil, Zeit für ROLLE, Kraft an der Kante, wie lange der Fluss hält. */ stil: number; rolle: number; zug: number; fluss: number };
 export const ANFANG: Koennen = { sprung: 1, luft: 1, luftspruenge: 1, wand: 1, tempo: 1, stil: 1, rolle: 1, zug: 1, fluss: 1 };
-export type Ereignis = 'sprung' | 'gross' | 'luftsprung' | 'wandsprung' | 'perfekt' | 'landung' | 'gleiten' | 'rolle' | 'wand' | 'dach' | 'satz' | 'feder' | 'seil' | 'seilende' | 'stange' | 'schwung' | 'laub' | 'huerde' | 'kong' | 'flanke' | 'lazy' | 'dash' | 'hoch' | 'kante' | 'armsprung' | 'sauber' | 'hart' | 'praezise' | 'wasser' | 'fuss' | 'abgang' | 'stoss' | 'punkt' | 'kissen' | 'hopser' | 'pogo' | 'stoppie' | 'wandtrick';
+export type Ereignis = 'raus' | 'zug' | 'rums' | 'sprung' | 'gross' | 'luftsprung' | 'wandsprung' | 'perfekt' | 'landung' | 'gleiten' | 'rolle' | 'wand' | 'dach' | 'satz' | 'feder' | 'seil' | 'seilende' | 'stange' | 'schwung' | 'laub' | 'huerde' | 'kong' | 'flanke' | 'lazy' | 'dash' | 'hoch' | 'kante' | 'armsprung' | 'sauber' | 'hart' | 'praezise' | 'wasser' | 'fuss' | 'abgang' | 'stoss' | 'punkt' | 'kissen' | 'hopser' | 'pogo' | 'stoppie' | 'wandtrick';
 
 export const SCHRITT = 1 / 120;
 export const SCHWERE = 27;
@@ -232,6 +233,67 @@ function ueberwinden(h: Held, q: Huerde, ux: number, uz: number, vh: number, sti
 }
 
 type Melden = (e: Ereignis, kraft?: number) => void;
+
+// --- Im Wasser ---
+/** So tief hängen die Füße unter dem Wasserspiegel, wenn er an der Oberfläche schwimmt. Ist es flacher, steht er. */
+export const TREIBT = 1.3;
+const STEHT = 1.12;
+export const SCHWIMMT = 4.2;
+const TAUCHT = 3;
+/** Schwimmen: Der Stick zieht, TAUCHEN drückt ihn hinunter, sonst treibt er von selbst auf. Ans Ufer kommt er, indem er darauf zuschwimmt. */
+function schwimmSchritt(h: Held, e: Eingabe, k: Koennen, druck: boolean, wx: number, wz: number, will: number, wechsel: (m: Modus) => void, melden: Melden) {
+  const dt = SCHRITT;
+  const s = spiegel(h.x, h.z);
+  if (s === null) { h.y = standHoehe(h.x, h.z, h.y + TREIBT + 0.9); h.vy = 0; wechsel('boden'); return; }
+  const oben = h.y > s - TREIBT - 0.12;
+  const v = (oben ? SCHWIMMT : TAUCHT) * will * k.tempo;
+  const z = 1 - Math.exp(-(will > 0.05 ? 3.2 : 1.6) * dt);
+  h.vx += (wx * v - h.vx) * z; h.vz += (wz * v - h.vz) * z;
+  const auf = e.tauch ? -2.6 : Math.max(-3, Math.min(2.4, (s - TREIBT - h.y) * 4));
+  h.vy += (auf - h.vy) * (1 - Math.exp(-3.4 * dt));
+  // Vom Turm kommt man mit Schwung an: Das Wasser bremst, der Boden auch.
+  h.x += h.vx * dt; h.z += h.vz * dt; h.y += h.vy * dt;
+  for (const q of PFEILER) if (Math.abs(q.x - h.x) < 9 && Math.abs(q.z - h.z) < 9) { const p = hinaus(q, h.x, h.z, RADIUS); if (p) { h.x = p.x; h.z = p.z; } }
+  for (const q of felsenNah(h.x, h.z, RADIUS)) { const d = Math.hypot(h.x - q.x, h.z - q.z) || 0.01; if (d < q.r + RADIUS) { h.x = q.x + ((h.x - q.x) / d) * (q.r + RADIUS); h.z = q.z + ((h.z - q.z) / d) * (q.r + RADIUS); } }
+  h.y = Math.max(h.y, grund(h.x, h.z) + 0.12);
+  if (will > 0.1) { const a = Math.atan2(wz, wx) - h.blick; h.blick += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-6 * dt)); }
+  // Das Ufer: Ist dort, wohin er will, etwas zum Stehen, steigt er hinaus. Beckenrand und Böschung sind dasselbe.
+  if (oben && will > 0.2) for (const w of [0.55, 0.95]) {
+    const [x, zz] = [h.x + wx * w, h.z + wz * w];
+    const y = standHoehe(x, zz, s + 0.75);
+    if (y > s - STEHT + 0.06 && zumRand(x, zz) > 1 && !nahe(x, zz, RADIUS).some((q) => q.art !== 'bruecke' && y < randHoehe(q, x, zz) - 0.4)) { const rand = y > s - 0.2; h.x = x; h.z = zz; h.y = y; h.vx = wx * 2.4; h.vz = wz * 2.4; h.vy = 0; h.satz = rand ? 0.35 : 0; wechsel('boden'); melden('raus', rand ? 1 : 0); return; }
+  }
+  // Ein Satz aus dem Wasser, wie ein Delfin.
+  if (druck && oben) { h.vy = 9.8; h.y += 0.25; h.vx *= 1.25; h.vz *= 1.25; h.ladung = -1; wechsel('luft'); melden('sprung', 0.4); }
+  const l = zumRand(h.x, h.z); if (l < 1) { h.x -= h.vx * dt * 2; h.z -= h.vz * dt * 2; h.vx = h.vz = 0; }
+}
+/** Bis hierher kommt ein Kanu ans Ufer heran, von der Flussmitte aus. */
+export const FAHRRINNE = 7.4;
+export const BOOTSTEMPO = 6.4;
+/** Kanu: Der Bug dreht sich dorthin, wohin der Stick zeigt, das Paddeln geht von selbst. Der Knopf ist ein kräftiger Zug, einer nach dem anderen. */
+function bootSchritt(h: Held, druck: boolean, wx: number, wz: number, will: number, melden: Melden) {
+  const dt = SCHRITT;
+  const f = stroemung(h.x, h.z);
+  h.y = WASSER + 0.06; h.vy = 0;
+  const vor = h.vx * Math.cos(h.blick) + h.vz * Math.sin(h.blick);
+  if (will > 0.08) { const a = Math.atan2(wz, wx) - h.blick; const d = Math.atan2(Math.sin(a), Math.cos(a)); h.blick += Math.max(-2.1 * dt, Math.min(2.1 * dt, d * 3.4 * dt)); }
+  const [c, s] = [Math.cos(h.blick), Math.sin(h.blick)];
+  // Ein Boot gleitet vorwärts leicht und seitwärts schwer.
+  const zieht = will * Math.max(0.15, wx * c + wz * s);
+  let v = vor + (BOOTSTEMPO * zieht - vor) * (1 - Math.exp(-(will > 0.08 ? 1.25 : 0.55) * dt));
+  if (druck && h.wandpause === 0) { v = Math.min(BOOTSTEMPO * 1.5, v + 2.6); h.wandpause = 0.55; h.bein = -h.bein; melden('zug'); }
+  const quer = (-h.vx * s + h.vz * c) * Math.exp(-3.2 * dt);
+  h.vx = c * v - s * quer; h.vz = s * v + c * quer;
+  // Die Ilm zieht mit, in der Mitte am stärksten.
+  const zug = 1.5 * Math.max(0.2, 1 - f.d / 9);
+  h.x += (h.vx + f.x * zug) * dt; h.z += (h.vz + f.z * zug) * dt;
+  const stoss = (nx: number, nz: number) => { const hin = h.vx * nx + h.vz * nz; if (hin < 0) { if (hin < -2) melden('rums', Math.min(1, -hin / 7)); h.vx -= hin * 1.35 * nx; h.vz -= hin * 1.35 * nz; } };
+  const d0 = stroemung(h.x, h.z).d;
+  if (d0 > FAHRRINNE) { const m = stroemung(h.x + 0.01, h.z).d - d0; const n = stroemung(h.x, h.z + 0.01).d - d0; const l = Math.hypot(m, n) || 1; const [nx, nz] = [-m / l, -n / l]; h.x += nx * (d0 - FAHRRINNE); h.z += nz * (d0 - FAHRRINNE); stoss(nx, nz); }
+  for (const q of PFEILER) if (Math.abs(q.x - h.x) < 9 && Math.abs(q.z - h.z) < 9) { const p = hinaus(q, h.x, h.z, 0.85); if (p) { h.x = p.x; h.z = p.z; stoss(p.nx, p.nz); } }
+  for (const q of felsenNah(h.x, h.z, 1)) { const d = Math.hypot(h.x - q.x, h.z - q.z) || 0.01; if (d < q.r + 0.8) { const [nx, nz] = [(h.x - q.x) / d, (h.z - q.z) / d]; h.x = q.x + nx * (q.r + 0.8); h.z = q.z + nz * (q.r + 0.8); stoss(nx, nz); } }
+  if (zumRand(h.x, h.z) < 14) { const zu = h.z > 0 ? -1 : 1; h.z += zu * (14 - zumRand(h.x, h.z)); if (h.vz * zu < 0) h.vz = 0; }
+}
 export function schritt(h: Held, e: Eingabe, k: Koennen, melden: Melden) {
   const dt = SCHRITT;
   const druck = e.knopf && !h.gedrueckt;
@@ -253,6 +315,8 @@ export function schritt(h: Held, e: Eingabe, k: Koennen, melden: Melden) {
   // Gespannt wird auch schon in der Luft: So sitzt der nächste Sprung gleich beim Aufsetzen.
   if (e.knopf && h.ladung >= 0 && (h.modus === 'boden' || h.modus === 'luft')) h.ladung = Math.min(1, h.ladung + dt / LADEZEIT);
   h.rollt = Math.max(-ROLLPAUSE, h.rollt - dt);
+  if (h.modus === 'schwimmt') { schwimmSchritt(h, e, k, druck, wx, wz, will, wechsel, melden); return; }
+  if (h.modus === 'boot') { bootSchritt(h, druck, wx, wz, will, melden); return; }
   let steig = 0;
   if (h.modus === 'ueber' && h.ueber) {
     const u = h.ueber;
@@ -602,7 +666,12 @@ export function schritt(h: Held, e: Eingabe, k: Koennen, melden: Melden) {
   }
 
   // --- Boden, Dach, Wasser ---
-  if (untergetaucht(h.x, h.y, h.z)) { melden('wasser'); return; }
+  const nass = h.y < 1 && (h.modus === 'boden' || h.modus === 'luft') ? spiegel(h.x, h.z) : null;
+  if (nass !== null && h.y < nass - (h.modus === 'boden' ? STEHT : 0.75) && standHoehe(h.x, h.z, h.y + 0.42) < nass - STEHT) {
+    const tief = h.modus === 'luft' ? Math.max(0, -h.vy) : 0;
+    h.vx *= 0.4; h.vz *= 0.4; h.vy = Math.max(-13, -tief * 0.5); h.ladung = 0; h.rollt = -ROLLPAUSE; h.schub = 0; h.gleich = false; h.luftspruenge = k.luftspruenge;
+    wechsel('schwimmt'); melden('wasser', Math.min(1, tief / 24)); return;
+  }
   const b = standHoehe(h.x, h.z, h.y + (h.modus === 'boden' ? 0.42 : Math.max(0.2, -fall * dt + 0.08) + Math.max(0, Math.hypot(h.vx, h.vz) * dt * 1.2)));
   if (h.modus === 'boden') {
     if (h.y > b + 0.4) {
@@ -673,7 +742,6 @@ export function takt(alt: Held, e: Eingabe, k: Koennen, dtRoh: number, uhr: Uhr)
     uhr.rest -= SCHRITT;
     uhr.vor = { x: h.x, y: h.y, z: h.z, blick: h.blick };
     schritt(h, e, k, (was, kraft = 0) => { if (was !== 'laub' || !ereignisse.some((q) => q.was === 'laub')) ereignisse.push({ was, kraft }); });
-    if (ereignisse.some((q) => q.was === 'wasser')) return { h: ausDemWasser(h), ereignisse };
   }
   h.schmal = h.modus === 'boden' && dingeNah(h.x, h.z, 0.25).some((d) => Math.abs(d.y1 - h.y) < 0.1 && Math.min(d.b, d.t) <= 0.8);
   return { h, ereignisse };
@@ -697,7 +765,8 @@ export function landeOrt(h0: Held, e: Eingabe, k: Koennen): (P3 & { wand: boolea
       if (was === 'wand') fertig = { x: h.x - h.wand!.nx * (RADIUS - 0.06), y: h.y, z: h.z - h.wand!.nz * (RADIUS - 0.06), wand: true, nx: h.wand!.nx, nz: h.wand!.nz };
       else if (was === 'kante' || was === 'armsprung') fertig = { x: h.x - h.kante!.nx * (RADIUS - 0.06), y: h.kante!.oben - 0.25, z: h.z - h.kante!.nz * (RADIUS - 0.06), wand: true, nx: h.kante!.nx, nz: h.kante!.nz };
       else if (was === 'landung' || was === 'hart' || was === 'praezise' || was === 'hoch' || was === 'rolle' || was === 'gleiten' || was === 'feder' || was === 'kissen' || was === 'dach') { const [nx, nz] = neigung(h.x, h.z, h.y); fertig = { x: h.x, y: h.y, z: h.z, wand: false, nx, nz }; }
-      else if (was === 'wasser' || was === 'seil' || was === 'stange') fertig = null;
+      else if (was === 'wasser') fertig = teichBei(h.x, h.z) ? { x: h.x, y: spiegel(h.x, h.z)! + 0.04, z: h.z, wand: false, nx: 0, nz: 0 } : null;
+      else if (was === 'seil' || was === 'stange') fertig = null;
     });
   }
   return fertig ? { ...fertig, zeit: n * SCHRITT } : null;
