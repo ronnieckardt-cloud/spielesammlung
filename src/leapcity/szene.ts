@@ -1,3 +1,4 @@
+import { tuerlichterBauen } from './tuerlicht3d';
 import * as THREE from 'three';
 import { nachbearbeitungBauen } from '../games/laufen/effekte';
 import { wartend, auftritteVon, type Auftrag, type Lauf } from './auftrag';
@@ -147,6 +148,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   /** Zielscheibe einer Sprungprobe: drei Ringe, die Mitte zählt am meisten. */
   const scheibe = () => { const g = new THREE.Group(); SPRUNGRINGE.forEach((r, i) => { const m = hell(['#ffe08a', '#ff9a3c', '#ff5d4a'][i]!, 1.4, 0.95); const fl = hell(['#ffe08a', '#ff9a3c', '#ff5d4a'][i]!, 0.5, 0.35); g.add(new THREE.Mesh(new THREE.RingGeometry(r - 0.1, r, 48).rotateX(-Math.PI / 2), m)); g.add(new THREE.Mesh(new THREE.RingGeometry(i ? SPRUNGRINGE[i - 1]! : 0, r - 0.1, 48).rotateX(-Math.PI / 2), fl)); }); g.traverse((q) => { const n = q as THREE.Mesh; if (n.material) { (n.material as THREE.MeshBasicMaterial).side = THREE.DoubleSide; } }); g.visible = false; szene.add(g); return g; };
   const scheiben = Array.from({ length: 3 }, scheibe);
+  const tuerlichter = tuerlichterBauen(); szene.add(tuerlichter.gruppe);
   const absprung = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 36).rotateX(-Math.PI / 2), hell('#6fe8ff', 1.6)); absprung.visible = false; szene.add(absprung);
   /** Tore einer Trial-Sektion: ein Ring auf dem Hindernis und darüber ein Pfeil, der nach unten zeigt. Das nächste kräftig, das übernächste blass. */
   const tore = [0, 1].map((i) => { const g = new THREE.Group(); const m = hell(i ? '#6fe8ff' : '#ffb648', i ? 0.7 : 1.7, i ? 0.55 : 1); const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, i ? 0.9 : 0.98, 40).rotateX(-Math.PI / 2), m); m.side = THREE.DoubleSide; g.add(ring); const p = new THREE.Mesh(new THREE.ConeGeometry(i ? 0.16 : 0.26, i ? 0.3 : 0.46, 4).rotateX(Math.PI), m); p.name = 'pfeil'; g.add(p); if (!i) { const s = saeule('#ffb648'); s.scale.set(0.42, 0.5, 0.42); s.visible = true; s.children[1]!.visible = false; szene.remove(s); g.add(s); } g.visible = false; szene.add(g); return g; });
@@ -394,6 +396,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     ringe.forEach((g, i) => { const q = st?.art === 'ringe' ? st.ringe[b.lauf!.zahl + i] : undefined; g.visible = !!q; if (!q || st?.art !== 'ringe') return; const nr = b.lauf!.zahl + i; const vor = st.ringe[nr + 1] ?? null; const von = nr > 0 ? st.ringe[nr - 1]! : h; g.position.set(q.x, q.y, q.z); g.rotation.y = nr === 0 && vor ? Math.atan2(vor.x - q.x, vor.z - q.z) : Math.atan2(q.x - von.x, q.z - von.z); });
     const mit = st?.art === 'ringe' || st?.art === 'jagd' || st?.art === 'sprung' || (st?.art === 'sektion' && b.lauf!.zahl > 0) ? [] : b.ziele;
     saeulen.forEach((g, i) => { const q = mit[i]; g.visible = !!q && Math.hypot(q.x - h.x, q.z - h.z) > (drin ? 1.6 : 5); if (q) { g.position.set(q.x, q.y, q.z); g.scale.set(drin ? 0.45 : 1, drin ? 0.09 : 1, drin ? 0.45 : 1); } });
+    tuerlichter.stellen(h, b.uhr, o.ruhig, !drin && !b.menue && !b.fest);
     lockend.forEach((g, i) => { const q = b.angebote[i]; g.visible = !!q && Math.hypot(q.x - h.x, q.z - h.z) > 9; if (q) g.position.set(q.x, q.y, q.z); });
     const probe = st?.art === 'sprung' ? [st.sprung] : b.spruenge;
     scheiben.forEach((g, i) => { const q = probe[i]; g.visible = !!q; if (q) { g.position.set(q.nach.x, q.nach.y + 0.12, q.nach.z); g.scale.setScalar(1); } });
@@ -450,7 +453,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     const film = (globalThis as { __leapKamera?: { von: [number, number, number]; nach: [number, number, number]; fov: number } }).__leapKamera;
     // Der Glockenturm von Buchenwald ist keine Kulisse: weder für einen Vorspann noch hinter einer Rauferei.
     if (mahnmal) mahnmal.visible = !film && !/^[fxy]-/.test(b.lauf?.a.id ?? '');
-    if (film) { kamera.position.set(...film.von); kamera.lookAt(...film.nach); kamera.fov = film.fov; kamera.updateProjectionMatrix(); kuppel.position.copy(kamera.position); for (const g of [lande, absprung, ...saeulen, ...lockend, ...scheiben, ...tore, ...ringe]) g.visible = false; }
+    if (film) { kamera.position.set(...film.von); kamera.lookAt(...film.nach); kamera.fov = film.fov; kamera.updateProjectionMatrix(); kuppel.position.copy(kamera.position); for (const g of [lande, absprung, ...saeulen, ...lockend, ...scheiben, ...tore, ...ringe, ...((film as { tuer?: boolean }).tuer ? [] : [tuerlichter.gruppe])]) g.visible = false; }
     funde.forEach((g, i) => { const q = drin ? offene(drin, b.gefunden)[i] : undefined; g.visible = !!q; if (q) { g.position.set(q.x, q.y + 0.1 + (o.ruhig ? 0 : Math.sin(b.uhr * 2.2 + i) * 0.07), q.z); g.rotation.y = b.uhr * 0.9 + i; } });
     renderer.toneMappingExposure = drin ? 1.06 + nacht * 0.12 : 1.06 + nacht * 0.25 + b.dunkel * 0.5;
     erst = false;

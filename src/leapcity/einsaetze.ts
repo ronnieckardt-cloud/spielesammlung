@@ -109,16 +109,13 @@ export const einsatzVon = (id: string) => EINSAETZE.find((q) => q.id === id);
 // --- Wann er sich meldet, alles in Sekunden Spielzeit ---
 /** Die ersten fünf Minuten gehören Flo allein: ein paar Taler sammeln, die Steuerung kennenlernen. Eine Viertelstunde war viel zu lang. */
 export const ERSTER_FUNK = 300;
-export const NAECHSTER_FUNK = 300;
+export const NAECHSTER_FUNK = 480;
 /** Wer „Später“ sagt oder nicht antwortet. */
-export const SPAETER = 120;
+export const SPAETER = 600;
 /** So lange wartet Tim auf eine Antwort. */
 export const FUNK_WARTET = 24;
-/** Der nächste, den man noch nicht geschafft hat, der Reihe nach. Danach geht es durcheinander weiter, den Coup gibt es nur einmal. */
-export function naechsterEinsatz(geschafft: readonly string[], spielzeit: number): Einsatz {
-  const offen = EINSAETZE.find((q) => !geschafft.includes(q.id));
-  return offen ?? EINSAETZE[Math.floor(spielzeit / 60) % (EINSAETZE.length - 1)]!;
-}
+/** Der nächste, den man noch nicht geschafft hat, der Reihe nach. Danach ist Tim still: Wer einen noch einmal will, holt ihn sich aus der Missionsliste. */
+export const naechsterEinsatz = (geschafft: readonly string[]): Einsatz | null => EINSAETZE.find((q) => !geschafft.includes(q.id)) ?? null;
 /** Beim zweiten Mal klingt Tim anders. */
 export const funkspruch = (q: Einsatz, nochmal: boolean): readonly string[] => (nochmal ? [`Flo, hier ist Tim. Die haben nichts gelernt! Schon wieder: ${q.name}.`, 'Du weißt ja, wie es geht. Beeil dich!'] : q.funk);
 /** Mitten im Kapitel darf er stören, solange dort gerade nichts läuft: Dann wartet die Geschichte und geht danach genau dort weiter. */

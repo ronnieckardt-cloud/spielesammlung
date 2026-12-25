@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { auftragTakt, laufAnfang, type Lauf } from './auftrag';
-import { SORTEN, bandeTakt, bandeWeit, bandenauftrag, neueBande, type Bande } from './banden';
+import { SORTEN, TATEN, bandeTakt, bandeWeit, bandenauftrag, neueBande, type Bande } from './banden';
 import { STRASSEN, grund, nahe } from './stadt';
 
 describe('Banden in der Stadt', () => {
@@ -31,5 +31,5 @@ describe('Banden in der Stadt', () => {
     let [q, m]: [Lauf, string | null] = [l, null]; for (let i = 0; i < 200 && !m; i++) { const n = auftragTakt(q, h as never, {} as never, 1 / 30, 1); q = n.l; m = n.meldung; }
     expect(m).toBe('geschafft');
   });
-  it('hat für jede Bande einen guten Grund', () => { for (const s of SORTEN) { expect(s.grund.length).toBeGreaterThan(20); expect(s.danach.length).toBeGreaterThan(15); expect(s.leute.length).toBeLessThanOrEqual(4); } });
+  it('hat für jede Bande einen guten Grund', () => { for (const q of TATEN) { expect(q.grund.length).toBeGreaterThan(20); expect(q.danach.length).toBeGreaterThan(15); } for (const s of SORTEN) { expect(s.leute.length).toBeLessThanOrEqual(4); } });
 });

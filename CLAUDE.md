@@ -5151,8 +5151,8 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 
 ### Banden, Fahrzeuge, Luftkissen
 
-- **Banden** (`banden.ts`, rein, getestet) kommen nach anderthalb Minuten, die erste durch die Schillerstraße. Jede hat etwas geklaut (`grund`). Neue Kennung `y-`, der Bandenname
-  ist der Titel. Geschlagene liegen da, dann dauert es rund 40 Sekunden bis zur nächsten. Auf dem Stadtplan stehen sie als „!!“.
+- **Banden** (`banden.ts`, rein, getestet) kommen frühestens nach zweieinhalb Minuten, die erste durch die Schillerstraße. Jede hat etwas geklaut (`grund`). Neue Kennung `y-`, der Bandenname
+  ist der Titel. Geschlagene liegen da. Auf dem Stadtplan stehen sie als „!!“.
 - **Schläge treffen nach 0,045 bis 0,07 s**, ein zu früher Tipp wird 0,22 s gemerkt (`will`). Damit Draufhauen allein nicht reicht, halten Gegner rund ein Drittel mehr aus und holen öfter aus. Neu
   messen, sobald sich an einem der drei Werte etwas ändert: mit Tippabstand 0,2 **und** 0,34 s.
 - **Auf Autos, Bussen und Kutschen kann man stehen und mitfahren.** `fahrendeDinge` macht aus Wagen für ein Bild gewöhnliche Dinge (`fahrendeSetzen`), die Bewegung weiß nichts davon.
@@ -5198,7 +5198,11 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 Ronni: „Man braucht irgendeinen Sinn dafür, warum man die zerschlägt.“ Tim sitzt mit dem Fernglas im Langen Jakob und meldet sich **mitten im Spiel** im Ohr, ohne es anzuhalten: Raub,
 Kunstraub, die Geige für eine Million. Hinter allem steckt der Sammler, acht Einsätze, der letzte ist sein großer Coup.
 
-- Der erste Funkspruch kommt nach **fünf** Minuten Spielzeit (`spielzeit`, `funk` im Stand), dann alle fünf, „Später“ heißt zwei. Eine Viertelstunde war zu lang, sie haben ihn nie erlebt. Ist er fällig, weichen kleine Ereignisse.
+- Der erste Funkspruch kommt nach **fünf** Minuten Spielzeit (`spielzeit`, `funk` im Stand), dann frühestens alle acht, „Später“ heißt zehn. Eine Viertelstunde war zu lang, sie haben ihn nie erlebt.
+  Sind alle Einsätze geschafft, meldet er sich nicht mehr von selbst; Wiederholungen gibt es nur aus der Missionsliste.
+- **Alles, was sich von selbst meldet, hängt an einer einzigen Uhr** (`ruhe.ts`: Tim, Ereignisse, Banden). Ronni: „Man hat gerade eine beendet, kommt die nächste.“ Nach jeder Aufgabe ist
+  zweieinhalb Minuten Ruhe, die Uhr läuft nur, wenn Flo frei ist. Neue Melder gehören dort hinein, nie eine eigene Uhr. Nichts beginnt mehr ohne Tipp („… helfen“).
+- `reihum` mischt Runde um Runde: 22 Ereignisse, 18 Taten der Banden. Die Zähler (`ereignisNr`, `bandeNr`) stehen im Stand, sonst begänne jede Sitzung mit denselben.
 - Ein Kapitel, in dem gerade nichts läuft, wartet (`stoertNicht`, `geparkt`) und geht danach an derselben Stelle weiter.
 - Beeilen lohnt sich (`eile`), zu spät kommen kostet nichts. Die Bande steht schon da, bevor es losgeht (`wartend`).
 - Jeder Einsatz und jeder Kampf braucht einen **guten Grund** und sagt am Ende, was gerettet ist. „Die haben jemanden geschubst“ ist keiner.
@@ -5232,6 +5236,8 @@ Rathaus mit Uhrturm, Atrium, Goethes Gartenhaus, Schillers Wohnhaus, Nationalthe
 | `innenstoff.ts`, `gemaelde.ts` | ein Werkstoff mit 40 Mustern, alle Bilder in einer Fläche, selbst gemalt |
 
 - Die Räume liegen in derselben Welt weit im Osten (`x > 900`), je Haus 400 m weiter südlich. Bewegung, Klettern und Kamera gelten unverändert; Regale und Decken sind eben „Häuser“.
+- **Türen, durch die man hineinkann, leuchten grün** (`tuerlicht3d.ts`: Rahmen, Pfeile am Boden, Schild aus der Ferne) und stehen als „⇥“ auf dem Stadtplan. Grün gehört nur ihnen. Die
+  Holztür selbst baut `neuZierat`; vorher war an sieben von neun Eingängen nur ein Fenster, und niemand fand hinein.
 - **Ein neues Haus ist ein neuer Plan in `PLAENE`** plus ein `KLEID` je Zimmer. In `stueck` ist `w` die Seite, zu der ein Möbel schaut, die Breite liegt quer dazu.
   Treppen müssen genau an der Kante des Podests enden, sonst stößt Flo mit den Knien an.
 - **Außenwände und Decken sind dick** (Mauerwerk bis y = 40). An dünnen Wänden schob die Auflösung den blinden Zufallsläufer nach draußen.
