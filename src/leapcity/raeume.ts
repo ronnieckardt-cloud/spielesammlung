@@ -1,5 +1,5 @@
 import type { Haus } from './stadt';
-import { ABSTAND, PLAENE, RAEUME, einbauHaus, mauern, mitteVon, type Einbau, type Fenster, type Moebel, type RaumId, type Tuer, type Zimmer } from './bauplaene';
+import { ABSTAND, JAKOB, PLAENE, RAEUME, einbauHaus, mauern, mitteVon, type Einbau, type Fenster, type Moebel, type RaumId, type Tuer, type Zimmer } from './bauplaene';
 
 /**
  * Häuser von innen — rein. Jeder Raum liegt weit östlich der Stadt in derselben Welt: Laufen, Klettern, Hängen und die Kamera benutzen
@@ -215,12 +215,19 @@ export const HAUSTUEREN: readonly Haustuer[] = [
   { id: 'garten', haus: 'Goethes Gartenhaus', aussen: { x: 319.5, z: 214, blick: 0 }, innen: { x: 1200 + 1.4, y: 0, z: 2000 + 6.4, blick: -Math.PI / 2 } },
   { id: 'schiller', haus: 'Schillers Wohnhaus', aussen: { x: -149.4, z: 83.8, blick: 1.945 }, innen: { x: 1200 + 6, y: 0, z: 2400 - 5.9, blick: Math.PI / 2 } },
   { id: 'theater', haus: 'Nationaltheater', aussen: { x: -301.2, z: 0, blick: Math.PI }, innen: { x: 1200, y: 0, z: 2800 + 19.9, blick: -Math.PI / 2 } },
+  { id: 'jakob', haus: 'Langer Jakob', aussen: { x: 56, z: -275.7, blick: -Math.PI / 2 }, innen: { x: 1200 + 4, y: 0, z: 3200 + 6.9, blick: -Math.PI / 2 } },
 ];
-export const HAUSNAME: Readonly<Record<RaumId, string>> = { saal: 'Herzogin Anna Amalia Bibliothek', goethe: 'Goethes Wohnhaus', schloss: 'Stadtschloss', rathaus: 'Rathaus', atrium: 'Atrium', garten: 'Goethes Gartenhaus', schiller: 'Schillers Wohnhaus', theater: 'Nationaltheater' };
+/** Der Lange Jakob hat oben noch eine Tür: vom zwölften Stock hinaus auf das wirkliche Dach. */
+export const DACHTUER = { aussen: { x: 53.4, y: 44, z: -284, blick: Math.PI }, innen: { x: 1200 + JAKOB.dach.x - 0.9, y: JAKOB.stock[2], z: 3200 + JAKOB.dach.z, blick: Math.PI } } as const;
+/** Oben auf dem Langen Jakob. */
+export const aufDemJakob = (o: { x: number; y: number; z: number }) => o.y > 40 && Math.abs(o.x - 52) < 21 && Math.abs(o.z + 284) < 8;
+/** Vor der Aufzugtür auf jedem Stockwerk. */
+export const AUFZUG = JAKOB.stock.map((y) => ({ x: 1200 + JAKOB.aufzug.x - 1.1, y, z: 3200 + JAKOB.aufzug.z }));
+export const HAUSNAME: Readonly<Record<RaumId, string>> = { saal: 'Herzogin Anna Amalia Bibliothek', goethe: 'Goethes Wohnhaus', schloss: 'Stadtschloss', rathaus: 'Rathaus', atrium: 'Atrium', garten: 'Goethes Gartenhaus', schiller: 'Schillers Wohnhaus', theater: 'Nationaltheater', jakob: 'Langer Jakob' };
 /** In welchem Haus man gerade ist. */
 export const raumBei = (x: number, z: number): RaumId | null => (drinnen(x) ? RAEUME[Math.max(0, Math.min(RAEUME.length - 1, Math.round(z / ABSTAND)))]! : null);
 /** Im Museum trägt man Filzpantoffeln: langsamer, und die Federn sind gedämpft. Im Rathaus und im Atrium darf man springen. */
-export const PANTOFFELN: Readonly<Record<RaumId, { tempo: number; sprung: number }>> = { saal: { tempo: 0.62, sprung: 0.9 }, goethe: { tempo: 0.62, sprung: 0.9 }, garten: { tempo: 0.58, sprung: 0.9 }, schiller: { tempo: 0.6, sprung: 0.9 }, schloss: { tempo: 0.75, sprung: 0.95 }, rathaus: { tempo: 0.75, sprung: 1 }, atrium: { tempo: 0.9, sprung: 1 }, theater: { tempo: 0.85, sprung: 1 } };
+export const PANTOFFELN: Readonly<Record<RaumId, { tempo: number; sprung: number }>> = { saal: { tempo: 0.62, sprung: 0.9 }, goethe: { tempo: 0.62, sprung: 0.9 }, garten: { tempo: 0.58, sprung: 0.9 }, schiller: { tempo: 0.6, sprung: 0.9 }, schloss: { tempo: 0.75, sprung: 0.95 }, rathaus: { tempo: 0.75, sprung: 1 }, atrium: { tempo: 0.9, sprung: 1 }, theater: { tempo: 0.85, sprung: 1 }, jakob: { tempo: 0.9, sprung: 1 } };
 /** Eine Rolltreppe nimmt einen mit: so viele Meter in der Sekunde, solange man auf ihr steht. */
 export function rollband(h: Ort3): { x: number; z: number } | null {
   if (raumBei(h.x, h.z) !== 'atrium') return null;
@@ -247,7 +254,9 @@ type Ort3 = { x: number; y: number; z: number };
 /** Der nächste Schritt zum Ziel: Liegt es in einem anderen Haus, führt der Weg erst durch die Tür. */
 export function durchDieTuer(von: Ort3, ziel: Ort3): Ort3 {
   const [a, b] = [raumBei(von.x, von.z), raumBei(ziel.x, ziel.z)];
-  if (a === b) return ziel;
+  if (a === b) return b === null && aufDemJakob(ziel) && !aufDemJakob(von) && von.y < 30 && Math.hypot(von.x - ziel.x, von.z - ziel.z) < 60 ? { x: tuer('jakob').aussen.x, y: 0, z: tuer('jakob').aussen.z } : ziel;
+  if (a === 'jakob' && b === null && aufDemJakob(ziel)) return { ...DACHTUER.innen };
+  if (b === 'jakob' && aufDemJakob(von)) return { ...DACHTUER.aussen };
   if (a) return { ...tuer(a).innen };
   const t = tuer(b!).aussen;
   return { x: t.x, y: 0, z: t.z };
@@ -305,6 +314,12 @@ export const SCHAETZE: readonly Schatz[] = ([
   ['theater', 0, 9.2, 6, 'Lohengrin', 'Franz Liszt dirigierte 1850 in Weimar die erste Aufführung von „Lohengrin“. Der Komponist Wagner war da gerade auf der Flucht.'],
   ['theater', 3, -11, 2, 'Pfeifen verboten', 'Auf der Bühne pfeift man nicht. Früher gaben sich die Leute an den Seilen so Zeichen, und dann kam eine Kulisse herunter.'],
   ['theater', 15.6, -14.4, 2, 'Toi, toi, toi', 'So wünscht man sich im Theater Glück, über die linke Schulter. Danke sagen darf man nicht, das bringt Pech.'],
+  ['jakob', 9.6, 6.6, 1, 'Wer ihn gebaut hat', 'Die Architektin Anita Bach hat dieses Hochhaus entworfen. 1972 war es fertig. Studenten wohnen hier bis heute.'],
+  ['jakob', -7.4, 0.2, 1, 'Tausend Nachbarn', 'Früher war hier Platz für rund tausend Studenten. Heute sind es etwa 350.'],
+  ['jakob', -9.2, -5, 1, 'Was vorher hier stand', 'Für das Hochhaus wurde ein Stück der alten Jakobsvorstadt abgerissen. Darüber haben die Leute in Weimar viel gestritten.'],
+  ['jakob', 3.2, -3, 5.4, 'Ein Denkmal mit Aufzug', 'Denkmäler sind nicht nur Schlösser und Statuen: Auch der Lange Jakob steht unter Denkmalschutz.'],
+  ['jakob', -13.6, -4, 9.8, 'Zwei Türme', 'Eigentlich sind es zwei Türme nebeneinander. Dazwischen ist eine schmale Fuge aus Glas.'],
+  ['jakob', -4, 3, 9.8, 'Schnell wie das Licht', 'Funkwellen sind so schnell wie Licht. In einer einzigen Sekunde kämen sie mehr als siebenmal um die ganze Erde.'],
 ] as const).map(([raum, x, z, y, was, satz], i) => ({ id: `h-${i}`, raum, x: MITTE[raum][0] + x, y, z: MITTE[raum][1] + z, was, satz }));
 /** Orte in einem Haus, vom Mittelpunkt aus gemessen. */
 export const imRaum = (raum: RaumId, x: number, y: number, z: number): Ort3 => ({ x: MITTE[raum][0] + x, y, z: MITTE[raum][1] + z });

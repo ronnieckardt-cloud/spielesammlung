@@ -4,10 +4,14 @@ import { BOLZPLATZ } from './dinge';
 import { PARTIEN } from './fussball';
 import { SCHICHTEN, type Schicht } from './wurst';
 import { KASSENSCHICHTEN } from './kasse';
-import { KASSE } from './bauplaene';
-import { imRaum } from './raeume';
+import { JAKOB, KASSE } from './bauplaene';
+import { LIFTSCHICHTEN, OBEN } from './aufzug';
+import { AUFZUG, imRaum } from './raeume';
 
 export const kassenPlatz = () => ({ ...imRaum('theater', KASSE.x, 0, KASSE.z), blick: KASSE.blick });
+
+/** Der Blick aus dem Aufzug: unten der Eingang, ganz oben der zwölfte Stock, dazwischen sieht jeder Flur gleich aus. */
+export const liftPlatz = (stock: number) => ({ ...imRaum('jakob', JAKOB.aufzug.x - 0.75, JAKOB.stock[stock === 0 ? 0 : stock === OBEN ? 2 : 1], JAKOB.aufzug.z), blick: Math.PI });
 
 /** Fußball, Theaterkasse und Bratwurststand als Aufträge — rein. Ihre Sterne liegen im Spielstand bei denen vom Wasser (`stand.wasser`). */
 export type Minispiel = { id: string; name: string; text: string; ort: Ort; /** Beginnt in einem Haus. */ drin?: Ort; auftrag: Auftrag };
@@ -18,9 +22,13 @@ const PLATZ_NEBEN: Record<string, readonly [number, number]> = { 'j-wurst1': [3,
 const RAND = [amBoden(BOLZPLATZ.x - 9, BOLZPLATZ.z + BOLZPLATZ.t / 2 + 2), amBoden(BOLZPLATZ.x, BOLZPLATZ.z + BOLZPLATZ.t / 2 + 2), amBoden(BOLZPLATZ.x + 9, BOLZPLATZ.z + BOLZPLATZ.t / 2 + 2)];
 /** Je Schicht ein eigener Platz im Foyer und auf dem Stadtplan: Sonst verdeckte ein Angebot das andere. */
 const VOR_DER_KASSE = ([[7, 15], [-1.5, 13.2], [-9.5, 18.4]] as const).map(([x, z]) => imRaum('theater', x, 0, z));
+/** Ein paar Schritte vor der Aufzugtür, je Schicht ein Stockwerk. */
+const VOR_DEM_AUFZUG = AUFZUG.map((o) => ({ ...o, x: o.x - 3.4 }));
+const VOR_DEM_JAKOB = [amBoden(60, -266), amBoden(75, -266), amBoden(36, -266)];
 const AUF_DEM_PLAN = [amBoden(-294, 9), amBoden(-294, 18), amBoden(-294, -9)];
 export const MINISPIELE: readonly Minispiel[] = [
   ...PARTIEN.map((p, i) => mach(p.id, `Fußball: gegen ${p.gegen}`, `${p.dauer} Sekunden, ${p.leute} Gegner und ein Torwart, ${['', 'leicht', 'mittel', 'schwer'][p.schwer]}`, RAND[i]!, { art: 'fussball', ziel: `Gegen ${p.gegen}`, partie: p })),
   ...SCHICHTEN.map((s) => mach(s.id, `Bratwurst: ${s.name}`, `Wurst vom Rost, Senf drauf, verkaufen. ${['', 'Leicht', 'Mittel', 'Schwer'][s.schwer]}`, neben(s), { art: 'wurst', ziel: 'Bedien die Leute', schicht: s })),
   ...KASSENSCHICHTEN.map((s, i): Minispiel => ({ ...mach(s.id, `Theaterkasse: ${s.name}`, `Karten verkaufen und Rückgeld rechnen. ${['', 'Leicht', 'Mittel', 'Schwer'][s.schwer]}`, VOR_DER_KASSE[i]!, { art: 'kasse', ziel: 'Verkauf die Karten', schicht: s }), ort: AUF_DEM_PLAN[i]!, drin: VOR_DER_KASSE[i]! })),
+  ...LIFTSCHICHTEN.map((s, i): Minispiel => ({ ...mach(s.id, `Aufzug: ${s.name}`, `Alle ans Ziel fahren, im Langen Jakob. ${['', 'Leicht', 'Mittel', 'Schwer'][s.schwer]}`, VOR_DEM_AUFZUG[i]!, { art: 'lift', ziel: 'Fahr die Leute ans Ziel', schicht: s }), ort: VOR_DEM_JAKOB[i]!, drin: VOR_DEM_AUFZUG[i]! })),
 ];

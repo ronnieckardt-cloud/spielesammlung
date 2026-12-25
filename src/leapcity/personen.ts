@@ -1,6 +1,7 @@
 import { BUDEN, amBoden, type Ort } from './orte';
 import { bodenHoehe, glaetten, hinaus, nahe, ort, type Weg } from './stadt';
 import { dingeNah } from './dinge';
+import { JAKOB } from './bauplaene';
 
 /** Wer in Weimar einen Namen hat. Goethe und die anderen Berühmten sind Darsteller im Kostüm; was sie erzählen, stimmt. */
 export type PersonId = 'Goethe' | 'Schiller' | 'Anna Amalia' | 'Liszt' | 'Rosi' | 'Elli' | 'Mika' | 'Tilda' | 'Kolja' | 'Vera' | 'Brandt' | 'Wieland' | 'Tim' | 'Sammler';
@@ -45,6 +46,8 @@ export const PERSONEN: readonly Person[] = [
   { id: 'Rosi', rolle: 'am Grill', farbe: '#ff9d6b', ...an('b-wurst'), spricht: ['Rostbratwurst! Vom Rost, darum heißt sie so. Mit Senf. Frag nicht nach Ketchup.', 'In Thüringen gibt es Bratwurst seit über sechshundert Jahren. Da steht’s sogar auf einer alten Rechnung.', 'Im Oktober ist Zwiebelmarkt. Dann passt hier keine Maus mehr durch.'] },
   { id: 'Elli', rolle: 'im Eiscafé', farbe: '#9fe8d0', ...an('b-eis'), spricht: ['Zwei Kugeln? Ich empfehle Holunder und Walnuss.', 'Schiller hätte Zitrone genommen. Behaupte ich einfach mal.', 'Eis macht leicht. Zumindest springst du danach so.'] },
   { id: 'Mika', rolle: 'im „Sprungbrett“', farbe: '#ffd23f', ...an('b-laden'), spricht: ['Weit, eng, kurz, lang: Hauptsache, du kannst drin springen.', 'Die Baggys sind gerade erst reingekommen. Vorsicht an den Regenrinnen.', 'Aufdrucke mache ich selbst. Der Ginkgo ist mein Liebling, den gibt es aber nicht für Geld.'] },
+  { id: 'Tim', rolle: 'am Funk, mit Fernglas', farbe: '#8fd6ff', ort: { x: 1201.2, y: JAKOB.stock[2], z: 3202.2 }, blick: Math.PI / 2, spricht: [
+    'Von hier oben sehe ich alles. Auch dass du gestern bei Rot gegangen bist.', 'Das große Rohr da ist für die Sterne. Tagsüber nehme ich es für dich.', 'Funk ist besser als Telefon. Da hört niemand mit. Außer … na ja, alle.', 'Ich bin nicht faul. Einer muss doch oben bleiben und aufpassen!', 'Im Atelier nebenan haben sie ganz Weimar aus Holz gebaut. Dich hab ich auch schon draufgestellt.'] },
 ];
 /** Sie gibt es nur in der Geschichte. Sie stehen dort, wo ihr Kapitel spielt, und sonst nirgends in der Stadt. */
 const NUR_GESCHICHTE: Readonly<Partial<Record<PersonId, { rolle: string; farbe: string }>>> = { Tilda: { rolle: 'zieht die Rathausuhr auf', farbe: '#b9d98a' }, Kolja: { rolle: 'Dachdeckermeister', farbe: '#ffa25c' }, Vera: { rolle: 'hat das Lichtnetz gebaut', farbe: '#d3b8ff' }, Brandt: { rolle: 'Kommissarin', farbe: '#9cc7ff' }, Wieland: { rolle: 'Kommissar, wie der Dichter', farbe: '#e6d29a' }, Tim: { rolle: 'am Funk, mit Fernglas', farbe: '#8fd6ff' }, Sammler: { rolle: 'mit Zylinder und Handschuhen', farbe: '#d9b8ff' } };

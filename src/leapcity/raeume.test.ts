@@ -8,7 +8,7 @@ import { verschmelzen } from './sicherung';
 import { STAND_NEU, standBereinigen } from './stand';
 import { ATRIUM, RAEUME, THEATER, SCHLOSS, WUERFEL } from './bauplaene';
 import { VERSUCHE, sprungVersuch } from './bot';
-import { FENSTER, HAUSTUEREN, SAAL, SCHAETZE, ZIMMER, drinnen, durchDieTuer, hinterDerTuer, imRaum, oval, raumBei, zimmerName, type RaumId } from './raeume';
+import { AUFZUG, DACHTUER, FENSTER, HAUSTUEREN, SAAL, SCHAETZE, ZIMMER, aufDemJakob, drinnen, durchDieTuer, hinterDerTuer, imRaum, oval, raumBei, zimmerName, type RaumId } from './raeume';
 import { bodenHoehe, deckeUeber, grund, haus, hinaus, nahe, ortsName, randHoehe, strahl } from './stadt';
 
 /** Passt Flo hier hin, ohne dass ihn etwas wegschiebt? */
@@ -142,6 +142,19 @@ describe('Türen und Wege', () => {
   });
 });
 
+describe('Der Lange Jakob', () => {
+  it('hat auf jedem Stockwerk einen Aufzug, vor dem man stehen kann, und oben eine Tür aufs wirkliche Dach', () => {
+    for (const o of AUFZUG) { expect(frei(o.x, o.y, o.z), JSON.stringify(o)).toBe(true); expect(wege.jakob.some((p) => Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z) < 1), JSON.stringify(o)).toBe(true); }
+    const { innen, aussen } = DACHTUER; expect(frei(innen.x, innen.y, innen.z)).toBe(true); expect(frei(aussen.x, aussen.y, aussen.z)).toBe(true); expect(bodenHoehe(aussen.x, aussen.z, 44.3)).toBeCloseTo(44, 0); expect(frei(aussen.x + 1.8, 44, aussen.z)).toBe(true);
+    // Davor steht wirklich das Häuschen auf dem Dach.
+    expect(strahl(aussen.x, 45, aussen.z, -1, 0, 0, 4)?.haus.name).toBe('Langer Jakob');
+  });
+  it('zeigt den Weg aufs Dach durch das Haus und nicht die Fassade hinauf', () => {
+    const [dach, tim] = [{ x: 64, y: 44, z: -284 }, imRaum('jakob', 1, 8.8, 2)];
+    expect(durchDieTuer(tim, dach).x).toBe(DACHTUER.innen.x); expect(durchDieTuer(dach, tim)).toMatchObject({ x: DACHTUER.aussen.x, y: 44 }); expect(durchDieTuer({ x: 60, y: 0, z: -262 }, dach).z).toBeCloseTo(-275.7); expect(durchDieTuer({ x: 60, y: 44, z: -284 }, dach)).toBe(dach);
+  });
+});
+
 describe('Schätze', () => {
   it('sind alle zu erreichen, die meisten zu Fuß', () => {
     for (const s of SCHAETZE) {
@@ -163,7 +176,7 @@ describe('Aufgaben in den Häusern', () => {
   it('schicken einen nur dorthin, wo man zu Fuß hinkommt', () => {
     for (const m of HAUSMISSIONEN) {
       expect(nahBei(m.raum, m.ort, 1.5), m.id).toBe(true);
-      for (const s of m.auftrag.stufen) for (const o of s.art === 'suchen' ? s.orte : 'ort' in s && s.ort ? [s.ort] : []) if (drinnen(o.x)) { if (!springen(o)) expect(nahBei(m.raum, o, 1.2), `${m.id} ${JSON.stringify(o)}`).toBe(true); } else expect(nahe(o.x, o.z, 0.6).length + dingeNah(o.x, o.z, 0.6).length, JSON.stringify(o)).toBe(0);
+      for (const s of m.auftrag.stufen) for (const o of s.art === 'suchen' ? s.orte : 'ort' in s && s.ort ? [s.ort] : []) if (drinnen(o.x)) { if (!springen(o)) expect(nahBei(m.raum, o, 1.2), `${m.id} ${JSON.stringify(o)}`).toBe(true); } else if (aufDemJakob(o)) expect(bodenHoehe(o.x, o.z, o.y + 0.3), JSON.stringify(o)).toBeCloseTo(44, 0); else expect(nahe(o.x, o.z, 0.6).length + dingeNah(o.x, o.z, 0.6).length, JSON.stringify(o)).toBe(0);
     }
   });
   it('kennen jeden, der spricht', () => { for (const m of HAUSMISSIONEN) for (const s of m.auftrag.stufen) if (s.art === 'reden') for (const z of s.zeilen) if (z.wer !== 'Flo') expect(steckbrief(z.wer as never), z.wer).toBeTruthy(); });

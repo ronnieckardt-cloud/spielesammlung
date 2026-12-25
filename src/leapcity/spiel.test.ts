@@ -68,7 +68,7 @@ describe('Leben in der Stadt', () => {
   it('lässt Goethe, Schiller und die anderen frei herumlaufen, ohne irgendwo anzustoßen', () => {
     for (const p of PERSONEN) {
       let v = personOrt(p, 0);
-      for (let u = 0; u < 1200; u += 0.5) { const o = personOrt(p, u); expect(Math.hypot(o.x - v.x, o.z - v.z)).toBeLessThan(1.2); expect(nahe(o.x, o.z, 0.2), p.id).toHaveLength(0); expect(dingeNah(o.x, o.z, 0.1).filter((d) => d.y0 < 1.9).map((d) => d.art), `${p.id} ${o.x.toFixed(1)},${o.z.toFixed(1)}`).toHaveLength(0); v = o; }
+      for (let u = 0; u < 1200; u += 0.5) { const o = personOrt(p, u); expect(Math.hypot(o.x - v.x, o.z - v.z)).toBeLessThan(1.2); /* Tim steht im zwölften Stock: Dort zählt nur, was auf seiner Höhe im Weg ist. */ const y = o.y ?? 0; expect(nahe(o.x, o.z, 0.2).filter((k) => !y || (k.y0 < y + 1.9 && k.hoch > y + 0.3)), p.id).toHaveLength(0); expect(dingeNah(o.x, o.z, 0.1).filter((d) => d.y0 < y + 1.9 && (!y || d.y1 > y + 0.3)).map((d) => d.art), `${p.id} ${o.x.toFixed(1)},${o.z.toFixed(1)}`).toHaveLength(0); v = o; }
       expect(p.spricht.length).toBeGreaterThan(2);
     }
   });
