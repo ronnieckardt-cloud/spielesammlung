@@ -53,20 +53,43 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
   const mitte = { x: 0, z: 0 };
   const sk = new THREE.OrthographicCamera(-WEIT, WEIT, WEIT, -WEIT, 10, 2600);
   sk.layers.set(2);
-  const sz = new THREE.WebGLRenderTarget(4096, 4096, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(4096, 4096), generateMipmaps: false });
-  function schattenBacken(ort: THREE.Vector3) {
-    u.uSan.value = 0; u.uSs.value = null;
+  // Zwei Karten im Wechsel: Die eine ist zu sehen, während die andere in Kacheln über mehrere Bilder entsteht. Auf einmal
+  // gebacken stand das Bild jedes Mal kurz still, alle zweihundert Meter. Sechzehn Bit Tiefe sind vier Zentimeter, das genügt.
+  const GROSS = 4096;
+  const [SPALTEN, ZEILEN] = [4, 2];
+  const karten = [0, 1].map(() => new THREE.WebGLRenderTarget(GROSS, GROSS, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(GROSS, GROSS, THREE.UnsignedShortType), generateMipmaps: false }));
+  for (const k of karten) k.scissorTest = true;
+  let sichtbar = 0;
+  let kachel = -1;
+  /** Für den Schatten zählt nur die Form. Laub behält seinen eigenen Werkstoff, sonst würden aus Blättern Bretter. */
+  const nurForm = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
+  function schattenAnfangen(ort: THREE.Vector3) {
     // In ganzen Bildpunkten versetzt, sonst sprängen beim Nachbacken alle Schattenkanten.
-    const korn = (WEIT * 2) / 4096;
+    const korn = (WEIT * 2) / GROSS;
     quer.set(ort.z, 0, -ort.x).normalize(); auf.crossVectors(ort, quer);
     const [a, b] = [Math.round((mitte.x * quer.x + mitte.z * quer.z) / korn) * korn, Math.round((mitte.x * auf.x + mitte.z * auf.z) / korn) * korn];
     ziel.set(0, 0, 0).addScaledVector(quer, a).addScaledVector(auf, b);
-    sk.position.copy(ziel).addScaledVector(ort, 1300); sk.lookAt(ziel); sk.updateMatrixWorld(); sk.updateProjectionMatrix();
-    const [alt, an, umg] = [renderer.getRenderTarget(), renderer.shadowMap.enabled, szene.background];
-    renderer.shadowMap.autoUpdate = false;
-    renderer.setRenderTarget(sz); renderer.clear(); renderer.render(szene, sk); renderer.setRenderTarget(alt);
-    renderer.shadowMap.autoUpdate = true; renderer.shadowMap.enabled = an; szene.background = umg;
-    u.uSs.value = sz.depthTexture;
+    sk.position.copy(ziel).addScaledVector(ort, 1300); sk.lookAt(ziel); sk.updateMatrixWorld();
+    kachel = 0;
+  }
+  function schattenKachel() {
+    const k = karten[1 - sichtbar]!;
+    const [b, h] = [GROSS / SPALTEN, GROSS / ZEILEN];
+    const [i, j] = [kachel % SPALTEN, Math.floor(kachel / SPALTEN)];
+    // `setViewOffset` zählt von oben, der Ausschnitt im Bild von unten.
+    sk.setViewOffset(GROSS, GROSS, i * b, j * h, b, h);
+    k.viewport.set(i * b, GROSS - (j + 1) * h, b, h); k.scissor.copy(k.viewport);
+    const getauscht: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+    for (const q of szene.children) q.traverse((w) => { const m = w as THREE.Mesh; if (m.isMesh && m.layers.isEnabled(2) && !(m as unknown as THREE.InstancedMesh).isInstancedMesh) { getauscht.push([m, m.material]); m.material = nurForm; } });
+    const [alt, an, umg, san, ss, welt] = [renderer.getRenderTarget(), renderer.shadowMap.autoUpdate, szene.background, u.uSan.value, u.uSs.value, szene.matrixWorldAutoUpdate];
+    renderer.shadowMap.autoUpdate = false; szene.background = null; u.uSan.value = 0;
+    renderer.setRenderTarget(k); renderer.clear(); renderer.render(szene, sk); renderer.setRenderTarget(alt);
+    renderer.shadowMap.autoUpdate = an; szene.background = umg; u.uSan.value = san; u.uSs.value = ss; szene.matrixWorldAutoUpdate = welt;
+    for (const [m, w] of getauscht) m.material = w;
+    if (++kachel < SPALTEN * ZEILEN) return;
+    kachel = -1; sichtbar = 1 - sichtbar;
+    sk.clearViewOffset(); sk.updateProjectionMatrix();
+    u.uSs.value = karten[sichtbar]!.depthTexture;
     u.uSm.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(sk.projectionMatrix).multiply(sk.matrixWorldInverse);
     u.uSan.value = 1;
   }
@@ -83,6 +106,8 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
     u.uOben.value = ob.depthTexture;
     u.uOm.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(k.projectionMatrix).multiply(k.matrixWorldInverse);
   }
+  /** Seit so vielen Bildern läuft gerade ein Gespräch, ein Menü oder ein Besuch im Haus. */
+  let ruhig = 0;
   const farbe = new THREE.Color();
   const ort = new THREE.Vector3();
   const [quer, auf] = [new THREE.Vector3(), new THREE.Vector3()];
@@ -91,8 +116,8 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
   return {
     kuppel, sonne, strahlen,
     /** Neu geladene Stücke der Stadt sollen auch Schatten werfen. */
-    neuBacken() { gebacken = -1; ob?.depthTexture?.dispose(); ob?.dispose(); ob = null; },
-    stellen(b: { tag: number; regen: number; dunkel: number; uhr: number; winter: boolean }) {
+    neuBacken() { gebacken = -1; kachel = -1; u.uSs.value = null; ob?.depthTexture?.dispose(); ob?.dispose(); ob = null; },
+    stellen(b: { tag: number; regen: number; dunkel: number; uhr: number; winter: boolean; /** Gespräch oder Haus: Jetzt fällt ein Ruckler nicht auf. */ ruhe?: boolean; /** Drinnen ist die Stadt ausgeblendet, sie würfe keinen Schatten. */ innen?: boolean }) {
       if (b.winter && !ob) obenBacken();
       u.uSchnee.value = b.winter ? 1 : 0;
       const [H, ab] = b.winter ? [WINTER, 4] : [HIMMEL, 0];
@@ -122,7 +147,12 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
       // Die Sonne springt in der Mitte der Blende, wenn sie ganz schwach ist: ein Stand, ein gebackener Schatten.
       ort.copy(w > 0.5 ? c.sonne : a.sonne);
       u.uSonne.value.copy(ort);
-      if (e !== gebacken) { gebacken = e; schattenBacken(ort); }
+      if (e !== gebacken && kachel < 0 && !(b.innen && u.uSs.value)) { gebacken = e; schattenAnfangen(ort); }
+      // Beim allerersten Mal muss alles sofort da sein, danach entsteht je Bild eine Kachel.
+      if (kachel >= 0 && !(b.innen && u.uSs.value)) do schattenKachel(); while (!u.uSs.value && kachel >= 0);
+      // Der nächste Himmel wird gerechnet, wenn gerade niemand hinsieht.
+      ruhig = b.ruhe ? ruhig + 1 : 0;
+      if (ruhig > 90 && w === 0) for (const k of [n, (n + 1) % 4, (n + 2) % 4]) if (!himmel.has(k + ab)) { holen(k + ab); ruhig = 0; break; }
       sonne.color.copy(a.sonnenfarbe).lerp(c.sonnenfarbe, w);
       sonne.intensity = mi(a.sonnenkraft, c.sonnenkraft) * (1 - grauer * 0.8) * (w > 0 && w < 1 ? Math.min(1, Math.abs(w * 2 - 1) * 1.6) : 1);
       u.uWolk.value = (1 - nacht) * 0.55 * (1 - grauer);
@@ -149,6 +179,6 @@ export function lichtBauen(renderer: THREE.WebGLRenderer, szene: THREE.Scene, u:
       sonne.target.position.set(x, 0, z).addScaledVector(quer, Math.round(a / korn) * korn - a).addScaledVector(auf, Math.round(b / korn) * korn - b);
       sonne.position.copy(sonne.target.position).addScaledVector(ort, 260);
     },
-    aufraeumen() { ob?.depthTexture?.dispose(); ob?.dispose(); sz.depthTexture?.dispose(); sz.dispose(); for (const h of himmel.values()) h.aufraeumen(); kuppel.geometry.dispose(); kuppel.material.dispose(); },
+    aufraeumen() { ob?.depthTexture?.dispose(); ob?.dispose(); for (const k of karten) { k.depthTexture?.dispose(); k.dispose(); } nurForm.dispose(); for (const h of himmel.values()) h.aufraeumen(); kuppel.geometry.dispose(); kuppel.material.dispose(); },
   };
 }

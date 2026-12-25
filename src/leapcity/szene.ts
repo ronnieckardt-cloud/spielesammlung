@@ -60,6 +60,49 @@ function ganoveStellen(g: Gegner, uhr: number): Auftritt {
 /** Welches Rad gerade dasteht. */
 export type Radwahl = { modell: string; lack: string };
 
+/**
+ * three.js sucht das Programm eines Werkstoffs neu, sobald das nächste Ding anders gebaut ist als das vorige: mit Knochen, als
+ * Schwarm, mit eigener Farbe. Teilen sich alle denselben, geschieht das sechzigmal je Bild. Hier bekommt jede Bauart ihren eigenen.
+ */
+function bauartenTrennen(szene: THREE.Scene, stoff: THREE.Material) {
+  const [stoffe, tiefen] = [new Map<string, THREE.Material>(), new Map<string, THREE.MeshDepthMaterial>()];
+  szene.traverse((q) => {
+    const m = q as THREE.Mesh & { isInstancedMesh?: boolean; isSkinnedMesh?: boolean; instanceColor?: unknown };
+    if (!m.isMesh) return;
+    // Manche Schwärme bekommen ihre Farbe erst beim ersten Auto. Weiß von Anfang an ändert nichts und hält die Bauart fest.
+    if (m.isInstancedMesh && m.material === stoff && !m.instanceColor) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((m as unknown as THREE.InstancedMesh).instanceMatrix.count * 3).fill(1), 3);
+    const art = `${m.isInstancedMesh ? 'schwarm' : ''}${m.instanceColor ? 'bunt' : ''}${m.isSkinnedMesh ? 'knochen' : ''}`;
+    const w = m.material as THREE.MeshStandardMaterial;
+    if (w === stoff) {
+      const k = art + (m.geometry.attributes['color']?.itemSize === 4 ? 4 : 3);
+      if (k !== '4') { let s = stoffe.get(k); if (!s) { s = stoff.clone(); s.onBeforeCompile = stoff.onBeforeCompile; s.customProgramCacheKey = stoff.customProgramCacheKey; stoffe.set(k, s); } m.material = s; }
+    }
+    if (art && m.castShadow && !m.customDepthMaterial && !Array.isArray(m.material) && !w.map && !w.alphaMap) { let d = tiefen.get(art); if (!d) tiefen.set(art, (d = new THREE.MeshDepthMaterial())); m.customDepthMaterial = d; }
+  });
+}
+
+/**
+ * Zeichnet einmal alles mit, was gerade nicht zu sehen ist. Das Gerät übersetzt jede Oberfläche beim ersten Gebrauch, und das
+ * dauert auf einem iPad länger als mehrere Bilder: Der erste Sprung, der erste Regen, das erste Aufsteigen hingen daran.
+ */
+function aufwaermen(szene: THREE.Scene, zeichnen: () => void) {
+  const zurueck: (() => void)[] = [];
+  const da = new Set<string>();
+  szene.traverse((q) => {
+    const m = q as THREE.Mesh & { isInstancedMesh?: boolean; isLine?: boolean; isPoints?: boolean };
+    if (!m.isMesh && !m.isLine && !m.isPoints) return;
+    const k = `${[m.material].flat().map((w) => w.uuid).join()}|${m.isInstancedMesh ?? false}`;
+    if (da.has(k)) return;
+    da.add(k);
+    const [sicht, rand] = [m.frustumCulled, { ...m.geometry.drawRange }];
+    m.frustumCulled = false; m.geometry.setDrawRange(0, 0);
+    zurueck.push(() => { m.frustumCulled = sicht; m.geometry.setDrawRange(rand.start, rand.count); });
+    for (let o: THREE.Object3D | null = m; o; o = o.parent) if (!o.visible) { const w = o; w.visible = true; zurueck.push(() => { w.visible = false; }); }
+  });
+  zeichnen();
+  for (const z of zurueck.reverse()) z();
+}
+
 export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o: { ruhig: boolean; /** Ist das Laden zuletzt gescheitert, geht es sparsamer los. */ hoechstens?: 1 | 2 | 3; fortschritt?: (t: number) => void }) {
   const atem = async (t: number) => { o.fortschritt?.(t); await new Promise((q) => setTimeout(q, 0)); };
   // Geglättet wird im Zwischenbild der Nachbearbeitung, die Leinwand selbst braucht es nicht noch einmal (100 MB auf einem iPad).
@@ -90,6 +133,9 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   const wasser = wasserBauen(szene, u, stadt.dingStoff);
   const paddel = (() => { const f = new Form(); paddelForm(f); const m = new THREE.Mesh(f.fertig(), stadt.dingStoff); m.castShadow = true; m.visible = false; szene.add(m); return m; })();
   let taucht = 0;
+  let weg = false;
+  let warm = false;
+  const abgelegt: ReturnType<typeof heldBauen>[] = [];
   let held = heldBauen(outfit, u);
   szene.add(held.wurzel);
   let rad: ReturnType<typeof radBauen> | null = null;
@@ -222,7 +268,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   const offene = (raum: string, weg: ReadonlySet<string>) => SCHAETZE.filter((q) => q.raum === raum && !weg.has(q.id));
   const funde = Array.from({ length: 6 }, () => { const g = new THREE.Group(); const f = new Form(); for (const s of [-1, 1]) f.rein(new THREE.BoxGeometry(0.2, 0.03, 0.28), '#fff3cf', [s * 0.098, 0.02, 0], [0, 0, s * 0.28]).rein(new THREE.BoxGeometry(0.22, 0.015, 0.31), '#b5722a', [s * 0.102, -0.005, 0], [0, 0, s * 0.28]); g.add(new THREE.Mesh(f.fertig(), new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.5, 1.35, 1) }))); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.012, 6, 40).rotateX(Math.PI / 2), hell('#ffc45a', 1.9)); g.add(ring); g.rotation.order = 'YXZ'; g.children[0]!.rotation.x = 0.75; g.visible = false; szene.add(g); return g; });
   let stufe = 3;
-  const nach = nachbearbeitungBauen(renderer, szene, kamera, (s) => { stufe = s; const an = s >= 2; if (sonne.castShadow !== an) sonne.castShadow = an; }, o.ruhig, '__leapQualitaet', { staerke: 0.4, schwelle: 1.05, vignette: 0.34, hoechstens: o.hoechstens ?? 3, nachSzene: () => new TiefenPass(kamera, strahlen) });
+  const nach = nachbearbeitungBauen(renderer, szene, kamera, (s) => { stufe = s; const an = s >= 2; if (sonne.castShadow !== an) sonne.castShadow = an; }, o.ruhig, '__leapQualitaet', { staerke: 0.4, schwelle: 1.05, vignette: 0.34, hoechstens: o.hoechstens ?? 3, fluessig: true, nachSzene: () => new TiefenPass(kamera, strahlen) });
 
   const [k0, k1, blick] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const zielpunkt = new THREE.Vector3();
@@ -247,9 +293,9 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     freude = Math.max(0, freude - dt);
     const zusatz = { ...b.zusatz, redet: b.spricht === 'Flo', lacht: b.menue ? b.uhr % 9 > 3 : b.partner ? b.uhr % 7 < 2.8 : freude > 0 };
     stadt.jahreszeit(b.winter);
-    const { nacht } = licht.stellen(b);
-    laterne.intensity = nacht * 14;
     const drin = b.menue ? null : raumBei(h.x, h.z);
+    const { nacht } = licht.stellen({ ...b, innen: !!drin || drinWar, ruhe: b.menue || (!!drin || (b.spricht !== null && b.partner !== null)) });
+    laterne.intensity = nacht * 14;
     if (drin && !innen) { innen = innenBauen(renderer); szene.add(innen.gruppe); }
     innen?.zeigen(drin, Math.max(0, Math.min(1, 1.12 - nacht)) * (1 - b.regen * 0.25), o.ruhig ? 0 : b.uhr);
     if (!!drin !== drinWar) { drinWar = !!drin; if (drin) { gesehen = draussen.map((q) => q.visible); for (const q of draussen) q.visible = false; } else draussen.forEach((q, i) => { q.visible = gesehen[i]!; }); kuppel.visible = !drin; kamera.far = drin ? 90 : 3700; kamera.near = drin ? 0.12 : 0.3; erst = true; }
@@ -457,7 +503,9 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     funde.forEach((g, i) => { const q = drin ? offene(drin, b.gefunden)[i] : undefined; g.visible = !!q; if (q) { g.position.set(q.x, q.y + 0.1 + (o.ruhig ? 0 : Math.sin(b.uhr * 2.2 + i) * 0.07), q.z); g.rotation.y = b.uhr * 0.9 + i; } });
     renderer.toneMappingExposure = drin ? 1.06 + nacht * 0.12 : 1.06 + nacht * 0.25 + b.dunkel * 0.5;
     erst = false;
+    if (!warm && !drin) { warm = true; aufwaermen(szene, () => nach.rendern(0.05, { tempo: 0, turbo: 0 })); }
     nach.rendern(dt, { tempo: Math.max(0, faktor - 0.35) * 0.9, turbo: 0 });
+    for (const q of abgelegt.splice(0)) q.aufraeumen();
     const info = (globalThis as { __leapInfo?: Record<string, number> }).__leapInfo;
     if (info) { renderer.info.autoReset = false; renderer.info.reset(); renderer.render(szene, kamera); Object.assign(info, { dreiecke: renderer.info.render.triangles, aufrufe: renderer.info.render.calls, stufe: nach.stufe() }); renderer.info.autoReset = true; }
   }
@@ -468,12 +516,13 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   return {
     zeichnen,
     /** Stellt die Leute von Weimar auf. Dauert ein paar Sekunden, deshalb in kleinen Happen. */
-    vorbereiten: leben.vorbereiten,
+    async vorbereiten(weiter?: (t: number) => void) { await leben.vorbereiten(weiter); if (weg) return; if (!rad) { aufstellen(radwahl); (rad as ReturnType<typeof radBauen> | null)!.wurzel.visible = false; } bauartenTrennen(szene, stadt.dingStoff); },
     jubel: () => { freude = 2.4; leben.beeindruckt(); },
     groesse(b: number, h: number) { kamera.aspect = b / h; kamera.updateProjectionMatrix(); nach.groesse(b, h); },
     /** Stellt ein anderes Rad hin. */
     rad: aufstellen,
-    anziehen(a: Outfit) { szene.remove(held.wurzel); held.aufraeumen(); held = heldBauen(a, u); szene.add(held.wurzel); spurFarbe.set(a.sohle); outfit = a; },
+    /** Der Vorige geht erst nach dem nächsten Bild: Bis dahin leihen sich beide dieselben übersetzten Oberflächen, und das Umziehen stockt nicht. */
+    anziehen(a: Outfit) { szene.remove(held.wurzel); abgelegt.push(held); held = heldBauen(a, u); szene.add(held.wurzel); spurFarbe.set(a.sohle); outfit = a; },
     bewegt(was: Ereignis, h: Held, kraft: number) {
       if (was === 'perfekt' || was === 'feder' || was === 'schwung') weite = 9; else if (was === 'gross' || was === 'wandsprung' || was === 'luftsprung') weite = Math.max(weite, 6);
       if (was === 'landung' || was === 'punkt' || was === 'kissen' || was === 'rolle' || was === 'hart' || was === 'sauber') senkV -= 0.6 + kraft * 5;
@@ -521,6 +570,6 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       if (art === 'konfetti') for (const f of ['#ff5d4a', '#ffd23f', '#5ac8a8', '#5aa0ff']) streuen(x, y, zz, 12, f, { v: 5, hoch: 9, s: 0.08, hell: 1.2, dauer: 1.6, g: 9 });
       if (art === 'aua') { streuen(x, y, zz, 8, '#ff7a4a', { v: 4, hoch: 3, s: 0.08 }); ruettel = 0.6; }
     },
-    aufraeumen() { leinwand.removeEventListener('webglcontextrestored', wieder); raufen.aufraeumen(); innen?.aufraeumen(); stadt.aufraeumen(); wasser.aufraeumen(); leben.aufraeumen(); rad?.aufraeumen(); held.aufraeumen(); licht.aufraeumen(); szene.traverse((q) => { const n = q as THREE.Mesh; if (n.geometry) { n.geometry.dispose(); for (const m of [n.material].flat()) m?.dispose(); } }); nach.aufraeumen(); renderer.dispose(); renderer.forceContextLoss(); },
+    aufraeumen() { weg = true; for (const q of abgelegt.splice(0)) q.aufraeumen(); leinwand.removeEventListener('webglcontextrestored', wieder); raufen.aufraeumen(); innen?.aufraeumen(); stadt.aufraeumen(); wasser.aufraeumen(); leben.aufraeumen(); rad?.aufraeumen(); held.aufraeumen(); licht.aufraeumen(); szene.traverse((q) => { const n = q as THREE.Mesh; if (n.geometry) { n.geometry.dispose(); for (const m of [n.material].flat()) m?.dispose(); } }); nach.aufraeumen(); renderer.dispose(); renderer.forceContextLoss(); },
   };
 }

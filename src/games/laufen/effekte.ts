@@ -4,6 +4,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import type { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { takthalter } from './takthalter';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
 /**
@@ -151,7 +152,7 @@ export function nachbearbeitungBauen(
    * Stärke des Leuchtens und ab welcher Helligkeit es einsetzt. Eine helle Welt am Tag braucht
    * eine höhere Schwelle — sonst leuchtet jede weiße Fläche in der Sonne, und das Bild wird Nebel.
    */
-  leuchten: { staerke: number; schwelle: number; /** Wie dunkel die Ecken werden. */ vignette?: number; /** Eigener Schritt gleich nach der Szene; das gelesene Bild trägt dann eine `depthTexture`. */ nachSzene?: () => Pass; /** Mit welcher Stufe es höchstens losgeht. */ hoechstens?: Stufe } = { staerke: 0.5, schwelle: 1.0 },
+  leuchten: { staerke: number; schwelle: number; /** Wie dunkel die Ecken werden. */ vignette?: number; /** Eigener Schritt gleich nach der Szene; das gelesene Bild trägt dann eine `depthTexture`. */ nachSzene?: () => Pass; /** Mit welcher Stufe es höchstens losgeht. */ hoechstens?: Stufe; /** Erst Schärfe wegnehmen, sobald Bilder verpasst werden (siehe `takthalter.ts`). */ fluessig?: boolean } = { staerke: 0.5, schwelle: 1.0 },
 ): Nachbearbeitung {
   let stufe = Math.min(startStufe(haken), leuchten.hoechstens ?? 3) as Stufe;
   let breite = 1;
@@ -161,9 +162,10 @@ export function nachbearbeitungBauen(
   let bloom: UnrealBloomPass | null = null;
   let grade: ShaderPass | null = null;
 
+  const waechter = leuchten.fluessig ? takthalter() : null;
   const pixelDichte = (s: Stufe) => {
     const geraet = window.devicePixelRatio || 1;
-    return Math.min(geraet, s === 3 ? 1.75 : s === 2 ? 1.5 : s === 1 ? 1.25 : 1);
+    return Math.min(geraet, s === 3 ? 1.75 : s === 2 ? 1.5 : s === 1 ? 1.25 : 1) * (waechter?.schaerfe() ?? 1);
   };
 
   const composerBauen = () => {
@@ -262,6 +264,12 @@ export function nachbearbeitungBauen(
 
   const beobachten = (dt: number) => {
     if (!automatisch(haken)) return;
+    if (waechter) {
+      const w = waechter.bild(dt);
+      if (w?.stufeSenken) senken = true;
+      else if (w) umstellen = true;
+      return;
+    }
     if (eingewoehnung > 0) {
       eingewoehnung -= 1;
       return;
