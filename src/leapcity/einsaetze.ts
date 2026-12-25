@@ -107,11 +107,11 @@ export const EINSAETZE: readonly Einsatz[] = [
 export const einsatzVon = (id: string) => EINSAETZE.find((q) => q.id === id);
 
 // --- Wann er sich meldet, alles in Sekunden Spielzeit ---
-/** Die erste Viertelstunde gehört Flo allein. */
-export const ERSTER_FUNK = 900;
-export const NAECHSTER_FUNK = 420;
+/** Die ersten fünf Minuten gehören Flo allein: ein paar Taler sammeln, die Steuerung kennenlernen. Eine Viertelstunde war viel zu lang. */
+export const ERSTER_FUNK = 300;
+export const NAECHSTER_FUNK = 300;
 /** Wer „Später“ sagt oder nicht antwortet. */
-export const SPAETER = 180;
+export const SPAETER = 120;
 /** So lange wartet Tim auf eine Antwort. */
 export const FUNK_WARTET = 24;
 /** Der nächste, den man noch nicht geschafft hat, der Reihe nach. Danach geht es durcheinander weiter, den Coup gibt es nur einmal. */

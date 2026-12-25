@@ -245,7 +245,16 @@ export const TISCHE: readonly Sitz[] = DINGE.flatMap((d): Sitz[] => {
   if (d.art === 'bank' && d.nr % 2) { const [x, z] = welt(d, d.nr % 3 === 0 ? 0.4 : -0.35, -0.02); return [{ x, y: d.y0, z, blick: w + Math.PI / 2, hoch: 0.49 }]; }
   return [];
 });
-export const dingeNah = einsortieren<Ding>([...DINGE, ...MOEBEL]);
+const festeNah = einsortieren<Ding>([...DINGE, ...MOEBEL]);
+/** Autos, Busse und Kutschen in der Nähe, für ein Bild als Dinge: So kann man auf ihnen landen, stehen und an ihnen hochklettern wie an allem anderen. */
+let fahrende: readonly Ding[] = [];
+export const fahrendeSetzen = (l: readonly Ding[]) => { fahrende = l; };
+export const dingeNah = (x: number, z: number, r: number): Ding[] => {
+  const l = festeNah(x, z, r) as Ding[];
+  if (!fahrende.length) return l;
+  const m = fahrende.filter((d) => { const [dx, dz] = [x - d.x, z - d.z]; return Math.abs(dx * d.c + dz * d.s) < d.b / 2 + r && Math.abs(dz * d.c - dx * d.s) < d.t / 2 + r; });
+  return m.length ? [...l, ...m] : l;
+};
 export const baeumeNah = einsortieren(BAEUME.map((b) => ({ ...b, b: b.r * 2, t: b.r * 2, c: 1, s: 0 })));
 export const stangenNah = einsortieren(STANGEN.map((q) => ({ x: q.x + (q.ax * q.lang) / 2, z: q.z + (q.az * q.lang) / 2, b: 4, t: 4, c: 1, s: 0, q })));
 

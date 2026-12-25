@@ -5065,12 +5065,12 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 | `koepfe.ts`, `gesicht3d.ts` | Gesichter, Mimik und Hände aus MakeHuman (rein, getestet); ihre Haut |
 | `flokopf.ts`, `flo3d.ts` | Schädelmaß für Hüte (rein, getestet), Flos Augen und Frisur |
 | `aufnahmen.ts`, `aufnahme.ts`, `werkzeuge/bewegung/` | Bewegungen echter Menschen: Daten, Lesen und Mischen (rein, getestet), Umrechnung |
-| `haus3d.ts`, `boden3d.ts`, `ding3d.ts`, `licht3d.ts`, `stadt3d.ts`, `szene.ts` | three.js, nachgeladen |
+| `haus3d.ts`, `auto3d.ts`, `boden3d.ts`, `ding3d.ts`, `licht3d.ts`, `stadt3d.ts`, `szene.ts` | three.js, nachgeladen |
 
 - **Die Seite selbst wird erst beim Antippen geladen** (`lazy` in `App.tsx`): Der Stadtplan rechnet beim Laden, das bremste sonst jeden Start der App.
 - **Körper sind aus Abstandsfeldern modelliert**, nicht aus Kugeln gesteckt; nur so gehen Schulter, Achsel und Stoff ineinander über. `Haufen`,
   Netze und Denkmäler füllen gleich die Felder der Grafikkarte. Aufbau der Stadt rund 3 s statt 8.
-- **Im freien Spiel wird nie gekämpft.** Ronni: „eher klettern, hüpfen, springen über Mauern … kicken und schlagen und stampfen müsste da eigentlich nicht rein.“ Roboter, Schläge, Stampfer und
+- **Im freien Spiel überfällt einen niemand.** Banden (`banden.ts`) laufen sichtbar durch die Straßen, gerauft wird nur nach einem Tipp auf „Aufhalten!“. Ronni zuerst: „eher klettern, hüpfen, springen über Mauern … kicken und schlagen und stampfen müsste da eigentlich nicht rein.“ Roboter, Schläge, Stampfer und
   Herzen sind aus Parkour und Trial weg (Gegner gibt es nur in den Fällen, siehe unten). Niemand wird angefahren.
 - **Parkour ist eine Wahl, kein Automatismus:** Von allein steigt Flo nur irgendwie über etwas und verliert Tempo, auf Breites steigt er hinauf. **ÜBER** (bis 0,55 s zu früh erlaubt) nimmt
   es im Stil und macht schneller. Welcher Griff, entscheidet `ueberwinden`: Hürde, Katzensprung, Flanke, Lazy, Dash, ab 1,75 m ein Klimmzug.
@@ -5106,7 +5106,7 @@ Weimar-West, im Süden Villen, Schloss Belvedere und Orangerie (+27 m).
   (`STRASSEN_NEU`, `PLAETZE_NEU`, `viertel()`), neue Dinge haben ihren eigenen Zufall (`rng('dinge-neu')`).
 - **Die alten Leinen stehen fest im Code** (`LEINEN`). Neu gewürfelt verschoben sie sich mit jedem Neubau, und fünf Prüfungen fielen um.
 - Szenen und Ereignisse: alte Plätze zuerst in `SZENEN`, die Tests zählen ab.
-- Straßen, die die Karte verlassen, enden im Tunnel (`tunnelBauen`). Hinter Brücken braucht das tiefere Ufer einen Damm (`DAEMME`).
+- Straßen, die die Karte verlassen, enden im Tunnel (`tunnelBauen`). Brücken brauchen auf **beiden** Ufern einen Damm (`DAEMME`, `parkrampe`); `bruecken.test.ts` fährt jede auf ganzer Breite ab.
 - **Buchenwald ist von den Dächern aus zu sehen und bleibt ein stiller Ort:** nur ein kurzer Text, keine Aufgabe, keine Punkte.
 - Zwischen den `HALTESTELLEN` fährt der Bus umsonst. Ein Test verlangt an jeder das Häuschen und einen freien Ausstieg.
 - Modelle dafür liegen in `neu3d.ts`. Eine neue `DingArt` ohne Modell ist unsichtbar, aber man stößt dagegen.
@@ -5122,7 +5122,7 @@ Weimar-West, im Süden Villen, Schloss Belvedere und Orangerie (+27 m).
 
 ### Raufereien und Fälle
 
-Gerauft wird **nur** in den Fällen der Kommissare Brandt und Wieland (`faelle.ts`), in Tims Einsätzen und im Kampfmodus, nie im freien Spiel und nie in der Geschichte. Ronni wünschte sich
+Gerauft wird in den Fällen der Kommissare Brandt und Wieland (`faelle.ts`), in Tims Einsätzen, im Kampfmodus und mit den Banden in der Stadt, nie in der Geschichte. Ronni wünschte sich
 die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trockenem Humor, keine Namen und Gesichter aus dem Fernsehen.
 
 - `gauner.ts` (rein, mit Testspieler): Jeder Angriff kündigt sich an, höchstens zwei holen zugleich aus. **SCHLAG** ist der ÜBER-Knopf, sobald jemand in
@@ -5149,12 +5149,25 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 - Neue Gegner in `GANOVEN` (`typen.ts`); Hosen brauchen auch von weitem ein feines Netz, sonst wachsen die Beine zu Röcken zusammen.
 - Bilder prüfen: `__leapStart = { spiel: true, lauf: 'f-kunstraub', stufe: 3 }`.
 
+### Banden, Fahrzeuge, Luftkissen
+
+- **Banden** (`banden.ts`, rein, getestet) kommen nach anderthalb Minuten, die erste durch die Schillerstraße. Jede hat etwas geklaut (`grund`). Neue Kennung `y-`, der Bandenname
+  ist der Titel. Geschlagene liegen da, dann dauert es rund 40 Sekunden bis zur nächsten. Auf dem Stadtplan stehen sie als „!!“.
+- **Schläge treffen nach 0,055 s**, ein zu früher Tipp wird 0,22 s gemerkt (`will`). Damit Draufhauen allein nicht reicht, halten Gegner rund ein Drittel mehr aus und holen öfter aus. Neu
+  messen, sobald sich an einem der drei Werte etwas ändert: mit Tippabstand 0,2 **und** 0,34 s.
+- **Auf Autos, Bussen und Kutschen kann man stehen und mitfahren.** `fahrendeDinge` macht aus Wagen für ein Bild gewöhnliche Dinge (`fahrendeSetzen`), die Bewegung weiß nichts davon.
+  `mitgenommen` trägt Flo mit. `AUFBAU` muss zu den Modellen in `auto3d.ts` passen. `wagenStrahl` hält die Kamera aus dem Bus.
+- **Luftkissen** fangen jeden Sturz, gemessen wird die Tiefe, Taler gibt es je Kissen einmal. Sie gehören zu den Dachlinien fürs Rad.
+- Fußbälle gibt es nur noch in der Aufgabe am Bolzplatz. **`Form.haut` klappt zusammen, wenn die Achse genau nach +z zeigt** (Fässer ohne Holz): dafür `gedreht`.
+- Der Straßenname steht immer oben links (`ui.wo`).
+- **Schleifen sind ebenmäßig** (`ebenmaessig` in `aufnahme.ts`): Der Läufer in der Aufnahme hielt den rechten Arm viel weiter ab als den linken.
+
 ### Tim am Funk (`einsaetze.ts`, `Funk.tsx`)
 
 Ronni: „Man braucht irgendeinen Sinn dafür, warum man die zerschlägt.“ Tim sitzt mit dem Fernglas im Langen Jakob und meldet sich **mitten im Spiel** im Ohr, ohne es anzuhalten: Raub,
 Kunstraub, die Geige für eine Million. Hinter allem steckt der Sammler, acht Einsätze, der letzte ist sein großer Coup.
 
-- Der erste Funkspruch kommt nach 15 Minuten Spielzeit (`spielzeit`, `funk` im Stand), dann alle sieben Minuten. „Später“ heißt drei Minuten.
+- Der erste Funkspruch kommt nach **fünf** Minuten Spielzeit (`spielzeit`, `funk` im Stand), dann alle fünf, „Später“ heißt zwei. Eine Viertelstunde war zu lang, sie haben ihn nie erlebt. Ist er fällig, weichen kleine Ereignisse.
 - Ein Kapitel, in dem gerade nichts läuft, wartet (`stoertNicht`, `geparkt`) und geht danach an derselben Stelle weiter.
 - Beeilen lohnt sich (`eile`), zu spät kommen kostet nichts. Die Bande steht schon da, bevor es losgeht (`wartend`).
 - Jeder Einsatz und jeder Kampf braucht einen **guten Grund** und sagt am Ende, was gerettet ist. „Die haben jemanden geschubst“ ist keiner.

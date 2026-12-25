@@ -1,13 +1,16 @@
 import { rng } from '../core/rng';
-import { dingeNah } from './dinge';
+import { dingeNah, type Ding } from './dinge';
 import { PLAETZE, STRASSEN, WEGE, bodenHoehe, glaetten, grund, nahe, ort, type Weg } from './stadt';
 
 /** Verkehr und Fußgänger — rein. Niemand kommt je zu Schaden: Autos halten vor dem Helden, Passanten laufen um ihn herum. */
 export type WagenArt = 'auto' | 'taxi' | 'lieferwagen' | 'bus' | 'kutsche';
 export type Wagen = { weg: number; richtung: 1 | -1; s: number; v: number; art: WagenArt; ton: number };
 export const LAENGE: Record<WagenArt, number> = { auto: 4.3, taxi: 4.5, lieferwagen: 5.8, bus: 9.5, kutsche: 6.6 };
-/** Dachhöhe: Wer von oben kommt, federt darauf ab. */
-export const DACH: Record<WagenArt, number> = { auto: 1.45, taxi: 1.5, lieferwagen: 2.15, bus: 2.95, kutsche: 2.2 };
+/** Woraus ein Wagen für die Bewegung besteht: Mitte, Länge, Breite, Unterkante, Oberkante. Haube und Kabine einzeln, damit man auch auf der Motorhaube steht. */
+export const AUFBAU: Record<WagenArt, readonly (readonly [number, number, number, number, number])[]> = {
+  auto: [[0, 4.3, 1.8, 0.2, 0.93], [-0.65, 2, 1.34, 0.9, 1.45]], taxi: [[0, 4.3, 1.8, 0.2, 0.93], [-0.75, 2.4, 1.34, 0.9, 1.49]],
+  lieferwagen: [[0, 5.7, 2, 0.25, 1.15], [-0.85, 4, 1.84, 1.1, 2.47]], bus: [[0, 9.4, 2.5, 0.25, 3.02]], kutsche: [[-1.4, 2.8, 1.5, 0.4, 1.5], [2.05, 2.2, 1.4, 0.6, 1.62]],
+};
 const TEMPO: Record<WagenArt, number> = { auto: 10, taxi: 10.5, lieferwagen: 9, bus: 8.5, kutsche: 2.7 };
 
 /** Welt-Ort eines Wagens. Es herrscht Rechtsverkehr. */
@@ -109,8 +112,33 @@ export function menschenNah(h: { x: number; y?: number; z: number }, uhr: number
   return erg;
 }
 
-/** Aufs Dach eines Wagens gefallen? Dann federt man ab; darauf stehen bleiben kann niemand. */
-export function wagenDach(h: { x: number; y: number; z: number; vy: number }, nah: readonly { x: number; y: number; z: number; blick: number; w: Wagen }[]): boolean {
-  if (h.vy > -1) return false;
-  return nah.some((o) => { const [c, s] = [Math.cos(o.blick), Math.sin(o.blick)]; const [dx, dz] = [h.x - o.x, h.z - o.z]; return Math.abs(dx * c + dz * s) < LAENGE[o.w.art] / 2 + 0.2 && Math.abs(dz * c - dx * s) < 1.15 && h.y < o.y + DACH[o.w.art] + 0.1 && h.y > o.y + DACH[o.w.art] - 0.9; });
+/** Alle Wagen in der Nähe als Dinge zum Draufspringen. Aus `nr` lässt sich ablesen, zu welchem Wagen eines gehört. */
+export function fahrendeDinge(alle: readonly Wagen[], h: { x: number; z: number }, r = 14): Ding[] {
+  return alle.flatMap((w, i) => { const o = wagenOrt(w); if (Math.abs(o.x - h.x) > r || Math.abs(o.z - h.z) > r) return []; const [c, s] = [Math.cos(o.blick), Math.sin(o.blick)]; return AUFBAU[w.art].map(([m, b, t, y0, y1]): Ding => ({ art: 'auto', x: o.x + c * m, z: o.z + s * m, b, t, c, s, y0: o.y + y0, y1: o.y + y1, nr: -1 - i, ton: 0, haus: -1 })); });
+}
+/** Auf welchem Wagen steht er? −1: auf keinem. */
+export function traegerVon(h: { x: number; y: number; z: number; modus: string }, dinge: readonly Ding[]): number {
+  if (h.modus !== 'boden') return -1;
+  const d = dinge.find((q) => { const [dx, dz] = [h.x - q.x, h.z - q.z]; return Math.abs(h.y - q.y1) < 0.14 && Math.abs(dx * q.c + dz * q.s) < q.b / 2 + 0.3 && Math.abs(dz * q.c - dx * q.s) < q.t / 2 + 0.3; });
+  return d ? -1 - d.nr : -1;
+}
+type Lage = { x: number; y: number; z: number; blick: number };
+/** Wer oben steht, fährt mit: dieselbe Stelle auf dem Dach, nur ein Bild später. */
+export function mitgenommen<T extends Lage>(h: T, alt: Lage, neu: Lage): T {
+  const w = neu.blick - alt.blick; const [c, s] = [Math.cos(w), Math.sin(w)]; const [dx, dz] = [h.x - alt.x, h.z - alt.z];
+  return { ...h, x: neu.x + dx * c - dz * s, y: h.y + neu.y - alt.y, z: neu.z + dx * s + dz * c, blick: h.blick + w };
+}
+/** Wie weit ein Blick kommt, bis er auf einen Wagen trifft. Sonst steckte die Kamera im Bus. */
+export function wagenStrahl(o: { x: number; y: number; z: number }, dx: number, dy: number, dz: number, weit: number, alle: readonly Wagen[]): number {
+  let best = weit;
+  for (const d of fahrendeDinge(alle, o, weit + 7)) {
+    const [px, pz] = [o.x - d.x, o.z - d.z];
+    let [t0, t1] = [0, best];
+    for (const [p, v, h] of [[px * d.c + pz * d.s, dx * d.c + dz * d.s, d.b / 2 + 0.25], [pz * d.c - px * d.s, dz * d.c - dx * d.s, d.t / 2 + 0.25], [o.y - (d.y0 + d.y1) / 2, dy, (d.y1 - d.y0) / 2 + 0.2]] as const) {
+      if (Math.abs(v) < 1e-6) { if (Math.abs(p) > h) t1 = -1; continue; }
+      const [a, b] = [(-h - p) / v, (h - p) / v]; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+    }
+    if (t0 <= t1 && t0 > 0) best = t0;
+  }
+  return best;
 }

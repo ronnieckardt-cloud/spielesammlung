@@ -19,6 +19,7 @@ export type Zustand = 'wartet' | 'kommt' | 'ansage' | 'schlag' | 'erholt' | 'tau
 export type Gegner = { nr: number; art: GegnerArt; farbe: number; x: number; y: number; z: number; vx: number; vz: number; blick: number; leben: number; zustand: Zustand; uhr: number; pause: number; /** Wohin der Hund springt oder der Schlag zeigt, festgelegt bei der Ansage. */ zielt: number; /** Von welcher Seite der letzte Treffer kam: 1 oder −1. */ seite: number; /** So viele Treffer in Folge werfen ihn noch aus der Bahn. Danach beißt er die Zähne zusammen und holt aus: Nur draufhauen reicht nicht. */ wankt: number };
 export type Flasche = { x: number; y: number; z: number; vx: number; vy: number; vz: number };
 export type Kampf = {
+  /** So lange gilt ein Tipp auf SCHLAG noch, der zu früh kam. */ will: number;
   leute: Gegner[]; flaschen: Flasche[]; wellen: Welle[]; herzen: number; voll: number;
   /** Treffer in Folge, ohne selbst getroffen zu werden, und wie lange die Folge noch hält. */
   folge: number; folgeUhr: number;
@@ -32,28 +33,28 @@ export type Kampf = {
 };
 export type Wert = { leben: number; tempo: number; reich: number; ansage: number; pause: number; punkte: number };
 export const WERTE: Readonly<Record<GegnerArt, Wert>> = {
-  gangster: { leben: 5, tempo: 4.4, reich: 1.7, ansage: 0.7, pause: 0.8, punkte: 20 },
-  glatze: { leben: 9, tempo: 3.2, reich: 1.9, ansage: 0.95, pause: 1.1, punkte: 35 },
-  autonom: { leben: 4, tempo: 5.6, reich: 1.7, ansage: 0.6, pause: 0.7, punkte: 25 },
+  gangster: { leben: 6.5, tempo: 4.4, reich: 1.7, ansage: 0.7, pause: 0.56, punkte: 20 },
+  glatze: { leben: 11.5, tempo: 3.2, reich: 1.9, ansage: 0.95, pause: 0.77, punkte: 35 },
+  autonom: { leben: 5, tempo: 5.6, reich: 1.7, ansage: 0.6, pause: 0.49, punkte: 25 },
   // Punks bleiben auf Abstand und werfen Flaschen.
-  punk: { leben: 3.5, tempo: 4, reich: 11, ansage: 0.85, pause: 2, punkte: 25 },
+  punk: { leben: 4.5, tempo: 4, reich: 11, ansage: 0.85, pause: 2, punkte: 25 },
   // Der Chef holt weit aus und rennt geradeaus. Wer zur Seite springt, hat danach freie Bahn.
-  chef: { leben: 25, tempo: 3.2, reich: 7.6, ansage: 1.05, pause: 1.7, punkte: 90 },
+  chef: { leben: 32.5, tempo: 3.2, reich: 7.6, ansage: 1.05, pause: 1.19, punkte: 90 },
   // Zoff bleibt auf Abstand. Seine Wellen rollen über den Boden: Man muss darüberspringen.
-  zoff: { leben: 21, tempo: 3.8, reich: 6.4, ansage: 0.95, pause: 1.9, punkte: 90 },
+  zoff: { leben: 27.5, tempo: 3.8, reich: 6.4, ansage: 0.95, pause: 1.33, punkte: 90 },
   // Psst verschwindet in einer Wolke und taucht neben einem wieder auf. Wer wegspringt, lässt ihn ins Leere greifen.
-  psst: { leben: 17, tempo: 4.2, reich: 2, ansage: 0.95, pause: 1.8, punkte: 90 },
-  hund: { leben: 1, tempo: 7, reich: 4.2, ansage: 0.75, pause: 2, punkte: 15 },
+  psst: { leben: 22, tempo: 4.2, reich: 2, ansage: 0.95, pause: 1.26, punkte: 90 },
+  hund: { leben: 1, tempo: 7, reich: 4.2, ansage: 0.75, pause: 1.4, punkte: 15 },
 };
 /** Aus dem Laden: lauter Dinge, mit denen man im Zeichentrick haut und stupst. */
 export type WaffeId = 'faust' | 'pfanne' | 'holzschwert' | 'degen' | 'stab';
 export type Waffe = { name: string; preis: number; kraft: number; reich: number; dauer: number; text: string };
 export const WAFFEN: Readonly<Record<WaffeId, Waffe>> = {
-  faust: { name: 'Hände und Füße', preis: 0, kraft: 1, reich: 1.7, dauer: 0.3, text: 'Hat man immer dabei' },
-  pfanne: { name: 'Bratpfanne', preis: 60, kraft: 1.6, reich: 1.8, dauer: 0.4, text: 'Langsam, aber sie macht BONG' },
-  holzschwert: { name: 'Holzschwert', preis: 90, kraft: 1.35, reich: 2.2, dauer: 0.32, text: 'Schnell und reicht weiter' },
-  degen: { name: 'Theaterdegen', preis: 140, kraft: 1.2, reich: 2.6, dauer: 0.23, text: 'Aus dem Nationaltheater, mit Knopf an der Spitze. Der schnellste' },
-  stab: { name: 'Kampfstab', preis: 180, kraft: 1.5, reich: 2.9, dauer: 0.36, text: 'Hält alle auf Abstand' },
+  faust: { name: 'Hände und Füße', preis: 0, kraft: 1, reich: 1.7, dauer: 0.2, text: 'Hat man immer dabei' },
+  pfanne: { name: 'Bratpfanne', preis: 60, kraft: 1.6, reich: 1.8, dauer: 0.28, text: 'Langsam, aber sie macht BONG' },
+  holzschwert: { name: 'Holzschwert', preis: 90, kraft: 1.35, reich: 2.2, dauer: 0.21, text: 'Schnell und reicht weiter' },
+  degen: { name: 'Theaterdegen', preis: 140, kraft: 1.2, reich: 2.6, dauer: 0.16, text: 'Aus dem Nationaltheater, mit Knopf an der Spitze. Der schnellste' },
+  stab: { name: 'Kampfstab', preis: 180, kraft: 1.5, reich: 2.9, dauer: 0.24, text: 'Hält alle auf Abstand' },
 };
 /**
  * Kräfte: Treffer und vor allem Ausweichen laden auf, dann setzt man sie im richtigen Augenblick ein. Die erste hat jeder, die anderen kosten Taler.
@@ -86,7 +87,7 @@ const standfest = (a: GegnerArt) => (a === 'psst' || a === 'glatze' || a === 'ch
 
 /** Sie sind viele, also hält Flo mehr aus als jeder von ihnen. */
 export const HERZEN = 8;
-export const kampfAnfang = (herzen = HERZEN): Kampf => ({ leute: [], flaschen: [], wellen: [], herzen, voll: herzen, folge: 0, folgeUhr: 0, schlag: 0, hiebe: 0, griff: 0, faust: null, schutz: 1, konter: 0, lupe: 0, duckt: 0, naechste: 1, ladung: 0, wirkt: null, eile: 1 });
+export const kampfAnfang = (herzen = HERZEN): Kampf => ({ leute: [], flaschen: [], wellen: [], herzen, voll: herzen, folge: 0, folgeUhr: 0, schlag: 0, will: 0, hiebe: 0, griff: 0, faust: null, schutz: 1, konter: 0, lupe: 0, duckt: 0, naechste: 1, ladung: 0, wirkt: null, eile: 1 });
 export const steht = (g: Gegner) => g.zustand !== 'sitzt' && g.zustand !== 'weg';
 export const offen = (k: Kampf) => k.leute.filter(steht).length;
 
@@ -194,17 +195,20 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
     k.duckt = 0.5;
     if (droht) { k.konter = 2.2; k.lupe = 0.35; k.schutz = Math.max(k.schutz, 0.8); melde('ausgewichen', h); laden(LADEN.ausgewichen); }
   }
-  if (e.schlag && k.schlag < 0.09) {
+  // Ein Tipp, der ein bisschen zu früh kommt, geht nicht verloren, sondern zählt, sobald die Hand frei ist.
+  k.will = e.schlag ? 0.22 : Math.max(0, k.will - dt);
+  if (k.will > 0 && k.schlag < 0.05) {
+    k.will = 0;
     const z = zielFuer(k, h, luft ? 9 : 5);
     ankommen();
     k.griff = k.folge % 4;
-    k.schlag = W.dauer * (k.griff === 3 ? 1.4 : 1);
+    k.schlag = W.dauer * (k.griff === 3 ? 1.3 : 1);
     if (z) {
       const d = Math.hypot(z.x - h.x, z.z - h.z) || 0.01;
       h.blick = Math.atan2(z.z - h.z, z.x - h.x);
       // Der Schlag zieht heran, damit er nicht ins Leere geht. Aus der Luft weiter: Das ist der Sprungtritt.
       const halt = Math.min(d, e.waffe === 'faust' ? (k.griff === 3 ? 1.12 : 0.9) : W.reich * 0.72);
-      const weg = Math.max(TRIFFT_NACH[k.griff]!, (d - halt) / (luft ? 34 : 20));
+      const weg = Math.max(TRIFFT_NACH[k.griff]!, (d - halt) / (luft ? 40 : 32));
       k.schlag += weg - TRIFFT_NACH[k.griff]!;
       const war = k.konter > 0;
       const kraft = W.kraft * (k.griff === 3 ? 1.6 : 1) * (war ? 2 : 1) * (luft ? 1.7 : 1);
@@ -213,7 +217,7 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
       k.folge += 1; k.folgeUhr = FOLGE_ZEIT;
       const gleich = weg <= TRIFFT_NACH[k.griff]!; if (gleich) k.hiebe++;
       k.faust = { nr: z.nr, in: weg, halt, schwingt: gleich, kraft, stoss: k.griff === 3 ? 9 : 4, rund: k.griff === 3, konter: war };
-      k.schutz = Math.max(k.schutz, luft ? weg + 0.05 : 0.08);
+      k.schutz = Math.max(k.schutz, luft ? weg + 0.05 : 0.04);
     } else { k.hiebe++; melde('daneben', h); }
   }
 

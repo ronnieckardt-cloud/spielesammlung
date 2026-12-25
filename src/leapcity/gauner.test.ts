@@ -23,7 +23,10 @@ function kampf(arten: readonly GegnerArt[], o: { reaktion: number; weicht?: bool
     hoch -= dt;
     if (h.modus === 'luft') { h.vy -= 27 * dt; h.y += h.vy * dt; h.x += h.vx * dt; h.z += h.vz * dt; if (h.y <= 0) { h.y = 0; h.vy = 0; h.modus = 'boden'; } } else { const n = o.haut === false ? null : k.leute.filter((g) => g.zustand !== 'sitzt').sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0]; const d = n ? Math.hypot(n.x - h.x, n.z - h.z) : 0; const lauf = n && d > 4 && !droht ? 6.5 : 0; h.vx = n && lauf ? ((n.x - h.x) / d) * lauf : h.vx * 0.9; h.vz = n && lauf ? ((n.z - h.z) / d) * lauf : h.vz * 0.9; h.x += h.vx * dt; h.z += h.vz * dt; }
     const q = kampfTakt(k, h, { schlag, sprung, waffe: o.waffe ?? 'faust', schwer: o.schwer ?? 1 }, dt);
-    k = q.k; h = q.h; alle.push(...q.ereignisse);
+    k = q.k; h = q.h;
+    // Wände gibt es hier nicht: Wer nur dasteht, wird sonst mit jedem Treffer ein Stück weiter in ein Haus geschoben.
+    if (o.haut === false) { h.x = flo().x; h.z = flo().z; }
+    alle.push(...q.ereignisse);
     meiste = Math.max(meiste, k.leute.filter((g) => g.zustand === 'ansage').length);
   }
   return { k, h, t, alle, meiste, gewonnen: offen(k) === 0 };

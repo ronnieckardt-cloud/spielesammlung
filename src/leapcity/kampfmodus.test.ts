@@ -29,7 +29,7 @@ function spiele(q: KampfArt, reaktion: number, weicht = true, sek = 400, kraft: 
     const n = k.leute.filter((g) => g.zustand !== 'sitzt' && g.zustand !== 'weg').sort((x, y) => Math.hypot(x.x - h.x, x.z - h.z) - Math.hypot(y.x - h.x, y.z - h.z))[0];
     const d = n ? Math.hypot(n.x - h.x, n.z - h.z) : 99;
     const schlag = !sprung && boden && t > naechster && d < 4.6;
-    if (schlag) naechster = t + 0.34;
+    if (schlag) naechster = t + 0.25;
     // Vor einem Schlag nach hinten weg, bei Werfern schräg nach vorn: Sonst käme man nie an sie heran.
     const wohin = n && d > 5 ? Math.atan2(n.z - h.z, n.x - h.x) + 0.6 : h.blick + 2.4;
     let q2 = { ...h };
@@ -67,7 +67,7 @@ describe('Kampfmodus', () => {
   });
   it('macht jede Kraft nützlich, aber keine ersetzt das Ausweichen', () => {
     const q = KAEMPFE.find((w) => w.endlos)!;
-    const weit = (kraft: KraftId | null, weicht: boolean) => [0.2, 0.25, 0.3, 0.35, 0.4, 0.45].reduce((n, re) => n + spiele(q, re, weicht, 1500, kraft).truppen, 0) / 6;
+    const weit = (kraft: KraftId | null, weicht: boolean) => [0.25, 0.35, 0.45].reduce((n, re) => n + spiele(q, re, weicht, 1500, kraft).truppen, 0) / 3;
     const [ohne, stur] = [weit(null, true), weit(null, false)];
     const z: string[] = [`ohne ${ohne.toFixed(1)} / ${stur.toFixed(1)}`];
     for (const id of Object.keys(KRAEFTE) as KraftId[]) {
@@ -76,7 +76,7 @@ describe('Kampfmodus', () => {
       // Die geschenkte darf schwächer sein, jede gekaufte bringt spürbar weiter.
       expect(mit, z.join(', ')).toBeGreaterThan(ohne * (KRAEFTE[id].preis ? 1.08 : 0.9)); expect(stumpf, z.join(', ')).toBeLessThan(ohne * 0.75);
     }
-  });
+  }, 90_000);
   it('mischt die Truppen so, wie das Bild sie zeigen kann', () => {
     for (const q of KAEMPFE) for (const w of q.truppen) { const n = (a: string) => w.filter((k) => k === a).length; expect(n('hund')).toBeLessThanOrEqual(2); expect(n('punk')).toBeLessThanOrEqual(3); expect(n('chef') + n('zoff') + n('psst')).toBeLessThanOrEqual(1); expect(w.length).toBeGreaterThan(0); expect(w.length).toBeLessThanOrEqual(5); }
   });

@@ -180,16 +180,22 @@ export const teichBei = (x: number, z: number, luft = 0): Teich | null => TEICHE
 export function anhoehe(x: number, z: number): number {
   return 27 * glatt(420, 640, z) * glatt(-260, -80, x) * (1 - glatt(176, 226, x)) + 23 * glatt(-404, -610, z) * glatt(-560, -380, x) * (1 - glatt(-90, 40, x)) + 8 * glatt(-520, -610, x) * (1 - glatt(-20, 80, z)) * glatt(-560, -470, z);
 }
-/** Straßendämme östlich der Ilm. Das Ufer liegt dort vier Meter tiefer als die Brücken; ohne Damm fiele die Fahrbahn hinter der Brücke ins Tal. */
-const DAEMME: readonly (readonly [string, number])[] = [['Leibnizallee', 236], ['Kegelbrücke', 257]];
+/** Straßendämme auf beiden Seiten der Ilm: Name, letzter Meter im Westen, erster im Osten. Das Ufer liegt tiefer als die Brücken; ohne Damm sackte die Fahrbahn vor und hinter der Brücke ab. */
+const DAEMME: readonly (readonly [string, number, number])[] = [['Leibnizallee', 192, 236], ['Kegelbrücke', 216, 256]];
 function damm(x: number, z: number, y: number): number {
-  if (y > 0 || x < 230 || z > 0) return y;
-  for (const [name, ab] of DAEMME) { const d = abstand(STRASSEN_ALT.find((s) => s.name === name)!.p, x, z).d; if (d < 21) y += (0.06 - y) * (1 - glatt(7, 21, d)) * glatt(ab - 4, ab, x); }
+  if (y > 0 || x < 110 || z > 0) return y;
+  for (const [name, bis, ab] of DAEMME) { const d = abstand(STRASSEN_ALT.find((s) => s.name === name)!.p, x, z).d; if (d < 21) y += (0.06 - y) * (1 - glatt(7, 21, d)) * Math.max(glatt(ab - 4, ab, x), 1 - glatt(bis, bis + 4, x)); }
   return y;
+}
+/** Die Naturbrücke im Park liegt gut einen Meter über der Wiese: Zu beiden Seiten führt eine flache Rampe hinauf. */
+function parkrampe(x: number, z: number, y: number): number {
+  if (x < 170 || x > 300 || Math.abs(z - 156) > 30) return y;
+  const { d } = abstand(STRASSEN_ALT.find((s) => s.name === 'Gartenhausweg')!.p, x, z);
+  return y + Math.max(0, -3.42 - y) * (1 - glatt(4, 13, d)) * Math.max(glatt(244, 248, x), 1 - glatt(224, 228, x));
 }
 function gelaende(x: number, z: number): number {
   const mulde = teichBei(x, z, 0);
-  return damm(x, z, ilmtal(x, z)) + anhoehe(x, z) - (mulde ? mulde.tief : 0);
+  return parkrampe(x, z, damm(x, z, ilmtal(x, z))) + anhoehe(x, z) - (mulde ? mulde.tief : 0);
 }
 function ilmtal(x: number, z: number): number {
   const { d, seite } = abstand(ILM, x, z);
@@ -303,7 +309,7 @@ const WAHR: Bauplan[] = [
   // Im Park
   { x: 326, z: 214, b: 12, t: 9.6, w: W, h: 5.8, d: 7.4, dach: 'walm', ton: 7, ziegel: 1, name: 'Goethes Gartenhaus', y0: gelaende(326, 214) }, { x: 142, z: 336, b: 10.5, t: 17, w: O, h: 6.6, d: 2.8, dach: 'giebel', art: 'klassik', ton: 1, ziegel: 2, name: 'Römisches Haus', y0: gelaende(142, 336) },
   { x: 132, z: 214, b: 8, t: 8, w: 0.3, h: 9, dach: 'flach', art: 'quader', ton: 2, name: 'Turmruine', y0: gelaende(132, 214) },
-  { x: 214, z: -96, b: 46, t: 10, w: -0.02, h: 6, dach: 'flach', art: 'bruecke', ton: 0, name: 'Sternbrücke', y0: -5.9 }, { x: 236, z: -220, b: 44, t: 9.5, w: -0.12, h: 6, dach: 'flach', art: 'bruecke', ton: 1, name: 'Kegelbrücke', y0: -5.9 }, { x: 236, z: 152, b: 27, t: 3.6, w: 0.02, h: 3.6, dach: 'flach', art: 'bruecke', ton: 2, name: 'Naturbrücke', y0: -7 },
+  { x: 214, z: -96.2, b: 46, t: 10.6, w: -0.045, h: 6, dach: 'flach', art: 'bruecke', ton: 0, name: 'Sternbrücke', y0: -5.9 }, { x: 236, z: -223, b: 44, t: 10.6, w: -0.21, h: 6, dach: 'flach', art: 'bruecke', ton: 1, name: 'Kegelbrücke', y0: -5.9 }, { x: 236, z: 152.8, b: 27, t: 4.8, w: 0.125, h: 3.6, dach: 'flach', art: 'bruecke', ton: 2, name: 'Naturbrücke', y0: -7 },
 ];
 
 /** Wo der Boden unter einem Kasten am tiefsten liegt. */

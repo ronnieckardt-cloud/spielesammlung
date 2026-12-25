@@ -46,6 +46,15 @@ export function tiefe(d: ArrayLike<number>): number {
 const [v0, qh, qa] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Quaternion()];
 
 export type Aufnahme = { bilder: number; /** Sekunden je Umlauf. */ dauer: number; /** Meter je Umlauf, 0 im Stehen. */ weg: number; /** Bei Schlägen: wann er trifft, 0 bis 1. */ trifft: number; d: Float32Array };
+/**
+ * Kein Mensch läuft ganz gleichmäßig: In der Aufnahme hing beim Laufen der rechte Arm. In einer Schleife, die man stundenlang von hinten sieht,
+ * wirkt das wie ein Fehler. Darum ist jeder Schritt das Mittel aus sich selbst und dem gespiegelten Schritt mit dem anderen Bein.
+ */
+function ebenmaessig(n: AufnahmeName, d: Float32Array, bilder: number): void {
+  if (!['geht', 'trabt', 'rennt', 'sprintet'].includes(n)) return;
+  const roh = d.slice();
+  for (let i = 0; i < bilder; i++) for (let k = 0; k < SPALTEN; k++) d[i * SPALTEN + k] = (roh[i * SPALTEN + k]! + (UMGEKEHRT.has(k) ? -1 : 1) * roh[((i + bilder / 2) % bilder) * SPALTEN + GESPIEGELT[k]!]!) / 2;
+}
 const fertig = new Map<AufnahmeName, Aufnahme>();
 export function aufnahme(n: AufnahmeName): Aufnahme {
   let a = fertig.get(n);
@@ -58,6 +67,7 @@ export function aufnahme(n: AufnahmeName): Aufnahme {
     for (let i = 0; i < bilder; i++) { const z = d.subarray(i * SPALTEN, (i + 1) * SPALTEN); z[1] = n === 'rolle' || n.startsWith('stuerzt') ? tiefster(z) : trifft ? tiefe(z) : G.huefte; }
     fertig.set(n, (a = { bilder, dauer, weg, trifft, d })); return a;
   }
+  ebenmaessig(n, d, bilder);
   // Unsere Beine sind anders lang als die des Menschen in der Aufnahme: Die Hüfte rückt so, dass im Schnitt der tiefste Fuß den Boden trifft.
   let luft = 9;
   for (let i = 0; i < bilder; i++) luft = Math.min(luft, d[i * SPALTEN + 1]! - tiefe(d.subarray(i * SPALTEN, (i + 1) * SPALTEN)));

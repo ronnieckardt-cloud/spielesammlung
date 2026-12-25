@@ -3,22 +3,23 @@ import { DAECHER, dingeNah, first } from './dinge';
 import { PLAETZE, STRASSEN, WASSER, bodenHoehe, hinaus, nahe, neigung, randHoehe } from './stadt';
 
 /**
- * Lose Dinge — rein. Bälle, Fässer und Riesenzwiebeln vom Zwiebelmarkt rollen, springen und kullern Dächer hinunter: Schwere,
+ * Lose Dinge — rein. Fässer und Riesenzwiebeln vom Zwiebelmarkt rollen, springen und kullern Dächer hinunter: Schwere,
  * Rückprall, Rollreibung, Stöße untereinander. Wer dagegenläuft, gibt ihnen seinen Schwung mit.
  */
-export type Rollart = 'ball' | 'fass' | 'zwiebel';
+export type Rollart = 'fass' | 'zwiebel';
 export type Koerper = { nr: number; art: Rollart; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** Gerollter Winkel und Rollrichtung, fürs Bild. */ dreh: number; rx: number; rz: number; ruht: boolean; heim: readonly [number, number, number] };
-export const ROLLT: Record<Rollart, { r: number; prall: number; reibung: number; masse: number }> = { ball: { r: 0.3, prall: 0.66, reibung: 0.35, masse: 0.5 }, fass: { r: 0.45, prall: 0.22, reibung: 0.5, masse: 2.2 }, zwiebel: { r: 0.38, prall: 0.34, reibung: 0.8, masse: 1 } };
+export const ROLLT: Record<Rollart, { r: number; prall: number; reibung: number; masse: number }> = { fass: { r: 0.45, prall: 0.22, reibung: 0.5, masse: 2.2 }, zwiebel: { r: 0.38, prall: 0.34, reibung: 0.8, masse: 1 } };
 
 export function koerperAmStart(): Koerper[] {
   const z = rng('rollt');
   const l: Koerper[] = [];
-  const dazu = (art: Rollart, x: number, zz: number) => { const r = ROLLT[art].r; if (l.some((k) => Math.hypot(k.x - x, k.z - zz) < 1) || nahe(x, zz, r + 0.1).some((h) => bodenHoehe(x, zz) < h.h && !h.name) ) return; let y = bodenHoehe(x, zz); if (dingeNah(x, zz, r).length) return; y += r; l.push({ nr: l.length, art, x, y, z: zz, vx: 0, vy: 0, vz: 0, dreh: 0, rx: 1, rz: 0, ruht: true, heim: [x, y, zz] }); };
-  for (const p of PLAETZE) for (let i = 0; i < 6; i++) { const [a, r] = [z.zahl() * 6.28, (0.35 + z.zahl() * 0.5) * p.r]; dazu(p.name === 'Markt' ? (i % 2 ? 'zwiebel' : 'fass') : z.waehlen(['ball', 'fass', 'ball'] as const), p.x + Math.cos(a) * r, p.z + Math.sin(a) * r); }
+  // 'nichts' sind die früheren Fußbälle (Florian wollte sie weghaben): Sie werden weiter mitgewürfelt, damit alle Fässer an ihrem Platz bleiben.
+  const dazu = (art: Rollart | 'nichts', x: number, zz: number) => { if (art === 'nichts') return; const r = ROLLT[art].r; if (l.some((k) => Math.hypot(k.x - x, k.z - zz) < 1) || nahe(x, zz, r + 0.1).some((h) => bodenHoehe(x, zz) < h.h && !h.name) ) return; let y = bodenHoehe(x, zz); if (dingeNah(x, zz, r).length) return; y += r; l.push({ nr: l.length, art, x, y, z: zz, vx: 0, vy: 0, vz: 0, dreh: 0, rx: 1, rz: 0, ruht: true, heim: [x, y, zz] }); };
+  for (const p of PLAETZE) for (let i = 0; i < 6; i++) { const [a, r] = [z.zahl() * 6.28, (0.35 + z.zahl() * 0.5) * p.r]; dazu(p.name === 'Markt' ? (i % 2 ? 'zwiebel' : 'fass') : z.waehlen(['nichts', 'fass', 'nichts'] as const), p.x + Math.cos(a) * r, p.z + Math.sin(a) * r); }
   for (let i = 0; i < 6; i++) dazu('zwiebel', -14 + i * 5.3, 12.5);
-  for (const s of STRASSEN) if (s.art === 'pflaster' && z.zahl() < 0.7) { const [a, b] = [s.p[0]!, s.p[1]!]; const t = 0.3 + z.zahl() * 0.4; dazu(z.waehlen(['fass', 'ball'] as const), a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); }
+  for (const s of STRASSEN) if (s.art === 'pflaster' && z.zahl() < 0.7) { const [a, b] = [s.p[0]!, s.p[1]!]; const t = 0.3 + z.zahl() * 0.4; dazu(z.waehlen(['fass', 'nichts'] as const), a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); }
   // Auf Firsten wartet hier und da ein Fass darauf, dass es jemand anstößt.
-  for (const h of z.mischen(DAECHER.filter((q) => q.dach === 'sattel' && q.b > 11 && !q.name)).slice(0, 22)) { const r = ROLLT.fass.r; const y = first(h) + r; if (dingeNah(h.x, h.z, 1).some((d) => d.y1 > y)) continue; l.push({ nr: l.length, art: z.zahl() < 0.5 ? 'fass' : 'ball', x: h.x, y, z: h.z, vx: 0, vy: 0, vz: 0, dreh: 0, rx: 1, rz: 0, ruht: true, heim: [h.x, y, h.z] }); }
+  for (const h of z.mischen(DAECHER.filter((q) => q.dach === 'sattel' && q.b > 11 && !q.name)).slice(0, 22)) { const r = ROLLT.fass.r; const y = first(h) + r; if (dingeNah(h.x, h.z, 1).some((d) => d.y1 > y)) continue; if (z.zahl() < 0.5) l.push({ nr: l.length, art: 'fass', x: h.x, y, z: h.z, vx: 0, vy: 0, vz: 0, dreh: 0, rx: 1, rz: 0, ruht: true, heim: [h.x, y, h.z] }); }
   return l;
 }
 export type Rollt = { nr: number; art: Rollart; kraft: number; x: number; y: number; z: number };
