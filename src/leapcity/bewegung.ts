@@ -636,7 +636,9 @@ export function schritt(h: Held, e: Eingabe, k: Koennen, melden: Melden) {
     wechsel('boden');
     // Auf etwas Schmalem gelandet und den Stick losgelassen: Er steht wie angenagelt.
     const schmal = flug > 0.32 && dingeNah(h.x, h.z, 0.25).find((d) => Math.abs(d.y1 - h.y) < 0.1 && Math.min(d.b, d.t) <= 1.3 && d.y1 - d.y0 > 0.3);
-    if (schmal && will < 0.45) { h.vx = h.vz = 0; gelungen(0.14); melden('praezise', Math.min(1, hart / 25)); }
+    // Ein Luftkissen nimmt jeden Sturz, von ganz oben genauso wie vom Kiosk.
+    if (dingeNah(h.x, h.z, 0.25).some((d) => d.art === 'kissen' && Math.abs(d.y1 - h.y) < 0.1)) { h.vx *= 0.4; h.vz *= 0.4; gelungen(0.1); melden('kissen', Math.min(1, hart / 40)); }
+    else if (schmal && will < 0.45) { h.vx = h.vz = 0; gelungen(0.14); melden('praezise', Math.min(1, hart / 25)); }
     // Fällt der Hang mit, wird aus dem Fall Tempo.
     else if (bergab && Math.hypot(px, pz) > 0.4 && -fall > 9) { gelungen(0.1); melden('gleiten', Math.min(1, -fall / 30)); }
     // Rechtzeitig klein gemacht, geht der ganze Schwung in die Rolle und kommt schneller wieder heraus.
@@ -694,7 +696,7 @@ export function landeOrt(h0: Held, e: Eingabe, k: Koennen): (P3 & { wand: boolea
     schritt(h, { ...e, knopf: false, rolle: false, ueber: false }, k, (was) => {
       if (was === 'wand') fertig = { x: h.x - h.wand!.nx * (RADIUS - 0.06), y: h.y, z: h.z - h.wand!.nz * (RADIUS - 0.06), wand: true, nx: h.wand!.nx, nz: h.wand!.nz };
       else if (was === 'kante' || was === 'armsprung') fertig = { x: h.x - h.kante!.nx * (RADIUS - 0.06), y: h.kante!.oben - 0.25, z: h.z - h.kante!.nz * (RADIUS - 0.06), wand: true, nx: h.kante!.nx, nz: h.kante!.nz };
-      else if (was === 'landung' || was === 'hart' || was === 'praezise' || was === 'hoch' || was === 'rolle' || was === 'gleiten' || was === 'feder' || was === 'dach') { const [nx, nz] = neigung(h.x, h.z, h.y); fertig = { x: h.x, y: h.y, z: h.z, wand: false, nx, nz }; }
+      else if (was === 'landung' || was === 'hart' || was === 'praezise' || was === 'hoch' || was === 'rolle' || was === 'gleiten' || was === 'feder' || was === 'kissen' || was === 'dach') { const [nx, nz] = neigung(h.x, h.z, h.y); fertig = { x: h.x, y: h.y, z: h.z, wand: false, nx, nz }; }
       else if (was === 'wasser' || was === 'seil' || was === 'stange') fertig = null;
     });
   }

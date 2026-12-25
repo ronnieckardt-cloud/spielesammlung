@@ -9,11 +9,12 @@ import { KAPPEN } from './radorte';
 import { drohneBauen, katzeBauen } from './figuren3d';
 import { raufBauen } from './rauf3d';
 import { hiebBild, STURZ_BILDER, type HiebId } from './raufposen';
-import { WERTE as RAUFWERTE, offen, steht, type Gegner, type KraftId, type Liegender, type WaffeId } from './gauner';
+import { kampfAnfang, WERTE as RAUFWERTE, offen, steht, type Gegner, type KraftId, type Liegender, type WaffeId } from './gauner';
 import { Form } from './form3d';
 import { heldBauen, type Zusatz } from './held3d';
 import type { Koerper } from './koerper';
-import type { Wagen } from './leben';
+import type { Bande } from './banden';
+import { wagenStrahl, type Wagen } from './leben';
 import { denkmaelerBauen, lebenBauen, type Auftritt } from './leben3d';
 import { lichtBauen } from './licht3d';
 import { BLAETTER, SEITEN, SPRUNGRINGE, TALER, type Ort, type Sprung } from './orte';
@@ -28,7 +29,7 @@ import { TiefenPass } from './tiefe';
 
 export { leuteBestellen } from './leute3d';
 export type Bild = {
-  held: Held; zusatz: Zusatz; /** Wer k. o. am Boden liegt. */ liegen: readonly Liegender[]; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number; /** Schnee liegt, die Lichter hängen. */ winter: boolean;
+  held: Held; zusatz: Zusatz; /** Wer k. o. am Boden liegt. */ liegen: readonly Liegender[]; /** Eine Bande, die durch die Straßen zieht. */ bande: Bande | null; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number; /** Schnee liegt, die Lichter hängen. */ winter: boolean;
   lauf: Lauf | null; /** Der nächste Teil der Geschichte: Wer ihn erzählt, steht schon da. */ naechster: Auftrag | null; ziele: Ort[]; /** Blätter und Seiten, die schon gefunden sind. */ gefunden: ReadonlySet<string>; talerWeg: ReadonlySet<number>;
   /** Wer gerade etwas sagt. */ spricht: string | null; waffe: WaffeId; gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number; /** Beim Aussuchen der Kappe rückt das Gesicht heran. */ kopf?: boolean } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | 'mappe' | null;
 };
@@ -47,7 +48,7 @@ function ganoveStellen(g: Gegner, uhr: number): Auftritt {
     case 'taumelt': return g.uhr < 0 ? { ...grund, ablauf: 'benommen', bild: uhr * 26 + g.nr * 9 } : { ...grund, ablauf: g.seite > 0 ? 'getroffenL' : 'getroffenR', bild: Math.min(15, (g.uhr / 0.45) * 15) };
     // Mal nach hinten, mal vornüber, und dann liegt er da.
     case 'sitzt': { const wie = g.nr % 3 ? 'Rueck' : 'Vor'; const n = g.uhr * 32; return n < STURZ_BILDER - 1 ? { ...grund, ablauf: `stuerzt${wie}`, bild: n } : { ...grund, ablauf: `liegt${wie}`, bild: uhr * 11 + g.nr * 7 }; }
-    default: return v > 2.4 ? { ...grund, ablauf: 'rennt', bild: uhr * v * 10 + g.nr * 5 } : { ...grund, ablauf: 'rauft' };
+    default: return v > 0.5 && v < 1.5 ? { ...grund, ablauf: g.nr % 2 ? 'gehtStolz' : 'gehtLocker', tempo: v } : v > 2.4 ? { ...grund, ablauf: 'rennt', bild: uhr * v * 10 + g.nr * 5 } : { ...grund, ablauf: 'rauft' };
   }
 }
 /** Welches Rad gerade dasteht. */
@@ -144,22 +145,22 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   const katze = katzeBauen(); katze.visible = false; szene.add(katze);
   const drohne = drohneBauen(); drohne.visible = false; szene.add(drohne);
   // --- Was rollt ---
+  // Gedreht statt mit `haut`: Deren Ringe fallen zusammen, wenn die Achse genau nach vorn zeigt. Fässer hatten deshalb nur Reifen und Deckel.
+  const gedreht = (p: [number, number][]) => new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), 26).rotateX(Math.PI / 2);
   const ROLLFORM = {
-    ball: new Form().rein(new THREE.IcosahedronGeometry(0.3, 3), '#f4f1e8').fertig(),
-    fass: (() => { const f = new Form(); f.haut([[0, 0, -0.55], [0, 0, -0.3], [0, 0, 0], [0, 0, 0.3], [0, 0, 0.55]], [[0.36, 0.36, 0.36], [0.43, 0.43, 0.43], [0.45, 0.45, 0.45], [0.43, 0.43, 0.43], [0.36, 0.36, 0.36]], '#8a5a30', 20); for (const s of [-0.42, -0.2, 0.2, 0.42]) f.rein(new THREE.TorusGeometry(0.44 - Math.abs(s) * 0.12, 0.018, 5, 26), '#4a4e52', [0, 0, s]); for (const s of [-1, 1]) f.rein(new THREE.CircleGeometry(0.35, 20), '#6b4322', [0, 0, s * 0.56], [0, s > 0 ? 0 : Math.PI, 0]); return f.fertig(); })(),
-    zwiebel: (() => { const f = new Form(); f.haut([[0, 0, -0.4], [0, 0, -0.33], [0, 0, -0.15], [0, 0, 0.08], [0, 0, 0.28], [0, 0, 0.42], [0, 0, 0.62]], [[0.05, 0.05, 0.05], [0.2, 0.2, 0.2], [0.36, 0.36, 0.36], [0.37, 0.37, 0.37], [0.2, 0.2, 0.2], [0.07, 0.07, 0.07], [0.03, 0.03, 0.03]], '#c07a34', 22); for (let i = 0; i < 7; i++) f.rein(new THREE.CylinderGeometry(0.006, 0.002, 0.14, 4), '#d8c79a', [Math.cos(i) * 0.03, Math.sin(i) * 0.03, -0.45], [Math.PI / 2 + Math.cos(i * 2) * 0.5, 0, Math.sin(i * 3) * 0.5]); return f.fertig(); })(),
+    fass: (() => { const f = new Form(); f.rein(gedreht([[0.36, -0.55], [0.4, -0.42], [0.43, -0.28], [0.445, -0.14], [0.45, 0], [0.445, 0.14], [0.43, 0.28], [0.4, 0.42], [0.36, 0.55]]), '#8a5a30', [0, 0, 0]); for (const s of [-0.42, -0.2, 0.2, 0.42]) f.rein(new THREE.TorusGeometry(0.44 - Math.abs(s) * 0.12, 0.018, 5, 26), '#4a4e52', [0, 0, s]); for (const s of [-1, 1]) f.rein(new THREE.CircleGeometry(0.35, 20), '#6b4322', [0, 0, s * 0.56], [0, s > 0 ? 0 : Math.PI, 0]); return f.fertig(); })(),
+    zwiebel: (() => { const f = new Form(); f.rein(gedreht([[0.05, -0.4], [0.13, -0.37], [0.2, -0.33], [0.29, -0.25], [0.35, -0.14], [0.375, -0.02], [0.365, 0.09], [0.3, 0.2], [0.2, 0.28], [0.12, 0.35], [0.07, 0.43], [0.045, 0.53], [0.03, 0.62]]), '#c07a34', [0, 0, 0]); for (let i = 0; i < 7; i++) f.rein(new THREE.CylinderGeometry(0.006, 0.002, 0.14, 4), '#d8c79a', [Math.cos(i) * 0.03, Math.sin(i) * 0.03, -0.45], [Math.PI / 2 + Math.cos(i * 2) * 0.5, 0, Math.sin(i * 3) * 0.5]); return f.fertig(); })(),
   };
   const rollStoff = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, envMapIntensity: 0.8 });
   rollStoff.customProgramCacheKey = () => 'leaprollt';
   rollStoff.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sorte; varying vec3 vR; flat varying float vS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = position; vS = sorte;');
-    // Ball: schwarze Fünfecke. Fass: Dauben. Zwiebel: feine Längsstreifen der Schale.
+    // Fass: Dauben. Zwiebel: feine Längsstreifen der Schale.
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vR; flat varying float vS;').replace('#include <color_fragment>', `#include <color_fragment>
-      if (vS < .5) { vec3 n = normalize(vR); float m = 0.; float t = 1.618; vec3 e[6]; e[0] = vec3(0., 1., t); e[1] = vec3(0., 1., -t); e[2] = vec3(1., t, 0.); e[3] = vec3(1., -t, 0.); e[4] = vec3(t, 0., 1.); e[5] = vec3(t, 0., -1.); for (int i = 0; i < 6; i++) m = max(m, abs(dot(n, normalize(e[i])))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.02), smoothstep(.935, .945, m)); }
-      else if (vS < 1.5) { float a = atan(vR.y, vR.x) * 2.86; diffuseColor.rgb *= (.75 + .4 * fract(sin(floor(a) * 12.9) * 43758.)) * (.6 + .4 * smoothstep(0., .07, abs(fract(a) - .5) * 2. < .93 ? 1. : 0.)); }
+      if (vS < .5) { float a = atan(vR.y, vR.x) * 2.86; diffuseColor.rgb *= (.75 + .4 * fract(sin(floor(a) * 12.9) * 43758.)) * (.6 + .4 * smoothstep(0., .07, abs(fract(a) - .5) * 2. < .93 ? 1. : 0.)); }
       else { float a = atan(vR.y, vR.x); diffuseColor.rgb *= .78 + .3 * sin(a * 34. + sin(vR.z * 9.) * .6) + .15 * sin(a * 9.); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .5, .22), smoothstep(.34, .6, vR.z)); }`);
   };
-  const sorten = ['ball', 'fass', 'zwiebel'] as const;
+  const sorten = ['fass', 'zwiebel'] as const;
   const rollend = sorten.map((a, i) => { const g = ROLLFORM[a]; g.setAttribute('sorte', new THREE.Float32BufferAttribute(new Float32Array(g.attributes['position']!.count).fill(i), 1)); const n = new THREE.InstancedMesh(g, rollStoff, 24); n.frustumCulled = false; n.castShadow = n.receiveShadow = true; n.count = 0; szene.add(n); return n; });
   // --- Was man trägt ---
   const haltbar = (bau: (f: Form) => void) => { const f = new Form(); bau(f); const n = new THREE.Mesh(f.fertig(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 })); n.castShadow = true; n.visible = false; szene.add(n); return n; };
@@ -261,6 +262,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     const soll = wunsch + (zuZweit - wunsch) * gespraech;
     const s = strahl(zielpunkt.x, zielpunkt.y, zielpunkt.z, k1.x, k1.y, k1.z, soll + 0.6);
     let frei = s ? Math.max(1.1, s.weit - 0.55) : soll;
+    if (!drin) { const w = wagenStrahl(zielpunkt, k1.x, k1.y, k1.z, soll + 0.4, b.wagen); if (w < soll + 0.4) frei = Math.min(frei, Math.max(1.1, w - 0.3)); }
     if (k1.y < 0) { const gr = bodenHoehe(h.x, h.z, h.y + 1); frei = Math.min(frei, Math.max(1.2, (zielpunkt.y - gr - 0.35) / -k1.y)); }
     // Heran geht sie sofort, zurück lässt sie sich Zeit: So zuckt sie nie durch eine Wand.
     abstand = frei < abstand ? frei : abstand + (frei - abstand) * (1 - Math.exp(-3.2 * dt));
@@ -332,7 +334,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     kamera.getWorldDirection(k0);
     const st = b.lauf?.a.stufen[b.lauf.stufe] ?? null;
     const auftritte: Auftritt[] = auftritteVon(b.lauf, b.naechster, b.uhr, b.menue || b.held.rad ? null : b.held).map((a) => ({ ...a }));
-    const kampf = b.lauf?.kampf ?? wartend(b.lauf);
+    const kampf = b.lauf?.kampf ?? wartend(b.lauf) ?? (b.bande ? { ...kampfAnfang(), leute: b.bande.leute } : null);
+    if (b.bande && kampf?.leute !== b.bande.leute) for (const g of b.bande.leute) if (g.art !== 'hund') auftritte.push(ganoveStellen(g, b.uhr));
     for (const g of kampf?.leute ?? []) if (g.art !== 'hund') auftritte.push(ganoveStellen(g, b.uhr));
     for (const q of b.liegen) auftritte.push(ganoveStellen({ ...q.g, uhr: 99, vx: 0, vz: 0 }, b.uhr));
     raufen.stellen(kampf, b.uhr, o.ruhig, b.liegen);
@@ -404,7 +407,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     // Beim Drehen des Introfilms (werkzeuge/film) führt der Film die Kamera, und nichts Gemaltes schwebt im Bild.
     const film = (globalThis as { __leapKamera?: { von: [number, number, number]; nach: [number, number, number]; fov: number } }).__leapKamera;
     // Der Glockenturm von Buchenwald ist keine Kulisse: weder für einen Vorspann noch hinter einer Rauferei.
-    if (mahnmal) mahnmal.visible = !film && !/^[fx]-/.test(b.lauf?.a.id ?? '');
+    if (mahnmal) mahnmal.visible = !film && !/^[fxy]-/.test(b.lauf?.a.id ?? '');
     if (film) { kamera.position.set(...film.von); kamera.lookAt(...film.nach); kamera.fov = film.fov; kamera.updateProjectionMatrix(); kuppel.position.copy(kamera.position); for (const g of [lande, absprung, ...saeulen, ...lockend, ...scheiben, ...tore, ...ringe]) g.visible = false; }
     funde.forEach((g, i) => { const q = drin ? offene(drin, b.gefunden)[i] : undefined; g.visible = !!q; if (q) { g.position.set(q.x, q.y + 0.1 + (o.ruhig ? 0 : Math.sin(b.uhr * 2.2 + i) * 0.07), q.z); g.rotation.y = b.uhr * 0.9 + i; } });
     renderer.toneMappingExposure = drin ? 1.06 + nacht * 0.12 : 1.06 + nacht * 0.25 + b.dunkel * 0.5;
@@ -445,7 +448,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       if (was === 'stoss') { streuen(h.x + Math.cos(h.blick) * 0.7, h.y + 0.5, h.z + Math.sin(h.blick) * 0.7, 6 + Math.round(kraft * 10), '#ffd27a', { v: 3, hoch: 2, s: 0.05, hell: 1.6, dauer: 0.35 }); ruettel = Math.max(ruettel, kraft * 0.6); }
       if (was === 'kissen') { streuen(h.x, h.y + 0.2, h.z, 34, '#eef2f0', { v: 7, hoch: 3, s: 0.12, g: 5, dauer: 0.9 }); ruettel = 0.5; }
       if (was === 'wand') streuen(h.x, h.y + 1, h.z, 5, '#a9a196', { v: 2, hoch: 1, s: 0.07, g: 6 });
-      if (was === 'wasser') streuen(h.x, -1.5, h.z, 26, '#d5eef2', { v: 5, hoch: 8, s: 0.13, g: 16 });
+      if (was === 'wasser') streuen(h.x, Math.max(-1.5, h.y), h.z, 26, '#d5eef2', { v: 5, hoch: 8, s: 0.13, g: 16 });
     },
     /** Der Moment, in dem Flo seine Kraft zündet. */
     kraftFunken(art: KraftId, h: { x: number; y: number; z: number }) {

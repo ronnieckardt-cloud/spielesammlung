@@ -69,7 +69,7 @@ export function hiebBild(id: HiebId, teil: 'ansage' | 'schlag' | 'erholt', t: nu
 /** Flos vier Schläge der Reihe nach: links, rechts, Aufwärtshaken, Tritt. */
 const FLO_FOLGE = ['linke', 'rechte', 'haken', 'tritt'] as const;
 /** So lange nach dem Tippen trifft der Schlag: Erst fliegt die Faust, dann der andere. */
-export const TRIFFT_NACH = [0.08, 0.08, 0.1, 0.13] as const;
+export const TRIFFT_NACH = [0.055, 0.055, 0.065, 0.09] as const;
 const VORLAUF = [0.13, 0.13, 0.16, 0.22] as const;
 /** Haltung im Schlag Nummer `griff`, `t` Sekunden nach dem Tippen. Null, wenn er vorbei ist. `spiegelt` sich nie: Die Fäuste wechseln von selbst. */
 export function floSchlag(griff: number, t: number): { d: Float32Array; g: number } | null {

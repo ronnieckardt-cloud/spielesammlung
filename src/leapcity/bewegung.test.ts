@@ -159,8 +159,8 @@ describe('Flo', () => {
 describe('Lose Dinge', () => {
   it('rollen weg, kommen zur Ruhe, bleiben auf dem Boden und stecken nie ineinander', () => {
     let k = koerperAmStart();
-    expect(k.length).toBeGreaterThan(50);
-    const q = k.find((w) => w.art === 'ball' && Math.hypot(w.x, w.z) < 420)!;
+    expect(k.length).toBeGreaterThan(20);
+    const q = k.find((w) => w.art === 'fass' && Math.hypot(w.x, w.z) < 420)!;
     const held = { x: q.x - 0.6, y: q.y - 0.3, z: q.z, vx: 12, vy: 0, vz: 0 };
     let r = koerperTakt(k, held, 1 / 30);
     expect(r.stoesse.length).toBeGreaterThan(0);

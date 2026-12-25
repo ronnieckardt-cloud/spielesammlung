@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DINGE, SEILE, STREIFE, STANGEN, seilPunkt, type Ding } from './dinge';
+import { autoForm } from './auto3d';
 import { Form, ton } from './form3d';
 import { HAEUSER, welt, type Haus } from './stadt';
 import { einbauen, mitSonne, type Uni } from './stoffe3d';
@@ -188,7 +189,7 @@ function theke(f: Form, art: number, b: number, t: number, h: number) {
   }
 }
 export const LACK = ['#a8392d', '#e6e2d8', '#2f5f86', '#33383d', '#5f7f5a', '#c79f45', '#8d9aa5'];
-const ZEICHENBILD: Record<string, string> = { A: '0e11111f111111', X: '11110a040a1111', I: '0e04040404040e', S: '0f10100e01011e', M: '111b1515111111', O: '0e11111111110e', N: '11191513111111', P: '1e11111e101010', L: '1010101010101f', Z: '1f01020408101f', E: '1f10101e10101f' };
+const ZEICHENBILD: Record<string, string> = { A: '0e11111f111111', X: '11110a040a1111', I: '0e04040404040e', S: '0f10100e01011e', M: '111b1515111111', O: '0e11111111110e', N: '11191513111111', P: '1e11111e101010', B: '1e11111e11111e', H: '1111111f111111', F: '1f10101e101010', '1': '040c040404040e', L: '1010101010101f', Z: '1f01020408101f', E: '1f10101e10101f' };
 /** Schrift aus kleinen Klötzchen, mittig um (x, y). `seite` ist die Richtung, aus der man sie liest. */
 export function klotzschrift(f: Form, text: string, x: number, y: number, z: number, punkt: number, seite: 'links' | 'rechts' | 'vorn' | 'hinten', farbe: string) {
   const breit = text.length * 6 - 1;
@@ -208,45 +209,6 @@ export function klotzschrift(f: Form, text: string, x: number, y: number, z: num
     });
   });
 }
-/** Personenwagen, +x ist vorn. `bau`: 0 Stufenheck, 1 Kombi, 2 Kompaktwagen. */
-export function autoForm(f: Form, bau = 0) {
-  const L = 4.3; const h = L / 2 - 0.08;
-  const profil = (p: [number, number][], breit: number, rund: number, farbe: string) => { f.rein(new THREE.ExtrudeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y))), { depth: breit - rund * 2, bevelEnabled: true, bevelSize: rund, bevelThickness: rund, bevelSegments: 2, curveSegments: 4 }).translate(0, 0, -breit / 2 + rund), farbe); };
-  f.marke = EINZEL + M.lack; profil([[-h, 0.38], [h, 0.36], [h + 0.02, 0.62], [h - 0.12, 0.78], [0.95, 0.93], [-1.35, 0.98], [-h + 0.03, bau ? 0.98 : 0.92], [-h - 0.02, 0.66]], 1.8, 0.09, '#ffffff');
-  // Wo das Dach endet, unterscheidet die drei Bauformen.
-  const [hinten, fuss] = bau === 1 ? [-1.86, -2.02] : bau === 2 ? [-1.42, -1.95] : [-1.0, -1.75];
-  f.marke = M.glas; profil([[1.02, 0.9], [0.32, 1.36], [hinten, 1.4], [fuss, 0.95]], 1.52, 0.1, '#0d1418');
-  f.marke = EINZEL + M.lack; f.rein(new THREE.BoxGeometry(0.36 - hinten, 0.05, 1.36), '#ffffff', [(0.34 + hinten) / 2, 1.48, 0]);
-  for (const s of [-1, 1]) {
-    for (const x of hinten < -1.3 ? [-0.35, -1.32] : [-0.35]) f.rein(new THREE.BoxGeometry(0.07, 0.6, 0.05), '#ffffff', [x, 1.2, s * 0.765], [0, 0, 0.05]);
-    // Schräge Säulen an Front- und Heckscheibe
-    f.rein(new THREE.BoxGeometry(0.87, 0.055, 0.07), '#ffffff', [0.7, 1.2, s * 0.74], [0, 0, -0.585]);
-    f.kasten(0.82, 1.03, s * 0.99, 0.12, 0.13, 0.2, '#ffffff');
-    // Radläufe: ein schmaler Wulst über jedem Rad
-    for (const x of [-1.35, 1.38]) f.rein(new THREE.TorusGeometry(0.375, 0.028, 5, 14, Math.PI), '#ffffff', [x, 0.36, s * 0.9]);
-  }
-  f.marke = M.matt;
-  for (const s of [-1, 1]) {
-    // Türfugen, Griffe, Zierleiste, Schweller, Spiegelglas
-    for (const x of [0.62, -0.37, -1.02]) f.kasten(x, 0.68, s * 0.902, 0.012, 0.5, 0.01, '#101214');
-    f.kasten(0.1, 0.57, s * 0.905, 1.95, 0.05, 0.02, '#1d1f21').kasten(0.02, 0.36, s * 0.9, 2.1, 0.09, 0.05, '#17181a');
-    f.rein(new THREE.BoxGeometry(0.5, 0.012, 0.014), '#101214', [0.62, 1.0, s * 0.36], [0, s * 0.35, -0.55]);
-  }
-  f.kasten(0, 0.33, 0, L - 0.5, 0.14, 1.76, '#1d1f21').kasten(h + 0.1, 0.56, 0, 0.03, 0.14, 0.92, '#0c0d0e').kasten(h + 0.09, 0.37, 0, 0.04, 0.1, 1.5, '#17181a').kasten(-h - 0.1, 0.4, 0, 0.04, 0.12, 1.5, '#17181a');
-  for (const [x, y] of [[h + 0.115, 0.42], [-h - 0.125, 0.56]] as const) f.kasten(x, y, 0, 0.012, 0.115, 0.52, '#eceae4').kasten(x + Math.sign(x) * 0.007, y, 0.235, 0.004, 0.1, 0.04, '#1f4fb0').kasten(x + Math.sign(x) * 0.007, y, -0.03, 0.004, 0.05, 0.36, '#2a2a2a');
-  f.marke = M.metall; for (let i = 0; i < 3; i++) f.kasten(h + 0.118, 0.52 + i * 0.04, 0, 0.012, 0.012, 0.88, '#c9cfd1');
-  f.kugel(0.045, '#dfe4e6', [h + 0.12, 0.64, 0], [0.4, 1, 1], [0, 0, 0], 8); for (const s of [-1, 1]) for (const x of [0.42, -0.62]) f.kasten(x, 0.83, s * 0.915, 0.17, 0.028, 0.02, '#c9cfd1');
-  f.rolle(0.03, 0.03, 0.14, '#8f979b', [-h - 0.1, 0.3, 0.52], [0, 0, T], 8).rolle(0.007, 0.007, 0.4, '#17181a', [hinten + 0.15, 1.66, 0.3], [0, 0, 0.5], 4);
-  for (const x of [-1.35, 1.38]) for (const s of [-1, 1]) {
-    f.marke = M.matt; f.rolle(0.33, 0.33, 0.22, '#17181a', [x, 0.33, s * 0.8], [T, 0, 0], 18).rolle(0.235, 0.235, 0.226, '#2b2e31', [x, 0.33, s * 0.8], [T, 0, 0], 14);
-    f.marke = M.metall; for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; f.rein(new THREE.BoxGeometry(0.2, 0.05, 0.02), '#b9bfc3', [x + Math.cos(a) * 0.12, 0.33 + Math.sin(a) * 0.12, s * 0.917], [0, 0, a]); } f.rein(new THREE.TorusGeometry(0.225, 0.016, 5, 18), '#c4cacd', [x, 0.33, s * 0.915]).rolle(0.045, 0.045, 0.24, '#8f979b', [x, 0.33, s * 0.8], [T, 0, 0], 8);
-  }
-  for (const s of [-1, 1]) {
-    f.marke = M.metall; f.kugel(0.15, '#aab2b6', [h + 0.03, 0.68, s * 0.7], [0.5, 0.75, 1.4], [0, 0, 0], 8); f.marke = M.licht; f.kugel(0.13, '#fff4da', [h + 0.06, 0.68, s * 0.7], [0.5, 0.7, 1.35], [0, 0, 0], 8);
-    f.marke = M.matt; f.kasten(h - 0.02, 0.6, s * 0.9, 0.12, 0.06, 0.02, '#e08a1c'); f.marke = M.rueck; if (bau) f.kasten(-h - 0.08, 0.86, s * 0.77, 0.05, 0.36, 0.17, '#d42a1c'); else f.kasten(-h - 0.08, 0.74, s * 0.72, 0.05, 0.16, 0.34, '#d42a1c');
-  }
-}
-
 const lageVon = (d: { x: number; z: number; c: number; s: number }, y: number) => new THREE.Matrix4().compose(new THREE.Vector3(d.x, y, d.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(d.s, d.c)), new THREE.Vector3(1, 1, 1));
 /** Zwei Lagen je Stadtstück: Dachkram sieht man von weitem, Tische nicht. */
 export function dingeBauen(stoff: THREE.Material) {

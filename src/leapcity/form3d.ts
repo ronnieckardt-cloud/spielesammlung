@@ -65,6 +65,13 @@ export class Form {
     for (let i = 0; i <= reihen; i++) { const [a, b] = [i * (n + 1), i * (n + 1) + n]; const q = new THREE.Vector3(nn.getX(a) + nn.getX(b), nn.getY(a) + nn.getY(b), nn.getZ(a) + nn.getZ(b)).normalize(); nn.setXYZ(a, q.x, q.y, q.z); nn.setXYZ(b, q.x, q.y, q.z); }
     return this.rein(geo, f, [0, 0, 0], [0, 0, 0], [1, 1, 1], unten);
   }
+  /** Ein schon gefärbtes Netz unverändert dazunehmen. */
+  roh(g: THREE.BufferGeometry, marken: ArrayLike<number>): this {
+    const [a, b, c] = [g.attributes['position']!, g.attributes['normal']!, g.attributes['color']!];
+    for (let i = 0; i < a.count; i++) { this.p.push(a.getX(i), a.getY(i), a.getZ(i)); this.n.push(b.getX(i), b.getY(i), b.getZ(i)); this.c.push(c.getX(i), c.getY(i), c.getZ(i)); this.g.push(marken[i]!); }
+    g.dispose();
+    return this;
+  }
   get leer() { return this.p.length === 0; }
   fertig(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();

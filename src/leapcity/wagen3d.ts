@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { grund } from './stadt';
-import { LACK, M, autoForm, klotzschrift } from './ding3d';
+import { RAD, autoForm, busForm, fuerDieFerne, lieferwagenForm, radForm as reifen } from './auto3d';
+import { LACK, M, klotzschrift } from './ding3d';
 import { Form } from './form3d';
-import { LAENGE, wagenOrt, type Wagen, type WagenArt } from './leben';
+import { wagenOrt, type Wagen, type WagenArt } from './leben';
 
 /** Autos, Busse und Pferdekutschen. Lack und Rest sind getrennt, damit jede Instanz ihre eigene Farbe tragen kann. */
 const T = Math.PI / 2;
 const EINZEL = 20;
+const NAH = 42;
 /** Trennt eine Form nach „trägt die Farbe des Stücks" und „bleibt, wie es ist". */
 function teilen(bau: (f: Form) => void): [THREE.BufferGeometry, THREE.BufferGeometry] {
   const f = new Form(); bau(f);
@@ -18,34 +20,17 @@ function teilen(bau: (f: Form) => void): [THREE.BufferGeometry, THREE.BufferGeom
   return erg;
 }
 const profil = (f: Form, p: [number, number][], breit: number, rund: number, farbe: string) => f.rein(new THREE.ExtrudeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y))), { depth: breit - rund * 2, bevelEnabled: true, bevelSize: rund, bevelThickness: rund, bevelSegments: 3, curveSegments: 6 }).translate(0, 0, -breit / 2 + rund), farbe);
-const rad = (f: Form, x: number, r: number, b: number) => { for (const s of [-1, 1]) { f.marke = M.matt; f.rolle(r, r, 0.26, '#17181a', [x, r, s * b], [T, 0, 0], 18); f.marke = M.metall; f.rolle(r * 0.62, r * 0.62, 0.28, '#a9aeb2', [x, r, s * b], [T, 0, 0], 12).rolle(r * 0.2, r * 0.2, 0.3, '#4a4e52', [x, r, s * b], [T, 0, 0], 8); } };
 function wagenForm(art: Exclude<WagenArt, 'kutsche'>, bau = 0) {
-  const L = LAENGE[art];
-  const h = L / 2 - 0.08;
   return teilen((f) => {
-    if (art === 'auto' || art === 'taxi') {
-      autoForm(f, art === 'taxi' ? 1 : bau);
-      if (art === 'taxi') {
-        f.marke = M.matt; f.kasten(-0.2, 1.515, 0, 0.34, 0.03, 0.96, '#1c1d1f');
-        f.marke = M.licht; f.kasten(-0.2, 1.62, 0, 0.22, 0.19, 0.86, '#ffd070');
-        f.marke = M.matt; klotzschrift(f, 'TAXI', -0.084, 1.62, 0, 0.021, 'vorn', '#14161a'); klotzschrift(f, 'TAXI', -0.316, 1.62, 0, 0.021, 'hinten', '#14161a');
-        for (const s of [-1, 1]) klotzschrift(f, 'TAXI SIMON', 0, 0.735, s * 0.905, 0.026, s > 0 ? 'rechts' : 'links', '#14161a');
-        klotzschrift(f, 'TAXI SIMON', -2.185, 0.84, 0, 0.015, 'hinten', '#14161a');
-      }
-      return;
+    if (art === 'bus') return busForm(f, klotzschrift);
+    if (art === 'lieferwagen') return lieferwagenForm(f, klotzschrift);
+    autoForm(f, art === 'taxi' ? 1 : bau, false);
+    if (art === 'taxi') {
+      f.marke = M.matt; f.kasten(-0.3, 1.52, 0, 0.3, 0.03, 0.92, '#1c1d1f');
+      f.marke = M.licht; f.kasten(-0.3, 1.62, 0, 0.2, 0.18, 0.82, '#ffd070');
+      f.marke = M.matt; klotzschrift(f, 'TAXI', -0.194, 1.62, 0, 0.021, 'vorn', '#14161a'); klotzschrift(f, 'TAXI', -0.406, 1.62, 0, 0.021, 'hinten', '#14161a');
+      for (const s of [-1, 1]) klotzschrift(f, 'TAXI SIMON', -0.1, 0.62, s * 0.905, 0.024, s > 0 ? 'rechts' : 'links', '#14161a');
     }
-    if (art === 'bus') {
-      f.marke = EINZEL + M.lack; profil(f, [[-h, 0.45], [h, 0.45], [h, 2.5], [h - 0.35, 3], [-h + 0.2, 3], [-h, 2.8]], 2.5, 0.12, '#ffffff');
-      f.marke = M.lack; f.kasten(0, 0.72, 0, L - 0.05, 0.22, 2.53, '#e8e2d2').kasten(-1.5, 3.12, 0, 3, 0.26, 1.7, '#cfd3d4');
-      f.marke = M.glas; for (const s of [-1, 1]) for (let i = 0; i < 7; i++) f.kasten(-4.05 + i * 1.32, 1.95, s * 1.255, 1.22, 0.95, 0.03, '#0d1418'); f.kasten(h + 0.08, 1.85, 0, 0.03, 1.2, 2.1, '#0d1418').kasten(-h - 0.08, 2.1, 0, 0.03, 0.8, 1.9, '#0d1418');
-      f.marke = M.licht; f.kasten(h + 0.09, 2.72, 0, 0.03, 0.24, 1.4, '#ffb050'); rad(f, -3.1, 0.48, 1.14); rad(f, 3.2, 0.48, 1.14);
-    } else {
-      f.marke = EINZEL + M.lack; profil(f, [[-h, 0.4], [h, 0.4], [h, 1.05], [h - 0.5, 1.3], [h - 1.25, 2.3], [h - 1.6, 2.45], [-h, 2.45]], 1.98, 0.1, '#ffffff');
-      f.marke = M.glas; f.rein(new THREE.BoxGeometry(1.15, 0.03, 1.62), '#0d1418', [h - 0.82, 1.84, 0], [0, 0, -0.93]); for (const s of [-1, 1]) f.kasten(h - 1.85, 1.7, s * 0.995, 0.85, 0.6, 0.02, '#0d1418');
-      f.marke = M.matt; f.kasten(-0.9, 1.45, 0, 2.6, 0.5, 2.0, '#e9e4d6').kasten(0, 0.45, 0, L - 0.1, 0.16, 2, '#26282a'); rad(f, -1.85, 0.38, 0.9); rad(f, 1.85, 0.38, 0.9);
-    }
-    const [b, y] = art === 'bus' ? [1, 0.95] : [0.8, 0.82];
-    for (const s of [-1, 1]) { f.marke = M.licht; f.kugel(0.13, '#fff4da', [h + 0.05, y, s * b], [0.5, 0.75, 1.5], [0, 0, 0], 8); f.marke = M.rueck; f.kasten(-h - 0.08, y + 0.06, s * b, 0.05, 0.16, 0.34, '#d42a1c'); }
   });
 }
 /** Ein Pferd ohne Beine; +x ist vorn. Auch das Reiterdenkmal benutzt es. */
@@ -82,7 +67,10 @@ export function wagenBauen(szene: THREE.Scene, stoff: THREE.Material) {
   const muell: THREE.InstancedMesh[] = [];
   const inst = (g: THREE.BufferGeometry, n: number) => { const m = new THREE.InstancedMesh(g, stoff, n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; szene.add(m); muell.push(m); return m; };
   const form = (bau: (f: Form) => void) => { const f = new Form(); bau(f); return f.fertig(); };
-  const arten = ([['auto', 0], ['auto', 1], ['auto', 2], ['taxi', -1], ['lieferwagen', -1], ['bus', -1]] as const).map(([art, bau]) => { const [l, r] = wagenForm(art, bau); const n = 14; return { art, bau, lack: inst(l, n), rest: inst(r, n) }; });
+  const arten = ([true, false] as const).flatMap((nah) => ([['auto', 0], ['auto', 1], ['auto', 2], ['taxi', -1], ['lieferwagen', -1], ['bus', -1]] as const).map(([art, bau]) => { const [l, r] = nah ? wagenForm(art, bau) : fuerDieFerne(() => wagenForm(art, bau)); const n = nah ? 6 : 14; return { art, bau, nah, lack: inst(l, n), rest: inst(r, n) }; }));
+  // Räder einzeln, damit sie sich drehen: eine Form für Autos (auch für Lieferwagen, etwas größer), eine für Busse.
+  const [raeder, busraeder] = [inst(form((f) => reifen(f, RAD.auto.r, RAD.auto.b)), 60), inst(form((f) => reifen(f, RAD.bus.r, RAD.bus.b, true)), 24)];
+  const fernraeder = inst(form((f) => reifen(f, RAD.auto.r, RAD.auto.b, false, 8)), 240);
   const FELL = [['#6b4128', '#1d1410'], ['#8a5a36', '#2a1a10'], ['#d8d2c6', '#8d877c'], ['#3a2a22', '#120d0a'], ['#7a4a2a', '#20140d'], ['#a5784c', '#e8dcc4']] as const;
   const kutsche = inst(form(kutscheForm), 3);
   const [rv, rh] = [inst(form(radForm(0.42)), 6), inst(form(radForm(0.58)), 6)];
@@ -91,17 +79,23 @@ export function wagenBauen(szene: THREE.Scene, stoff: THREE.Material) {
   const [o, w, m, e] = [new THREE.Object3D(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Euler()];
   const [q, p, eins] = [new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(1, 1, 1)];
   const farbe = new THREE.Color();
+  const [gerade, wende, gross] = [new THREE.Quaternion(), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI), new THREE.Vector3()];
   const teil = (n: THREE.InstancedMesh, i: number, x: number, y: number, z: number, rz: number) => { m.compose(p.set(x, y, z), q.setFromEuler(e.set(0, 0, rz)), eins).premultiply(w); n.setMatrixAt(i, m); n.count = Math.max(n.count, i + 1); n.instanceMatrix.needsUpdate = true; };
   return {
     /** Gibt zurück, wer mitfährt: Kutscher und Gäste stellt die Leute-Gruppe dazu. */
     stellen(h: { x: number; z: number }, alle: readonly Wagen[]): Mitfahrer[] {
       const mit: Mitfahrer[] = [];
+      raeder.count = busraeder.count = fernraeder.count = 0;
       for (const a of arten) {
         let i = 0;
-        for (const g of alle) if (g.art === a.art && (a.bau < 0 || g.ton % 3 === a.bau) && i < a.lack.instanceMatrix.count) { const r = wagenOrt(g); if (Math.abs(r.x - h.x) > 260 || Math.abs(r.z - h.z) > 260) continue; o.position.set(r.x, r.y, r.z); { const [c, s] = [Math.cos(r.blick) * 1.4, Math.sin(r.blick) * 1.4]; const steigt = Math.abs(r.y - grund(r.x, r.z)) < 0.2 ? Math.atan2(grund(r.x + c, r.z + s) - grund(r.x - c, r.z - s), 2.8) : 0; o.rotation.set(0, -r.blick, steigt, 'YZX'); } o.updateMatrix(); a.lack.setMatrixAt(i, o.matrix); a.rest.setMatrixAt(i, o.matrix); a.lack.setColorAt(i, farbe.set(a.art === 'taxi' ? '#e6d9ae' : a.art === 'bus' ? '#a8323a' : LACK[g.ton % 7]!)); i++; }
+        for (const g of alle) if (g.art === a.art && (a.bau < 0 || g.ton % 3 === a.bau) && i < a.lack.instanceMatrix.count) { const r = wagenOrt(g); if (Math.abs(r.x - h.x) > 260 || Math.abs(r.z - h.z) > 260 || (Math.hypot(r.x - h.x, r.z - h.z) < NAH) !== a.nah) continue; o.position.set(r.x, r.y, r.z); { const [c, s] = [Math.cos(r.blick) * 1.4, Math.sin(r.blick) * 1.4]; const steigt = Math.abs(r.y - grund(r.x, r.z)) < 0.2 ? Math.atan2(grund(r.x + c, r.z + s) - grund(r.x - c, r.z - s), 2.8) : 0; o.rotation.set(0, -r.blick, steigt, 'YZX'); } o.updateMatrix(); a.lack.setMatrixAt(i, o.matrix); a.rest.setMatrixAt(i, o.matrix); {
+          const m0 = a.art === 'bus' ? RAD.bus : a.art === 'lieferwagen' ? RAD.lieferwagen : RAD.auto; const n = !a.nah ? fernraeder : a.art === 'bus' ? busraeder : raeder; w.copy(o.matrix);
+          for (const x of m0.x) for (const z of [-1, 1]) if (n.count < n.instanceMatrix.count) { const gr = m0.r / (n === busraeder ? RAD.bus.r : RAD.auto.r); m.compose(p.set(x, m0.r, z * m0.z), q.setFromEuler(e.set(0, 0, -g.s / m0.r)).multiply(z < 0 ? wende : gerade), gross.set(gr, gr, gr)).premultiply(w); n.setMatrixAt(n.count++, m); }
+        } a.lack.setColorAt(i, farbe.set(a.art === 'taxi' ? '#e6d9ae' : a.art === 'bus' ? '#a8323a' : LACK[g.ton % 7]!)); i++; }
         for (const n of [a.lack, a.rest]) { n.count = i; n.instanceMatrix.needsUpdate = true; }
         if (a.lack.instanceColor) a.lack.instanceColor.needsUpdate = true;
       }
+      for (const n of [raeder, busraeder, fernraeder]) n.instanceMatrix.needsUpdate = true;
       for (const n of [kutsche, rv, rh, ...pferde, ...beine.flat(2)]) n.count = 0;
       let k = 0;
       for (const g of alle) if (g.art === 'kutsche' && k < 3) {

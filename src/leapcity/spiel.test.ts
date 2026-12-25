@@ -1,11 +1,11 @@
 import { ausDerBande } from './auftrag';
 import { describe, expect, it } from 'vitest';
 import { GESCHICHTE, auftragTakt, auftritteVon, ereignis, gelesen, laufAnfang, rennauftrag, sprungauftrag, zielOrte, type Auftrag, type Passiert } from './auftrag';
-import { heldAmStart, type Held } from './bewegung';
+import { ANFANG, heldAmStart, takt, type Held } from './bewegung';
 import { VERSUCHE, rennen, sprungVersuch } from './bot';
-import { dingeNah, DINGE, HALTESTELLEN, haltOrt } from './dinge';
+import { dingeNah, fahrendeSetzen, DINGE, HALTESTELLEN, haltOrt } from './dinge';
 import { GARDEROBE_NEU, KLEIDER, outfitAus } from './kleider';
-import { DACH, LAENGE, LEUTE, menschenNah, verkehrAmStart, verkehrTakt, wagenDach, wagenOrt } from './leben';
+import { AUFBAU, LAENGE, LEUTE, fahrendeDinge, menschenNah, mitgenommen, traegerVon, verkehrAmStart, verkehrTakt, wagenOrt, wagenStrahl } from './leben';
 import { AUSSICHTEN, BLAETTER, BUDEN, KUEREN, RENNEN, SEITEN, SPRUENGE, SZENEN, TALER, sprungSterne } from './orte';
 import { PERSONEN, personOrt, steckbrief } from './personen';
 import { PARCOURS } from './parkour';
@@ -36,12 +36,23 @@ describe('Leben in der Stadt', () => {
       for (let i = 0; i < 400; i++) { w = verkehrTakt(w, held, 1 / 30); for (const q of w) { const o = wagenOrt(q); const [c, s] = [Math.cos(o.blick), Math.sin(o.blick)]; const [dx, dz] = [held.x - o.x, held.z - o.z]; expect(Math.abs(dx * c + dz * s) < LAENGE[q.art] / 2 && Math.abs(dz * c - dx * s) < 0.9, art).toBe(false); } }
     }
   });
-  it('lässt einen auf Wagendächern abfedern', () => {
-    const w = verkehrAmStart()[0]!;
-    const o = { ...wagenOrt(w), w };
-    expect(wagenDach({ x: o.x, y: o.y + DACH[w.art] - 0.2, z: o.z, vy: -9 }, [o])).toBe(true);
-    expect(wagenDach({ x: o.x, y: o.y + DACH[w.art] - 0.2, z: o.z, vy: 3 }, [o])).toBe(false);
-    expect(wagenDach({ x: o.x + 9, y: o.y + 1, z: o.z + 9, vy: -9 }, [o])).toBe(false);
+  it('lässt einen auf jedem Wagendach stehen, mitfahren und an der Seite nicht hinein', () => {
+    const alle = verkehrAmStart();
+    for (const art of ['auto', 'taxi', 'lieferwagen', 'bus', 'kutsche'] as const) {
+      const i = alle.findIndex((q) => q.art === art); const w = { ...alle[i]!, s: 220 }; const wagen = alle.map((q, n) => (n === i ? w : { ...q, s: -999 })).filter((q) => q.s > -900 || q === w);
+      const o = wagenOrt(w); const oben = Math.max(...AUFBAU[art].map((q) => q[4])); const [m] = AUFBAU[art].find((q) => q[4] === oben)!;
+      const auf = { x: o.x + Math.cos(o.blick) * m, z: o.z + Math.sin(o.blick) * m };
+      const dinge = fahrendeDinge(wagen, auf); fahrendeSetzen(dinge);
+      let h = heldAmStart({ ...auf, y: o.y + oben + 2, modus: 'luft' }); const uhr = { rest: 0 };
+      for (let n = 0; n < 90; n++) h = takt(h, { x: 0, z: 0, knopf: false }, ANFANG, 1 / 60, uhr).h;
+      expect(h.y, art).toBeCloseTo(o.y + oben, 1); expect(traegerVon(h, dinge), art).toBe(0);
+      const neu = wagenOrt({ ...w, s: 224 }); const mit = mitgenommen(h, o, neu); expect(Math.hypot(mit.x - neu.x, mit.z - neu.z)).toBeCloseTo(Math.hypot(h.x - o.x, h.z - o.z), 3);
+      // Seitlich dagegen: Er bleibt draußen, und auch die Kamera schaut nicht durch.
+      const [sx, sz] = [-Math.sin(o.blick), Math.cos(o.blick)]; let q = heldAmStart({ x: o.x + sx * 0.6, z: o.z + sz * 0.6, y: o.y + 0.02, modus: 'luft' });
+      for (let n = 0; n < 30; n++) q = takt(q, { x: 0, z: 0, knopf: false }, ANFANG, 1 / 60, uhr).h;
+      if (art !== 'kutsche') { expect(Math.abs((q.x - o.x) * sx + (q.z - o.z) * sz), art).toBeGreaterThan(AUFBAU[art][0]![2] / 2); expect(wagenStrahl({ x: o.x + sx * 5, y: o.y + 0.7, z: o.z + sz * 5 }, -sx, 0, -sz, 9, wagen)).toBeLessThan(4.5); }
+      fahrendeSetzen([]);
+    }
   });
   it('schickt Hunderte Leute herum, nie durch Häuser und ohne Sprünge', () => {
     expect(LEUTE.length).toBeGreaterThan(500);

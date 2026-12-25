@@ -106,7 +106,7 @@ const heuteLesen = (o: unknown): Heute => { const q = o as Partial<Heute> | unde
 function einsaetzeLesen(q: Partial<Record<keyof Stand, unknown>>, liste: (l: unknown, e: readonly string[]) => string[], zahl: (n: unknown, bis: number, sonst: number) => number): Pick<Stand, 'einsaetze' | 'spielzeit' | 'funk'> {
   const alt = q.spielzeit === undefined && zahl(q.xp, 1e6, 0) > 250 ? ERSTER_FUNK - 45 : 0;
   const spielzeit = Math.floor(zahl(q.spielzeit, 1e8, alt));
-  return { einsaetze: liste(q.einsaetze, EINSAETZE.map((w) => w.id)), spielzeit, funk: Math.min(spielzeit + ERSTER_FUNK, Math.floor(zahl(q.funk, 1e8, ERSTER_FUNK))) };
+  return { einsaetze: liste(q.einsaetze, EINSAETZE.map((w) => w.id)), spielzeit, funk: Math.min(Array.isArray(q.einsaetze) && q.einsaetze.length ? 1e8 : Math.max(ERSTER_FUNK, spielzeit + 20), spielzeit + ERSTER_FUNK, Math.floor(zahl(q.funk, 1e8, ERSTER_FUNK))) };
 }
 export function standBereinigen(roh: unknown): Stand {
   const q = (typeof roh === 'object' && roh ? roh : {}) as Partial<Record<keyof Stand, unknown>>;
