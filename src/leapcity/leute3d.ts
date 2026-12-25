@@ -190,7 +190,7 @@ fg *= mix(.42, 1., vE); fg *= 1. - .25 * uNass * step(.5, vT); diffuseColor.rgb 
   const gruppen = new Map<string, Gruppe>();
   const leer = new THREE.BufferGeometry();
   leer.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
-  const netz = (g: THREE.BufferGeometry, l: number, name: string) => { const v = EINWOHNER.some((q) => q.id === name) ? VIELE[l]! : name in GANOVEN ? 5 : name === 'Kutscher' || name === 'Dachdecker' ? 3 : 1; const anim = new THREE.InstancedBufferAttribute(new Float32Array(v * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('anim', anim); const n = new THREE.InstancedMesh(g, stoff, v); n.customDepthMaterial = tiefe; n.frustumCulled = false; n.castShadow = l < 2; n.receiveShadow = true; n.count = 0; szene.add(n); return { n, anim }; };
+  const netz = (g: THREE.BufferGeometry, l: number, name: string) => { const v = EINWOHNER.some((q) => q.id === name) ? VIELE[l]! : name in GANOVEN ? (name === 'psst' ? 3 : 16) : name === 'Kutscher' || name === 'Dachdecker' ? 3 : 1; const anim = new THREE.InstancedBufferAttribute(new Float32Array(v * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('anim', anim); const n = new THREE.InstancedMesh(g, stoff, v); n.customDepthMaterial = tiefe; n.frustumCulled = false; n.castShadow = l < 2; n.receiveShadow = true; n.count = 0; szene.add(n); return { n, anim }; };
   const weg = { wert: false };
   const [dm, dn, dx, dy, dz, achse] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   return {

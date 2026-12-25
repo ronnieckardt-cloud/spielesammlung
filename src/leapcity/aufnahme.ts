@@ -45,18 +45,18 @@ export function tiefe(d: ArrayLike<number>): number {
 }
 const [v0, qh, qa] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Quaternion()];
 
-export type Aufnahme = { bilder: number; /** Sekunden je Umlauf. */ dauer: number; /** Meter je Umlauf, 0 im Stehen. */ weg: number; d: Float32Array };
+export type Aufnahme = { bilder: number; /** Sekunden je Umlauf. */ dauer: number; /** Meter je Umlauf, 0 im Stehen. */ weg: number; /** Bei Schlägen: wann er trifft, 0 bis 1. */ trifft: number; d: Float32Array };
 const fertig = new Map<AufnahmeName, Aufnahme>();
 export function aufnahme(n: AufnahmeName): Aufnahme {
   let a = fertig.get(n);
   if (a) return a;
-  const { bilder, dauer, weg, d: text } = AUFNAHMEN[n]; const einmal = 'einmal' in AUFNAHMEN[n];
+  const { bilder, dauer, weg, d: text } = AUFNAHMEN[n]; const einmal = 'einmal' in AUFNAHMEN[n]; const q0 = AUFNAHMEN[n] as { trifft?: number }; const trifft = q0.trifft ?? 0;
   const roh = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
   const d = Float32Array.from(new Int16Array(roh.buffer), (x) => x / (einmal ? 5000 : 10000));
   if (einmal) {
     // Wer rollt, liegt in jedem Bild auf dem Boden auf; wer springt, bekommt seine Höhe vom Spiel.
-    for (let i = 0; i < bilder; i++) { const z = d.subarray(i * SPALTEN, (i + 1) * SPALTEN); z[1] = n === 'rolle' ? tiefster(z) : G.huefte; }
-    fertig.set(n, (a = { bilder, dauer, weg, d })); return a;
+    for (let i = 0; i < bilder; i++) { const z = d.subarray(i * SPALTEN, (i + 1) * SPALTEN); z[1] = n === 'rolle' || n.startsWith('stuerzt') ? tiefster(z) : trifft ? tiefe(z) : G.huefte; }
+    fertig.set(n, (a = { bilder, dauer, weg, trifft, d })); return a;
   }
   // Unsere Beine sind anders lang als die des Menschen in der Aufnahme: Die Hüfte rückt so, dass im Schnitt der tiefste Fuß den Boden trifft.
   let luft = 9;
@@ -64,7 +64,7 @@ export function aufnahme(n: AufnahmeName): Aufnahme {
   // Wer geht, hat immer einen Fuß am Boden; nur beim Laufen fliegt man ein Stück.
   const flug = weg / dauer > 2.3 ? 1 : 0.012;
   for (let i = 0; i < bilder; i++) { const z = d.subarray(i * SPALTEN, (i + 1) * SPALTEN); const t = tiefe(z); z[1] = t + Math.min(flug, z[1]! - luft - t); }
-  fertig.set(n, (a = { bilder, dauer, weg, d }));
+  fertig.set(n, (a = { bilder, dauer, weg, trifft, d }));
   return a;
 }
 /** Zählt den Stand `t` (0 bis 1, läuft um) mit dem Gewicht `g` zu `ziel`. */

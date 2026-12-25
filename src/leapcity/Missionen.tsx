@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { EINSAETZE, ERSTER_FUNK, type Einsatz } from './einsaetze';
 import { extra, EXTRAS, type Extra } from './extras';
 import type { GegnerArt } from './gauner';
 import { KAEMPFE } from './kampfmodus';
@@ -24,18 +25,22 @@ const Eintrag = ({ name, text, rechts, vorn, stark, onClick }: { name: string; t
     {vorn}<span className="min-w-0 flex-1"><span className="block text-lg font-black leading-tight">{name}</span><span className="block text-sm leading-snug text-white/80">{text}</span></span>{rechts}
   </button></li>
 );
-export type Liste = 'kampf' | 'faelle';
+export type Liste = 'kampf' | 'tim' | 'faelle';
 /** Alles, was man sofort anfangen kann, ohne es erst in der Stadt zu suchen: ein Tipp, und Flo steht davor. */
-export function Missionen({ liste, stand, laeuft, onListe, onKampf, onExtra }: { liste: Liste; stand: Stand; /** Name des laufenden Auftrags, der dabei abbricht. */ laeuft: string | null; onListe: (l: Liste) => void; onKampf: (id: string) => void; onExtra: (q: Extra) => void }) {
+export function Missionen({ liste, stand, laeuft, onListe, onKampf, onEinsatz, onExtra }: { liste: Liste; stand: Stand; /** Name des laufenden Auftrags, der dabei abbricht. */ laeuft: string | null; onListe: (l: Liste) => void; onKampf: (id: string) => void; onEinsatz: (q: Einsatz) => void; onExtra: (q: Extra) => void }) {
   const offenKampf = KAEMPFE.find((q) => !stand.kaempfe[q.id])?.id;
   const FALL_KOEPFE: Record<string, GegnerArt[]> = { 'f-kunstraub': ['gangster', 'glatze', 'hund'], 'f-juno': ['punk', 'autonom'], 'f-bolzplatz': ['glatze', 'chef'], 'f-dosen': ['punk', 'zoff'], 'f-psst': ['autonom', 'psst'] };
   const faelle = EXTRAS.filter((q) => q.art === 'fall');
   const offenFall = faelle.find((q) => !q.sterne(stand))?.id;
+  // Der nächste Einsatz steht erst da, wenn Tim zum ersten Mal gefunkt haben kann. Vorher wäre die Überraschung weg.
+  const da = EINSAETZE.filter((q, i) => stand.einsaetze.includes(q.id) || (stand.spielzeit >= ERSTER_FUNK && i === EINSAETZE.findIndex((w) => !stand.einsaetze.includes(w.id))));
+  const rest = EINSAETZE.length - da.length;
   return (
     <>
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-white/10 p-1" role="tablist">{([['kampf', 'Kampfmodus'], ['faelle', 'Fälle']] as const).map(([id, n]) => <button key={id} type="button" role="tab" aria-selected={liste === id} className="rounded-lg text-lg font-black" style={{ minHeight: 48, touchAction: 'manipulation', background: liste === id ? '#ffb648' : 'transparent', color: liste === id ? '#17232a' : '#fff' }} onClick={() => onListe(id)}>{n}</button>)}</div>
-      <p className="text-white/85">{liste === 'kampf' ? 'Such dir eine Bande aus. Flo steht sofort davor.' : 'Geschichten mit den Kommissaren, mit Spuren, Verfolgung und Raufereien. Ein Tipp, und es geht los.'}{laeuft && <> „{laeuft}“ bricht dabei ab.</>}</p>
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-white/10 p-1" role="tablist">{([['kampf', 'Kampf'], ['tim', 'Tims Funk'], ['faelle', 'Fälle']] as const).map(([id, n]) => <button key={id} type="button" role="tab" aria-selected={liste === id} className="rounded-lg text-base font-black min-[370px]:text-lg" style={{ minHeight: 48, touchAction: 'manipulation', background: liste === id ? '#ffb648' : 'transparent', color: liste === id ? '#17232a' : '#fff' }} onClick={() => onListe(id)}>{n}</button>)}</div>
+      <p className="text-white/85">{liste === 'kampf' ? 'Such dir eine Bande aus. Flo steht sofort davor.' : liste === 'tim' ? (da.length ? 'Tim sieht alles, von ganz oben im Langen Jakob. Hier geht es sofort hin.' : 'Tim sitzt mit dem Fernglas ganz oben im Langen Jakob. Sieh dich in der Stadt um: Sobald etwas passiert, meldet er sich in deinem Ohr.') : 'Geschichten mit den Kommissaren, mit Spuren, Verfolgung und Raufereien. Ein Tipp, und es geht los.'}{laeuft && <> „{laeuft}“ bricht dabei ab.</>}</p>
       {liste === 'kampf' ? <ul className="flex flex-col gap-2">{KAEMPFE.map((q) => <Eintrag key={q.id} name={q.name} text={q.endlos ? `${q.text}${stand.truppen ? ` · Rekord: ${stand.truppen} ${stand.truppen === 1 ? 'Truppe' : 'Truppen'}` : ''}` : q.text} stark={q.id === offenKampf} vorn={<Koepfe arten={q.endlos ? ['chef', 'zoff', 'psst'] : [...new Set(q.truppen.flat())].slice(0, 3)} />} rechts={q.endlos ? <span className="text-2xl font-black" aria-hidden="true">∞</span> : <Sterne n={stand.kaempfe[q.id] ?? 0} />} onClick={() => onKampf(q.id)} />)}</ul>
+        : liste === 'tim' ? <><ul className="flex flex-col gap-2">{da.map((q) => { const fertig = stand.einsaetze.includes(q.id); return <Eintrag key={q.id} name={q.name} text={fertig ? `Gerettet: ${q.gerettet}` : q.text} stark={!fertig} vorn={<Koepfe arten={q.koepfe} />} rechts={fertig ? <span className="shrink-0 text-sm font-bold text-[#8fe3a4]">✓</span> : undefined} onClick={() => onEinsatz(q)} />; })}</ul>{rest > 0 && <p className="rounded-xl bg-white/5 p-3 text-center font-semibold text-white/80">{da.length ? `Noch ${rest} ${rest === 1 ? 'Einsatz' : 'Einsätze'}. Tim meldet sich.` : `${rest} Einsätze warten`}</p>}</>
         : <>
           <ul className="flex flex-col gap-2">{faelle.map((q, i) => <Eintrag key={q.id} name={`${i + 1}. ${q.name}`} text={q.text} stark={q.id === offenFall} vorn={<Koepfe arten={FALL_KOEPFE[q.id] ?? []} />} rechts={q.sterne(stand) ? <span className="shrink-0 text-sm font-bold text-[#8fe3a4]">✓ gelöst</span> : undefined} onClick={() => onExtra(extra(q.id)!)} />)}</ul>
           <h3 className="mt-2 text-xl font-black">In den Häusern</h3>

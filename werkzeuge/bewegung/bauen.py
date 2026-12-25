@@ -113,13 +113,60 @@ def stueck(name, von, bis, bilder):
     print(f'{name:20s} {bis-von:.2f} s  Weg {weg:.2f} m  Hüfte {y[:,1].min():.2f} bis {y[:,1].max():.2f}  größter Wert {np.abs(y).max():.2f}')
     return y, bis - von, weg
 
+def strecken(x, ort, k):
+    """Drehvektoren ohne Sprung bei 180 Grad, Bild für Bild."""
+    for s in range(0, 27, 3):
+        for i in range(1, len(x)):
+            v = x[i, s:s + 3]; l = np.linalg.norm(v)
+            if l > 1e-6: x[i, s:s + 3] = min((v * (1 + 2 * np.pi * q / l) for q in (-1, 0, 1)), key=lambda q: np.linalg.norm(q - x[i - 1, s:s + 3]))
+    return x
+
+def hieb(name, von, spitze, bis, hand, bilder):
+    """Schlag, Tritt oder Wurf: Vorn ist, wohin Faust oder Fuß im Augenblick des Treffers zeigt. `trifft` ist dieser Augenblick, 0 bis 1."""
+    o, ort, dt = holen(name); a, b, s = int(von / dt), int(bis / dt) + 1, int(round(spitze / dt))
+    W, P, A, _ = cmu.welt(h5, name, xml); d = P[hand][s] - P['root'][s]
+    w = np.full(len(ort), np.arctan2(d[0], d[2])); o = {k: v[a:b] for k, v in geradeaus(o, ort, w).items()}
+    x = strecken(lokal(o), ort, 0); y0 = (ort[a:b] @ ry(-w[:1])[0].T); y0[:, [0, 2]] -= y0[s - a, [0, 2]]
+    y = abtasten(np.concatenate([y0, x], 1), 0, len(x) - 1.01, bilder - 1); t = (s - a) / (b - a - 1)
+    # Schritte im Raum macht das Spiel: Die Hüfte wandert nur noch wenig.
+    y[:, [0, 2]] = np.clip(y[:, [0, 2]] * 0.35, -0.12, 0.12)
+    print(f'{name:20s} {bis-von:.2f} s  trifft bei {t:.2f}  größter Wert {np.abs(y).max():.2f}')
+    return y, bis - von, 0.0, t
+
+def sturz(name, liegt, steht, bilder, kopf):
+    """Aufstehen, rückwärts gelesen: ein Sturz. Gleiche Bewegung je Bild, damit die Pausen verschwinden. Der Kopf liegt am Ende hinten (-1) oder vorn (1)."""
+    o, ort, dt = holen(name); a, b = int(liegt / dt), int(steht / dt)
+    W, P, A, _ = cmu.welt(h5, name, xml); d = (P['head'][a] - P['root'][a]) * kopf
+    w = np.full(len(ort), np.arctan2(d[0], d[2])); o = {k: v[a:b][::-1] for k, v in geradeaus(o, ort, w).items()}
+    x = strecken(lokal(o), ort, 0); y = np.concatenate([(ort[a:b][::-1] @ ry(-w[:1])[0].T), x], 1); y[:, [0, 2]] -= y[-1, [0, 2]]
+    y = glatt(y, 5); l = np.r_[0, np.cumsum(np.abs(np.diff(y, axis=0)).sum(1))]; l /= l[-1]
+    # Erst langsam, dann immer schneller, bis zum Aufprall.
+    soll = (np.arange(bilder) / (bilder - 1)) ** 1.45; i = np.interp(soll, l, np.arange(len(y)))
+    y = np.stack([np.interp(i, np.arange(len(y)), y[:, k]) for k in range(y.shape[1])], 1)
+    print(f'{name:20s} Sturz  Hüfte {y[0,1]:.2f} bis {y[-1,1]:.2f}  größter Wert {np.abs(y).max():.2f}')
+    return y, 1.0, 0.0
+
+def deckung(name, von, bis, bilder):
+    """Boxer auf der Stelle, Fäuste oben. Läuft um."""
+    o, ort, dt = holen(name); a, b = int(von / dt), int(bis / dt); f = o['brust'] @ np.array([0, 0, 1.0]); w = np.full(len(ort), np.arctan2(f[a:b, 0].mean(), f[a:b, 2].mean()))
+    x = np.concatenate([ort @ ry(-w[:1])[0].T, lokal(geradeaus(o, ort, w))], 1)[a:b]; x[:, [0, 2]] = 0; x = glatt(x, 3); best = None
+    for i in range(0, len(x) - 24):
+        for j in range(i + 24, len(x)):
+            n = np.abs(x[i] - x[j]).mean()
+            if best is None or n < best[0]: best = (n, i, j)
+    n, i, j = best; print(f'{name:20s} Deckung {(j-i)*dt:.2f} s ab {von+i*dt:.2f}  Naht {n:.3f}')
+    return schleife(abtasten(x, i, j, bilder)), (j - i) * dt, 0.0
+
 STUECKE = {
     'rolle': lambda: stueck('CMU_128_11', 0.24, 1.70, 40), 'sprung': lambda: stueck('CMU_127_25', 0.44, 1.05, 20), 'hoch': lambda: stueck('CMU_016_03', 1.32, 2.06, 20),
+    'linke': lambda: hieb('CMU_017_10', 13.20, 13.44, 13.68, 'lhand', 18), 'rechte': lambda: hieb('CMU_017_10', 13.56, 13.83, 14.07, 'rhand', 18), 'haken': lambda: hieb('CMU_017_10', 17.64, 17.98, 18.36, 'rhand', 22), 'tritt': lambda: hieb('CMU_086_01', 27.42, 27.84, 28.38, 'rfoot', 26),
+    'hiebA': lambda: hieb('CMU_017_10', 5.90, 6.54, 6.93, 'rhand', 30), 'hiebB': lambda: hieb('CMU_017_10', 17.40, 17.98, 18.45, 'rhand', 30), 'wurf': lambda: hieb('CMU_015_12', 26.70, 27.42, 27.90, 'rhand', 30),
+    'stuerztRueck': lambda: sturz('CMU_140_08', 0.9, 5.1, 34, -1), 'stuerztVor': lambda: sturz('CMU_139_16', 1.2, 3.75, 32, 1),
 }
 WAHL = {
     'geht': lambda: gang('Neutral_FW', 28), 'gehtFlott': lambda: gang('CMU_007_12', 28), 'gehtLocker': lambda: gang('CMU_008_09', 28), 'gehtWeit': lambda: gang('CMU_008_01', 28), 'gehtTaschen': lambda: gang('HandsInPockets_FW', 28), 'gehtHandy': lambda: gang('OnPhoneRight_FW', 28), 'gehtStolz': lambda: gang('Proud_FW', 28),
     'trabt': lambda: gang('CMU_108_04', 28), 'rennt': lambda: gang('CMU_016_46', 28), 'sprintet': lambda: gang('CMU_143_01', 28),
-    'steht': lambda: stand('Neutral_ID', 9, 8), 'stehtTaschen': lambda: stand('HandsInPockets_ID', 9, 6), 'stehtHandy': lambda: stand('OnPhoneRight_ID', 9, 6), 'stehtArme': lambda: stand('ArmsFolded_ID', 9, 6),
+    'steht': lambda: stand('Neutral_ID', 9, 8), 'stehtTaschen': lambda: stand('HandsInPockets_ID', 9, 6), 'stehtHandy': lambda: stand('OnPhoneRight_ID', 9, 6), 'stehtArme': lambda: stand('ArmsFolded_ID', 9, 6), 'deckung': lambda: deckung('CMU_017_10', 2.4, 5.0, 36),
 }
 zeilen = []; gesamt = 0
 for k, f in WAHL.items():
@@ -128,9 +175,9 @@ for k, f in WAHL.items():
     s = base64.b64encode(np.round(y * 10000).astype('<i2').tobytes()).decode(); gesamt += len(s)
     zeilen.append(f"  {k}: {{ bilder: {len(y)}, dauer: {dauer:.3f}, weg: {weg:.3f}, d: '{s}' }},")
 for k, f in STUECKE.items():
-    y, dauer, weg = f(); assert y.shape[1] == 34 and np.abs(y).max() < 6.5
+    y, dauer, weg, *trifft = f(); assert y.shape[1] == 34 and np.abs(y).max() < 6.5
     s = base64.b64encode(np.round(y * 5000).astype('<i2').tobytes()).decode(); gesamt += len(s)
-    zeilen.append(f"  {k}: {{ bilder: {len(y)}, dauer: {dauer:.3f}, weg: {weg:.3f}, einmal: true, d: '{s}' }},")
+    zeilen.append(f"  {k}: {{ bilder: {len(y)}, dauer: {dauer:.3f}, weg: {weg:.3f}, einmal: true, {f'trifft: {trifft[0]:.3f}, ' if trifft else ''}d: '{s}' }},")
 ziel = os.path.join(os.path.dirname(__file__), '../../src/leapcity/aufnahmen.ts')
 open(ziel, 'w').write("""/**
  * Bewegungen echter Menschen, auf unser Skelett umgerechnet. Erzeugt von `werkzeuge/bewegung/bauen.py`, nicht von Hand ändern.

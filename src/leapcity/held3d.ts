@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AUGE, FLO, GELENK as G, KNOCHEN, KURZHOSE, type Leib } from './anatomie';
 import type { Held } from './bewegung';
 import { auflegen, laeufer, springer } from './aufnahme';
+import { floDeckung, floSchlag, floTreffer } from './raufposen';
 import { figurLage } from './figurlage';
 import type { TrickArt } from './tricks';
 import { Form } from './form3d';
@@ -30,7 +31,7 @@ type Haltung = { rumpf: number; dreh: number; kopf: number; al: D3; ar: D3; bl: 
 const H = (o: Partial<Haltung>): Haltung => ({ rumpf: 0, dreh: 0, kopf: 0, al: [0, 0.14, -0.2], ar: [0, 0.14, -0.2], bl: [0, 0.05, 0.05], br: [0, 0.05, 0.05], tief: 0, kipp: 0, ...o });
 const FELDER = ['rumpf', 'dreh', 'kopf', 'tief', 'kipp'] as const;
 const GLIEDER = ['al', 'ar', 'bl', 'br'] as const;
-export type Zusatz = { traegt: boolean; aua: number; /** Tief eingeknickt nach einer harten Landung, 1 bis 0. */ hart?: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null; /** Auf dem Rad: wo Hände, Füße und Hüfte hingehören. */ sitz?: Radsitz | null; /** Offenes Lachen statt Lächeln: im Gespräch, beim Feiern, in der Umkleide. */ lacht?: boolean; /** Spricht gerade: Der Mund bewegt sich. */ redet?: boolean; /** Mitten in einer Rauferei: Rest des Schlags von 1 bis 0, der wievielte der Folge, und ob er etwas in der Hand hält. */ rauf?: { schlag: number; griff: number; ding: boolean } | null };
+export type Zusatz = { traegt: boolean; aua: number; /** Tief eingeknickt nach einer harten Landung, 1 bis 0. */ hart?: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null; /** Auf dem Rad: wo Hände, Füße und Hüfte hingehören. */ sitz?: Radsitz | null; /** Offenes Lachen statt Lächeln: im Gespräch, beim Feiern, in der Umkleide. */ lacht?: boolean; /** Spricht gerade: Der Mund bewegt sich. */ redet?: boolean; /** Mitten in einer Rauferei: der wievielte Schlag überhaupt, welcher der Folge, ob er etwas in der Hand hält, und von welcher Seite er zuletzt getroffen wurde. */ rauf?: { hiebe: number; griff: number; ding: boolean; seite?: number; /** Nur zum Prüfen: Sekunden seit dem Schlag. */ seit?: number } | null };
 const HAUTTON = '#e4b498';
 const HAAR = '#6d5340';
 /** Größe der Figur und des Kopfes gegenüber dem erwachsenen Grundmaß: Kinder haben verhältnismäßig große Köpfe. */
@@ -181,6 +182,8 @@ export function heldBauen(a: Outfit, u: Uni | null) {
   const gang = laeufer(); const flug = springer();
   /** Mal springt und rollt er über links, mal über rechts. */
   let andersherum = false; let warLuft = false; let warRolle = false; let luft = 0; let rollt = 0;
+  /** Raufen nach echten Boxern: der laufende Schlag, die geglättete Haltung und wie sehr sie gerade gilt. */
+  let [hiebNr, seitHieb, rauft] = [0, 9, 0]; let hieb: ReturnType<typeof floSchlag> = null; let raufhaltung: Float32Array | null = null;
   let echt = 0; let echtArme = 0; let tempo = 0;
   let phase = 0;
   /** Abstand der Figur vom gerechneten Punkt, geglättet: an der Rinne und auf steilen Dächern. */
@@ -295,7 +298,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
       blink.value = (uhr + Math.sin(uhr * 0.31) * 0.8) % 3.7 < 0.16 ? 1 : 0;
       miene(!!w.lacht, !!w.redet, dt, uhr);
       sohle.emissiveIntensity = 0.25 + Math.max(0, h.ladung) * 2.6;
-      if (w.aua > 0 || rot) { rot = w.aua > 0; for (const m2 of stoffe) m2.emissive.setRGB(w.aua * 0.4, w.aua * 0.05, 0); }
+      if (w.aua > 0 || rot) { rot = w.aua > 0; for (const m2 of stoffe) m2.emissive.setRGB(w.aua * 0.2, w.aua * 0.02, 0); }
       return;
     }
     // Vom Rad gestiegen: Hände und Füße stehen wieder gerade am Gelenk.
@@ -429,19 +432,16 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     }
     if (w.traegt && !['seil', 'stange', 'kante', 'wand', 'ueber'].includes(h.modus)) { ziel.al = [-1.05, 0.05, -1.25]; ziel.ar = [-1.05, 0.05, -1.25]; }
     if (w.rauf) {
-      const { schlag: n, griff, ding } = w.rauf;
-      if (n > 0) {
-        // Erst ausholen, dann durchziehen: Die Hälfte der Zeit gehört dem Treffer.
-        const q = Math.min(1, (1 - n) * 2.6);
-        schnell = 38;
-        if (griff === 3) ziel = H({ rumpf: -0.42, kopf: 0.1, dreh: 0.3, br: [-1.72, 0.25, 0.06], bl: [0.1, 0.06, 0.3], al: [0.5, 1, -0.5], ar: [0.4, 1, -0.6] });
-        else if (ding && griff !== 1) ziel = H({ rumpf: 0.1 + 0.3 * q, dreh: 0.75 - 1.5 * q, ar: [-2.5 + 1.5 * q, 0.35 - 0.3 * q, -0.9 + 0.75 * q], al: [0.35, 0.45, -1.2], bl: [-0.75, 0.1, 0.8], br: [0.4, 0.12, 0.25] });
-        else if (ding) ziel = H({ rumpf: 0.26, dreh: -0.7 + 1.5 * q, ar: [-1.45, -0.5 + 1.1 * q, -0.5 + 0.35 * q], al: [0.3, 0.5, -1.4], bl: [-0.6, 0.12, 0.7], br: [0.35, 0.12, 0.3] });
-        else if (griff === 0) ziel = H({ rumpf: 0.3, dreh: -0.75, ar: [-1.52, 0.02, -0.04], al: [0.3, 0.3, -1.8], bl: [-0.7, 0.08, 0.75], br: [0.42, 0.08, 0.2] });
-        else if (griff === 1) ziel = H({ rumpf: 0.3, dreh: 0.75, al: [-1.52, 0.02, -0.04], ar: [0.3, 0.3, -1.8], br: [-0.7, 0.08, 0.75], bl: [0.42, 0.08, 0.2] });
-        else ziel = H({ rumpf: -0.14, dreh: 0.45, bl: [0.08, 0.06, 0.28], br: [-1.5, 0.08, 0.1], al: [-0.6, 0.5, -1.4], ar: [0.45, 0.5, -1.0] });
-      } else if (h.modus === 'boden' && vh < 3) { schnell = 14; const p = Math.sin(uhr * 7) * 0.04; ziel = H({ rumpf: 0.14, dreh: 0.26, kopf: -0.05, tief: 0.05 + p * 0.5, al: [-1.0 + p, 0.14, -1.75], ar: ding ? [-0.6 + p, 0.25, -1.35] : [-0.75 + p, 0.18, -1.95], bl: [-0.42, 0.1, 0.62], br: [0.2, 0.12, 0.5] }); }
-    }
+      const { griff, ding } = w.rauf;
+      if (w.rauf.hiebe !== hiebNr) { if (w.rauf.hiebe > hiebNr) seitHieb = 0; hiebNr = w.rauf.hiebe; } else seitHieb += dt;
+      if (w.rauf.seit !== undefined) seitHieb = w.rauf.seit;
+      hieb = seitHieb < 1.2 ? floSchlag(griff, seitHieb) : null;
+      // Mit Pfanne, Degen oder Stab macht der Körper den Schlag des Boxers, der Arm führt das Ding: erst ausholen, dann durchziehen.
+      if (ding && hieb && griff !== 3) {
+        const q = Math.min(1, seitHieb / 0.13); schnell = 38;
+        ziel = H(griff !== 1 ? { rumpf: 0.1 + 0.3 * q, dreh: 0.75 - 1.5 * q, ar: [-2.5 + 1.5 * q, 0.35 - 0.3 * q, -0.9 + 0.75 * q], al: [0.35, 0.45, -1.2], bl: [-0.75, 0.1, 0.8], br: [0.4, 0.12, 0.25] } : { rumpf: 0.26, dreh: -0.7 + 1.5 * q, ar: [-1.45, -0.5 + 1.1 * q, -0.5 + 0.35 * q], al: [0.3, 0.5, -1.4], bl: [-0.6, 0.12, 0.7], br: [0.35, 0.12, 0.3] });
+      }
+    } else { hieb = null; hiebNr = 0; seitHieb = 9; }
     // Auf der steilen Mansarde klettert er bäuchlings, Hand über Hand.
     if (steil && h.modus === 'boden') {
       const v = Math.hypot(vh, h.vy); phase += dt * ((v < 0.5 || h.rutscht ? 0 : 1.2 + v * 0.35) - (vh < 0.6 ? 0 : 5 + vh * 0.82)); const s = Math.sin(phase);
@@ -479,7 +479,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     q0.setFromRotationMatrix(m);
     wurzel.quaternion.slerp(q0, erst ? 1 : 1 - Math.exp(-(h.modus === 'stange' ? 40 : 14) * dt));
     const um = w.salto > 0 ? w.salto : 0;
-    huefte.rotation.set(um > 0 ? (1 - um) * Math.PI * 2 : 0, w.rauf && w.rauf.griff === 3 && w.rauf.schlag > 0 ? (1 - w.rauf.schlag) * Math.PI * 2 : 0, z.kipp + rolle);
+    huefte.rotation.set(um > 0 ? (1 - um) * Math.PI * 2 : 0, 0, z.kipp + rolle);
     if (w.trick) {
       const { art, t, seite } = w.trick;
       const e = Math.min(1, 0.3 * t + 0.7 * t * t * (3 - 2 * t)) * Math.PI * 2;
@@ -507,13 +507,21 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     br.o.rotation.set(z.br[0], 0, -z.br[1], 'ZXY'); br.u.rotation.x = z.br[2];
     for (const [q, b, i] of [[bl, z.bl, 1], [br, z.br, -1]] as const) q.f.rotation.set(h.modus === 'boden' || h.modus === 'wand' ? fussWinkel(b, vh, i) : 0.42, 0, 0);
     {
-      const frei = h.modus === 'boden' && um === 0 && w.rolle <= 0 && !w.trick && !w.rauf && !steil && !h.rutscht && !(h.schmal && vh < 7) && h.satz <= 0.1;
+      const frei = h.modus === 'boden' && um === 0 && w.rolle <= 0 && !w.trick && !(w.rauf && (hieb || vh < 3)) && !steil && !h.rutscht && !(h.schmal && vh < 7) && h.satz <= 0.1;
       const feder = Math.max(1 - h.dauer / 0.24, Math.min(1, (w.hart ?? 0) * 2.2), Math.min(1, lad * 6));
       const soll = frei ? 1 - Math.max(0, Math.min(1, feder)) : 0;
       const g3 = erst ? 1 : 1 - Math.exp(-(soll > echt ? 14 : 26) * dt);
       echt += (soll - echt) * g3; echtArme += ((w.traegt ? 0 : soll) - echtArme) * g3; tempo += (vh - tempo) * (erst ? 1 : 1 - Math.exp(-12 * dt));
       const koerper = { huefte, brust, kopf, al, ar, bl, br };
       if (echt > 0.004) auflegen(koerper, gang.bild(tempo, dt, uhr), echt, echtArme);
+      const wacht = !!w.rauf && (h.modus === 'boden' || !!hieb) && um === 0 && w.rolle <= 0 && (!!hieb || vh < 3 || w.aua > 0.2);
+      rauft += ((wacht ? 1 : 0) - rauft) * (erst ? 1 : 1 - Math.exp(-(wacht ? 26 : 12) * dt));
+      if (w.rauf && rauft > 0.004) {
+        let soll2 = floDeckung(uhr); if (hieb) soll2 = soll2.map((x, i) => x + (hieb!.d[i]! - x) * hieb!.g); if (w.aua > 0.05 && !hieb) soll2 = floTreffer(soll2, w.aua, w.rauf.seite ?? 1);
+        // Von Schlag zu Schlag wird überblendet, so schnell, dass der Treffer hart bleibt.
+        if (!raufhaltung) raufhaltung = soll2.slice(); else { const g4 = 1 - Math.exp(-(hieb ? 60 : 22) * dt); for (let i = 0; i < soll2.length; i++) raufhaltung[i]! += (soll2[i]! - raufhaltung[i]!) * g4; }
+        auflegen(koerper, raufhaltung, rauft, w.rauf.ding && w.rauf.griff !== 3 && hieb ? rauft * 0.15 : rauft);
+      } else raufhaltung = null;
       // Im Sprung und beim Abrollen: Aufnahmen, die nicht umlaufen. Tricks, Saltos und tiefe Stürze bleiben gerechnet.
       const inLuft = h.modus === 'luft' && um === 0 && !w.trick; const inRolle = w.rolle > 0 && h.modus === 'boden';
       if ((inLuft && !warLuft) || (inRolle && !warRolle)) andersherum = !andersherum;
@@ -542,7 +550,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     nahe.grip.visible = h.modus === 'seil';
     if (h.modus === 'seil') { wurzel.updateMatrixWorld(true); inv.copy(wurzel.matrixWorld).invert(); v0.setFromMatrixPosition(al.h.matrixWorld).add(v2.setFromMatrixPosition(ar.h.matrixWorld)).multiplyScalar(0.5).applyMatrix4(inv); nahe.grip.position.copy(v0); nahe.grip.position.y -= 0.02; }
     sohle.emissiveIntensity = 0.25 + lad * 2.6;
-    if (w.aua > 0 || rot) { rot = w.aua > 0; for (const m2 of stoffe) m2.emissive.setRGB(w.aua * 0.4, w.aua * 0.05, 0); }
+    if (w.aua > 0 || rot) { rot = w.aua > 0; for (const m2 of stoffe) m2.emissive.setRGB(w.aua * 0.2, w.aua * 0.02, 0); }
   }
   /** Fußspitzen in der Welt, für die Lichtspur. */
   const fuesse = (l: THREE.Vector3, r: THREE.Vector3) => [bl.f.localToWorld(l.set(0, -0.08, -0.05)), br.f.localToWorld(r.set(0, -0.08, -0.05))] as const;

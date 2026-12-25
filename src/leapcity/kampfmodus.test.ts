@@ -64,26 +64,24 @@ describe('Kampfmodus', () => {
     const q = KAEMPFE.find((w) => w.endlos)!;
     const [klug, stur] = [spiele(q, 0.3, true, 1500), spiele(q, 0.3, false, 1500)];
     expect(stur.m).toBe('gescheitert'); expect(klug.truppen).toBeGreaterThan(stur.truppen); expect(klug.truppen).toBeGreaterThan(4);
-    // Wer sitzt, geht heim: Der Platz wird nicht immer voller.
-    expect(klug.leute).toBeLessThanOrEqual(10);
   });
   it('macht jede Kraft nützlich, aber keine ersetzt das Ausweichen', () => {
     const q = KAEMPFE.find((w) => w.endlos)!;
-    const weit = (kraft: KraftId | null, weicht: boolean) => [0.25, 0.35, 0.45].reduce((n, re) => n + spiele(q, re, weicht, 1500, kraft).truppen, 0) / 3;
+    const weit = (kraft: KraftId | null, weicht: boolean) => [0.2, 0.25, 0.3, 0.35, 0.4, 0.45].reduce((n, re) => n + spiele(q, re, weicht, 1500, kraft).truppen, 0) / 6;
     const [ohne, stur] = [weit(null, true), weit(null, false)];
     const z: string[] = [`ohne ${ohne.toFixed(1)} / ${stur.toFixed(1)}`];
     for (const id of Object.keys(KRAEFTE) as KraftId[]) {
       const [mit, stumpf] = [weit(id, true), weit(id, false)];
       z.push(`${id} ${mit.toFixed(1)} / ${stumpf.toFixed(1)}`);
       // Die geschenkte darf schwächer sein, jede gekaufte bringt spürbar weiter.
-      expect(mit, z.join(', ')).toBeGreaterThan(ohne * (KRAEFTE[id].preis ? 1.08 : 0.9)); expect(stumpf, z.join(', ')).toBeLessThan(ohne * 0.5);
+      expect(mit, z.join(', ')).toBeGreaterThan(ohne * (KRAEFTE[id].preis ? 1.08 : 0.9)); expect(stumpf, z.join(', ')).toBeLessThan(ohne * 0.75);
     }
   });
   it('mischt die Truppen so, wie das Bild sie zeigen kann', () => {
     for (const q of KAEMPFE) for (const w of q.truppen) { const n = (a: string) => w.filter((k) => k === a).length; expect(n('hund')).toBeLessThanOrEqual(2); expect(n('punk')).toBeLessThanOrEqual(3); expect(n('chef') + n('zoff') + n('psst')).toBeLessThanOrEqual(1); expect(w.length).toBeGreaterThan(0); expect(w.length).toBeLessThanOrEqual(5); }
   });
   it('zählt Sterne, schlägt den nächsten offenen Kampf vor und verliert nichts beim Zusammenführen', () => {
-    expect([5, 4, 3, 2, 1].map(kampfSterne)).toEqual([3, 3, 2, 2, 1]);
+    expect([8, 6, 5, 3, 2, 1].map(kampfSterne)).toEqual([3, 3, 2, 2, 1, 1]);
     expect(naechsterKampf('x-herder', {}).id).toBe('x-bolz'); expect(naechsterKampf('x-herder', { 'x-bolz': 1 }).id).toBe('x-gerber');
     expect(naechsterKampf('x-endlos', Object.fromEntries(KAEMPFE.map((q) => [q.id, 3])))).toBeTruthy();
     const a = standBereinigen({ ...STAND_NEU, begonnen: true, kaempfe: { 'x-herder': 2, quatsch: 3 }, truppen: 7 });

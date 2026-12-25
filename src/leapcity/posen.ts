@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GELENK as G, KNOCHEN } from './anatomie';
 import { aufnahme, auflegen, SPALTEN, type AufnahmeName } from './aufnahme';
+import { RAUFFOLGEN, type Folge } from './raufposen';
 
 /** Skelett und Bewegungen der Leute. Jeder Ablauf wird einmal durchgerechnet und als Bild gespeichert; den Rest macht die Grafikkarte. */
 type D3 = [number, number, number];
@@ -15,8 +16,9 @@ const hueft = lauf([[0, 28], [0.1, 24], [0.3, 3], [0.5, -11], [0.62, -3], [0.75,
 const knie = lauf([[0, 4], [0.14, 16], [0.38, 5], [0.5, 11], [0.62, 37], [0.73, 58], [0.87, 28], [0.96, 5], [1, 4]]);
 const fuss = lauf([[0, -18], [0.08, 0], [0.38, 0], [0.5, 20], [0.62, 52], [0.75, 36], [0.87, 0], [1, -18]]);
 
-export type Ablauf = { bilder: number; /** Bilder je Sekunde; beim Gehen je Meter Weg. */ takt: number; pose: (t: number) => Pose; /** Statt der gerechneten Haltung eine echte Aufnahme, Bild für Bild. */ echt?: AufnahmeName };
+export type Ablauf = { bilder: number; /** Bilder je Sekunde; beim Gehen je Meter Weg. */ takt: number; pose: (t: number) => Pose; /** Statt der gerechneten Haltung eine echte Aufnahme, Bild für Bild. */ echt?: AufnahmeName; /** Fertig gerechnete Bilder aus mehreren Aufnahmen. */ folge?: Folge };
 const echt = (n: AufnahmeName): Ablauf => { const a = aufnahme(n); return { bilder: a.bilder, takt: a.weg ? a.bilder / a.weg : a.bilder / a.dauer, pose: () => P({}), echt: n }; };
+const rauf = (n: keyof typeof RAUFFOLGEN): Ablauf => { const f = RAUFFOLGEN[n](); return { bilder: f.bilder, takt: f.takt, pose: () => P({}), folge: f }; };
 const s = (t: number, k = 1, ph = 0) => Math.sin(t * TAU * k + ph);
 export const ABLAEUFE = {
   geht: { bilder: 32, takt: 23, pose: (t) => { const c = Math.cos(t * TAU); return P({ rumpf: 0.045 + 0.012 * s(t, 2), dreh: -0.075 * c, neig: 0.025 * s(t, 1, 0.5), nick: -0.03, kopfdreh: 0.05 * c, al: [0.36 * c, 0.1, -0.24 - 0.14 * (1 - c)], ar: [-0.36 * c, 0.1, -0.24 - 0.14 * (1 + c)], bl: [-hueft(t), 0.0, knie(t)], br: [-hueft(t + 0.5), 0.0, knie(t + 0.5)], fl: fuss(t), fr: fuss(t + 0.5), seit: 0.018 * s(t, 1, 0.6) }); } },
@@ -38,12 +40,11 @@ export const ABLAEUFE = {
   hocke: { bilder: 2, takt: 1, pose: () => P({ sitz: G.huefte, rumpf: 0.85, nick: 0.35, al: [-1.0, 0.14, -0.7], ar: [-1.0, 0.14, -0.7], bl: [-2.0, 0.12, 2.1], br: [-1.9, 0.12, 2.05], fl: 0.4, fr: 0.4 }) },
   fliegt: { bilder: 2, takt: 1, pose: () => P({ sitz: G.huefte, rumpf: -0.15, nick: -0.5, al: [-0.1, 1.6, -0.08], ar: [-0.1, 1.6, -0.08], bl: [-0.4, 0.2, 1.0], br: [0.45, 0.16, 0.25], fl: 0.6, fr: 0.6 }) },
   rennt: { ...echt('rennt'), takt: 42 },
-  // Raufen: Fäuste oben und auf den Fußballen; ausholen; zuschlagen; wanken; und am Ende auf dem Hosenboden sitzen, die Hände oben.
-  rauft: { bilder: 32, takt: 26, pose: (t) => P({ rumpf: 0.16 + 0.03 * s(t, 2), dreh: 0.28, nick: 0.02, kopfdreh: -0.24, al: [-1.0 + 0.06 * s(t, 2), 0.16, -1.75], ar: [-0.75 + 0.06 * s(t, 2, 1), 0.2, -1.95], bl: [-0.34 - 0.05 * s(t, 2), 0.12, 0.5 + 0.1 * s(t, 2)], br: [0.16 - 0.05 * s(t, 2), 0.12, 0.44 + 0.1 * s(t, 2)], fr: 0.25 }) },
+  // Raufen nach echten Boxern (`raufposen.ts`). Nur Zoff braucht seine Hände für die Gitarre und holt gerechnet aus.
+  rauft: rauf('rauft'),
   holtaus: { bilder: 16, takt: 16, pose: (t) => { const q = Math.min(1, t * 1.6); return P({ rumpf: 0.02 - 0.14 * q, dreh: 0.28 + 0.6 * q, kopfdreh: -0.24 - 0.45 * q, al: [-1.1, 0.25, -1.3], ar: [0.75 * q - 0.2, 0.45 + 0.4 * q, -1.7], bl: [-0.42, 0.14, 0.5], br: [0.22, 0.16, 0.5], fr: 0.2 }); } },
-  haut: { bilder: 8, takt: 16, pose: (t) => { const q = Math.min(1, 0.4 + t * 2.5); return P({ rumpf: 0.36 * q, dreh: 0.8 - 1.5 * q, kopfdreh: 0.35 * q, nick: -0.2 * q, al: [0.3, 0.4, -1.6], ar: [-1.5 * q, 0.05, -1.5 + 1.42 * q], bl: [-0.7, 0.1, 0.75], br: [0.42, 0.1, 0.2], fr: 0.5 }); } },
-  wankt: { bilder: 16, takt: 24, pose: (t) => P({ rumpf: -0.34 + 0.2 * t, dreh: 0.3 * s(t, 1), neig: 0.14 * s(t, 1), nick: -0.36 + 0.3 * t, al: [-0.5, 1.0 - 0.4 * t, -0.8], ar: [-0.3, 1.15 - 0.5 * t, -0.7], bl: [-0.5 + 0.3 * t, 0.12, 0.7], br: [0.25, 0.14, 0.35] }) },
-  hockt: { bilder: 48, takt: 9, pose: (t) => P({ sitz: 0.13, rumpf: 0.2 + 0.02 * s(t, 2), nick: 0.28 + 0.06 * s(t), kopfdreh: 0.2 * s(t, 1, 1), al: [-2.2 + 0.05 * s(t, 2), 0.35, -1.9], ar: [-2.2 + 0.05 * s(t, 2, 1), 0.35, -1.9], bl: [-1.45, 0.2, 0.35], br: [-1.62, 0.26, 0.9], fl: -1.1, fr: -0.6 }) },
+  hiebA: rauf('hiebA'), hiebB: rauf('hiebB'), wurf: rauf('wurf'), getroffenL: rauf('getroffenL'), getroffenR: rauf('getroffenR'), benommen: rauf('benommen'),
+  stuerztRueck: rauf('stuerztRueck'), stuerztVor: rauf('stuerztVor'), liegtRueck: rauf('liegtRueck'), liegtVor: rauf('liegtVor'),
   // Echte Menschen: jeder geht und steht anders.
   gehtEcht: echt('geht'), gehtFlott: echt('gehtFlott'), gehtLocker: echt('gehtLocker'), gehtWeit: echt('gehtWeit'), gehtTaschen: echt('gehtTaschen'), gehtHandy: echt('gehtHandy'), gehtStolz: echt('gehtStolz'),
   stehtEcht: echt('steht'), stehtTaschen: echt('stehtTaschen'), stehtHandy: echt('stehtHandy'), stehtArme: echt('stehtArme'),
@@ -111,7 +112,7 @@ export function ablaeufeBacken(): { bild: THREE.DataTexture; ab: Record<AblaufNa
   for (const k of namen) {
     const a: Ablauf = ABLAEUFE[k];
     ab[k] = { ab: y, bilder: a.bilder, takt: a.takt };
-    for (let i = 0; i < a.bilder; i++, y++) (a.echt ? s0.stellenEcht(aufnahme(a.echt).d.subarray(i * SPALTEN, (i + 1) * SPALTEN)) : s0.stellen(a.pose(i / a.bilder))).forEach((m, b) => { const e = m.elements; for (let r = 0; r < 3; r++) d.set([e[r]!, e[4 + r]!, e[8 + r]!, e[12 + r]!], (y * breit + b * 3 + r) * 4); });
+    for (let i = 0; i < a.bilder; i++, y++) (a.folge ? s0.stellenEcht(a.folge.d.subarray(i * SPALTEN, (i + 1) * SPALTEN)) : a.echt ? s0.stellenEcht(aufnahme(a.echt).d.subarray(i * SPALTEN, (i + 1) * SPALTEN)) : s0.stellen(a.pose(i / a.bilder))).forEach((m, b) => { const e = m.elements; for (let r = 0; r < 3; r++) d.set([e[r]!, e[4 + r]!, e[8 + r]!, e[12 + r]!], (y * breit + b * 3 + r) * 4); });
   }
   const bild = new THREE.DataTexture(d, breit, hoch, THREE.RGBAFormat, THREE.FloatType);
   bild.needsUpdate = true;
