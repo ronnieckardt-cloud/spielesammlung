@@ -53,9 +53,9 @@ describe('Tim am Funk', () => {
     // Zu Fuß schafft Flo gut elf Meter in der Sekunde, mit Umwegen rund acht.
     for (const q of EINSAETZE) for (const von of [{ x: 0, z: 0 }, { x: -268, z: 0 }, { x: 90, z: -80 }]) { const d = Math.hypot(q.ort.x - von.x, q.ort.z - von.z); const e = eileFuer(von, q.ort); expect(e, q.id).toBeGreaterThan((d - 22) / 8.5); expect(e, q.id).toBeLessThan(Math.max(31, 25 + d / 5)); }
   });
-  it('meldet sich der Reihe nach, und den großen Coup gibt es nur einmal', () => {
-    expect(naechsterEinsatz([], 0).id).toBe('n-plan'); expect(naechsterEinsatz(['n-plan', 'n-ringe'], 5000).id).toBe('n-geige');
-    const alle = EINSAETZE.map((q) => q.id); for (let t = 0; t < 9000; t += 47) expect(naechsterEinsatz(alle, t).id).not.toBe('n-coup');
+  it('meldet sich der Reihe nach, und wenn alles geschafft ist, von selbst gar nicht mehr', () => {
+    expect(naechsterEinsatz([])?.id).toBe('n-plan'); expect(naechsterEinsatz(['n-plan', 'n-ringe'])?.id).toBe('n-geige');
+    expect(naechsterEinsatz(EINSAETZE.map((q) => q.id))).toBeNull();
   });
   it('stört ein Kapitel nur, wenn dort gerade nichts läuft', () => {
     expect(stoertNicht(null)).toBe(true);

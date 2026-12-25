@@ -9,6 +9,7 @@ import { rng } from '../core/rng';
 import type { GanoveId } from './typen';
 import type { Held } from './bewegung';
 import { DAECHER, first } from './dinge';
+import { reihum } from './ruhe';
 import { AUSSICHTEN, BUDEN, KUER_LANG, RENNEN, SEITEN, SPRUENGE, SZENEN, amBoden, aufDach, dachNahe, freiesDach, sprungSterne, strecke, type Kuerplatz, type Ort, type Sprung } from './orte';
 import { ABBRUCH, kampfAnfang, offen, steht, truppe, type GegnerArt, type Kampf } from './gauner';
 import { DUELL_NEU, duellTakt, rivaleBild, type Duell, type DuellEreignis, type Rivale } from './duell';
@@ -180,8 +181,33 @@ export const GESCHICHTE: readonly Auftrag[] = [
 ];
 
 // --- Zufälliges in der Stadt ---
-export type EreignisArt = 'schalter' | 'katze' | 'drohne' | 'eilpaket' | 'verflogen' | 'wurst' | 'rollen';
-const FOLGE: readonly EreignisArt[] = ['schalter', 'katze', 'wurst', 'drohne', 'eilpaket', 'rollen', 'verflogen'];
+type Art = 'schalter' | 'retten' | 'drohne' | 'eilpaket' | 'bude' | 'verflogen' | 'rollen';
+/** Zweiundzwanzig kleine Geschichten. `ziel` und `dann` sind die Schritte. „Katze“ am Anfang heißt: Dort sitzt wirklich eine Katze. */
+const EREIGNISSE: readonly { art: Art; titel: string; ziel: string; dann?: string; ware?: 'eis' | 'wurst' }[] = [
+  { art: 'schalter', titel: 'Licht aus!', ziel: 'Schalte die Zeitschalter auf den Dächern ab' },
+  { art: 'schalter', titel: 'Wäsche im Wind', ziel: 'Sammle die Wäsche ein, die auf die Dächer geweht ist' },
+  { art: 'schalter', titel: 'Drei Bälle, drei Dächer', ziel: 'Hol die Bälle der 4b von den Dächern' },
+  { art: 'schalter', titel: 'Verstopfte Rinnen', ziel: 'Zieh das Laub aus den Regenrinnen, bevor es regnet' },
+  { art: 'retten', titel: 'Katze auf dem Dach', ziel: 'Bring die Katze zu ihrem Menschen' },
+  { art: 'retten', titel: 'Katze am Schornstein', ziel: 'Die Katze wollte sich nur wärmen. Trag sie hinunter' },
+  { art: 'retten', titel: 'Ausgesperrt', ziel: 'Hilf dem Hausmeister vom Dach' },
+  { art: 'retten', titel: 'Die Leiter ist weg', ziel: 'Hol den Dachdecker herunter, er hat gleich Feierabend' },
+  { art: 'drohne', titel: 'Diebische Drohne', ziel: 'Hol das gestohlene Paket zurück' },
+  { art: 'drohne', titel: 'Die Brille fliegt', ziel: 'Eine Drohne hat Opas Brille. Hinterher!' },
+  { art: 'drohne', titel: 'Drohne außer Rand und Band', ziel: 'Fang die Drohne ein, bevor sie in die Ilm fällt' },
+  { art: 'eilpaket', titel: 'Eilpaket', ziel: 'Nimm das Paket mit', dann: 'Bring es aufs Dach, bevor die Post zumacht' },
+  { art: 'eilpaket', titel: 'Geburtstag auf der Dachterrasse', ziel: 'Hol die Torte ab', dann: 'Bring sie aufs Dach, bevor alle singen' },
+  { art: 'eilpaket', titel: 'Noten vergessen', ziel: 'Nimm die Noten der Trompeterin mit', dann: 'Sie spielt gleich oben auf dem Dach. Beeil dich' },
+  { art: 'eilpaket', titel: 'Der Schornsteinfeger friert', ziel: 'Hol die Thermoskanne ab', dann: 'Bring ihm den Tee, solange er heiß ist' },
+  { art: 'bude', titel: 'Heiße Ware', ware: 'wurst', ziel: 'Hol die Bratwürste am Grill ab', dann: 'Liefere sie, solange sie heiß sind' },
+  { art: 'bude', titel: 'Hunger auf der Baustelle', ware: 'wurst', ziel: 'Hol sechs Bratwürste für die Bauleute', dann: 'Bring sie hin, bevor die Pause um ist' },
+  { art: 'bude', titel: 'Hitzefrei', ware: 'eis', ziel: 'Hol das Eis für die 4b ab', dann: 'Bring es hin, bevor alles tropft' },
+  { art: 'verflogen', titel: 'Verflogen', ziel: 'Eine Drohne hat ein Päckchen auf dem falschen Dach abgelegt. Hol es', dann: 'Bring es hinunter auf die Straße' },
+  { art: 'verflogen', titel: 'Der fliegende Hut', ziel: 'Der Wind hat einen Hut aufs Dach geweht. Hol die Schachtel', dann: 'Bring ihn hinunter, bevor es zieht' },
+  { art: 'verflogen', titel: 'Hausaufgaben auf dem Dach', ziel: 'Kein Hund, wirklich der Wind! Hol den Ranzen vom Dach', dann: 'Bring ihn hinunter, gleich klingelt es' },
+  { art: 'rollen', titel: 'Zwiebelsalat', ziel: 'Schieb drei Zwiebeln oder Fässer in den Kreis. Lauf einfach dagegen' },
+];
+export const EREIGNIS_ZAHL = EREIGNISSE.length;
 export function ereignis(nr: number, h: { x: number; z: number }): Auftrag {
   const w = rng(`ereignis-${nr}`);
   const weitweg = (o: Ort) => Math.hypot(o.x - h.x, o.z - h.z);
@@ -190,17 +216,17 @@ export function ereignis(nr: number, h: { x: number; z: number }): Auftrag {
   const ort = moeglich.length ? w.waehlen(moeglich) : SZENEN.reduce((a, b) => (Math.abs(weitweg(b) - 120) < Math.abs(weitweg(a) - 120) ? b : a));
   const oben = dach(ort.x, ort.z);
   const fern = SZENEN.reduce((a, b) => { const q = (o: Ort) => Math.abs(Math.hypot(o.x - ort.x, o.z - ort.z) - 190); return q(b) < q(a) ? b : a; });
-  const art = FOLGE[nr % FOLGE.length]!;
+  const { art, titel, ziel, dann = '', ware } = EREIGNISSE[reihum('ereignisse', EREIGNISSE.length, nr)]!;
   const id = `e-${nr}`;
   const eilig = (o: Ort, q = 7.5) => Math.round(14 + Math.hypot(o.x - ort.x, o.z - ort.z) / q);
   switch (art) {
-    case 'katze': { const kat = w.zahl() < 0.5; return { id, titel: kat ? 'Katze auf dem Dach' : 'Ausgesperrt', start: oben, xp: 60, stufen: [{ art: 'retten', ziel: kat ? 'Bring die Katze zu ihrem Menschen' : 'Hilf dem Hausmeister vom Dach', von: [oben], nach: ort, frist: 90 }] }; }
-    case 'drohne': return { id, titel: 'Diebische Drohne', start: ort, xp: 80, stufen: [{ art: 'jagd', ziel: 'Hol das gestohlene Paket zurück', weg: strecke([[ort.x, ort.z], [fern.x, fern.z], [(ort.x + fern.x) / 2 + 40, (ort.z + fern.z) / 2 - 40]]), tempo: 8.8 }] };
-    case 'eilpaket': { const o = dach(fern.x, fern.z); return { id, titel: 'Eilpaket', start: ort, xp: 70, stufen: [{ art: 'hin', ziel: 'Nimm das Paket mit', ort, nah: 5 }, { art: 'hin', ziel: 'Bring es aufs Dach, bevor die Post zumacht', ort: o, nah: 8, frist: eilig(o), traegt: 'paket' }] }; }
-    case 'wurst': { const b = w.waehlen(BUDEN.filter((q) => q.art === 'wurst')); const o = SZENEN.reduce((a, c) => { const q = (p: Ort) => Math.abs(Math.hypot(p.x - b.x, p.z - b.z) - 150); return q(c) < q(a) ? c : a; }); return { id, titel: 'Heiße Ware', start: { x: b.x, y: b.y, z: b.z }, xp: 75, stufen: [{ art: 'hin', ziel: 'Hol die Bratwürste am Grill ab', ort: { x: b.x, y: b.y, z: b.z }, nah: 5 }, { art: 'hin', ziel: 'Liefere sie, solange sie heiß sind', ort: o, nah: 6, frist: Math.round(14 + Math.hypot(o.x - b.x, o.z - b.z) / 8), traegt: 'wurst' }] }; }
-    case 'rollen': return { id, titel: 'Zwiebelsalat', start: amBoden(6, 9), xp: 90, stufen: [{ art: 'rollen', ziel: 'Schieb drei Zwiebeln oder Fässer in den Kreis. Lauf einfach dagegen', nach: amBoden(-6, -8), r: 5.5, anzahl: 3 }] };
-    case 'verflogen': return { id, titel: 'Verflogen', start: ort, xp: 65, stufen: [{ art: 'hin', ziel: 'Eine Drohne hat ein Päckchen auf dem falschen Dach abgelegt. Hol es', ort: oben, nah: 5 }, { art: 'hin', ziel: 'Bring es hinunter auf die Straße', ort, nah: 5, frist: 45, traegt: 'paket' }] };
-    default: { const rund = DAECHER.filter((q) => q.b * q.t >= 80 && q.dach !== 'spitz' && freiesDach(q) && Math.hypot(q.x - ort.x, q.z - ort.z) < 75).sort((a, b) => Math.hypot(a.x - ort.x, a.z - ort.z) - Math.hypot(b.x - ort.x, b.z - ort.z)); const drei = [rund[0], rund[Math.floor(rund.length / 2)], rund[rund.length - 1]].filter((q, i, l) => q && l.indexOf(q) === i).map((q) => aufDach(q!)); return { id, titel: 'Licht aus!', start: ort, xp: 70, stufen: [{ art: 'suchen', ziel: 'Schalte die Zeitschalter auf den Dächern ab', orte: drei.length ? drei : [oben], frist: 80 }] }; }
+    case 'retten': return { id, titel, start: oben, xp: 60, stufen: [{ art: 'retten', ziel, von: [oben], nach: ort, frist: 90 }] };
+    case 'drohne': return { id, titel, start: ort, xp: 80, stufen: [{ art: 'jagd', ziel, weg: strecke([[ort.x, ort.z], [fern.x, fern.z], [(ort.x + fern.x) / 2 + 40, (ort.z + fern.z) / 2 - 40]]), tempo: 8.8 }] };
+    case 'eilpaket': { const o = dach(fern.x, fern.z); return { id, titel, start: ort, xp: 70, stufen: [{ art: 'hin', ziel, ort, nah: 5 }, { art: 'hin', ziel: dann, ort: o, nah: 8, frist: eilig(o), traegt: 'paket' }] }; }
+    case 'bude': { const b = w.waehlen(BUDEN.filter((q) => q.art === ware)); const o = SZENEN.reduce((a, c) => { const q = (p: Ort) => Math.abs(Math.hypot(p.x - b.x, p.z - b.z) - 150); return q(c) < q(a) ? c : a; }); return { id, titel, start: { x: b.x, y: b.y, z: b.z }, xp: 75, stufen: [{ art: 'hin', ziel, ort: { x: b.x, y: b.y, z: b.z }, nah: 5 }, { art: 'hin', ziel: dann, ort: o, nah: 6, frist: Math.round(14 + Math.hypot(o.x - b.x, o.z - b.z) / 8), traegt: ware! }] }; }
+    case 'rollen': return { id, titel, start: amBoden(6, 9), xp: 90, stufen: [{ art: 'rollen', ziel, nach: amBoden(-6, -8), r: 5.5, anzahl: 3 }] };
+    case 'verflogen': return { id, titel, start: ort, xp: 65, stufen: [{ art: 'hin', ziel, ort: oben, nah: 5 }, { art: 'hin', ziel: dann, ort, nah: 5, frist: 45, traegt: 'paket' }] };
+    default: { const rund = DAECHER.filter((q) => q.b * q.t >= 80 && q.dach !== 'spitz' && freiesDach(q) && Math.hypot(q.x - ort.x, q.z - ort.z) < 75).sort((a, b) => Math.hypot(a.x - ort.x, a.z - ort.z) - Math.hypot(b.x - ort.x, b.z - ort.z)); const drei = [rund[0], rund[Math.floor(rund.length / 2)], rund[rund.length - 1]].filter((q, i, l) => q && l.indexOf(q) === i).map((q) => aufDach(q!)); return { id, titel, start: ort, xp: 70, stufen: [{ art: 'suchen', ziel, orte: drei.length ? drei : [oben], frist: 80 }] }; }
   }
 }
 export const sprungauftrag = (q: Sprung): Auftrag => ({ id: q.id, titel: q.name, start: q.von, xp: 30, stufen: [{ art: 'sprung', ziel: `${q.weit} Meter bis zur Mitte`, sprung: q, sterne: 1 }] });

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Form } from './form3d';
 import { BOLZPLATZ } from './dinge';
-import { HAEUSER, TEICHE, grund, type Haus } from './stadt';
+import { HAEUSER, TEICHE, grund, type Haus, strahl } from './stadt';
+import { HAUSTUEREN } from './raeume';
 
 /** Was mit der größeren Karte dazukam: Züge, Wartehäuschen, Strohballen, Streifenwagen, Gleise, Beckenrand, Säulen am Schloss Belvedere. */
 type Marken = { stein: number; ziegel: number; holz: number; metall: number; stoff: number; matt: number; glas: number; licht: number; lack: number; rueck: number };
@@ -149,6 +150,16 @@ export function neuZierat(M: Marken, an: (h: Haus, bau: (f: Form) => void) => vo
   });
   const pz = HAUS('Polizei');
   an(pz, (f) => { const v = pz.t / 2; const y = pz.y0; f.marke = M.licht; for (const s of [-1, 1]) f.kasten(s * 1.9, y + 3.1, v + 0.3, 0.3, 0.5, 0.3, '#3f86ff'); f.marke = M.stein; for (let i = 0; i < 3; i++) f.kasten(0, y + 0.08 + i * 0.15, v + 0.9 - i * 0.3, 4.2 - i * 0.4, 0.15, 2 - i * 0.5, '#a79d8b'); });
+  // Echte Türen, wo man hineinkann: Vorher war dort nur ein Fenster, und niemand kam auf die Idee.
+  for (const [id, holz, rahmen] of [['saal', '#6a3f22', '#efe6d0'], ['goethe', '#4a5f48', '#efe6d0'], ['schloss', '#5c3820', '#e6ddca'], ['rathaus', '#5a3a24', '#cfc2a6'], ['garten', '#4f7048', '#f0e8d6'], ['schiller', '#3f6a62', '#efe6d0'], ['theater', '#5c3820', '#e6ddca']] as const) {
+    const t = HAUSTUEREN.find((q) => q.id === id)!.aussen; const [c, s] = [Math.cos(t.blick), Math.sin(t.blick)]; const y = grund(t.x, t.z); const weit = strahl(t.x, y + 1, t.z, c, 0, s, 6)?.weit ?? 1.5; const [wx, wz] = [t.x + c * weit, t.z + s * weit]; const auf = id === 'theater' ? 0.9 : 0;
+    frei(wx - c, wz - s, (f) => {
+      const [dreh, vor] = [-Math.atan2(s, c) + Math.PI / 2, 0.1]; const teil = (u: number, v: number, w: number, b: number, h: number, d: number, farbe: string) => f.kasten(wx - c * (w + vor) - s * u, y + auf + v, wz - s * (w + vor) + c * u, b, h, d, farbe, dreh);
+      f.marke = M.stein; teil(0, 1.42, 0.02, 2.7, 2.84, 0.16, rahmen); teil(0, 2.92, 0.1, 3, 0.16, 0.36, rahmen); teil(0, 0.06, 0.3, 2.9, 0.12, 0.7, '#a79d8b');
+      f.marke = M.holz; for (const u of [-1, 1]) { teil(u * 0.54, 1.2, 0.12, 1.04, 2.3, 0.08, holz); for (const v of [0.62, 1.66]) teil(u * 0.54, v, 0.17, 0.74, v > 1 ? 1 : 0.72, 0.04, holz); }
+      f.marke = M.glas; teil(0, 2.52, 0.11, 2.1, 0.26, 0.05, '#7f9fae'); f.marke = M.metall; for (const u of [-1, 1]) teil(u * 0.12, 1.14, 0.22, 0.05, 0.26, 0.07, '#d9a93c');
+    });
+  }
   // Langer Jakob: gelber Eingang mit Vordach, oben am Dachhäuschen die rote Tür. Durch beide kommt man hinein.
   frei(56, -276, (f) => {
     const [x, y, z] = [56, grund(56, -276), -277]; f.marke = M.stein; f.kasten(x, y + 1.45, z + 0.06, 3.3, 2.9, 0.16, '#f2b430'); f.marke = M.glas; for (const s of [-1, 1]) f.kasten(x + s * 0.62, y + 1.2, z + 0.16, 1.14, 2.3, 0.05, '#7fb0c8');

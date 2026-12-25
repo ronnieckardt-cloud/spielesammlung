@@ -1,5 +1,6 @@
 import { rng } from '../core/rng';
 import type { Auftrag } from './auftrag';
+import { reihum } from './ruhe';
 import { baeumeNah, dingeNah } from './dinge';
 import { WERTE, kampfAnfang, type Gegner, type GegnerArt, type Kampf } from './gauner';
 import { STRASSEN, bodenHoehe, glaetten, grund, nahe, ort, type Strasse, type Weg } from './stadt';
@@ -16,6 +17,22 @@ export const SORTEN: readonly Sorte[] = [
   { name: 'Kapuzen', leute: ['autonom', 'autonom', 'autonom'], grund: 'Sie haben die Kasse vom Buchladen dabei', danach: 'Die Kasse steht wieder im Buchladen', spruch: 'Wir waren das nicht. Also … nicht alle.' },
   { name: 'Glatzen mit Hund', leute: ['glatze', 'glatze', 'hund'], grund: 'Sie haben dem Straßenmusiker den Hut geklaut', danach: 'Der Straßenmusiker hat Hut und Münzen zurück', spruch: 'Rex, zeig ihm mal die Zähne.' },
   { name: 'Goldketten zu viert', leute: ['gangster', 'gangster', 'gangster', 'gangster'], grund: 'Vier Handys und eine Uhr, alles geklaut', danach: 'Vier Handys und eine Uhr sind zurück', spruch: 'Vier gegen einen. Rechne mal.' },
+];
+/** Was sie ausgefressen haben. Truppe und Tat werden getrennt reihum gemischt, so kommt dieselbe Mischung fast nie wieder. */
+export const TATEN: readonly { grund: string; danach: string }[] = [
+  ...SORTEN.map((q) => ({ grund: q.grund, danach: q.danach })),
+  { grund: 'Sie haben die Klassenkasse der 4b mitgenommen', danach: 'Die 4b fährt doch noch ins Freibad' },
+  { grund: 'Sie haben einem Paketboten den ganzen Wagen ausgeräumt', danach: 'Alle Pakete kommen heute noch an' },
+  { grund: 'Sie haben den Gartenzwerg von Frau Krause entführt', danach: 'Der Gartenzwerg steht wieder am Teich' },
+  { grund: 'Sie haben alle Torten vom Konditor eingepackt', danach: 'Zwölf Torten gerettet, eine ist angebissen' },
+  { grund: 'Sie verlangen Wegzoll an der Brücke, zwei Taler pro Kind', danach: 'Alle Kinder haben ihre Taler wieder' },
+  { grund: 'Sie haben dem Zeitungsjungen die Tasche weggenommen', danach: 'Die Zeitung kommt heute etwas später, aber sie kommt' },
+  { grund: 'Sie haben die Trompete aus der Musikschule mitgehen lassen', danach: 'Die Trompete ist zurück, verbeult war sie vorher schon' },
+  { grund: 'Sie haben den Spendentopf fürs Tierheim eingesteckt', danach: 'Das Tierheim kann wieder Futter kaufen' },
+  { grund: 'Sie haben einer alten Dame den Einkauf abgenommen', danach: 'Frau Krause bekommt ihre Kartoffeln zurück' },
+  { grund: 'Sie haben auf dem Flohmarkt drei Tische leer geräumt', danach: 'Der Flohmarkt geht weiter' },
+  { grund: 'Sie haben die neuen Schuhe aus dem Schaufenster', danach: 'Die Schuhe stehen wieder im Schaufenster' },
+  { grund: 'Sie haben den Bollerwagen vom Kindergarten geklaut', danach: 'Der Kindergarten rollt wieder' },
 ];
 export type Bande = { nr: number; sorte: Sorte; strasse: string; weg: Weg; quer: number; s: number; richtung: 1 | -1; steht: boolean; /** Sekunden, bis sie weiterziehen, wenn sie niemand aufhält. */ rest: number; leute: Gegner[] };
 /** So nah muss man heran, damit sie stehen bleiben. */
@@ -67,7 +84,7 @@ export function neueBande(nr: number, h: { x: number; z: number }): Bande | null
   return wahl.length ? bauen(nr, w.waehlen(wahl), h) : null;
 }
 function bauen(nr: number, { s, q, ab }: { s: Strasse; q: NonNullable<ReturnType<typeof stueck>>; ab: number }, h: { x: number; z: number }): Bande {
-  const sorte = SORTEN[nr % SORTEN.length]!;
+  const sorte: Sorte = { ...SORTEN[reihum('truppen', SORTEN.length, nr)]!, ...TATEN[reihum('taten', TATEN.length, nr)]! };
   // Sie kommen einem entgegen.
   const naeher = (k: number) => { const o = ort(q.weg, Math.max(0, Math.min(q.weg.lang, k)), q.quer); return Math.hypot(o.x - h.x, o.z - h.z); };
   return stellen({ nr, sorte, strasse: s.name, weg: q.weg, quer: q.quer, s: ab, richtung: naeher(ab + 5) < naeher(ab - 5) ? 1 : -1, steht: false, rest: 150, leute: sorte.leute.map((art, i): Gegner => ({ nr: i + 1, art, farbe: nr + i, x: 0, y: 0, z: 0, vx: 0, vz: 0, blick: 0, leben: WERTE[art].leben, zustand: 'kommt', uhr: 0, pause: 0.6 + i * 0.35, zielt: 0, seite: 1, wankt: 1 })) }, h);
