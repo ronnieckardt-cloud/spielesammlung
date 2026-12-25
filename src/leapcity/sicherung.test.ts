@@ -31,6 +31,10 @@ describe('Spielstände zusammenführen', () => {
     expect(standBereinigen(st({ spiel: 'neu-9', ersetzt: ['erstes'], stempel: 1766500000000 }))).toMatchObject({ spiel: 'neu-9', ersetzt: ['erstes'], stempel: 1766500000000 });
     expect(standBereinigen({ spiel: '<b>', ersetzt: 'x', stempel: NaN })).toMatchObject({ spiel: 'erstes', ersetzt: [], stempel: 0 });
   });
+  it('behält gekaufte Kräfte und nimmt nur eine mit, die einem gehört', () => {
+    const v = verschmelzen(st({ kraefte: ['stampf'], kraft: 'stampf', stempel: 2 }), st({ kraefte: ['tauben'], stempel: 1 })); expect(v.kraefte.sort()).toEqual(['stampf', 'tauben']); expect(v.kraft).toBe('stampf');
+    expect(standBereinigen({ kraefte: ['zeit', 'quatsch'], kraft: 'herz' })).toMatchObject({ kraefte: ['zeit'], kraft: 'wirbel' }); expect(standBereinigen({ kraefte: ['zeit'], kraft: 'zeit' }).kraft).toBe('zeit');
+  });
   it('hebt genug Kopien auf, ohne den Platz zu füllen', () => {
     let k: Kopie[] = []; for (let i = 0; i < 40; i++) k = kopieDazu(k, { am: i, stand: i }); expect(k.length).toBe(KOPIEN); expect(k[0]!.am).toBe(39);
     expect(kopieFaellig(undefined, 0, 0, 0)).toBe(true); expect(kopieFaellig({ am: 0, stand: 0 }, 60000, 1, 2)).toBe(false); expect(kopieFaellig({ am: 0, stand: 0 }, 2e6, 1, 2)).toBe(true); expect(kopieFaellig({ am: 0, stand: 0 }, 2e6, 2, 2)).toBe(false);

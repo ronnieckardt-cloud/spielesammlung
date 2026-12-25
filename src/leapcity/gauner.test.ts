@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WAFFEN, WERTE, kampfAnfang, kampfTakt, offen, truppe, type Eingabe, type Ereignis, type GegnerArt, type Kampf, type WaffeId } from './gauner';
+import { WAFFEN, WERTE, kampfAnfang, kampfTakt, offen, truppe, type Eingabe, type Ereignis, type GegnerArt, type Kampf, type KraftId, type WaffeId } from './gauner';
 import { nahe } from './stadt';
 
 /** Freie Fläche auf dem Markt. */
@@ -96,6 +96,21 @@ describe('Raufereien', () => {
     const arten: GegnerArt[] = ['glatze', 'gangster', 'glatze', 'autonom', 'gangster'];
     const bloss = WAFFEN.faust.kraft / WAFFEN.faust.dauer;
     for (const [id, w] of Object.entries(WAFFEN) as [WaffeId, (typeof WAFFEN)['faust']][]) { if (id === 'faust') continue; expect(w.kraft / w.dauer * Math.sqrt(w.reich / 1.7), id).toBeGreaterThan(bloss); expect(kampf(arten, { reaktion: 0.3, waffe: id }).t, id).toBeGreaterThan(6); }
+  });
+  it('lädt die Kraft durch Treffer und Ausweichen, und verbraucht sie auf einmal', () => {
+    const voll = (): Kampf => ({ ...truppe(kampfAnfang(), ['gangster', 'glatze', 'hund'], ORT, flo()), ladung: 1 });
+    const nah = (k: Kampf): Kampf => ({ ...k, leute: k.leute.map((g, i) => ({ ...g, x: 14 + i - 1, z: 30, zustand: 'kommt' })) });
+    const los = (k: Kampf, kraft: KraftId) => kampfTakt(k, flo(), { ...NICHTS, kraft }, 1 / 60).k;
+    // Ohne volle Ladung passiert nichts.
+    const leer = { ...nah(voll()), ladung: 0.9 }; expect(los(leer, 'wirbel').wirkt).toBeNull(); expect(los(leer, 'wirbel').ladung).toBe(0.9);
+    const w = los(nah(voll()), 'wirbel'); expect(w.ladung).toBe(0); expect(w.leute[0]!.leben).toBe(WERTE.gangster.leben - 3); expect(w.leute[2]!.zustand).toBe('weg');
+    let s = los(nah(voll()), 'stampf'); for (let i = 0; i < 170; i++) s = kampfTakt(s, flo(), NICHTS, 1 / 60).k; expect(s.leute.filter((g) => g.zustand === 'taumelt')).toHaveLength(2); expect(s.herzen).toBe(5);
+    const h = los({ ...nah(voll()), herzen: 2 }, 'herz'); expect(h.herzen).toBe(3); expect(los({ ...nah(voll()), herzen: 5 }, 'herz').herzen).toBe(5);
+    let t = los(nah(voll()), 'tauben'); for (let i = 0; i < 340; i++) { t = kampfTakt(t, flo(), NICHTS, 1 / 60).k; expect(t.leute.some((g) => g.zustand === 'ansage')).toBe(false); }
+    const fliegt = { x: 14, y: 5, z: 20, vx: 0, vy: 0, vz: 0 }; const z = los({ ...voll(), leute: [], flaschen: [fliegt] }, 'zeit'); const o = kampfTakt({ ...voll(), leute: [], flaschen: [fliegt] }, flo(), NICHTS, 1 / 60).k;
+    expect(5 - z.flaschen[0]!.y).toBeLessThan((5 - o.flaschen[0]!.y) * 0.4);
+    // Eine ordentliche Rauferei füllt sie wenigstens einmal, aber nicht am laufenden Band.
+    const q = kampf(['glatze', 'gangster', 'glatze'], { reaktion: 0.3 }); expect(q.alle.filter((e) => e.was === 'voll')).toHaveLength(1);
   });
   it('läuft bei halber Bildrate genauso', () => {
     for (const takt of [1 / 30, 1 / 120]) expect(kampf(['gangster', 'glatze', 'autonom'], { reaktion: 0.3, takt }).gewonnen).toBe(true);

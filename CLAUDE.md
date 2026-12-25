@@ -5152,6 +5152,10 @@ einer großen Stadt suchen muss, gibt es für ein Kind nicht. Neue Missionen geh
 - Die Liste (Hauptmenü, Faust oben im Spiel, Pause, Stadtplan) stellt Flo sofort davor und beginnt. Aus dem Hauptmenü geht das auch ganz ohne Spielstand.
 - **Kampfmodus** (`kampfmodus.ts`, rein): zehn Kämpfe und „Immer weiter“. Sterne nach übrigen Herzen (`kaempfe`, `truppen` im Stand). `heim` schickt die Besiegten
   weg, sonst füllt sich der Platz. Der Testspieler schafft jeden Kampf; wer nie ausweicht, scheitert an den schweren.
+- **Kräfte** (`KRAEFTE` in `gauner.ts`, im Rucksack zu kaufen, eine ist dabei): Treffer laden sie, Ausweichen lädt schneller. Gemessen in „Immer weiter“: Jede gekaufte bringt
+  einen, der ausweicht, weiter, aber wer nur draufhaut, kommt mit keiner auch nur halb so weit wie ein Ausweichender ohne Kraft (Test). Ein Goldherz mit zwei Herzen war unschlagbar.
+- „Immer weiter“ wird mit jeder Truppe schneller (`eile`). Weggelaufen ist nur, wer auch keinen Gegner mehr um sich hat; vorher brach ein Kampf ab, der über den Platz gewandert war.
+- **iOS meldet kein Klicken, solange ein anderer Finger liegt.** Knöpfe, die man im Laufen drückt, brauchen `onPointerDown` oder `antippen`.
 - **„Gleich hin“** (`abkuerzung.ts`) überspringt Wege ab 70 m, auch in der Geschichte. Nie, wo die Uhr läuft, ein Rätsel wartet oder man in einem Haus ist.
 
 ### Häuser von innen
@@ -5212,7 +5216,7 @@ nirgends eine Kopie. Seitdem liegt der Stand an drei Orten (`halter.ts`): kleine
 - **Gegner** (alle sind gebaut und kommen in den Fällen vor): Skinheads (Glatze, Bomberjacke, Stiefel, ab und zu ein bulliger Hund, der angreift; **keine** verbotenen Zeichen), Punks aus der
   Gerberstraße (werfen Flaschen), Autonome in Schwarz, Gangster aus Weimar-West (Trainingsanzug, Bauchtasche, Kette, Messer). Man erkennt sie an
   Kleidung und Haltung, **nie an Hautfarbe oder Herkunft**: Jede Gruppe ist gemischt. Auch der Hund wird nur vertrieben, nie verletzt.
-- **Mehr für die Taler:** Ketten, mehr Kleidung, Teile fürs Rad, Kombos zum Freischalten (etwa Kickflip), Kräfte auf Zeit.
+- **Mehr für die Taler:** Ketten, mehr Kleidung, Teile fürs Rad, Kombos zum Freischalten (etwa Kickflip).
 - **Weitere Häuser von innen**, nach und nach je eins mit einer Mission darin: Langer Jakob, Gerberstraße, Theater …
 - Missionen: Goethes Statue zurückholen, Handschrift aus dem Schloss in die Bibliothek.
 - **Freunde treffen:** Bekannte sollen mit dem vorhandenen Konto (Spielname, Passwort, Code) mitspielen. Wer gleichzeitig in LEAP CITY ist, sieht den
