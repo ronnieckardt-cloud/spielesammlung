@@ -52,9 +52,9 @@ jobs:
   pruefen:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -74,9 +74,9 @@ jobs:
       - name: Speicherversion gegen die laufende Fassung prüfen
         continue-on-error: true
         run: |
-          NEU=$(grep -o "spielesammlung-v[0-9]*" public/sw.js | head -1)
+          NEU=$(grep -o "flow-games-v[0-9]*" public/sw.js | head -1)
           ALT=$(curl -fsS "https://florian-spielesammlung.netlify.app/sw.js" 2>/dev/null \
-                | grep -o "spielesammlung-v[0-9]*" | head -1 || echo "")
+                | grep -o "flow-games-v[0-9]*" | head -1 || echo "")
           echo "live: ${ALT:-unbekannt} · neu: $NEU"
           if [ -n "$ALT" ] && [ "$ALT" = "$NEU" ]; then
             echo "::warning::SPEICHER in public/sw.js wurde nicht hochgezählt ($NEU). Installierte Geräte bekommen die neue Fassung womöglich nicht."
@@ -91,9 +91,9 @@ jobs:
     # nicht dran ist. Sobald die vier Secrets stehen, läuft er von selbst.
     if: vars.HETZNER_AKTIV == 'ja'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -147,4 +147,4 @@ jobs:
       - name: Nachsehen, ob es angekommen ist
         run: |
           sleep 5
-          curl -fsS "https://spiele.klarvorteil.de/sw.js" | grep -o "spielesammlung-v[0-9]*" | head -1
+          curl -fsS "https://spiele.klarvorteil.de/sw.js" | grep -o "flow-games-v[0-9]*" | head -1

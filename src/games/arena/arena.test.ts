@@ -170,16 +170,16 @@ describe('Schwierigkeit', () => {
     const l = raeume(held, { reaktion: 0.25 });
     expect(mitte(l.map((x) => x.raum.nr))).toBeGreaterThanOrEqual(6);
     for (const x of l) expect(x.zeit).toBeLessThan(1190);
-  }, 60000);
+  }, 180000);
   it('nur stehen reicht nicht, nur laufen erst recht nicht', () => {
     expect(mitte(raeume('mika', { reaktion: 0.2, mut: 'steht' }).map((x) => x.raum.nr))).toBeLessThanOrEqual(5);
     expect(mitte(raeume('mika', { reaktion: 0.2, mut: 'laeuft' }).map((x) => x.raum.nr))).toBe(1);
-  }, 60000);
+  }, 180000);
   it('ohne Kräfte kommt man nicht so weit wie mit', () => {
     const mit = mitte(raeume('mika', { reaktion: 0.25 }).map((x) => x.raum.nr));
     const ohne = mitte(raeume('mika', { reaktion: 0.25, ohneKraefte: true }).map((x) => x.raum.nr));
     expect(ohne).toBeLessThan(mit);
-  }, 60000);
+  }, 180000);
   it('der nächste Raum beginnt am Start, leer und mit offenem Weg', () => {
     const l = neuerLauf('mika', 2, 4);
     l.schuesse.push({ x: 0, z: 0, vx: 0, vz: 0, r: 1, eigen: false, weg: 9, schaden: 1, durch: false, prall: 0, stark: false, schon: [] });

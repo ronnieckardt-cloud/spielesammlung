@@ -76,7 +76,7 @@ describe('Nummerierte Strecken', () => {
   it('sind alle zu schaffen, von einem Fahrer mit Reaktionszeit', () => {
     const verloren = STRECKEN.filter((n) => !fahren(streckeStarten(n), fahrer()).gewonnen);
     expect(verloren).toEqual([]);
-  }, 30000);
+  }, 120000);
   it('schafft keine, wer nur rollt', () => {
     const geschafft = STRECKEN.filter((n) => fahren(streckeStarten(n), () => ({ gas: true, bremse: false, lehnen: 0 })).gewonnen);
     expect(geschafft).toEqual([]);
@@ -135,7 +135,7 @@ describe('Baumstämme', () => {
     expect(l.flow).toBe(1);
     expect(l.vx).toBeLessThan(TEMPO_MAX * 0.65);
     expect(STRECKEN.filter((k) => !fahren(streckeStarten(k), fahrer('nie', false)).gewonnen)).toEqual([]);
-  }, 30000);
+  }, 120000);
   it('erlauben den Hüpfer nur vor einem Stamm', () => {
     const weit = takt(vor(TEMPO_MAX * HOPSER_FENSTER + 3), DT, { gas: true, bremse: false, lehnen: 0, pop: true });
     expect(weit.amBoden).toBe(true);
@@ -194,7 +194,7 @@ describe('Tricks', () => {
     if (messen) console.log({ nie, klug, gierig });
     expect(klug).toBeGreaterThan(nie * 1.15);
     expect(klug).toBeGreaterThan(gierig * 1.1);
-  }, 30000);
+  }, 120000);
 });
 
 describe('Wischen und Haltung', () => {

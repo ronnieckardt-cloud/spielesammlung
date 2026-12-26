@@ -114,7 +114,7 @@ describe('Kürplätze', () => {
   const sicher = { luft: 0.15, vielfalt: true, genug: 5, traege: 0.25 };
   it('gibt einem Anfänger mindestens einen Stern und einem sicheren Spieler überall drei', () => {
     for (const q of KUEREN) { expect(kuerSterne(kuerLauf(q.ort, 40, anfaenger).punkte, q.marken), q.name).toBeGreaterThan(0); expect(kuerSterne(kuerLauf(q.ort, 40, sicher).punkte, q.marken), q.name).toBe(3); }
-  }, 30000);
+  }, 120000);
   it('lohnt weder stures noch blindes Tippen', () => {
     for (const q of KUEREN.slice(0, 5)) {
       const gut = kuerLauf(q.ort, 40, sicher).punkte;
@@ -124,7 +124,7 @@ describe('Kürplätze', () => {
       expect(blind.punkte, q.name).toBeLessThan(gut * 0.8);
       expect(blind.stuerze, q.name).toBeGreaterThan(1);
     }
-  }, 30000);
+  }, 120000);
   it('startet die Uhr mit dem ersten Sprung und wartet auf eine offene Kür', () => {
     const a = kuerauftrag(KUEREN[0]!);
     const boden = heldAmStart({ modus: 'boden' }); const luft = heldAmStart({ modus: 'luft', y: 3 });

@@ -315,7 +315,7 @@ describe('Löser', () => {
       }
       expect(istGeloest(brett), `Level ${level}`).toBe(true);
     }
-  }, 30000);
+  }, 120000);
 
   it('beweist eine Sackgasse — und behauptet sie nie, wo es noch geht', () => {
     expect(loesen([[0, 1], [1, 0]], 2)).toEqual({ zuege: null, bewiesenUnloesbar: true });

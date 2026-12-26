@@ -110,11 +110,11 @@ describe('Ein Fahrer mit Augenmaß', () => {
       }
       if (MESSEN) console.info(`\n${art}\n${zeilen.join('\n')}\n${unfaelle.splice(0).join('\n')}`);
       for (const z of zeilen) expect(z).toContain('geschafft');
-    }, 60000);
+    }, 180000);
     it(`scheitert auf Stufe 5, wenn er trödelt: ${art}`, () => {
       const s = still(5, 40);
       expect(spielen(auftragErzeugen(art, 5, s), s, 7).l.ausgang).toBe('zeit');
-    }, 60000);
+    }, 180000);
   }
 });
 

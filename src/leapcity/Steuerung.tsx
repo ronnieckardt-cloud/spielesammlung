@@ -7,7 +7,7 @@ const FINGER: Record<string, readonly Reihe[]> = {
     ['SPRUNG', 'Springen', 'Kurz tippen ist ein kleiner Sprung. Länger halten lädt die Sohlen, Loslassen springt weit. In der Luft geht noch einer.'], ['ÜBER', 'Hindernis im Stil', 'Kurz vor einer Mauer tippen. Leuchtet der Knopf, reicht es gerade. Das macht dich schneller.'],
     ['TRICK', 'Tricks', 'In der Luft tippen, der Stick wählt. Wischen dreht einen großen, Halten den Adler.'], ['ROLLE', 'Weich landen', 'Kurz vor dem Boden tippen, sonst kostet die Landung Schwung.'], ['Wand', 'Klettern', 'Einfach gegen die Wand laufen. Oben an der Kante: Stick zur Wand zieht hoch, zur Seite hangelt.'],
   ],
-  'Kämpfen': [['SCHLAG', 'Zuhauen', 'Der Knopf erscheint, sobald jemand nah genug steht.'], ['SPRUNG', 'Ausweichen', 'Sobald ein ! erscheint. Der nächste Treffer zählt dann doppelt.'], ['KRAFT', 'Deine Kraft', 'Treffer füllen den Ring. Ist er voll, tippe ihn an.']],
+  'Kämpfen': [['FEUER', 'Schießen', 'Halten. Flo zielt von selbst, der Ring zeigt die Farbe im Tank. Nur im Waffenmodus.'], ['SCHLAG', 'Zuhauen', 'Der Knopf erscheint, sobald jemand nah genug steht.'], ['SPRUNG', 'Ausweichen', 'Sobald ein ! erscheint. Der nächste Treffer zählt dann doppelt.'], ['KRAFT', 'Deine Kraft', 'Treffer füllen den Ring. Ist er voll, tippe ihn an.']],
   'Auf dem Rad': [['HÜPF', 'Hüpfen', 'Im Stand halten: Der Stick schiebt den Ring, Loslassen landet genau dort.'], ['WHEELIE', 'Hinterrad', 'Halten und im grünen Feld bleiben. Im Stand wird daraus Pogo, beim Bremsen ein Stoppie.']],
   'Im Wasser': [['TAUCHEN', 'Tauchen', 'Halten. Ans Ufer steigt Flo von selbst.'], ['PADDEL', 'Kajak', 'Tippen für einen kräftigen Zug.']],
 };

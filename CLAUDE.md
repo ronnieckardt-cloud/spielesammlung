@@ -3586,6 +3586,9 @@ kann nur Ronni setzen.
 Tests laufen und lädt `dist/` per FTPS hoch. Die Zugangsdaten liegen als
 GitHub-Secrets (`FTP_HOST`, `FTP_BENUTZER`, `FTP_PASSWORT`, `FTP_ZIEL`).
 
+**„Ausliefern failed“ von GitHub war kein Fehler im Spiel:** Eine Testrechnung brauchte auf dem langsamen GitHub-Rechner 15,6 s, erlaubt waren 15. Darum steht `testTimeout` jetzt bei 120 s.
+Nach jedem Push nachsehen (`gh api …/actions/runs`), nicht erst, wenn Ronni sich über die Mails wundert.
+
 **Vorsicht beim `FTP_ZIEL`:** Der Abgleich löscht auf dem Server alles, was
 nicht mehr im Bau vorkommt. Zeigt der Pfad aufs Stammverzeichnis, löscht er
 die ganze Webseite — deshalb der Prüfschritt im Ablauf.
@@ -5150,6 +5153,18 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 - Plätze für Raufereien brauchen 9 m freie Fläche **ohne Bäume**: Eine Tanne verdeckt sonst alles. `faelle.test.ts` spielt jeden Fall durch.
 - Neue Gegner in `GANOVEN` (`typen.ts`); Hosen brauchen auch von weitem ein feines Netz, sonst wachsen die Beine zu Röcken zusammen.
 - Bilder prüfen: `__leapStart = { spiel: true, lauf: 'f-kunstraub', stufe: 3 }`.
+
+### Waffenmodus und Laden
+
+Ronni und Flo wollten, „dass es mit ein bisschen mehr Schüssen zugeht“, an ab Werk und in den Optionen auszuschalten. Geschossen wird mit **Farbe** aus dickem Spielzeug (`blaster.ts` rein, `blaster3d.ts` Bild, `Laden.tsx`).
+Echte Waffen, Schuss und Blut gibt es weiter nicht.
+
+- Der Schalter (`stand.schiessen`, ohne Eintrag **an**) steht groß im Hauptmenü, oben im Laden und in den Optionen. Aus heißt: `kampfTakt` bekommt keinen `blaster`, und alles ist genau wie vorher.
+- **FEUER halten**, Flo zielt von selbst auf den Nächsten mit freier Bahn (`strahl`) und schaut dorthin, auch wenn er woanders hinläuft. Der Tank füllt sich von allein. Controller: LT.
+- Es schießen Goldketten, Kapuzen (drei hintereinander) und Glatzen (langsam, riesig), immer angesagt, und erst ab 3,6 m. Punks behalten ihre Flaschen. Jede Bande hat ihre Tankfarbe.
+- Gemessen (`MESSEN=1 … kampfmodus.test.ts -t misst`): Ausweichen und schießen schafft alles, nie ausweichen verliert ab der Mitte. „Immer weiter“ wäre mit Blastern endlos gewesen, darum hält dort jede Truppe 7 Prozent mehr aus.
+- Kleckse prüfen das ganze Stück eines Schritts, sonst flögen schnelle durch die Leute hindurch.
+- **Laden:** sechs Blaster, vier Ausbauten zu je drei Stufen, Drohne, acht Farben, dazu teure Kleidung. Der Sinn ist, dass Taler wieder etwas wert sind.
 
 ### Banden, Fahrzeuge, Luftkissen
 
