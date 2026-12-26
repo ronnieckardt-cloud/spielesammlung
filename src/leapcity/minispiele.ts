@@ -7,6 +7,7 @@ import { KASSENSCHICHTEN } from './kasse';
 import { JAKOB, KASSE } from './bauplaene';
 import { LIFTSCHICHTEN, OBEN } from './aufzug';
 import { AUFZUG, imRaum } from './raeume';
+import { VERSTECKSPIELE, type RevierId } from './versteck';
 
 export const kassenPlatz = () => ({ ...imRaum('theater', KASSE.x, 0, KASSE.z), blick: KASSE.blick });
 
@@ -26,7 +27,11 @@ const VOR_DER_KASSE = ([[7, 15], [-1.5, 13.2], [-9.5, 18.4]] as const).map(([x, 
 const VOR_DEM_AUFZUG = AUFZUG.map((o) => ({ ...o, x: o.x - 3.4 }));
 const VOR_DEM_JAKOB = [amBoden(60, -266), amBoden(75, -266), amBoden(36, -266)];
 const AUF_DEM_PLAN = [amBoden(-294, 9), amBoden(-294, 18), amBoden(-294, -9)];
+/** Je Spiel ein eigener Fleck im Revier, acht Meter weg von allem anderen, was dort beginnt. */
+const VERSTECKSTART: Record<string, readonly [number, number]> = { 'j-such1': [1, -2], 'j-such2': [-74, -146], 'j-such3': [-262, 4], 'j-hide1': [82, 58], 'j-hide2': [-42, 190], 'j-hide3': [-11, 4] };
+export const VERSTECKNAME: Record<RevierId, string> = { markt: 'am Markt', herder: 'am Herderplatz', theater: 'am Theaterplatz', schloss: 'am Platz der Demokratie', frauenplan: 'am Frauenplan' };
 export const MINISPIELE: readonly Minispiel[] = [
+  ...VERSTECKSPIELE.map((q) => { const [x, z] = VERSTECKSTART[q.id]!; return mach(q.id, `Verstecken: ${q.name}`, q.text, amBoden(x, z), { art: 'versteck', ziel: q.spiel.art === 'suchen' ? 'Finde die Kinder' : 'Lass dich nicht finden', spiel: q.spiel }); }),
   ...PARTIEN.map((p, i) => mach(p.id, `Fußball: gegen ${p.gegen}`, `${p.dauer} Sekunden, ${p.leute} Gegner und ein Torwart, ${['', 'leicht', 'mittel', 'schwer'][p.schwer]}`, RAND[i]!, { art: 'fussball', ziel: `Gegen ${p.gegen}`, partie: p })),
   ...SCHICHTEN.map((s) => mach(s.id, `Bratwurst: ${s.name}`, `Wurst vom Rost, Senf drauf, verkaufen. ${['', 'Leicht', 'Mittel', 'Schwer'][s.schwer]}`, neben(s), { art: 'wurst', ziel: 'Bedien die Leute', schicht: s })),
   ...KASSENSCHICHTEN.map((s, i): Minispiel => ({ ...mach(s.id, `Theaterkasse: ${s.name}`, `Karten verkaufen und Rückgeld rechnen. ${['', 'Leicht', 'Mittel', 'Schwer'][s.schwer]}`, VOR_DER_KASSE[i]!, { art: 'kasse', ziel: 'Verkauf die Karten', schicht: s }), ort: AUF_DEM_PLAN[i]!, drin: VOR_DER_KASSE[i]! })),

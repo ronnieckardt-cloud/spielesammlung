@@ -5166,6 +5166,20 @@ Echte Waffen, Schuss und Blut gibt es weiter nicht.
 - Kleckse prüfen das ganze Stück eines Schritts, sonst flögen schnelle durch die Leute hindurch.
 - **Laden:** sechs Blaster, vier Ausbauten zu je drei Stufen, Drohne, acht Farben, dazu teure Kleidung. Der Sinn ist, dass Taler wieder etwas wert sind.
 
+### Verstecken
+
+`versteck.ts` (rein, getestet), `versteck3d.ts` (Bild), `Verstecken.tsx` (Tafeln). Sechs Spiele gegen den Computer (`j-such1…3`, `j-hide1…3`, Sterne in `stand.wasser`), dazu Runden gegen Freunde (`u-…`, ohne Sterne).
+
+- **Suchen:** Kinder hocken hinter Kisten und Ecken (`stellen`: aus zwölf Richtungen geprüft), später rennen sie weg oder sind als Busch oder Tonne verkleidet. Verkleidete wackeln alle
+  paar Sekunden, das Kichern steht auch als Text da. KLOPFEN am falschen Ding kostet sechs Sekunden. ÜBER wird nur dann zu KLOPFEN, wenn etwas davor steht.
+- **Verstecken:** Was die Sucher sehen, liegt als gelber Fächer am Boden und endet an Hauswänden. TARNEN macht Flo zu etwas anderem, bewegt fällt er trotzdem auf. Dächer gelten nur gegen Freunde.
+- **Zu zweit am Gerät:** Bevor die Tafel zum Weitergeben aufgeht, steht Flo wieder am Start, sonst sähe man dahinter das Versteck. Am Start darf man sich nicht verstecken (`platzGeht`).
+- **Übers Konto** nacheinander, nicht gleichzeitig: Tabellen `spiel_versteck` und `spiel_versteck_suche` sind für niemanden direkt lesbar. Den Ort gibt erst `spiel_versteck_suchen` heraus,
+  jeder sucht einmal, `spiel_versteck_neues` liefert jedes Ergebnis genau einmal (dafür gibt es Taler).
+- Verkleidungen gibt es im Laden (`tarnungen`, `tarnung`). Die Formen entstehen erst beim ersten Spiel.
+- `hocke` in `posen.ts` ist eine Haltung in der Luft, am Boden heißt sie `kauert`.
+- Prüfhaken: `lauf: 'j-such1'`, `__leapVersteck({ x, z, gier })` stellt Flo um und liefert den Zustand.
+
 ### Banden, Fahrzeuge, Luftkissen
 
 - **Banden** (`banden.ts`, rein, getestet) kommen frühestens nach zweieinhalb Minuten, die erste durch die Schillerstraße. Jede hat etwas geklaut (`grund`). Neue Kennung `y-`, der Bandenname

@@ -40,6 +40,8 @@ export const ABLAEUFE = {
   huckepack: { bilder: 24, takt: 20, pose: (t) => P({ sitz: 0.93, rumpf: 0.34 + 0.03 * s(t, 2), nick: -0.12, kopfdreh: 0.35, al: [-1.25, 0.02, -0.5], ar: [-1.25, 0.02, -0.5], bl: [-1.15, 0.32, 1.35 + 0.05 * s(t)], br: [-1.15, 0.32, 1.35 - 0.05 * s(t)], fl: 0.6, fr: 0.6 }) },
   spielt: { bilder: 64, takt: 16, pose: (t) => P({ rumpf: 0.1 + 0.12 * s(t, 2), neig: 0.05 * s(t), nick: -0.1 + 0.2 * s(t, 2, 1), kopfdreh: 0.2 * s(t), al: [-1.05 + 0.4 * s(t, 3), 0.42 + 0.3 * s(t, 2), -0.95 + 0.4 * s(t, 3, 1)], ar: [-1.2 + 0.45 * s(t, 4, 1.4), 0.4 + 0.32 * s(t, 3), -0.9 + 0.45 * s(t, 4, 2)], bl: [-0.12, 0.08, 0.14], br: [0.05, 0.07, 0.05] }) },
   // Für die Duelle: zusammengezogen im Salto und lang ausgestreckt. Gedreht wird die ganze Figur um die Hüfte.
+  /** Tief am Boden zusammengekauert, die Hände auf den Knien: So macht man sich klein. */
+  kauert: { bilder: 24, takt: 6, pose: (t) => P({ rumpf: 0.62 + 0.02 * s(t, 2), nick: 0.02, kopfdreh: 0.22 * s(t), al: [-0.95, 0.12, -0.75], ar: [-0.95, 0.12, -0.75], bl: [-1.95, 0.16, 2.3], br: [-1.88, 0.16, 2.24], fl: 0.3, fr: 0.3 }) },
   hocke: { bilder: 2, takt: 1, pose: () => P({ sitz: G.huefte, rumpf: 0.85, nick: 0.35, al: [-1.0, 0.14, -0.7], ar: [-1.0, 0.14, -0.7], bl: [-2.0, 0.12, 2.1], br: [-1.9, 0.12, 2.05], fl: 0.4, fr: 0.4 }) },
   /** Außer Atem: Hände auf die Knie, der Rücken pumpt. */
   japst: { bilder: 32, takt: 26, pose: (t) => P({ rumpf: 0.92 + 0.09 * s(t, 1), nick: -0.42 + 0.14 * s(t, 1, 0.5), al: [-1.18, 0.14, -0.32], ar: [-1.18, 0.14, -0.32], bl: [-0.42, 0.13, 0.62], br: [-0.42, 0.13, 0.62] }) },

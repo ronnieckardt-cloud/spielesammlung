@@ -425,3 +425,21 @@ export async function spielstandSichern(sitzung: Sitzung, spiel: string, stand: 
 export async function spielstandVerlauf(sitzung: Sitzung, spiel: string): Promise<{ stand: unknown; gesichert_am: string }[]> {
   return (await anfragen(`/rest/v1/spiel_spielstand_verlauf?spieler=eq.${sitzung.benutzerId}&spiel=eq.${spiel}&select=stand,gesichert_am&order=gesichert_am.desc&limit=30`, { merkmal: sitzung.zugriffsmerkmal })) as { stand: unknown; gesichert_am: string }[];
 }
+
+// ---------------------------------------------------------------------
+// LEAP CITY: Verstecken gegen Freunde
+// ---------------------------------------------------------------------
+
+/** Ein Versteck in Weimar. Der Ort kommt erst mit `versteckSuchen`: Vorher verrät ihn auch der Server nicht. */
+export type FremdesVersteck = { id: string; name: string; revier: string; am: string; gefunden: boolean | null; sekunden: number | null };
+export type VersteckSuche = { name: string; gefunden: boolean; sekunden: number };
+export type VersteckLage = { meins: { revier: string; am: string; sucher: VersteckSuche[] } | null; andere: FremdesVersteck[] };
+export type VersteckOrt = { revier: string; x: number; y: number; z: number; blick: number; tarnung: string | null };
+const rufe = (sitzung: Sitzung, was: string, body: object = {}) => anfragen(`/rest/v1/rpc/spiel_versteck_${was}`, { method: 'POST', merkmal: sitzung.zugriffsmerkmal, body: JSON.stringify(body) });
+
+export const versteckLage = async (s: Sitzung) => (await rufe(s, 'lage')) as VersteckLage;
+/** Was seit dem letzten Nachsehen am eigenen Versteck geschah. Jedes Ergebnis kommt genau einmal. */
+export const versteckNeues = async (s: Sitzung) => (await rufe(s, 'neues')) as VersteckSuche[];
+export const versteckSuchen = async (s: Sitzung, id: string) => (await rufe(s, 'suchen', { p_id: id })) as VersteckOrt;
+export const versteckMelden = async (s: Sitzung, id: string, gefunden: boolean, sekunden: number) => { await rufe(s, 'melden', { p_id: id, p_gefunden: gefunden, p_sekunden: sekunden }); };
+export const versteckLegen = async (s: Sitzung, o: VersteckOrt) => { await rufe(s, 'legen', { p_revier: o.revier, p_x: o.x, p_y: o.y, p_z: o.z, p_blick: o.blick, p_tarnung: o.tarnung }); };

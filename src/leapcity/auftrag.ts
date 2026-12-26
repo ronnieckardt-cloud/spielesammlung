@@ -1,4 +1,5 @@
 import { KICKMARKEN, type Kick, type Partie } from './fussball';
+import { marken as versteckMarken, type Spielart, type Versteck } from './versteck';
 import type { Schicht } from './wurst';
 import type { Kassenschicht } from './kasse';
 import type { Liftschicht } from './aufzug';
@@ -43,6 +44,7 @@ export type Stufe =
   | { art: 'slalom'; ziel: string; kurs: Kurs }
   | { art: 'springen'; ziel: string; anzahl: number; marken: readonly [number, number, number] }
   | { art: 'fussball'; ziel: string; partie: Partie }
+  | { art: 'versteck'; ziel: string; spiel: Spielart }
   | { art: 'wurst'; ziel: string; schicht: Schicht }
   | { art: 'kasse'; ziel: string; schicht: Kassenschicht }
   | { art: 'lift'; ziel: string; schicht: Liftschicht }
@@ -244,11 +246,11 @@ export const duellauftrag = (q: Rivale): Auftrag => ({ id: q.id, titel: `F-L-O-H
 export const zurufauftrag = (q: Zuruf): Auftrag => ({ id: q.id, titel: q.name, start: q.ort, xp: 40, stufen: [{ art: 'zuruf', ziel: 'Mach, was Tilda ruft', zuruf: q }] });
 
 // --- Ablauf ---
-export type Lauf = { a: Auftrag; stufe: number; zahl: number; uhr: number; erledigt: number[]; traegt: number | null; drohne: { s: number; x: number; y: number; z: number; /** Ein Flüchtender: was er gerade macht, wohin er schaut, wie lange er schon rennt. */ art?: 'lauf' | 'satz' | 'kletter' | 'japst'; blick?: number; atem?: number } | null; aktiv: boolean; slalom?: Slalom | null; kick?: Kick | null; /** Turmspringen: die Noten, und was schon gezeigt wurde. */ noten?: number[]; gezeigt?: string[]; /** Sprungprobe: gerade in der Luft, und der Abstand der letzten Landung zur Mitte. */ fliegt: boolean; d: number | null; /** Trial: abgesetzte Füße. Lava: Bodenberührungen. Zuruf: Patzer. */ fuss: number; duell: Duell | null; /** Läuft eine Rauferei, steht sie hier. */ kampf: Kampf | null };
+export type Lauf = { a: Auftrag; stufe: number; zahl: number; uhr: number; erledigt: number[]; traegt: number | null; drohne: { s: number; x: number; y: number; z: number; /** Ein Flüchtender: was er gerade macht, wohin er schaut, wie lange er schon rennt. */ art?: 'lauf' | 'satz' | 'kletter' | 'japst'; blick?: number; atem?: number } | null; aktiv: boolean; slalom?: Slalom | null; kick?: Kick | null; versteck?: Versteck | null; /** Turmspringen: die Noten, und was schon gezeigt wurde. */ noten?: number[]; gezeigt?: string[]; /** Sprungprobe: gerade in der Luft, und der Abstand der letzten Landung zur Mitte. */ fliegt: boolean; d: number | null; /** Trial: abgesetzte Füße. Lava: Bodenberührungen. Zuruf: Patzer. */ fuss: number; duell: Duell | null; /** Läuft eine Rauferei, steht sie hier. */ kampf: Kampf | null };
 export const laufAnfang = (a: Auftrag): Lauf => ({ a, stufe: 0, zahl: 0, uhr: 0, erledigt: [], traegt: null, drohne: null, aktiv: false, fliegt: false, d: null, fuss: 0, duell: null, kampf: null });
 export type Meldung = 'welle' | 'weg' | 'weiter' | 'geschafft' | 'gescheitert' | 'ring' | 'fund' | 'aufgenommen' | 'abgesetzt' | 'daneben' | 'fuss' | 'zurueck' | null;
 /** Was in diesem Bild geschah. `seite` ist der Stand der gefundenen Seiten, `rollt` die Zahl der Dinge im Kreis. */
-export type Passiert = Partial<Record<Lernen, number>> & { rollt?: number; /** Punkte einer eben gezählten Kür, und ob noch eine offen ist. */ kuer?: number; offen?: boolean; /** Fertige Tricks und Kunststücke dieses Bildes, der Reihe nach. */ folge?: string[]; /** Eine Kür ging eben verloren. */ sturz?: boolean; /** Ein Sprung ins Schwimmbecken: Höhe, fertige Tricks, und ob einer unfertig war. */ platsch?: { tief: number; teile: string[]; offen: boolean }; /** Der Stand der Partie, und was am Bratwurststand in der Kasse ist, sobald Feierabend ist. */ kick?: Kick; kasse?: number; /** Das Kajak ist angestoßen. */ rums?: boolean; /** Abgesetzte Füße und Abgänge in diesem Bild. */ fuss?: number; abgang?: number };
+export type Passiert = Partial<Record<Lernen, number>> & { rollt?: number; /** Punkte einer eben gezählten Kür, und ob noch eine offen ist. */ kuer?: number; offen?: boolean; /** Fertige Tricks und Kunststücke dieses Bildes, der Reihe nach. */ folge?: string[]; /** Eine Kür ging eben verloren. */ sturz?: boolean; /** Ein Sprung ins Schwimmbecken: Höhe, fertige Tricks, und ob einer unfertig war. */ platsch?: { tief: number; teile: string[]; offen: boolean }; /** Der Stand der Partie, und was am Bratwurststand in der Kasse ist, sobald Feierabend ist. */ kick?: Kick; kasse?: number; versteck?: Versteck; /** Das Kajak ist angestoßen. */ rums?: boolean; /** Abgesetzte Füße und Abgänge in diesem Bild. */ fuss?: number; abgang?: number };
 const weit = (a: Ort, b: Ort) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 function naechste(l: Lauf): { l: Lauf; meldung: Meldung } {
@@ -310,6 +312,14 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
       if (kuerSterne(q.punkte, s.kurs.marken) < 1) return { l: { ...nochmal(l), zahl: q.punkte }, meldung: 'gescheitert' };
       const n = naechste(l);
       return { ...n, l: { ...n.l, zahl: q.punkte } };
+    }
+    case 'versteck': {
+      if (p.versteck) l.versteck = p.versteck;
+      const v = l.versteck; l.zahl = Math.floor(v?.punkte ?? 0); l.aktiv = true;
+      if (v?.phase !== 'aus') return { l, meldung: null };
+      if (kuerSterne(l.zahl, versteckMarken(s.spiel)) < 1) return { l: { ...nochmal(l), zahl: l.zahl, versteck: v }, meldung: 'gescheitert' };
+      const n = naechste(l);
+      return { ...n, l: { ...n.l, zahl: l.zahl } };
     }
     case 'fussball': case 'wurst': case 'kasse': case 'lift': {
       if (p.kick) l.kick = p.kick;
@@ -532,7 +542,7 @@ export function zielOrte(l: Lauf): Ort[] {
     case 'parcours': return s.parcours.tore.slice(l.zahl, l.zahl + 1).map((q) => ({ x: q.x, y: q.y, z: q.z }));
     case 'lava': return s.lava.daecher.slice(l.zahl + 1, l.zahl + 2);
     case 'rauferei': return l.aktiv ? [] : [s.ort];
-    case 'probe': case 'duell': case 'zuruf': case 'fussball': case 'wurst': case 'kasse': case 'lift': return [];
+    case 'probe': case 'duell': case 'zuruf': case 'versteck': case 'fussball': case 'wurst': case 'kasse': case 'lift': return [];
   }
 }
 /** Wer schon dasteht, während Flo noch unterwegs ist: Man soll die Bande sehen, bevor es losgeht. */

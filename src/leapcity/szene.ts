@@ -27,6 +27,7 @@ import { SCHAETZE, raumBei } from './raeume';
 import { bodenHoehe, grund, strahl, teichBei } from './stadt';
 import { spiegel } from './wasser';
 import { fussballBauen, mannschaft } from './fussball3d';
+import { versteckBauen } from './versteck3d';
 import { paddelForm, wasserBauen } from './wasser3d';
 import { stadtBauen } from './stadt3d';
 import type { Outfit } from './kleider';
@@ -206,6 +207,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   const mahnmal = szene.getObjectByName('mahnmal');
   const raufen = raufBauen(szene);
   const blaster = blasterBauen(szene);
+  const verstecke = versteckBauen(szene);
   const katze = katzeBauen(); katze.visible = false; szene.add(katze);
   const drohne = drohneBauen(); drohne.visible = false; szene.add(drohne);
   // --- Was rollt ---
@@ -358,7 +360,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     if (b.umkleide) kamera.setViewOffset(kamera.aspect, 1, (kamera.aspect * (1 - b.umkleide.links)) / 2, (1 - b.umkleide.oben) / 2 - 0.02, kamera.aspect, 1); else if (gespraech) kamera.setViewOffset(kamera.aspect, 1, 0, 0.17 * gespraech, kamera.aspect, 1); else if (kamera.view?.enabled) kamera.clearViewOffset();
     kamera.updateProjectionMatrix();
     if (b.fest) { kamera.position.set(b.fest.von.x, b.fest.von.y, b.fest.von.z); blick.set(b.fest.nach.x, b.fest.nach.y, b.fest.nach.z); kamera.lookAt(blick); kamera.fov = b.fest.fov; if (kamera.view?.enabled) kamera.clearViewOffset(); kamera.updateProjectionMatrix(); erst = true; }
-    held.wurzel.visible = abstand > 0.9 && !b.fest;
+    held.wurzel.visible = abstand > 0.9 && !b.fest && !b.lauf?.versteck?.tarnung;
     held.fein(abstand < 3.4 || !!b.umkleide || gespraech > 0.3);
     u.uHeld.value.set(h.x, h.y + 1.1, h.z);
 
@@ -428,6 +430,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     for (const q of b.liegen) auftritte.push(ganoveStellen({ ...q.g, uhr: 99, vx: 0, vz: 0 }, b.uhr));
     if (b.fest) auftritte.push(...b.fest.leute);
     { const kick = st?.art === 'fussball' ? b.lauf!.kick ?? null : null; if (kick) auftritte.push(...mannschaft(kick, b.uhr)); fussball.stellen(kick, h, b.schuss, b.uhr); }
+    auftritte.push(...verstecke.stellen((st?.art === 'versteck' && b.lauf!.versteck) || null, st?.art === 'versteck' ? st.spiel : null, h, b.uhr));
     raufen.stellen(kampf, b.uhr, o.ruhig, b.liegen);
     raufen.kraft(kampf, h, b.uhr, o.ruhig);
     const kiste = [0, 1, 2].map((i) => b.lauf?.a.stufen[b.lauf.stufe - i]).find((q) => q?.art === 'schleichen'); klingelkiste.visible = !!kiste; if (kiste?.art === 'schleichen') { klingelkiste.position.set(kiste.ort.x, kiste.ort.y, kiste.ort.z); }
