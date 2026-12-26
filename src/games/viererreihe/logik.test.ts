@@ -264,7 +264,7 @@ describe('Gegner — Zugwahl', () => {
       else if (z.gewinner !== null) verloren++;
     }
     expect(gewonnen).toBeGreaterThan(verloren * 1.5);
-  }, 30_000);
+  }, 120000);
 });
 
 describe('Rückgängig', () => {

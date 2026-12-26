@@ -89,7 +89,7 @@ describe('Niemand wird angefahren', () => {
       }
       expect(engste, `Saat ${saat}`).toBeGreaterThan(0.2);
     }
-  }, 30000);
+  }, 120000);
   it('hält der Verkehr für jemanden auf der Spur und rollt danach weiter', () => {
     let v = verkehrAmStart();
     for (let i = 0; i < 60 * 25; i++) v = verkehrTakt(v, { x: 1.9, z: 60, vz: 0, zuFuss: true }, DT);

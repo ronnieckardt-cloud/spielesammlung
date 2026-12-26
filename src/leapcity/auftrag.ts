@@ -485,7 +485,7 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
       const w = Math.hypot(s.ort.x - h.x, s.ort.z - h.z);
       const fern = w > 28 && Math.abs(h.y - s.ort.y) < 7;
       const ort = fern ? { x: h.x + ((s.ort.x - h.x) / w) * 8, y: h.y, z: h.z + ((s.ort.z - h.z) / w) * 8 } : s.ort;
-      l.kampf = truppe({ ...k, eile: s.herzAlle ? Math.max(0.4, 1 - l.zahl * 0.018) : 1, herzen: Math.min(k.voll, k.herzen + (l.zahl % (s.herzAlle ?? 1) === 0 ? 1 : 0)), schutz: 1 }, s.truppen[l.zahl]!, ort, h);
+      l.kampf = truppe({ ...k, eile: s.herzAlle ? Math.max(0.4, 1 - l.zahl * 0.018) : 1, herzen: Math.min(k.voll, k.herzen + (l.zahl % (s.herzAlle ?? 1) === 0 ? 1 : 0)), schutz: 1 }, s.truppen[l.zahl]!, ort, h, /* Mit Blastern wäre „Immer weiter“ sonst nie zu Ende. */ s.herzAlle && k.feuer.tank >= 0 ? 1 + l.zahl * 0.07 : 1);
       return { l, meldung: 'welle' };
     }
     case 'rollen': {

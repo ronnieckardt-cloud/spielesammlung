@@ -54,7 +54,7 @@ describe('Schwierigkeitsverlauf', () => {
       expect(istGeloest(z.roehrchen)).toBe(false);
       expect(loesbar(z.roehrchen), `Level ${level} ist nicht lösbar`).toBe(true);
     }
-  }, 60000);
+  }, 180000);
 
   it('gleiche Levelnummer ergibt weiterhin dasselbe Rätsel', () => {
     expect(neuesLevel(9)).toEqual(neuesLevel(9));

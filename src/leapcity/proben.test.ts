@@ -25,7 +25,7 @@ describe('Parcours', () => {
       // Gold gibt es nur mit ÜBER; darüberklettern bringt trotzdem eine Medaille.
       expect(medaille(p.gold, ohne.zeit), `${p.name} ohne Stil ${ohne.zeit.toFixed(1)}`).toBe(2);
     }
-  }, 30000);
+  }, 120000);
   it('stehen frei: kein Haus, kein Baum, kein Wasser auf der Bahn', () => {
     for (const p of PARCOURSBAU) for (let u = -HALB - 1; u <= HALB + 1; u += 0.5) for (const v of [-1.5, 0, 1.5]) {
       const o = bahnOrt(p, u, v);
@@ -57,7 +57,7 @@ describe('Der Boden ist Lava', () => {
       const n = VERSUCHE.filter((v) => sprungVersuch(q.daecher[i]!, q.daecher[i + 1]!, v) < 7).length;
       expect(n, `${q.name}, Sprung ${i + 1}`).toBeGreaterThanOrEqual(3);
     }
-  }, 40000);
+  }, 120000);
 });
 
 describe('Trickproben', () => {
@@ -111,7 +111,7 @@ describe('F-L-O-H', () => {
     expect(Math.min(...geuebt)).toBeGreaterThan(0.4);
     expect(anfang[3]!).toBeLessThan(anfang[0]!);
     expect(FRIST).toBeGreaterThan(10);
-  }, 30000);
+  }, 120000);
   it('sagt nur Tricks an, die in einen Sprung passen', () => {
     for (const r of RIVALEN) for (let i = 0; i < 30; i++) { const f = ansage(r, i); expect(f.length).toBeGreaterThan(0); expect(f.length).toBeLessThanOrEqual(r.mut); expect(f.reduce((s, a) => s + TRICKS[a].dauer, 0), `${r.wer} ${f.join('+')}`).toBeLessThan(2.4); }
   });

@@ -87,7 +87,7 @@ function bauen(nr: number, { s, q, ab }: { s: Strasse; q: NonNullable<ReturnType
   const sorte: Sorte = { ...SORTEN[reihum('truppen', SORTEN.length, nr)]!, ...TATEN[reihum('taten', TATEN.length, nr)]! };
   // Sie kommen einem entgegen.
   const naeher = (k: number) => { const o = ort(q.weg, Math.max(0, Math.min(q.weg.lang, k)), q.quer); return Math.hypot(o.x - h.x, o.z - h.z); };
-  return stellen({ nr, sorte, strasse: s.name, weg: q.weg, quer: q.quer, s: ab, richtung: naeher(ab + 5) < naeher(ab - 5) ? 1 : -1, steht: false, rest: 150, leute: sorte.leute.map((art, i): Gegner => ({ nr: i + 1, art, farbe: nr + i, x: 0, y: 0, z: 0, vx: 0, vz: 0, blick: 0, leben: WERTE[art].leben, zustand: 'kommt', uhr: 0, pause: 0.6 + i * 0.35, zielt: 0, seite: 1, wankt: 1 })) }, h);
+  return stellen({ nr, sorte, strasse: s.name, weg: q.weg, quer: q.quer, s: ab, richtung: naeher(ab + 5) < naeher(ab - 5) ? 1 : -1, steht: false, rest: 150, leute: sorte.leute.map((art, i): Gegner => ({ nr: i + 1, art, farbe: nr + i, x: 0, y: 0, z: 0, vx: 0, vz: 0, blick: 0, leben: WERTE[art].leben, zustand: 'kommt', uhr: 0, pause: 0.6 + i * 0.35, zielt: 0, seite: 1, wankt: 1, schiesst: false, salve: 0, vor: [0, 0] })) }, h);
 }
 export const bandeWeit = (b: Bande, h: { x: number; z: number }) => Math.min(...b.leute.map((g) => Math.hypot(g.x - h.x, g.z - h.z)));
 export function bandeTakt(b: Bande, h: { x: number; y: number; z: number }, dt: number): Bande | null {
