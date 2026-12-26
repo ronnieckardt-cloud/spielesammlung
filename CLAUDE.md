@@ -5093,6 +5093,8 @@ umgesetzt wird derselbe **Stil** unter eigenem Namen (Marke „LEAP“). Flo ist
 - Wer in einem Kapitel spricht, braucht einen `steckbrief`. Drei fehlten, und das Spiel wäre in Kapitel 2 stehen geblieben (Test).
 - Beim Reden rücken beide Figuren ins Bild (`partner`), in der Umkleide sucht sich die Kamera eine Richtung ohne Marktstand (`freieSicht`).
 - Links unten liegt nichts Antippbares: Dort läuft der Daumen.
+- **Fingern nie glauben, dass sie sich abmelden** (`loslassen`): Ging beim Laufen ein Fenster auf, verschwand die Fläche unter dem Daumen, und Flo rannte für immer weiter. Jedes Fenster
+  lässt alles los, der erste Finger auf dem Glas löscht alle früheren, und links gewinnt der neueste Daumen. Neue Knöpfe zum Halten gehören dort hinein.
 - **Nicht geprüft:** Bildrate auf einem echten iPad. Auf Stufe 0 je nach Platz 450.000 bis 950.000 Dreiecke, 200 Aufrufe, etwa 8 ms Rechnung je Bild.
 - Prüfhaken: `__leapStart = { spiel, held, lauf, stufe, trick, ueber, stick, tag, regen, uhr, stand, tafel … }`, `__leapSetze(q)`, `__leapStand()`, `__leapQualitaet`,
   `__leapInfo = {}`, `__leapNah`.
