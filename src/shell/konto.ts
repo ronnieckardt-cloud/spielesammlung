@@ -293,3 +293,20 @@ async function sitzungOderFehler(): Promise<GespeicherteSitzung> { const q = awa
 export const spielstandHolen = async (spiel: string) => server.spielstandHolen(await sitzungOderFehler(), spiel);
 export const spielstandSichern = async (spiel: string, stand: unknown, fassung: number | null, vorher = false) => server.spielstandSichern(await sitzungOderFehler(), spiel, stand, fassung, vorher);
 export const spielstandVerlauf = async (spiel: string) => server.spielstandVerlauf(await sitzungOderFehler(), spiel);
+
+// ---------------------------------------------------------------------
+// LEAP CITY: Verstecken gegen Freunde
+// ---------------------------------------------------------------------
+
+export type { VersteckLage, VersteckOrt, VersteckSuche, FremdesVersteck } from './server';
+/** Wie beim Duell braucht es hier in diesem Moment Netz. Fehlt es, kommt ein Fehler mit einem Satz für die Anzeige. */
+async function mitSitzung<T>(tun: (s: server.Sitzung) => Promise<T>): Promise<T> {
+  const s = await gueltigeSitzung();
+  if (!s) throw new Error('Dafür musst du angemeldet sein.');
+  try { return await tun(s); } catch (f) { throw f instanceof server.ServerFehler ? f : new Error('Gerade ist kein Netz da. Versuch es gleich noch einmal.'); }
+}
+export const versteckLage = () => mitSitzung(server.versteckLage);
+export const versteckNeues = () => mitSitzung(server.versteckNeues);
+export const versteckSuchen = (id: string) => mitSitzung((s) => server.versteckSuchen(s, id));
+export const versteckMelden = (id: string, gefunden: boolean, sekunden: number) => mitSitzung((s) => server.versteckMelden(s, id, gefunden, sekunden));
+export const versteckLegen = (o: server.VersteckOrt) => mitSitzung((s) => server.versteckLegen(s, o));

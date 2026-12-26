@@ -1,5 +1,6 @@
 import { AUSBAU, BLASTER, DROHNE, STUFEN_MAX, TINTEN, ausbauPreis, type AusbauId, type BlasterId, type TinteId } from './blaster';
 import type { Stand } from './stand';
+import { Tarnwahl } from './Verstecken';
 
 /** Umrisse der Blaster, jeder mit eigener Form: ein Rohr, zwei Rohre, Trommel, Trichter, langes Rohr mit Kugel, dicke Kanone. */
 const FORM: Record<BlasterId, string> = {
@@ -59,6 +60,8 @@ export function Laden({ stand, onStand, onTon, onKlamotten, onWerkstatt, onRucks
         <button key={id} type="button" disabled={!hat && stand.taler < t.preis} aria-pressed={an} className="flex items-center gap-2.5 rounded-xl p-2.5 text-left leading-tight disabled:opacity-50" style={{ minHeight: 58, touchAction: 'manipulation', ...karte(an) }} onClick={() => (hat ? nimmt({ tinte: id }) : zahlt(t.preis, { tinten: [...stand.tinten, id], tinte: id }))}>
           <span className="size-9 shrink-0 rounded-[45%_55%_60%_40%/55%_45%_55%_45%]" style={{ background: t.farbe || 'conic-gradient(#ff4a3c,#ff9a1f,#f7e02a,#4fd44a,#2f9dff,#a04fff,#ff4a3c)' }} aria-hidden="true" /><span className="min-w-0"><span className="block font-bold">{t.name}</span><span className="block text-sm font-semibold text-white/80">{an ? '✓ im Tank' : hat ? 'Einfüllen' : `${t.preis} Taler`}</span></span>
         </button>); })}</div>
+      <h3 className="mt-1 text-xl font-black">Verkleidungen</h3>
+      <Tarnwahl stand={stand} onStand={onStand} onTon={onTon} />
     </>
   );
 }
