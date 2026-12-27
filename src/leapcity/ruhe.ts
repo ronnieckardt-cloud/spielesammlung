@@ -7,8 +7,11 @@ import { rng } from '../core/rng';
 export type Melder = 'tim' | 'ereignis' | 'bande';
 /** So lange gehört die Stadt nach jeder Aufgabe erst einmal Flo allein. */
 export const PAUSE = 150;
+/** Ist Tim längst überfällig, reicht ihm eine kurze Lücke: Wer dauernd kleine Dinge macht, hörte sonst nie von ihm. */
+export const UEBERFAELLIG = 180;
+export const KURZE_PAUSE = 40;
 /** Und so lange dauert es mindestens, bis dieselbe Sorte noch einmal drankommt. */
-export const ABSTAND: Readonly<Record<Melder, number>> = { tim: 480, ereignis: 330, bande: 390 };
+export const ABSTAND: Readonly<Record<Melder, number>> = { tim: 400, ereignis: 660, bande: 450 };
 export type Ruhe = { frei: number; seit: Readonly<Record<Melder, number>>; marke: string };
 export const ruheAnfang = (): Ruhe => ({ frei: 0, seit: { tim: 1e6, ereignis: 1e6, bande: 1e6 }, marke: '' });
 /** `marke` ist der laufende Auftrag samt Stufe, `offen` heißt: Er wartet nur, gerade läuft dort nichts. */
@@ -18,7 +21,7 @@ export function ruheTakt(t: Ruhe, q: { marke: string; offen: boolean; belegt: bo
   // Wer ein Kapitel offen hat, ist unterwegs: Dort dauert es dreimal so lange.
   return { frei: t.frei + (q.marke ? dt / 3 : dt), seit, marke: q.marke };
 }
-export const istDran = (t: Ruhe, wer: Melder) => t.frei >= PAUSE && t.seit[wer] >= ABSTAND[wer];
+export const istDran = (t: Ruhe, wer: Melder, /** So lange wartet er schon, in Sekunden. */ wartet = 0) => t.frei >= (wartet > UEBERFAELLIG ? KURZE_PAUSE : PAUSE) && t.seit[wer] >= ABSTAND[wer];
 export const gemeldet = (t: Ruhe, wer: Melder): Ruhe => ({ ...t, frei: 0, seit: { ...t.seit, [wer]: 0 } });
 /** Runde um Runde neu gemischt: Alles kommt einmal dran, bevor etwas zum zweiten Mal kommt, und nie zweimal hintereinander. */
 export function reihum(name: string, anzahl: number, nr: number): number {

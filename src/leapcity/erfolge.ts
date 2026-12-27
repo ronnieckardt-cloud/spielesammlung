@@ -1,5 +1,6 @@
 import { GESCHICHTE, type Passiert } from './auftrag';
 import { EINSAETZE } from './einsaetze';
+import { GROSSEINSAETZE } from './grosseinsaetze';
 import { FAELLE } from './faelle';
 import { HAUSMISSIONEN } from './hausmission';
 import { KAEMPFE } from './kampfmodus';
@@ -57,7 +58,7 @@ const e = (id: string, gruppe: Gruppe, name: string, text: string, von: number, 
 export const ERFOLGE: readonly Erfolg[] = [
   e('erstes', 'Geschichten', 'Sprungbereit', 'Schaffe das erste Kapitel', 1, 10, (s) => s.geschichte), e('knoten', 'Geschichten', 'Knotennacht', 'Beende die Geschichte', GESCHICHTE.length, 100, (s) => s.geschichte),
   e('raeder', 'Geschichten', 'Nacht der Räder', 'Beende Tildas Geschichte', RADGESCHICHTE.length, 100, (s) => s.rad.kapitel), e('fall1', 'Geschichten', 'Hilfssheriff', 'Löse deinen ersten Fall', 1, 20, (s) => s.faelle.length), e('faelle', 'Geschichten', 'Kommissar Flo', 'Löse alle Fälle', FAELLE.length, 120, (s) => s.faelle.length),
-  e('tim', 'Geschichten', 'Tims bester Mann', 'Schaffe alle Einsätze von Tim', EINSAETZE.length, 100, (s) => s.einsaetze.length),
+  e('tim', 'Geschichten', 'Tims bester Mann', 'Schaffe alle Einsätze von Tim', EINSAETZE.length, 100, (s) => EINSAETZE.filter((q) => s.einsaetze.includes(q.id)).length), e('gross', 'Geschichten', 'Großer Bahnhof', 'Schaffe alle Großeinsätze', GROSSEINSAETZE.length, 200, (s) => GROSSEINSAETZE.filter((q) => s.einsaetze.includes(q.id)).length),
   e('ueber100', 'Parkour', 'Drüber!', 'Nimm 100 Hindernisse mit ÜBER', 100, 30, (s) => s.bilanz.ueber ?? 0), e('hoch500', 'Parkour', 'Fassadenfloh', 'Klettere 500 Meter hoch', 500, 40, (s) => s.bilanz.hoch ?? 0), e('trick200', 'Parkour', 'Schraube locker', 'Dreh 200 Tricks', 200, 40, (s) => s.bilanz.tricks ?? 0),
   e('gold', 'Parkour', 'Goldrausch', 'Hol auf jedem Parcours Gold', PARCOURS.length, 80, (s) => ab(s.parcours, 3)), e('renngold', 'Parkour', 'Nicht zu fassen', 'Hol in allen Rennen Gold', RENNEN.length, 80, (s) => ab(s.rennen, 3)), e('lava', 'Parkour', 'Heiße Sohlen', 'Drei Sterne auf jedem Lavaweg', LAVA.length, 80, (s) => ab(s.lava, 3)),
   e('mitte', 'Parkour', 'Genau in die Mitte', 'Drei Sterne bei allen Sprungproben', SPRUENGE.length, 80, (s) => ab(s.spruenge, 3)), e('kuer', 'Parkour', 'Dachkünstler', 'Drei Sterne bei allen Küren', KUEREN.length, 80, (s) => ab(s.kueren, 3)), e('proben', 'Parkour', 'Alles geprobt', 'Schaffe alle Trickproben zu Fuß', PROBEN.length, 60, (s) => s.proben.length), e('floh', 'Parkour', 'Der echte Floh', 'Gewinne alle Duelle F-L-O-H', RIVALEN.length, 60, (s) => s.duelle.length),

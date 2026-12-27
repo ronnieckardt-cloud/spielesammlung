@@ -443,3 +443,13 @@ export const versteckNeues = async (s: Sitzung) => (await rufe(s, 'neues')) as V
 export const versteckSuchen = async (s: Sitzung, id: string) => (await rufe(s, 'suchen', { p_id: id })) as VersteckOrt;
 export const versteckMelden = async (s: Sitzung, id: string, gefunden: boolean, sekunden: number) => { await rufe(s, 'melden', { p_id: id, p_gefunden: gefunden, p_sekunden: sekunden }); };
 export const versteckLegen = async (s: Sitzung, o: VersteckOrt) => { await rufe(s, 'legen', { p_revier: o.revier, p_x: o.x, p_y: o.y, p_z: o.z, p_blick: o.blick, p_tarnung: o.tarnung }); };
+
+// ---------------------------------------------------------------------
+// Wer gerade online ist
+// ---------------------------------------------------------------------
+
+/** `wo` ist die Kennung eines Spiels oder Bereichs, `was` ein Kürzel darin. Der Server nimmt nur Kleinbuchstaben, Ziffern und Striche an. */
+export type Ort = { wo: string; was: string; level: number; stufe: number };
+export type Anwesend = Ort & { name: string };
+/** Sagt Bescheid, wo man ist, und bekommt alle anderen, die in den letzten achtzig Sekunden da waren. `null` heißt: Ich bin weg. */
+export const onlineMelden = async (s: Sitzung, o: Ort | null) => (await anfragen('/rest/v1/rpc/spiel_online_melden', { method: 'POST', merkmal: s.zugriffsmerkmal, keepalive: true, body: JSON.stringify(o ? { p_wo: o.wo, p_was: o.was, p_level: o.level, p_stufe: o.stufe } : { p_wo: null }) })) as Anwesend[];

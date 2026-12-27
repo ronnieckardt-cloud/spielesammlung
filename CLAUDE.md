@@ -2726,6 +2726,15 @@ dem Gerät liegen und gehen später mit hoch.
 **Noch nicht gebaut:** Battle, Co-op, Avatare. Die Tabellen dafür gibt es
 noch nicht.
 
+### Wer gerade online ist
+
+`shell/online.ts` (rein, getestet), `anwesenheit.ts` (meldet alle 30 s), `OnlineAnzeige.tsx`, `OnlineName.tsx`. Oben stehen Name, Stufe und was jemand gerade spielt: auf der Startseite,
+im Hauptmenü und im freien Spiel von LEAP CITY. In den anderen Spielen schwebt nur kurz herein, wer eben gekommen ist.
+
+- Nur wer angemeldet ist, wird gesehen und sieht andere. Die Tabelle `spiel_online` ist für niemanden direkt lesbar, `spiel_online_melden` meldet und liefert die Liste; nach 80 s gilt man als weg.
+- Übertragen werden nur Kennungen (`wo`, `was`), nie Text. Namen für Kapitel und Spiele setzt erst das Gerät ein.
+- `OnlineName` kennt die Spieleliste nicht, sonst lüde `/leapcity` die ganze Sammlung mit.
+
 ## Ring Rise — Besonderheiten
 
 Ronnis Wunsch nach einem Spiel „wie Color Switch". Der Name ist bewusst ein
@@ -5229,8 +5238,9 @@ Echte Waffen, Schuss und Blut gibt es weiter nicht.
 Ronni: „Man braucht irgendeinen Sinn dafür, warum man die zerschlägt.“ Tim sitzt mit dem Fernglas im Langen Jakob und meldet sich **mitten im Spiel** im Ohr, ohne es anzuhalten: Raub,
 Kunstraub, die Geige für eine Million. Hinter allem steckt der Sammler, acht Einsätze, der letzte ist sein großer Coup.
 
-- Der erste Funkspruch kommt nach **fünf** Minuten Spielzeit (`spielzeit`, `funk` im Stand), dann frühestens alle acht, „Später“ heißt zehn. Eine Viertelstunde war zu lang, sie haben ihn nie erlebt.
-  Sind alle Einsätze geschafft, meldet er sich nicht mehr von selbst; Wiederholungen gibt es nur aus der Missionsliste.
+- Der erste Funkspruch kommt nach **fünf** Minuten Spielzeit (`spielzeit`, `funk` im Stand), dann frühestens alle sieben, „Später“ heißt ebenso lange. Eine Viertelstunde war zu lang, sie haben ihn nie erlebt.
+  **Er verstummt nie.** Früher war nach acht Einsätzen Schluss, und ab Stufe 20 kam fast nichts mehr. Dazu stellte jede kleine Aufgabe die Ruheuhr zurück:
+  Wartet Tim schon drei Minuten zu lange (`UEBERFAELLIG`), genügt ihm deshalb eine kurze Pause.
 - **Alles, was sich von selbst meldet, hängt an einer einzigen Uhr** (`ruhe.ts`: Tim, Ereignisse, Banden). Ronni: „Man hat gerade eine beendet, kommt die nächste.“ Nach jeder Aufgabe ist
   zweieinhalb Minuten Ruhe, die Uhr läuft nur, wenn Flo frei ist. Neue Melder gehören dort hinein, nie eine eigene Uhr. Nichts beginnt mehr ohne Tipp („… helfen“).
 - `reihum` mischt Runde um Runde: 22 Ereignisse, 18 Taten der Banden. Die Zähler (`ereignisNr`, `bandeNr`) stehen im Stand, sonst begänne jede Sitzung mit denselben.
@@ -5238,6 +5248,17 @@ Kunstraub, die Geige für eine Million. Hinter allem steckt der Sammler, acht Ei
 - Beeilen lohnt sich (`eile`), zu spät kommen kostet nichts. Die Bande steht schon da, bevor es losgeht (`wartend`).
 - Jeder Einsatz und jeder Kampf braucht einen **guten Grund** und sagt am Ende, was gerettet ist. „Die haben jemanden geschubst“ ist keiner.
 - Kennungen `n-…`; `e-` gehört den kleinen Ereignissen.
+
+### Großeinsätze (`grosseinsaetze.ts`, Kennung `n-gross-…`)
+
+Ronni: „Lieber stärkere, bessere Missionen mit mehr Leuten und mehr Kämpfen als nur so kurze.“ Sechs Stück, je drei bis fünf Raufereien an verschiedenen Plätzen zu je vier bis fünf
+Truppen. Nach je zwei kleinen Einsätzen meldet Tim einen großen, sind alle kleinen geschafft, nur noch große, reihum und mit jedem Mal voller (`staerke`, `verstaerkt`).
+
+- **Flo hat Helfer** (`Helfer` in `gauner.ts`): Sie halten einen Gegner beschäftigt und schlagen schwach zu. Sie helfen, gewinnen aber nicht: Wer nur danebensteht, verliert (Test).
+- Höchstens `GEDRAENGE` (8) Gegner auf einmal, mehr zeigt das Bild nicht.
+- **Niemand muss von vorn anfangen:** Nach einer Niederlage geht es bei derselben Truppe weiter (`ab`), nach einem Abbruch am selben Teil (`teil` im Stand).
+- Klebte der letzte Gegner hinter einer Hausecke, endete der Kampf nie. Seitdem geht jeder nach fünf Sekunden ohne freie Bahn außen herum.
+- `raufbot.ts` ist der Testspieler für alle Raufereien. Messen: `MESSEN=1 npx vitest run src/leapcity/grosseinsaetze.test.ts --disable-console-intercept`.
 
 ### Missionsliste, Kampfmodus, „Gleich hin“
 

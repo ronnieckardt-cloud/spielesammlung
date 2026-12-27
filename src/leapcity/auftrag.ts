@@ -12,7 +12,7 @@ import type { Held } from './bewegung';
 import { DAECHER, first } from './dinge';
 import { reihum } from './ruhe';
 import { AUSSICHTEN, BUDEN, KUER_LANG, RENNEN, SEITEN, SPRUENGE, SZENEN, amBoden, aufDach, dachNahe, freiesDach, sprungSterne, strecke, type Kuerplatz, type Ort, type Sprung } from './orte';
-import { ABBRUCH, kampfAnfang, offen, steht, truppe, type GegnerArt, type Kampf } from './gauner';
+import { ABBRUCH, helferStellen, kampfAnfang, offen, steht, truppe, type GegnerArt, type HelferId, type Kampf } from './gauner';
 import { DUELL_NEU, duellTakt, rivaleBild, type Duell, type DuellEreignis, type Rivale } from './duell';
 import { torGenommen, type Parcours } from './parkour';
 import { PERSONEN, WACHE, WACHE_FRAUENPLAN, personOrt, type PersonId } from './personen';
@@ -64,7 +64,7 @@ export type Stufe =
   /** Eine Rauferei: Truppe um Truppe, bis keiner mehr steht. */
   /** Schleichen: Wer in der Nähe eines Lauschers rennt oder hart landet, macht Lärm. Ist das Maß voll, geht es bei `von` weiter. */
   | { art: 'schleichen'; ziel: string; von: Ort; ort: Ort; nah: number; lauscher: readonly Ort[] }
-  | { art: 'rauferei'; ziel: string; ort: Ort; truppen: readonly (readonly GegnerArt[])[]; /** Ein Herz gibt es nur nach jeder so vielten Truppe zurück. */ herzAlle?: number };
+  | { art: 'rauferei'; ziel: string; ort: Ort; truppen: readonly (readonly GegnerArt[])[]; /** Ein Herz gibt es nur nach jeder so vielten Truppe zurück. */ herzAlle?: number; /** Großeinsatz: Wer Flo dabei hilft. */ helfer?: readonly HelferId[]; /** So viel mehr als sonst hält jeder aus. */ zaeh?: number };
 export type Auftrag = { id: string; titel: string; start: Ort; xp: number; stufen: Stufe[]; danach?: Zeile[] };
 
 export const sagt = (wer: Wer) => (text: string): Zeile => ({ wer, text });
@@ -246,7 +246,7 @@ export const duellauftrag = (q: Rivale): Auftrag => ({ id: q.id, titel: `F-L-O-H
 export const zurufauftrag = (q: Zuruf): Auftrag => ({ id: q.id, titel: q.name, start: q.ort, xp: 40, stufen: [{ art: 'zuruf', ziel: 'Mach, was Tilda ruft', zuruf: q }] });
 
 // --- Ablauf ---
-export type Lauf = { a: Auftrag; stufe: number; zahl: number; uhr: number; erledigt: number[]; traegt: number | null; drohne: { s: number; x: number; y: number; z: number; /** Ein Flüchtender: was er gerade macht, wohin er schaut, wie lange er schon rennt. */ art?: 'lauf' | 'satz' | 'kletter' | 'japst'; blick?: number; atem?: number } | null; aktiv: boolean; slalom?: Slalom | null; kick?: Kick | null; versteck?: Versteck | null; /** Turmspringen: die Noten, und was schon gezeigt wurde. */ noten?: number[]; gezeigt?: string[]; /** Sprungprobe: gerade in der Luft, und der Abstand der letzten Landung zur Mitte. */ fliegt: boolean; d: number | null; /** Trial: abgesetzte Füße. Lava: Bodenberührungen. Zuruf: Patzer. */ fuss: number; duell: Duell | null; /** Läuft eine Rauferei, steht sie hier. */ kampf: Kampf | null };
+export type Lauf = { a: Auftrag; stufe: number; zahl: number; uhr: number; erledigt: number[]; traegt: number | null; drohne: { s: number; x: number; y: number; z: number; /** Ein Flüchtender: was er gerade macht, wohin er schaut, wie lange er schon rennt. */ art?: 'lauf' | 'satz' | 'kletter' | 'japst'; blick?: number; atem?: number } | null; aktiv: boolean; slalom?: Slalom | null; kick?: Kick | null; versteck?: Versteck | null; /** Turmspringen: die Noten, und was schon gezeigt wurde. */ noten?: number[]; gezeigt?: string[]; /** Sprungprobe: gerade in der Luft, und der Abstand der letzten Landung zur Mitte. */ fliegt: boolean; d: number | null; /** Trial: abgesetzte Füße. Lava: Bodenberührungen. Zuruf: Patzer. */ fuss: number; duell: Duell | null; /** Läuft eine Rauferei, steht sie hier. */ kampf: Kampf | null; /** Großeinsatz: ab welcher Truppe es nach einer Niederlage weitergeht. */ ab?: number };
 export const laufAnfang = (a: Auftrag): Lauf => ({ a, stufe: 0, zahl: 0, uhr: 0, erledigt: [], traegt: null, drohne: null, aktiv: false, fliegt: false, d: null, fuss: 0, duell: null, kampf: null });
 export type Meldung = 'welle' | 'weg' | 'weiter' | 'geschafft' | 'gescheitert' | 'ring' | 'fund' | 'aufgenommen' | 'abgesetzt' | 'daneben' | 'fuss' | 'zurueck' | null;
 /** Was in diesem Bild geschah. `seite` ist der Stand der gefundenen Seiten, `rollt` die Zahl der Dinge im Kreis. */
@@ -479,10 +479,12 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
         // Nach einem verlorenen Versuch ist kurz Ruhe.
         if (l.d && l.d > 0) { l.d -= dt; return { l, meldung: null }; }
         if (Math.hypot(h.x - s.ort.x, h.z - s.ort.z) > 13 || Math.abs(h.y - s.ort.y) > 7) return { l, meldung: null };
-        l.aktiv = true; l.zahl = 0; const da = wartend({ ...l, kampf: null })!; l.kampf = { ...da, leute: da.leute.map((g) => ({ ...g, blick: Math.atan2(h.z - g.z, h.x - g.x) })) };
+        l.aktiv = true; l.zahl = Math.min(l.ab ?? 0, s.truppen.length - 1); const da = l.zahl ? truppe(kampfAnfang(), s.truppen[l.zahl]!, s.ort, h, s.zaeh) : wartend({ ...l, kampf: null })!; l.kampf = { ...da, leute: da.leute.map((g) => ({ ...g, blick: Math.atan2(h.z - g.z, h.x - g.x) })) };
+        if (s.helfer) l.kampf = helferStellen(l.kampf, s.helfer, h, s.ort);
         return { l, meldung: 'welle' };
       }
-      if (k.herzen <= 0) return { l: nochmal(l), meldung: 'gescheitert' };
+      // Beim Großeinsatz geht es bei der Truppe weiter, die ihn umgehauen hat. Fünf Truppen zweimal wären zu viel verlangt.
+      if (k.herzen <= 0) return { l: { ...nochmal(l), ...(s.helfer ? { ab: l.zahl } : {}) }, meldung: 'gescheitert' };
       // Eine Rauferei wandert über den Platz. Weggelaufen ist nur, wer auch keinen mehr um sich hat.
       if (Math.hypot(h.x - s.ort.x, h.z - s.ort.z) > ABBRUCH && !k.leute.some((g) => steht(g) && Math.hypot(g.x - h.x, g.z - h.z) < 25)) return { l: nochmal(l), meldung: 'weg' };
       if (offen(k) > 0) return { l, meldung: null };
@@ -495,7 +497,7 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
       const w = Math.hypot(s.ort.x - h.x, s.ort.z - h.z);
       const fern = w > 28 && Math.abs(h.y - s.ort.y) < 7;
       const ort = fern ? { x: h.x + ((s.ort.x - h.x) / w) * 8, y: h.y, z: h.z + ((s.ort.z - h.z) / w) * 8 } : s.ort;
-      l.kampf = truppe({ ...k, eile: s.herzAlle ? Math.max(0.4, 1 - l.zahl * 0.018) : 1, herzen: Math.min(k.voll, k.herzen + (l.zahl % (s.herzAlle ?? 1) === 0 ? 1 : 0)), schutz: 1 }, s.truppen[l.zahl]!, ort, h, /* Mit Blastern wäre „Immer weiter“ sonst nie zu Ende. */ s.herzAlle && k.feuer.tank >= 0 ? 1 + l.zahl * 0.07 : 1);
+      l.kampf = truppe({ ...k, eile: s.herzAlle ? Math.max(0.4, 1 - l.zahl * 0.018) : 1, herzen: Math.min(k.voll, k.herzen + (l.zahl % (s.herzAlle ?? 1) === 0 ? 1 : 0)), schutz: 1 }, s.truppen[l.zahl]!, ort, h, /* Mit Blastern wäre „Immer weiter“ sonst nie zu Ende. */ (s.zaeh ?? 1) * (s.herzAlle && k.feuer.tank >= 0 ? 1 + l.zahl * 0.07 : 1));
       return { l, meldung: 'welle' };
     }
     case 'rollen': {
@@ -553,7 +555,7 @@ export function wartend(l: Lauf | null): Kampf | null {
   const q = s?.art === 'rauferei' ? s : s?.art === 'hin' && n?.art === 'rauferei' && Math.hypot(n.ort.x - s.ort.x, n.ort.z - s.ort.z) < 40 ? n : null;
   if (!q) return null;
   // Immer mit dem Gesicht nach Süden, sonst stünden sie beim Loslegen plötzlich woanders.
-  if (!wartende.has(q)) wartende.set(q, truppe(kampfAnfang(), q.truppen[0]!, q.ort, { x: q.ort.x, z: q.ort.z + 8 }));
+  if (!wartende.has(q)) wartende.set(q, truppe(kampfAnfang(), q.truppen[0]!, q.ort, { x: q.ort.x, z: q.ort.z + 8 }, q.zaeh));
   return wartende.get(q)!;
 }
 /** Wer gerade wo auftritt: Wer in der Geschichte spricht, steht schon da, wenn man kommt, und bleibt noch einen Schritt lang. */

@@ -54,7 +54,7 @@ export function raufBauen(szene: THREE.Scene) {
   const leuchtet = new THREE.MeshBasicMaterial({ color: '#ff7a3c', toneMapped: false });
   const ringStoff = new THREE.MeshBasicMaterial({ color: '#ff5a36', transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false });
   const ringForm = new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2);
-  const warnt = Array.from({ length: 3 }, () => { const g = new THREE.Group(); const a = new THREE.Mesh(rufForm, leuchtet); const b = new THREE.Mesh(ringForm, ringStoff); a.scale.setScalar(0.72); g.add(a, b); g.visible = false; szene.add(g); return { g, a, b }; });
+  const warnt = Array.from({ length: 4 }, () => { const g = new THREE.Group(); const a = new THREE.Mesh(rufForm, leuchtet); const b = new THREE.Mesh(ringForm, ringStoff); a.scale.setScalar(0.72); g.add(a, b); g.visible = false; szene.add(g); return { g, a, b }; });
   // Schallwelle: ein heller Ring mit zwei blasseren dahinter. So hoch wie das, worüber man springen muss.
   const wellenStoff = new THREE.MeshBasicMaterial({ color: '#57e0ff', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   const wellenZart = wellenStoff.clone(); wellenZart.opacity = 0.32;
@@ -84,12 +84,12 @@ export function raufBauen(szene: THREE.Scene) {
   const waffen = new Map<WaffeId, THREE.Mesh>();
   let [ding, dingId] = [null as THREE.Mesh | null, 'faust' as WaffeId];
   // Ein weicher Fleck unter jedem: Ohne ihn schwebt, wer am Boden liegt, sobald das Gerät keine Schatten zeichnet.
-  const flecken = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 q; void main(){ q = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; void main(){ gl_FragColor = vec4(0., 0., 0., .5 * pow(max(0., 1. - length(q)), .9)); }' }), 24);
+  const flecken = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 q; void main(){ q = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; void main(){ gl_FragColor = vec4(0., 0., 0., .5 * pow(max(0., 1. - length(q)), .9)); }' }), 32);
   flecken.frustumCulled = false; flecken.count = 0; szene.add(flecken); const [hm, hq, hv, hs, oben] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)];
   return {
     stellen(k: Kampf | null, uhr: number, ruhig: boolean, liegen: readonly Liegender[] = []) {
       let nf = 0;
-      for (const g of [...(k?.leute ?? []), ...liegen.map((q) => q.g)]) if (nf < 24) { const l = g.zustand === 'sitzt' ? Math.min(1, g.uhr / 1.1) : 0; flecken.setMatrixAt(nf++, hm.compose(hv.set(g.x, g.y + 0.045, g.z), hq.setFromAxisAngle(oben, -g.blick), hs.set(1.1 + l * 1.3, 1, 1.1 + l * 0.2))); }
+      for (const g of [...(k?.leute ?? []), ...liegen.map((q) => q.g), ...(k?.helfer ?? [])]) if (nf < 32) { const l = g.zustand === 'sitzt' ? Math.min(1, g.uhr / 1.1) : 0; flecken.setMatrixAt(nf++, hm.compose(hv.set(g.x, g.y + 0.045, g.z), hq.setFromAxisAngle(oben, -g.blick), hs.set(1.1 + l * 1.3, 1, 1.1 + l * 0.2))); }
       flecken.count = nf; flecken.instanceMatrix.needsUpdate = true;
       let [nh, nw] = [0, 0];
       for (const h of hunde) h.g.visible = false;
