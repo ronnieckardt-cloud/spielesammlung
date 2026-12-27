@@ -3,6 +3,7 @@ import { GESCHICHTE, auftragTakt, ausDerBande, laufAnfang, wartend, type Lauf } 
 import { heldAmStart } from './bewegung';
 import { baeumeNah, dingeNah } from './dinge';
 import { EINSAETZE, ERSTER_FUNK, TATORTE, eileFuer, einsatzauftrag, funkspruch, naechsterEinsatz, stoertNicht } from './einsaetze';
+import { GROSSEINSAETZE } from './grosseinsaetze';
 import { extra } from './extras';
 import { REVIERE } from './faelle';
 import { kampfTakt, offen, steht } from './gauner';
@@ -53,9 +54,12 @@ describe('Tim am Funk', () => {
     // Zu Fuß schafft Flo gut elf Meter in der Sekunde, mit Umwegen rund acht.
     for (const q of EINSAETZE) for (const von of [{ x: 0, z: 0 }, { x: -268, z: 0 }, { x: 90, z: -80 }]) { const d = Math.hypot(q.ort.x - von.x, q.ort.z - von.z); const e = eileFuer(von, q.ort); expect(e, q.id).toBeGreaterThan((d - 22) / 8.5); expect(e, q.id).toBeLessThan(Math.max(31, 25 + d / 5)); }
   });
-  it('meldet sich der Reihe nach, und wenn alles geschafft ist, von selbst gar nicht mehr', () => {
-    expect(naechsterEinsatz([])?.id).toBe('n-plan'); expect(naechsterEinsatz(['n-plan', 'n-ringe'])?.id).toBe('n-geige');
-    expect(naechsterEinsatz(EINSAETZE.map((q) => q.id))).toBeNull();
+  it('meldet sich der Reihe nach, nach je zwei kleinen mit einem großen, und hört nie auf', () => {
+    expect(naechsterEinsatz([]).id).toBe('n-plan'); expect(naechsterEinsatz(['n-plan']).id).toBe('n-ringe'); expect(naechsterEinsatz(['n-plan', 'n-ringe']).id).toBe(GROSSEINSAETZE[0]!.id);
+    // Wer die kleinen längst alle hat, bekommt nur noch große.
+    const klein = EINSAETZE.map((q) => q.id); expect(naechsterEinsatz(klein).id).toBe(GROSSEINSAETZE[0]!.id);
+    const da: string[] = []; for (let i = 0; i < 14; i++) da.push(naechsterEinsatz(da).id); expect(new Set(da).size).toBe(14);
+    const weiter = Array.from({ length: 24 }, (_, i) => naechsterEinsatz(da, 6 + i).id); expect(new Set(weiter).size).toBe(6); weiter.slice(1).forEach((id, i) => expect(id).not.toBe(weiter[i]));
   });
   it('stört ein Kapitel nur, wenn dort gerade nichts läuft', () => {
     expect(stoertNicht(null)).toBe(true);

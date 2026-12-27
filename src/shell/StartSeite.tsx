@@ -11,6 +11,7 @@ import {
   type Tagesstand,
 } from './herausforderungen';
 import { BunterGrund } from './BunterGrund';
+import { OnlineAnzeige } from './OnlineAnzeige';
 import { Spielkachel } from './Spielkachel';
 import { Stufenkarte } from './Stufenkarte';
 import type { Konto } from './konto';
@@ -350,6 +351,7 @@ export function StartSeite({
        * Tastatur laufen also weiter von oben nach unten in der Reihenfolge
        * der Wichtigkeit.
        */}
+      <OnlineAnzeige />
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start lg:gap-5">
         <div className="lg:flex lg:flex-col lg:gap-3">
           <div className="mb-3 lg:mb-0">

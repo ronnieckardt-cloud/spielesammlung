@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ereignis } from './auftrag';
 import { SORTEN, TATEN, neueBande } from './banden';
-import { ABSTAND, PAUSE, gemeldet, istDran, reihum, ruheAnfang, ruheTakt, type Melder } from './ruhe';
+import { ABSTAND, PAUSE, UEBERFAELLIG, gemeldet, istDran, reihum, ruheAnfang, ruheTakt, type Melder } from './ruhe';
 
 const frei = { marke: '', offen: false, belegt: false };
 describe('Ruhe zwischen den Aufgaben', () => {
@@ -20,6 +20,11 @@ describe('Ruhe zwischen den Aufgaben', () => {
     for (let s = 0; s < 1800; s++) { t = ruheTakt(t, frei, 1); const w = (['tim', 'ereignis', 'bande'] as const).find((q) => istDran(t, q)); if (w) { t = gemeldet(t, w); wann.push(s); wer.push(w); } }
     expect(wann.length).toBeLessThanOrEqual(11); expect(new Set(wer).size).toBe(3); wann.slice(1).forEach((w, i) => { expect(w - wann[i]!).toBeGreaterThanOrEqual(PAUSE - 1); expect(wer[i + 1]).not.toBe(wer[i]); });
     expect(Math.min(...Object.values(ABSTAND))).toBeGreaterThan(PAUSE * 2);
+  });
+  it('lässt Tim auch dann zu Wort kommen, wenn Flo dauernd kleine Sachen macht', () => {
+    // Alle anderthalb Minuten ein Rennen oder eine Kür: Die lange Pause käme so nie zustande.
+    const lauf = (wartet: number) => { let t = ruheAnfang(); for (let s = 0; s < 1200; s++) { t = ruheTakt(t, { ...frei, marke: s % 90 < 30 ? `h-${Math.floor(s / 90)}/0` : '' }, 1); if (istDran(t, 'tim', wartet)) return s; } return null; };
+    expect(lauf(0)).toBeNull(); expect(lauf(UEBERFAELLIG + 1)).toBeLessThan(90);
   });
   it('wiederholt nichts, bevor alles einmal dran war', () => {
     for (const n of [6, 18, 22]) for (let k = 0; k < 12; k++) expect(new Set(Array.from({ length: n }, (_, i) => reihum('x', n, k * n + i))).size).toBe(n);

@@ -310,3 +310,5 @@ export const versteckNeues = () => mitSitzung(server.versteckNeues);
 export const versteckSuchen = (id: string) => mitSitzung((s) => server.versteckSuchen(s, id));
 export const versteckMelden = (id: string, gefunden: boolean, sekunden: number) => mitSitzung((s) => server.versteckMelden(s, id, gefunden, sekunden));
 export const versteckLegen = (o: server.VersteckOrt) => mitSitzung((s) => server.versteckLegen(s, o));
+
+export const onlineMelden = async (o: server.Ort | null) => server.onlineMelden(await sitzungOderFehler(), o);

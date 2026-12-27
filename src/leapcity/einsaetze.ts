@@ -4,6 +4,10 @@ import { first } from './dinge';
 import { amBoden, strecke, type Ort } from './orte';
 import { REVIERE } from './faelle';
 import { WACHE } from './personen';
+import { GROSSEINSAETZE, TATORTE, grossVon, verstaerkt } from './grosseinsaetze';
+import { reihum } from './ruhe';
+
+export { TATORTE };
 
 /**
  * Tim am Funk — rein, getestet. Ronni: „Man braucht irgendeinen Sinn dafür, warum man die zerschlägt.“ Und: „Während man da rumhüpft, kommt eine
@@ -17,7 +21,6 @@ export type Einsatz = { id: string; name: string; text: string; /** Was Tim durc
 const [f, t, b, w, s] = [sagt('Flo'), sagt('Tim'), sagt('Brandt'), sagt('Wieland'), sagt('Sammler')];
 const [ga, gl, ka, pu, ch] = [sagt('Gangster'), sagt('Glatze'), sagt('Kapuze'), sagt('Punk'), sagt('Chef')];
 const oben = (name: string): Ort => { const h = haus(name); return { x: h.x, y: first(h), z: h.z }; };
-export const TATORTE = { museum: amBoden(-195, -288), demokratie: amBoden(86, 50), bahnhof: amBoden(-240, -632), theater: amBoden(-268, 0), burg: amBoden(101, -91) } as const;
 /** Vor der Musikhochschule, vor dem Museum und auf dem Markt werden die Sachen wieder abgegeben. */
 const [HOCHSCHULE, MUSEUM, MARKT] = [amBoden(76, 58), amBoden(-190, -276), amBoden(8, -10)];
 
@@ -104,20 +107,30 @@ export const EINSAETZE: readonly Einsatz[] = [
     ],
   },
 ];
-export const einsatzVon = (id: string) => EINSAETZE.find((q) => q.id === id);
+export const einsatzVon = (id: string): Einsatz | undefined => EINSAETZE.find((q) => q.id === id) ?? grossVon(id);
 
 // --- Wann er sich meldet, alles in Sekunden Spielzeit ---
 /** Die ersten fünf Minuten gehören Flo allein: ein paar Taler sammeln, die Steuerung kennenlernen. Eine Viertelstunde war viel zu lang. */
 export const ERSTER_FUNK = 300;
-export const NAECHSTER_FUNK = 480;
+export const NAECHSTER_FUNK = 420;
 /** Wer „Später“ sagt oder nicht antwortet. */
-export const SPAETER = 600;
+export const SPAETER = 420;
 /** So lange wartet Tim auf eine Antwort. */
 export const FUNK_WARTET = 24;
-/** Der nächste, den man noch nicht geschafft hat, der Reihe nach. Danach ist Tim still: Wer einen noch einmal will, holt ihn sich aus der Missionsliste. */
-export const naechsterEinsatz = (geschafft: readonly string[]): Einsatz | null => EINSAETZE.find((q) => !geschafft.includes(q.id)) ?? null;
+/**
+ * Was als Nächstes kommt. Nach je zwei kleinen Einsätzen ein großer; sind die kleinen geschafft, nur noch große, und zwar ohne Ende: Beim zweiten
+ * Mal neu gemischt. Vorher war Tim nach acht Einsätzen für immer still, und genau dann waren Flo und seine Freunde richtig drin.
+ */
+export function naechsterEinsatz(geschafft: readonly string[], grosse = 0): Einsatz {
+  const klein = EINSAETZE.find((q) => !geschafft.includes(q.id)); const gross = GROSSEINSAETZE.find((q) => !geschafft.includes(q.id));
+  const [nk, ng] = [EINSAETZE.filter((q) => geschafft.includes(q.id)).length, GROSSEINSAETZE.filter((q) => geschafft.includes(q.id)).length];
+  if (klein && !(gross && Math.floor(nk / 2) > ng)) return klein;
+  return gross ?? GROSSEINSAETZE[reihum('gross', GROSSEINSAETZE.length, grosse)]!;
+}
+/** So viele kommen bei einem Großeinsatz dazu: je Wiedersehen einer mehr, und einer für die, die schon alles können. */
+export const staerke = (grosse: number, stufe: number) => Math.floor(grosse / GROSSEINSAETZE.length) + (stufe >= 15 ? 1 : 0);
 /** Beim zweiten Mal klingt Tim anders. */
-export const funkspruch = (q: Einsatz, nochmal: boolean): readonly string[] => (nochmal ? [`Flo, hier ist Tim. Die haben nichts gelernt! Schon wieder: ${q.name}.`, 'Du weißt ja, wie es geht. Beeil dich!'] : q.funk);
+export const funkspruch = (q: Einsatz, nochmal: boolean, mittendrin = false): readonly string[] => (mittendrin ? [`Flo, wir sind noch nicht fertig: ${q.name}!`, 'Die anderen warten schon auf dich. Weiter geht es genau da, wo du aufgehört hast.'] : nochmal ? [`Flo, hier ist Tim. Die haben nichts gelernt! Schon wieder: ${q.name}.`, 'Du weißt ja, wie es geht. Beeil dich!'] : q.funk);
 /** Mitten im Kapitel darf er stören, solange dort gerade nichts läuft: Dann wartet die Geschichte und geht danach genau dort weiter. */
 export function stoertNicht(l: Lauf | null): boolean {
   if (!l) return true;
@@ -127,4 +140,4 @@ export function stoertNicht(l: Lauf | null): boolean {
 /** So viele Sekunden hat man für den Weg. Reicht für jeden, der wirklich losläuft; wer rechtzeitig da ist, bekommt mehr Taler. */
 export const eileFuer = (von: { x: number; z: number }, nach: { x: number; z: number }) => Math.round(Math.max(30, Math.min(170, 18 + Math.hypot(nach.x - von.x, nach.z - von.z) / 6.5)) / 5) * 5;
 export const PUENKTLICH_TALER = 40;
-export const einsatzauftrag = (q: Einsatz, von: { x: number; z: number } | null): Auftrag => ({ id: q.id, titel: q.name, start: q.ort, xp: 180, stufen: [...(von ? [{ art: 'hin', ziel: `Schnell! ${q.stufen[0]!.ziel}`, ort: q.ort, nah: 22, eile: eileFuer(von, q.ort) } satisfies Stufe] : []), ...q.stufen] });
+export const einsatzauftrag = (q: Einsatz, von: { x: number; z: number } | null, mehr = 0): Auftrag => ({ id: q.id, titel: q.name, start: q.ort, xp: grossVon(q.id) ? 500 : 180, stufen: [...(von ? [{ art: 'hin', ziel: `Schnell! ${q.stufen[0]!.ziel}`, ort: q.ort, nah: 22, eile: eileFuer(von, q.ort) } satisfies Stufe] : []), ...(grossVon(q.id) ? verstaerkt(q, mehr) : q.stufen)] });

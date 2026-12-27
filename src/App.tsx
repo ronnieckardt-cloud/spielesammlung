@@ -16,7 +16,10 @@ import { DuellSeite } from './shell/DuellSeite';
 import { Unternavigation, type NavZiel } from './shell/Unternavigation';
 import { AbenteuerSeite } from './abenteuer/AbenteuerSeite';
 import { KuestenstadtSeite } from './kuestenstadt/KuestenstadtSeite';
-import { einstellungenLesen, einstellungenSchreiben } from './shell/speicher';
+import { stufeAus } from './shell/fortschritt';
+import { einstellungenLesen, einstellungenSchreiben, fortschrittLesen, levelLesen } from './shell/speicher';
+import { anwesenheitStarten, woIchBin } from './shell/anwesenheit';
+import { OnlineAnzeige } from './shell/OnlineAnzeige';
 import { beschaeftigtMelden } from './shell/aktualisierung';
 import { abgleichen, duelleHolen, kontoBeobachten, kontoLaden } from './shell/konto';
 import type { Duell, Konto } from './shell/konto';
@@ -140,6 +143,17 @@ const NAV_ANSICHT: Record<NavZiel, Ansicht> = {
 };
 
 export default function App() {
+  return <><Huelle /><Kommt /></>;
+}
+
+/** Kommt ein Freund dazu, schwebt sein Name kurz oben herein, auch mitten im Spiel. LEAP CITY zeigt es selbst. */
+function Kommt() {
+  const [leap, setLeap] = useState(() => window.location.hash.startsWith('#/leapcity'));
+  useEffect(() => { const beiWechsel = () => setLeap(window.location.hash.startsWith('#/leapcity')); window.addEventListener('hashchange', beiWechsel); return () => window.removeEventListener('hashchange', beiWechsel); }, []);
+  return leap ? null : <OnlineAnzeige kurz />;
+}
+
+function Huelle() {
   const [ansicht, setAnsicht] = useState<Ansicht>(ansichtAusAdresse);
   const [einstellungen, setEinstellungen] = useState<Einstellungen>(einstellungenLesen);
   const [konto, setKonto] = useState<Konto | null>(kontoLaden);
@@ -175,6 +189,14 @@ export default function App() {
   }, []);
 
   useEffect(() => kontoBeobachten(setKonto), []);
+
+  useEffect(anwesenheitStarten, []);
+  // Freunde sehen, welches Spiel gerade läuft. LEAP CITY meldet sich selbst, mit eigener Stufe und Kapitel.
+  useEffect(() => {
+    if (ansicht.art === 'leapcity') return;
+    const melden = () => { const id = ansicht.art === 'spiel' ? ansicht.id : null; const level = id ? levelLesen(id) : 0; woIchBin({ wo: id ?? (ansicht.art === 'abenteuer' || ansicht.art === 'palmdrive' ? ansicht.art : 'menue'), was: '', level: level > 1 ? level : 0, stufe: stufeAus(fortschrittLesen().xp).stufe }); };
+    melden(); const uhr = window.setInterval(melden, 20000); return () => window.clearInterval(uhr);
+  }, [ansicht]);
 
   const zeige = useCallback((ziel: Ansicht) => {
     const adresse = adresseFuer(ziel);

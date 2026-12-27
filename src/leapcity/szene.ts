@@ -12,7 +12,7 @@ import { blasterBauen } from './blaster3d';
 import { type BlasterId, type TinteId } from './blaster';
 import { raufBauen } from './rauf3d';
 import { hiebBild, STURZ_BILDER, type HiebId } from './raufposen';
-import { kampfAnfang, WERTE as RAUFWERTE, offen, steht, type Gegner, type KraftId, type Liegender, type WaffeId } from './gauner';
+import { kampfAnfang, WERTE as RAUFWERTE, offen, steht, type Gegner, type Helfer, type KraftId, type Liegender, type WaffeId } from './gauner';
 import { Form } from './form3d';
 import { heldBauen, type Zusatz } from './held3d';
 import type { Koerper } from './koerper';
@@ -60,6 +60,14 @@ function ganoveStellen(g: Gegner, uhr: number): Auftritt {
     case 'sitzt': { const wie = g.nr % 3 ? 'Rueck' : 'Vor'; const n = g.uhr * 32; return n < STURZ_BILDER - 1 ? { ...grund, ablauf: `stuerzt${wie}`, bild: n } : { ...grund, ablauf: `liegt${wie}`, bild: uhr * 11 + g.nr * 7 }; }
     default: return v > 0.5 && v < 1.5 ? { ...grund, ablauf: g.nr % 2 ? 'gehtStolz' : 'gehtLocker', tempo: v } : v > 2.4 ? { ...grund, ablauf: 'rennt', bild: uhr * v * 10 + g.nr * 5 } : { ...grund, ablauf: 'rauft' };
   }
+}
+/** Wer Flo hilft, haut mit denselben Bewegungen zu. */
+function helferStellen(q: Helfer, uhr: number): Auftritt {
+  const v = Math.hypot(q.vx, q.vz);
+  const grund = { id: q.id, nr: q.nr, redet: false, ort: { x: q.x, y: q.y, z: q.z }, blick: q.blick };
+  const hieb: HiebId = q.nr % 2 ? 'hiebA' : 'hiebB';
+  if (q.zustand === 'haut') return q.uhr < 0.26 ? { ...grund, ablauf: hieb, bild: hiebBild(hieb, 'ansage', q.uhr / 0.26) } : q.uhr < 0.42 ? { ...grund, ablauf: hieb, bild: hiebBild(hieb, 'schlag', (q.uhr - 0.26) / 0.16) } : { ...grund, ablauf: hieb, bild: hiebBild(hieb, 'erholt', (q.uhr - 0.42) / 0.8) };
+  return v > 2 ? { ...grund, ablauf: 'rennt', bild: uhr * v * 10 + q.nr * 5 } : { ...grund, ablauf: 'rauft' };
 }
 /** Welches Rad gerade dasteht. */
 export type Radwahl = { modell: string; lack: string };
@@ -423,6 +431,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     const kampf = b.lauf?.kampf ?? wartend(b.lauf) ?? (b.bande ? { ...kampfAnfang(), leute: b.bande.leute } : null);
     if (b.bande && kampf?.leute !== b.bande.leute) for (const g of b.bande.leute) if (g.art !== 'hund') auftritte.push(ganoveStellen(g, b.uhr));
     for (const g of kampf?.leute ?? []) if (g.art !== 'hund') auftritte.push(ganoveStellen(g, b.uhr));
+    for (const q of kampf?.helfer ?? []) auftritte.push(helferStellen(q, b.uhr));
     blaster.bande(b.lauf?.kampf?.leute ?? wartend(b.lauf)?.leute ?? b.bande?.leute ?? [], !!b.blaster);
     blaster.fliegen(b.lauf?.kampf ?? null, b.blaster?.tinte ?? 'orange');
     { const f = b.lauf?.kampf?.feuer; const da = !!b.blaster && !!zusatz.rauf?.blaster && !(b.lauf!.kampf!.schlag > 0) && held.wurzel.visible && h.modus !== 'wand' && h.modus !== 'kante'; const [l, r] = held.haende(k0, k1); blaster.halten(b.blaster?.id ?? 'klecks', b.blaster?.tinte ?? 'orange', da, l, r, h.blick, zusatz.rauf?.blaster === 'zielt', f ? Math.exp(-f.seit * 16) : 0, f?.schuesse ?? 0); kamera.getWorldDirection(k0); }
