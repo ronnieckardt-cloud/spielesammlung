@@ -2620,8 +2620,7 @@ Projekt. Alles Eigene trägt deshalb das Präfix `spiel_`; FitHolds Tabellen
 werden nicht angefasst.
 
 **Der eiserne Grundsatz: `localStorage` ist die Wahrheit, der Server ist ein
-Spiegel.** Kein Spielablauf wartet je auf das Netz, und wer sich nie
-anmeldet, bekommt exakt die App von vorher. `GameApi`/`GameProps` sind
+Spiegel.** Kein Spielablauf wartet je auf das Netz. `GameApi`/`GameProps` sind
 unverändert geblieben — kein einziges Spiel weiß von alldem.
 
 Vier Dateien, klar getrennt:
@@ -2725,6 +2724,11 @@ dem Gerät liegen und gehen später mit hoch.
 
 **Noch nicht gebaut:** Battle, Co-op, Avatare. Die Tabellen dafür gibt es
 noch nicht.
+
+**Gespielt wird nur angemeldet** (seit v151, Ronnis Vorgabe): Florian hatte fünfeinhalb Stunden ohne Konto gespielt, und niemand hat es gemerkt.
+`shell/Anmeldepflicht.tsx` fragt beim Hineingehen, nie mittendrin; Netz braucht nur das Anmelden selbst. LEAP CITY fragt in seinem eigenen Hauptmenü und nennt dabei den
+Stand auf dem Gerät. `Kontozeile` zeigt dort und in der Pause immer ganz oben, wer spielt und ob es gesichert ist. War vorher jemand anderes angemeldet, liegt der ohne
+Konto erspielte Stand bei den alten: `fundstand` (rein, getestet) findet ihn, und das Menü fragt „Ist das deiner?“.
 
 **Einladungslink:** `…/#/konto/<Code>` öffnet gleich „Neues Konto“ mit ausgefülltem Code (`shell/einladung.ts`). „Einladung verschicken“ auf der Kontoseite teilt ihn.
 

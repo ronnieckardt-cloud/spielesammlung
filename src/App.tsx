@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { spielFinden } from './core/registry';
 import { sfxEinstellen } from './core/sfx';
 import type { Einstellungen } from './core/types';
@@ -9,6 +9,7 @@ import { MehrSeite } from './shell/MehrSeite';
 import { Spielrahmen } from './shell/Spielrahmen';
 import { EinstellungenSeite } from './shell/EinstellungenSeite';
 import { BestenlisteSeite } from './shell/BestenlisteSeite';
+import { Anmeldepflicht } from './shell/Anmeldepflicht';
 import { KontoSeite } from './shell/KontoSeite';
 import { AvatarSeite } from './shell/AvatarSeite';
 import { StatistikSeite } from './shell/StatistikSeite';
@@ -227,6 +228,9 @@ function Huelle() {
     document.title = spiel ? `${spiel.title} — Flow Games` : 'Flow Games';
   }, [spiel]);
 
+  // LEAP CITY fragt selbst: Dort liegt vielleicht ein Spielstand, von dem es beim Anmelden erzählen muss.
+  const pflicht = (id: string, was: ReactNode) => <Anmeldepflicht key={id} konto={konto} onZurueck={zumMenue} onAvatar={zumAvatar}>{was}</Anmeldepflicht>;
+
   /*
    * Ein laufendes Spiel bekommt den ganzen Bildschirm — ohne Leiste. Sie
    * würde bei Dash City oder Ghost Chase wertvolle Höhe kosten, und wer
@@ -234,9 +238,7 @@ function Huelle() {
    * Der Ausstieg läuft dort über den Zurück-Knopf in der Kopfzeile.
    */
   if (spiel) {
-    return (
-      <Spielrahmen key={spiel.id} spiel={spiel} einstellungen={einstellungen} onExit={zumMenue} />
-    );
+    return pflicht(spiel.id, <Spielrahmen key={spiel.id} spiel={spiel} einstellungen={einstellungen} onExit={zumMenue} />);
   }
 
   /*
@@ -245,11 +247,11 @@ function Huelle() {
    * versehentlich „Rangliste" trifft, verliert seinen Lauf.
    */
   if (ansicht.art === 'abenteuer') {
-    return <AbenteuerSeite einstellungen={einstellungen} onZurueck={zumMenue} />;
+    return pflicht('abenteuer', <AbenteuerSeite einstellungen={einstellungen} onZurueck={zumMenue} />);
   }
 
   if (ansicht.art === 'palmdrive') {
-    return <KuestenstadtSeite einstellungen={einstellungen} onZurueck={zumMenue} />;
+    return pflicht('palmdrive', <KuestenstadtSeite einstellungen={einstellungen} onZurueck={zumMenue} />);
   }
 
   if (ansicht.art === 'leapcity') {

@@ -31,6 +31,15 @@ export function verschmelzen(a: Stand, b: Stand): Stand {
 }
 /** Ein alter Stand kommt zurück und ersetzt ausdrücklich den jetzigen. */
 export const zurueckholen = (alt: Stand, jetzt: Stand, spiel: string, stempel: number): Stand => ({ ...alt, spiel, stempel, ersetzt: alle(alle(alt.ersetzt, jetzt.ersetzt), [alt.spiel, jetzt.spiel]).slice(-40), musik: jetzt.musik, effekte: jetzt.effekte, blick: jetzt.blick });
+/**
+ * Liegt auf dem Gerät noch ein Spielstand, der mehr wert ist als der jetzige? Meldet sich jemand an, der nicht der letzte Besitzer war, wird der alte beiseitegelegt.
+ * Oft gehört er aber genau diesem Kind, das bisher ohne Konto gespielt hat. Was schon einmal bewusst ersetzt oder abgelehnt wurde, kommt nicht wieder.
+ */
+export function fundstand(alte: readonly Stand[], jetzt: Stand): Stand | null {
+  let q: Stand | null = null;
+  for (const a of alte) if (a.begonnen && a.xp > (jetzt.begonnen ? jetzt.xp : 0) && !jetzt.ersetzt.includes(a.spiel) && a.xp > (q?.xp ?? 0)) q = a;
+  return q;
+}
 /** Was auf dem Gerät als Kopie liegt: vor einem neuen Spiel immer, sonst wenn etwas dazugekommen ist und die letzte Kopie alt genug ist. */
 export type Kopie = { am: number; stand: unknown };
 export const KOPIEN = 12;
