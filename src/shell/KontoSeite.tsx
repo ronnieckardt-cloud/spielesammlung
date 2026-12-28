@@ -3,6 +3,7 @@ import { Seite } from './Seite';
 import { Avatar } from './AvatarBild';
 import { abmelden, anmelden, passwortNeuSetzen, registrieren } from './konto';
 import type { Konto } from './konto';
+import { einladungslink } from './einladung';
 import { avatarLesen, fortschrittLesen } from './speicher';
 import { stufeAus } from './fortschritt';
 
@@ -47,12 +48,11 @@ type Modus = 'anmelden' | 'neu' | 'vergessen';
 function Einladen() {
   const [gemerkt, setGemerkt] = useState(false);
 
-  const adresse = `${window.location.origin}${window.location.pathname}`;
+  const adresse = einladungslink(`${window.location.origin}${window.location.pathname}`, EINLADUNGSCODE);
   const nachricht =
     `Komm zu Flow Games! 🎮\n\n${adresse}\n\n` +
-    `Tipp oben rechts auf „Anmelden", dann auf „Ich brauche ein neues Konto".\n` +
-    `Einladungscode: ${EINLADUNGSCODE}\n\n` +
-    `Eine E-Mail-Adresse brauchst du nicht — nur einen Spielnamen und ein Passwort.`;
+    `Link antippen, Spielnamen und Passwort ausdenken, fertig. ` +
+    `Der Einladungscode (${EINLADUNGSCODE}) steht schon drin, eine E-Mail-Adresse brauchst du nicht.`;
 
   const teilen = async () => {
     try {
@@ -72,7 +72,7 @@ function Einladen() {
     <div className="rounded-karte border border-rand bg-flaeche p-4 text-left">
       <h2 className="font-bold">Freunde einladen</h2>
       <p className="mt-1 text-sm text-gedaempft">
-        Wer mitspielen will, braucht diesen Code. Er gilt für bis zu fünf neue Konten am Tag.
+        Wer mitspielen will, braucht diesen Code. Im Link steht er schon drin. Er gilt für bis zu fünf neue Konten am Tag.
       </p>
       <p className="mt-3 rounded-xl bg-grund/60 py-3 text-center text-2xl font-black tracking-[0.2em] select-all">
         {EINLADUNGSCODE}
@@ -93,15 +93,20 @@ export function KontoSeite({
   konto,
   onZurueck,
   onAvatar,
+  einladung = '',
+  onLeapCity,
 }: {
   konto: Konto | null;
+  /** Der Code aus einem Einladungslink. Dann geht es gleich mit dem neuen Konto los. */
+  einladung?: string;
+  onLeapCity: () => void;
   onZurueck: () => void;
   onAvatar: () => void;
 }) {
-  const [modus, setModus] = useState<Modus>('anmelden');
+  const [modus, setModus] = useState<Modus>(einladung ? 'neu' : 'anmelden');
   const [name, setName] = useState('');
   const [passwort, setPasswort] = useState('');
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(einladung);
   const [zeigePasswort, setZeigePasswort] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
@@ -137,6 +142,12 @@ export function KontoSeite({
             Deine Ergebnisse landen jetzt auf allen deinen Geräten und in der
             Bestenliste.
           </p>
+
+          {einladung && (
+            <button type="button" onClick={onLeapCity} style={{ backgroundColor: 'var(--color-fokus)' }} className="spielknopf spielknopf-gross w-full text-grund">
+              LEAP CITY spielen
+            </button>
+          )}
 
           <Einladen />
           {/* Klein und unten: Wer sich abmeldet und sein Passwort vergisst,
@@ -245,7 +256,9 @@ export function KontoSeite({
                      Passwort bewusst eine Erwachsenen-Handlung — sonst
                      könnte jedes Kind das Konto jedes anderen übernehmen. */
                   'Den kennen deine Eltern. Ohne ihn geht es nicht — so kann niemand fremdes dein Konto übernehmen.'
-                : 'Den bekommst du von Ronni oder von jemandem, der schon dabei ist.'}
+                : einladung && code === einladung
+                  ? '✓ Aus deiner Einladung, du musst nichts eintippen.'
+                  : 'Den bekommst du von Ronni oder von jemandem, der schon dabei ist.'}
             </span>
           </label>
         )}

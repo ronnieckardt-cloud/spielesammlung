@@ -16,6 +16,7 @@ import { DuellSeite } from './shell/DuellSeite';
 import { Unternavigation, type NavZiel } from './shell/Unternavigation';
 import { AbenteuerSeite } from './abenteuer/AbenteuerSeite';
 import { KuestenstadtSeite } from './kuestenstadt/KuestenstadtSeite';
+import { codeAusAdresse } from './shell/einladung';
 import { stufeAus } from './shell/fortschritt';
 import { einstellungenLesen, einstellungenSchreiben, fortschrittLesen, levelLesen } from './shell/speicher';
 import { anwesenheitStarten, woIchBin } from './shell/anwesenheit';
@@ -44,7 +45,7 @@ export type Ansicht =
   | { art: 'spiel'; id: string }
   | { art: 'einstellungen' }
   | { art: 'bestenliste' }
-  | { art: 'konto' }
+  | { art: 'konto'; code?: string }
   | { art: 'avatar' }
   | { art: 'statistik' }
   | { art: 'duelle' }
@@ -63,7 +64,7 @@ function ansichtAusAdresse(): Ansicht {
   if (teile[0] === 'mehr') return { art: 'mehr' };
   if (teile[0] === 'einstellungen') return { art: 'einstellungen' };
   if (teile[0] === 'bestenliste') return { art: 'bestenliste' };
-  if (teile[0] === 'konto') return { art: 'konto' };
+  if (teile[0] === 'konto') return { art: 'konto', code: codeAusAdresse(teile[1]) };
   if (teile[0] === 'avatar') return { art: 'avatar' };
   if (teile[0] === 'statistik') return { art: 'statistik' };
   if (teile[0] === 'duelle') return { art: 'duelle' };
@@ -293,7 +294,7 @@ function Huelle() {
       case 'bestenliste':
         return <BestenlisteSeite konto={konto} onZurueck={zumMenue} onKonto={zumKonto} />;
       case 'konto':
-        return <KontoSeite konto={konto} onZurueck={zuMehr} onAvatar={zumAvatar} />;
+        return <KontoSeite key={ansicht.code} einladung={ansicht.code} onLeapCity={() => zeige({ art: 'leapcity' })} konto={konto} onZurueck={zuMehr} onAvatar={zumAvatar} />;
       case 'avatar':
         return <AvatarSeite onZurueck={zumKonto} />;
       case 'statistik':

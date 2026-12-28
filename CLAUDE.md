@@ -2726,6 +2726,8 @@ dem Gerät liegen und gehen später mit hoch.
 **Noch nicht gebaut:** Battle, Co-op, Avatare. Die Tabellen dafür gibt es
 noch nicht.
 
+**Einladungslink:** `…/#/konto/<Code>` öffnet gleich „Neues Konto“ mit ausgefülltem Code (`shell/einladung.ts`). „Einladung verschicken“ auf der Kontoseite teilt ihn.
+
 ### Wer gerade online ist
 
 `shell/online.ts` (rein, getestet), `anwesenheit.ts` (meldet alle 30 s), `OnlineAnzeige.tsx`, `OnlineName.tsx`. Oben stehen Name, Stufe und was jemand gerade spielt: auf der Startseite,
