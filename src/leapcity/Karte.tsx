@@ -3,14 +3,14 @@ import { GANZ, HOCH, NAH, schieben, umOrt, zoomen } from './kartenblatt';
 import type { Ort } from './orte';
 import { HAEUSER, ILM, KARTE, PLAETZE, STRASSEN, TEICHE, uferlinie } from './stadt';
 
-export type Zeichen = Ort & { art: 'held' | 'ziel' | 'geschichte' | 'rennen' | 'sprung' | 'ereignis' | 'blatt' | 'aussicht' | 'marke' | 'wurst' | 'eis' | 'laden' | 'kuer' | 'sektion' | 'linie' | 'kappe' | 'parcours' | 'probe' | 'lava' | 'duell' | 'zuruf' | 'fall' | 'haus' | 'wasser' | 'mini' | 'werk' | 'halt' | 'tuer' };
+export type Zeichen = Ort & { art: 'held' | 'ziel' | 'geschichte' | 'rennen' | 'sprung' | 'ereignis' | 'blatt' | 'aussicht' | 'marke' | 'wurst' | 'eis' | 'laden' | 'kuer' | 'sektion' | 'linie' | 'kappe' | 'parcours' | 'probe' | 'lava' | 'duell' | 'zuruf' | 'fall' | 'haus' | 'wasser' | 'mini' | 'werk' | 'halt' | 'tuer' | 'freund' };
 /** Farbe, Zeichen, Größe. Jede Art hat ihr eigenes Zeichen, die Farbe allein sagt nichts. */
 const ZEICHEN: Record<Exclude<Zeichen['art'], 'held'>, [string, string, number]> = {
-  ziel: ['#ffb648', '◆', 22], geschichte: ['#ffb648', '★', 23], rennen: ['#5fd0e8', '◎', 17], sprung: ['#ff8a5c', '⤴', 16], kuer: ['#8a63d8', '↻', 17], ereignis: ['#ff7a5c', '!', 22], blatt: ['#e0a92e', '', 7], aussicht: ['#8fce7a', '▲', 17], marke: ['#d0342c', '✕', 20], wurst: ['#b5532a', 'W', 16], eis: ['#d76f92', 'E', 16], laden: ['#4a78c8', 'K', 16], werk: ['#e0523f', 'V', 16], halt: ['#8fb8d8', 'H', 15], sektion: ['#e2824b', 'T', 18], linie: ['#b9a0ff', '⌂', 18], kappe: ['#f2b632', '', 7], parcours: ['#8fe3a4', '⊓', 18], probe: ['#7fe3f2', '✓', 15], lava: ['#ff6a3c', '≈', 17], duell: ['#ffd24a', 'F', 17], zuruf: ['#f29ac0', '☎', 16], fall: ['#ff8a5c', '!!', 27], haus: ['#f0c27a', '∩', 18], wasser: ['#4fb7e6', '≋', 20], mini: ['#ffffff', '●', 17], tuer: ['#3fd98a', '⇥', 25],
+  ziel: ['#ffb648', '◆', 22], freund: ['#6fe39a', '☺', 23], geschichte: ['#ffb648', '★', 23], rennen: ['#5fd0e8', '◎', 17], sprung: ['#ff8a5c', '⤴', 16], kuer: ['#8a63d8', '↻', 17], ereignis: ['#ff7a5c', '!', 22], blatt: ['#e0a92e', '', 7], aussicht: ['#8fce7a', '▲', 17], marke: ['#d0342c', '✕', 20], wurst: ['#b5532a', 'W', 16], eis: ['#d76f92', 'E', 16], laden: ['#4a78c8', 'K', 16], werk: ['#e0523f', 'V', 16], halt: ['#8fb8d8', 'H', 15], sektion: ['#e2824b', 'T', 18], linie: ['#b9a0ff', '⌂', 18], kappe: ['#f2b632', '', 7], parcours: ['#8fe3a4', '⊓', 18], probe: ['#7fe3f2', '✓', 15], lava: ['#ff6a3c', '≈', 17], duell: ['#ffd24a', 'F', 17], zuruf: ['#f29ac0', '☎', 16], fall: ['#ff8a5c', '!!', 27], haus: ['#f0c27a', '∩', 18], wasser: ['#4fb7e6', '≋', 20], mini: ['#ffffff', '●', 17], tuer: ['#3fd98a', '⇥', 25],
 };
 const klein = (a: Zeichen['art']) => a === 'blatt' || a === 'kappe';
 /** Fälle, Ziel und Flo liegen obenauf. */
-const rang = (a: Zeichen['art']) => (a === 'held' ? 3 : a === 'ziel' || a === 'geschichte' ? 2 : a === 'fall' || a === 'tuer' ? 1 : 0);
+const rang = (a: Zeichen['art']) => (a === 'held' ? 3 : a === 'ziel' || a === 'geschichte' || a === 'freund' ? 2 : a === 'fall' || a === 'tuer' ? 1 : 0);
 const N = 1080;
 const ORTE: readonly (readonly [string, number, number, /** Steht nur auf dem nahen Blatt. */ boolean])[] = [
   ['ILM', 226, 288, true], ['PARK', 152, 210, false], ['SCHLOSS', 110, -122, false], ['MARKT', 0, 27, false], ['HERDERPLATZ', -62, -196, true], ['THEATERPLATZ', -262, 46, false], ['FRAUENPLAN', -36, 222, false], ['SCHILLERSTRASSE', -118, 98, true], ['MUSEUM', -236, -236, true],

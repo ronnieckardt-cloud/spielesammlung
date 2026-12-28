@@ -34,9 +34,12 @@ import type { Outfit } from './kleider';
 import { dampfBauen, fontaenenBauen, laubfallBauen, sammelBauen, schneefallBauen } from './schmuck3d';
 import { uniBauen } from './stoffe3d';
 import { TiefenPass } from './tiefe';
+import type { FreundBild } from './freunde';
+import { freundeZeigen } from './freunde3d';
 
 export { leuteBestellen } from './leute3d';
 export type Bild = {
+  /** Freunde, die gerade auch hier sind. */ freunde: readonly FreundBild[]; /** Rennen ohne Federsohlen. */ klassisch: boolean;
   /** Am Bratwurststand steht die Kamera fest hinter dem Tresen, und Flo ist man selbst. */ fest: { von: Ort; nach: Ort; fov: number; leute: readonly Auftritt[] } | null; /** Wohin der Schuss beim Fußball gerade zeigt. */ schuss: { x: number; z: number } | null;
   held: Held; /** Von welchem Steg das Kajak stammt, in dem er sitzt. */ steg?: number; zusatz: Zusatz; /** Wer k. o. am Boden liegt. */ liegen: readonly Liegender[]; /** Eine Bande, die durch die Straßen zieht. */ bande: Bande | null; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number; /** Schnee liegt, die Lichter hängen. */ winter: boolean;
   lauf: Lauf | null; /** Der nächste Teil der Geschichte: Wer ihn erzählt, steht schon da. */ naechster: Auftrag | null; ziele: Ort[]; /** Blätter und Seiten, die schon gefunden sind. */ gefunden: ReadonlySet<string>; talerWeg: ReadonlySet<number>;
@@ -216,6 +219,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   const raufen = raufBauen(szene);
   const blaster = blasterBauen(szene);
   const verstecke = versteckBauen(szene);
+  const freunde = freundeZeigen(szene, u);
   const katze = katzeBauen(); katze.visible = false; szene.add(katze);
   const drohne = drohneBauen(); drohne.visible = false; szene.add(drohne);
   // --- Was rollt ---
@@ -305,7 +309,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     const v3 = tempo(h);
     // Flo lacht, wenn etwas gelingt, in der Umkleide und zwischendurch im Gespräch.
     freude = Math.max(0, freude - dt);
-    const zusatz = { ...b.zusatz, redet: b.spricht === 'Flo', lacht: b.menue ? b.uhr % 9 > 3 : b.partner ? b.uhr % 7 < 2.8 : freude > 0 };
+    const zusatz = { ...b.zusatz, flach: b.klassisch, redet: b.spricht === 'Flo', lacht: b.menue ? b.uhr % 9 > 3 : b.partner ? b.uhr % 7 < 2.8 : freude > 0 };
     stadt.jahreszeit(b.winter);
     const drin = b.menue ? null : raumBei(h.x, h.z);
     const { nacht } = licht.stellen({ ...b, innen: !!drin || drinWar, ruhe: b.menue || (!!drin || (b.spricht !== null && b.partner !== null)) });
@@ -369,6 +373,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     kamera.updateProjectionMatrix();
     if (b.fest) { kamera.position.set(b.fest.von.x, b.fest.von.y, b.fest.von.z); blick.set(b.fest.nach.x, b.fest.nach.y, b.fest.nach.z); kamera.lookAt(blick); kamera.fov = b.fest.fov; if (kamera.view?.enabled) kamera.clearViewOffset(); kamera.updateProjectionMatrix(); erst = true; }
     held.wurzel.visible = abstand > 0.9 && !b.fest && !b.lauf?.versteck?.tarnung;
+    freunde.stellen(b.freunde, kamera.position, h, b.uhr, dt, o.ruhig, b.klassisch);
     held.fein(abstand < 3.4 || !!b.umkleide || gespraech > 0.3);
     u.uHeld.value.set(h.x, h.y + 1.1, h.z);
 
@@ -592,6 +597,6 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       if (art === 'konfetti') for (const f of ['#ff5d4a', '#ffd23f', '#5ac8a8', '#5aa0ff']) streuen(x, y, zz, 12, f, { v: 5, hoch: 9, s: 0.08, hell: 1.2, dauer: 1.6, g: 9 });
       if (art === 'aua') { streuen(x, y, zz, 8, '#ff7a4a', { v: 4, hoch: 3, s: 0.08 }); ruettel = 0.6; }
     },
-    aufraeumen() { weg = true; for (const q of abgelegt.splice(0)) q.aufraeumen(); leinwand.removeEventListener('webglcontextrestored', wieder); raufen.aufraeumen(); blaster.aufraeumen(); innen?.aufraeumen(); stadt.aufraeumen(); wasser.aufraeumen(); leben.aufraeumen(); rad?.aufraeumen(); held.aufraeumen(); licht.aufraeumen(); szene.traverse((q) => { const n = q as THREE.Mesh; if (n.geometry) { n.geometry.dispose(); for (const m of [n.material].flat()) m?.dispose(); } }); nach.aufraeumen(); renderer.dispose(); renderer.forceContextLoss(); },
+    aufraeumen() { weg = true; for (const q of abgelegt.splice(0)) q.aufraeumen(); leinwand.removeEventListener('webglcontextrestored', wieder); raufen.aufraeumen(); blaster.aufraeumen(); freunde.aufraeumen(); innen?.aufraeumen(); stadt.aufraeumen(); wasser.aufraeumen(); leben.aufraeumen(); rad?.aufraeumen(); held.aufraeumen(); licht.aufraeumen(); szene.traverse((q) => { const n = q as THREE.Mesh; if (n.geometry) { n.geometry.dispose(); for (const m of [n.material].flat()) m?.dispose(); } }); nach.aufraeumen(); renderer.dispose(); renderer.forceContextLoss(); },
   };
 }

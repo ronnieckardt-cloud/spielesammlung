@@ -453,3 +453,18 @@ export type Ort = { wo: string; was: string; level: number; stufe: number };
 export type Anwesend = Ort & { name: string };
 /** Sagt Bescheid, wo man ist, und bekommt alle anderen, die in den letzten achtzig Sekunden da waren. `null` heißt: Ich bin weg. */
 export const onlineMelden = async (s: Sitzung, o: Ort | null) => (await anfragen('/rest/v1/rpc/spiel_online_melden', { method: 'POST', merkmal: s.zugriffsmerkmal, keepalive: true, body: JSON.stringify(o ? { p_wo: o.wo, p_was: o.was, p_level: o.level, p_stufe: o.stufe } : { p_wo: null }) })) as Anwesend[];
+
+// ---------------------------------------------------------------------
+// LEAP CITY: Freunde live sehen und Rennen gegeneinander
+// ---------------------------------------------------------------------
+
+export const leitungsAdresse = (): string => `${URL_BASIS.replace('https', 'wss')}/realtime/v1/websocket?apikey=${OEFFENTLICHER_SCHLUESSEL}&vsn=1.0.0`;
+export type RennAnfrage = { id: string; name: string; strecke: string; einsatz: number };
+/** `start` sind die Sekunden bis zum Startschuss, gemessen vom Server. */
+export type MeinRennen = RennAnfrage & { stand: 'offen' | 'laeuft' | 'nein' | 'fertig'; start: number | null };
+export type RennLage = { eingang: RennAnfrage | null; meins: MeinRennen | null; fertig: (RennAnfrage & { ich: number | null; er: number | null; sieg: boolean | null })[] };
+const rennen = (s: Sitzung, was: string, body: object = {}) => anfragen(`/rest/v1/rpc/spiel_rennen_${was}`, { method: 'POST', merkmal: s.zugriffsmerkmal, body: JSON.stringify(body) });
+export const rennenNeues = async (s: Sitzung) => (await rennen(s, 'neues')) as RennLage;
+export const rennenFordern = async (s: Sitzung, name: string, strecke: string, einsatz: number) => (await rennen(s, 'fordern', { p_name: name, p_strecke: strecke, p_einsatz: einsatz })) as string;
+export const rennenAntworten = async (s: Sitzung, id: string, ja: boolean) => (await rennen(s, 'antworten', { p_id: id, p_ja: ja })) as RennLage;
+export const rennenMelden = async (s: Sitzung, id: string, zeit: number | null) => (await rennen(s, 'melden', { p_id: id, p_zeit: zeit })) as RennLage;

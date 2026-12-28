@@ -312,3 +312,15 @@ export const versteckMelden = (id: string, gefunden: boolean, sekunden: number) 
 export const versteckLegen = (o: server.VersteckOrt) => mitSitzung((s) => server.versteckLegen(s, o));
 
 export const onlineMelden = async (o: server.Ort | null) => server.onlineMelden(await sitzungOderFehler(), o);
+
+// ---------------------------------------------------------------------
+// LEAP CITY: Freunde live sehen und Rennen gegeneinander
+// ---------------------------------------------------------------------
+
+export type { RennAnfrage, RennLage, MeinRennen } from './server';
+/** Für die dauernde Leitung. Ohne Anmeldung oder Netz gibt es keine. */
+export const leitungsMerkmal = async (): Promise<string | null> => (await gueltigeSitzung())?.zugriffsmerkmal ?? null;
+export const rennenNeues = () => mitSitzung(server.rennenNeues);
+export const rennenFordern = (name: string, strecke: string, einsatz: number) => mitSitzung((s) => server.rennenFordern(s, name, strecke, einsatz));
+export const rennenAntworten = (id: string, ja: boolean) => mitSitzung((s) => server.rennenAntworten(s, id, ja));
+export const rennenMelden = (id: string, zeit: number | null) => mitSitzung((s) => server.rennenMelden(s, id, zeit));
