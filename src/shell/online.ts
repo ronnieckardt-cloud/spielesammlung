@@ -10,6 +10,7 @@ function inWeimar(was: string): string {
   const nr = /^([gk])(\d+)$/.exec(was);
   if (nr) return `${nr[1] === 'k' ? 'Rad-Kapitel' : 'Kapitel'} ${nr[2]}`;
   if (was.startsWith('n-gross')) return 'Großeinsatz';
+  if (was === 'u-rennen') return 'läuft ein Rennen';
   if (/^(j-such|j-hide|u-)/.test(was)) return 'spielt Verstecken';
   const art: Record<string, string> = { n: 'Einsatz mit Tim', f: 'löst einen Fall', x: 'Kampfmodus', y: 'jagt eine Bande', i: 'in einem Haus', j: 'Minispiel', b: 'am Wasser', t: 'Trial-Rad', l: 'Trial-Rad', m: 'Trial-Rad', v: 'Trial-Rad', w: 'F-L-O-H' };
   if (was === 'rad') return 'auf dem Rad';

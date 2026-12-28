@@ -102,8 +102,8 @@ export function kuerLauf(ort: { x: number; y: number; z: number }, sekunden: num
 }
 
 /** Läuft einen Parcours ab. `stil`: Er tippt ÜBER, bevor er da ist; ohne das steigt er nur irgendwie hinüber. Gibt die Zeit zurück. */
-export function parcoursLauf(p: Parcours, stil: boolean, k: Koennen = ANFANG): { zeit: number; tore: number; zaehl: Record<string, number> } {
-  let h = heldAmStart({ ...p.start, blick: p.blick, modus: 'boden' });
+export function parcoursLauf(p: Parcours, stil: boolean, k: Koennen = ANFANG, start: { x: number; y: number; z: number } = p.start, mit?: (h: Held, zeit: number, tore: number) => void): { zeit: number; tore: number; zaehl: Record<string, number> } {
+  let h = heldAmStart({ x: start.x, y: start.y, z: start.z, blick: p.blick, modus: 'boden' });
   const uhr = { rest: 0 };
   const zaehl: Record<string, number> = {};
   const [c, s] = [Math.cos(p.blick), Math.sin(p.blick)];
@@ -128,6 +128,7 @@ export function parcoursLauf(p: Parcours, stil: boolean, k: Koennen = ANFANG): {
     else if (h.modus === 'stange') knopf = !h.gedrueckt && h.stange!.w > 0.45 && h.stange!.v > 0;
     const e = takt(h, { x: a * c - q * s, z: a * s + q * c, knopf, sofort: true, ueber: stil && !zielt && vor > 0 && vor < 4 }, k, 1 / 60, uhr);
     h = e.h;
+    mit?.(h, zeit, nr);
     for (const w of e.ereignisse) zaehl[w.was] = (zaehl[w.was] ?? 0) + 1;
     if (torGenommen(p, tor, h)) { nr++; um = false; if (nr >= p.tore.length) return { zeit, tore: nr, zaehl }; }
   }

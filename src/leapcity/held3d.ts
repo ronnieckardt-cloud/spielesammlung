@@ -37,7 +37,7 @@ const unterBruecke = (h: Held) => HAEUSER.some((q) => q.art === 'bruecke' && Mat
 const H = (o: Partial<Haltung>): Haltung => ({ rumpf: 0, dreh: 0, kopf: 0, al: [0, 0.14, -0.2], ar: [0, 0.14, -0.2], bl: [0, 0.05, 0.05], br: [0, 0.05, 0.05], tief: 0, kipp: 0, ...o });
 const FELDER = ['rumpf', 'dreh', 'kopf', 'tief', 'kipp'] as const;
 const GLIEDER = ['al', 'ar', 'bl', 'br'] as const;
-export type Zusatz = { traegt: boolean; /** Weniger Bewegung: kein Strecken und Stauchen. */ ruhig?: boolean; aua: number; /** Tief eingeknickt nach einer harten Landung, 1 bis 0. */ hart?: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null; /** Auf dem Rad: wo Hände, Füße und Hüfte hingehören. */ sitz?: Radsitz | null; /** Offenes Lachen statt Lächeln: im Gespräch, beim Feiern, in der Umkleide. */ lacht?: boolean; /** Spricht gerade: Der Mund bewegt sich. */ redet?: boolean; /** Mitten in einer Rauferei: der wievielte Schlag überhaupt, welcher der Folge, ob er etwas in der Hand hält, und von welcher Seite er zuletzt getroffen wurde. */ rauf?: { hiebe: number; griff: number; ding: boolean; seite?: number; /** Waffenmodus: Er hält einen Blaster, im Anschlag oder locker vor sich. */ blaster?: 'zielt' | 'traegt'; /** Nur zum Prüfen: Sekunden seit dem Schlag. */ seit?: number } | null };
+export type Zusatz = { traegt: boolean; /** Winkt mit der rechten Hand, solange er steht. */ winkt?: boolean; /** Klassischer Parkour: Die Spiralen bleiben in der Sohle, sie leuchtet nicht. */ flach?: boolean; /** Weniger Bewegung: kein Strecken und Stauchen. */ ruhig?: boolean; aua: number; /** Tief eingeknickt nach einer harten Landung, 1 bis 0. */ hart?: number; /** Rest eines Saltos und einer Rolle, 1 bis 0. */ salto: number; rolle: number; trick: { art: TrickArt; t: number; seite: number } | null; /** Auf dem Rad: wo Hände, Füße und Hüfte hingehören. */ sitz?: Radsitz | null; /** Offenes Lachen statt Lächeln: im Gespräch, beim Feiern, in der Umkleide. */ lacht?: boolean; /** Spricht gerade: Der Mund bewegt sich. */ redet?: boolean; /** Mitten in einer Rauferei: der wievielte Schlag überhaupt, welcher der Folge, ob er etwas in der Hand hält, und von welcher Seite er zuletzt getroffen wurde. */ rauf?: { hiebe: number; griff: number; ding: boolean; seite?: number; /** Waffenmodus: Er hält einen Blaster, im Anschlag oder locker vor sich. */ blaster?: 'zielt' | 'traegt'; /** Nur zum Prüfen: Sekunden seit dem Schlag. */ seit?: number } | null };
 const HAUTTON = '#e4b498';
 const HAAR = '#6d5340';
 /** Größe der Figur und des Kopfes gegenüber dem erwachsenen Grundmaß: Kinder haben verhältnismäßig große Köpfe. */
@@ -342,6 +342,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
       // Abfedern nach der Landung
       if ((h.dauer < 0.24 || (w.hart ?? 0) > 0) && w.rolle <= 0) { const f = Math.max(1 - h.dauer / 0.24, Math.min(1, (w.hart ?? 0) * 2.2)); ziel.tief += 0.26 * f; ziel.rumpf += 0.4 * f; ziel.bl = [-1.1 * f + ziel.bl[0] * (1 - f), 0.14, 1.75 * f + ziel.bl[2] * (1 - f)]; ziel.br = [-0.85 * f + ziel.br[0] * (1 - f), 0.16, 1.6 * f + ziel.br[2] * (1 - f)]; schnell = 26; }
       if (w.rolle > 0) { schnell = 30; ziel = H({ rumpf: 1.05, kopf: 0.45, tief: 0.5, al: [-1.2, 0.3, -1.5], ar: [-1.2, 0.3, -1.5], bl: [-2.0, 0.12, 2.25], br: [-1.8, 0.12, 2.1] }); }
+      if (w.winkt && vh < 0.6) ziel.ar = [-2.55, ARM_AUF - 0.12 + Math.sin(uhr * 9) * 0.24, -0.45];
       if (h.satz > 0.1) { ziel.al = [-1.1, 0.35, -0.2]; ziel.ar = [0.6, 0.5, -0.4]; }
       // Auf einer schmalen Mauer: Arme weit, der Körper pendelt aus.
       if (h.schmal && w.rolle <= 0 && lad < 0.1 && vh < 7) { const p = Math.sin(uhr * 2.4) * 0.16 + Math.sin(uhr * 3.7) * 0.07; ziel.al = [-0.12, 1.32 + p, -0.18]; ziel.ar = [-0.12, 1.32 - p, -0.18]; ziel.kipp += p * 0.35; ziel.rumpf = 0.06; if (vh < 0.6) { ziel.bl = [-0.22, 0.02, 0.35]; ziel.br = [0.12, 0.02, 0.3]; } }
@@ -559,7 +560,7 @@ export function heldBauen(a: Outfit, u: Uni | null) {
       const feder = Math.max(1 - h.dauer / 0.24, Math.min(1, (w.hart ?? 0) * 2.2), Math.min(1, lad * 6));
       const soll = frei ? 1 - Math.max(0, Math.min(1, feder)) : 0;
       const g3 = erst ? 1 : 1 - Math.exp(-(soll > echt ? 14 : 26) * dt);
-      echt += (soll - echt) * g3; echtArme += ((w.traegt || haelt() ? 0 : soll) - echtArme) * g3; tempo += (vh - tempo) * (erst ? 1 : 1 - Math.exp(-12 * dt));
+      echt += (soll - echt) * g3; echtArme += ((w.traegt || w.winkt || haelt() ? 0 : soll) - echtArme) * g3; tempo += (vh - tempo) * (erst ? 1 : 1 - Math.exp(-12 * dt));
       const koerper = { huefte, brust, kopf, al, ar, bl, br };
       if (echt > 0.004) auflegen(koerper, gang.bild(tempo, dt, uhr), echt, echtArme);
       const wacht = !!w.rauf && !haelt() && (h.modus === 'boden' || !!hieb) && um === 0 && w.rolle <= 0 && (!!hieb || vh < 3 || w.aua > 0.2);
@@ -600,12 +601,12 @@ export function heldBauen(a: Outfit, u: Uni | null) {
     {
       const inLuft = h.modus === 'luft'; const los = inLuft && !flog && h.vy > 1; const da = !inLuft && flog && h.modus === 'boden';
       feder = federTakt(feder, { luft: inLuft, stoss: los ? Math.min(1, h.vy / 16) : 0, aufprall: da ? Math.min(1, 0.35 + (w.hart ?? 0)) : 0, vy: h.vy, ruhig: !!w.ruhig }, dt); flog = inLuft;
-      const zeigt = feder.lang > 0.012 && (inLuft || h.modus === 'boden');
+      const zeigt = !w.flach && feder.lang > 0.012 && (inLuft || h.modus === 'boden');
       for (const q of spiralen) { q.g.visible = zeigt; if (zeigt) { q.w.scale.y = feder.lang; q.p.position.y = -feder.lang; } }
       stahl.emissiveIntensity = 0.35 + Math.min(1.6, Math.abs(feder.v) * 0.5);
       if (Math.abs(feder.zug) > 0.002 && (inLuft || h.modus === 'boden') && w.rolle <= 0) { const k = 1 + feder.zug; wurzel.scale.set(GROESSE / Math.sqrt(k), GROESSE * k, GROESSE / Math.sqrt(k)); }
     }
-    sohle.emissiveIntensity = 0.25 + lad * 2.6;
+    sohle.emissiveIntensity = w.flach ? 0 : 0.25 + lad * 2.6;
     if (w.aua > 0 || rot) { rot = w.aua > 0; for (const m2 of stoffe) m2.emissive.setRGB(w.aua * 0.2, w.aua * 0.02, 0); }
   }
   /** Fußspitzen in der Welt, für die Lichtspur. */

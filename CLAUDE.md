@@ -2722,8 +2722,7 @@ Anweisung, sonst steht ein freigegebenes Ergebnis ohne Rang in der Liste.
 dass man es in der App merkt. Flow MTB fehlte dort monatelang, Star Dash war bei 2.000 gedeckelt. Abgelehnte Ergebnisse bleiben auf
 dem Gerät liegen und gehen später mit hoch.
 
-**Noch nicht gebaut:** Battle, Co-op, Avatare. Die Tabellen dafür gibt es
-noch nicht.
+**Noch nicht gebaut:** Co-op.
 
 **Gespielt wird nur angemeldet** (seit v151, Ronnis Vorgabe): Florian hatte fünfeinhalb Stunden ohne Konto gespielt, und niemand hat es gemerkt.
 `shell/Anmeldepflicht.tsx` fragt beim Hineingehen, nie mittendrin; Netz braucht nur das Anmelden selbst. LEAP CITY fragt in seinem eigenen Hauptmenü und nennt dabei den
@@ -5360,10 +5359,19 @@ nirgends eine Kopie. Seitdem liegt der Stand an drei Orten (`halter.ts`): kleine
 - **Mehr für die Taler:** Ketten, mehr Kleidung, Teile fürs Rad, Kombos zum Freischalten (etwa Kickflip).
 - **Weitere Häuser von innen**, nach und nach je eins mit einer Mission darin: Gerberstraße …
 - Missionen: Goethes Statue zurückholen, Handschrift aus dem Schloss in die Bibliothek.
-- **Freunde treffen:** Bekannte sollen mit dem vorhandenen Konto (Spielname, Passwort, Code) mitspielen. Wer gleichzeitig in LEAP CITY ist, sieht den
-  anderen und kann ihn herausfordern: Treffpunkt im Park, dann Rennen oder Trampolin-Salti. **Die Federsohlen sind dabei aus:** klassischer
-  Parkour, von Mauer zu Mauer und Wand zu Wand. Beide setzen ein paar XP und Taler, der Sieger bekommt
-  sie. Dafür braucht es eine Live-Verbindung (Supabase Realtime), und der Server muss Einsatz und Ergebnis verbuchen, nie die App.
+
+### Freunde live in der Stadt, Rennen gegen sie
+
+Wer gleichzeitig in LEAP CITY ist, sieht den anderen laufen, in dessen eigener Kleidung. Rein und getestet: `mitspieler.ts` (Bündel, Zwischenrechnen, Verzug), `rennen.ts` (Strecken, Startplätze,
+Lohn). Dazu `freunde.ts` (Senden und Empfangen), `freunde3d.ts` (Bild, höchstens drei zugleich), `Freunde.tsx` (Tafeln), `shell/live.ts` (Leitung, Supabase Realtime ohne Bibliothek).
+
+- Die Leitung ist privat (`spiel-leapcity`), ohne Konto kommt niemand hinein. Was ankommt, prüft `auspacken` streng, Falsches wird nie gezeichnet. **Kein freier Text:** nur sechs feste Grüße.
+- Freunde laufen gut eine Zehntelsekunde hinterher, dafür ruckelt nichts. Ein Test schickt echte Läufe durch eine wacklige Leitung.
+- **Rennen** (Auftrag `u-rennen`, die sechs Parcours) sind ohne Federsohlen, `KLASSISCH` gilt für beide, gekaufte Fähigkeiten zählen nicht. Die Uhr ist die an der Wand.
+- Einsatz (0, 20, 50) und Sieger bestimmt der Server (`spiel_rennen`, für niemanden direkt lesbar). Jedes Ergebnis kommt genau einmal, wer verschwindet, verliert nach 45 s.
+  Den Talerstand selbst führt weiter das Gerät, geschützt ist er also nicht.
+- Eine Herausforderung erscheint nur, wenn gerade nichts Wichtiges läuft, und verfällt nach 45 s. Nach „Nein“ ist genauso lange Ruhe. Die Geschichte wartet solange.
+- Prüfen: zwei Seiten im Browser mit nachgestelltem Server, `routeWebSocket` reicht die Bündel hinüber.
 
 ### Gesichter und Hände
 
