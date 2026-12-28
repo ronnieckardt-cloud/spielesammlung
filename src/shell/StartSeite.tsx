@@ -331,6 +331,12 @@ export function StartSeite({
             ? `🔥 ${fortschritt.serie} Tage am Stück — weiter so!`
             : 'Bereit für die nächste Runde?'}
         </p>
+        {!konto && (
+          <button type="button" onClick={onKonto} className="druckbar mt-3 flex min-h-14 w-full items-center gap-3 rounded-2xl bg-white px-4 py-2 text-left text-indigo-950">
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-indigo-700 text-lg font-black text-white">!</span>
+            <span><b className="block text-base leading-tight">Du bist nicht angemeldet</b><span className="block text-sm">Hier anmelden, dann kannst du spielen.</span></span>
+          </button>
+        )}
       </header>
 
       <div className="rein-von-unten mb-3" style={{ animationDelay: '60ms' }}>

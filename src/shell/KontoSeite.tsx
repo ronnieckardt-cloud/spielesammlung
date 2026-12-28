@@ -95,11 +95,14 @@ export function KontoSeite({
   onAvatar,
   einladung = '',
   onLeapCity,
+  pflicht = false,
 }: {
   konto: Konto | null;
   /** Der Code aus einem Einladungslink. Dann geht es gleich mit dem neuen Konto los. */
   einladung?: string;
-  onLeapCity: () => void;
+  /** Jemand wollte spielen und ist nicht angemeldet. */
+  pflicht?: boolean;
+  onLeapCity?: () => void;
   onZurueck: () => void;
   onAvatar: () => void;
 }) {
@@ -143,7 +146,7 @@ export function KontoSeite({
             Bestenliste.
           </p>
 
-          {einladung && (
+          {einladung && onLeapCity && (
             <button type="button" onClick={onLeapCity} style={{ backgroundColor: 'var(--color-fokus)' }} className="spielknopf spielknopf-gross w-full text-grund">
               LEAP CITY spielen
             </button>
@@ -195,6 +198,7 @@ export function KontoSeite({
     >
       <form onSubmit={absenden} className="mx-auto flex max-w-sm flex-col gap-4">
         <p className="text-sm text-gedaempft">
+          {pflicht && <b className="mb-1 block text-base text-text">Zum Spielen brauchst du ein Konto. Dann gehen deine Punkte nie verloren. Was schon auf diesem Gerät liegt, bleibt da.</b>}
           {modus === 'neu'
             ? 'Such dir einen Spielnamen aus — nicht deinen echten Namen.'
             : modus === 'vergessen'
@@ -293,7 +297,7 @@ export function KontoSeite({
             setModus(modus === 'anmelden' ? 'neu' : 'anmelden');
             setFehler(null);
           }}
-          className="inline-flex min-h-11 items-center text-sm text-gedaempft underline underline-offset-4"
+          className="spielknopf spielknopf-gross"
         >
           {modus === 'anmelden' ? 'Ich brauche ein neues Konto' : 'Ich habe schon ein Konto'}
         </button>
@@ -334,9 +338,7 @@ function uebersetzen(meldung: string): string {
     return 'Mit dem Konto stimmt etwas nicht. Sag Ronni Bescheid.';
   }
   if (m.includes('failed to fetch') || m.includes('networkerror') || m.includes('load failed')) {
-    // Hier geht es ums Anmelden, nicht ums Spielen — ein Hinweis auf
-    // gespeicherte Punkte wäre an dieser Stelle nur verwirrend.
-    return 'Kein Internet. Spielen geht trotzdem, nur das Anmelden braucht Netz.';
+    return 'Kein Internet. Nur zum Anmelden brauchst du kurz Netz, danach geht Spielen auch ohne.';
   }
   return meldung;
 }

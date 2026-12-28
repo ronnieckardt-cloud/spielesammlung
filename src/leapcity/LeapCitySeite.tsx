@@ -7,9 +7,9 @@ import { useAnwesend, woIchBin } from '../shell/anwesenheit';
 import { anzeige, type Anwesend } from '../shell/online';
 import { NameAnzeige } from '../shell/OnlineName';
 import { beschaeftigtMelden, neueFassungBeobachten, neueFassungDa, neueFassungLaden } from '../shell/aktualisierung';
-import { AlteStaende, KontoTafel, useKonto } from './Konto';
+import { AlteStaende, KontoTafel, Kontozeile, kurz, useKonto } from './Konto';
 import { halterBauen, type Halter, type Sicherungslage } from './halter';
-import { zurueckholen } from './sicherung';
+import { fundstand, zurueckholen } from './sicherung';
 import { ausDerBande, GESCHICHTE, auftragTakt, auftritteVon, ereignis, gelesen, kuerauftrag, laufAnfang, rennauftrag, sektionauftrag, sprungauftrag, zielOrte, type Auftrag, type Lauf, type Meldung, type Passiert, type Zeile } from './auftrag';
 import { KEINE, ROLLZEIT, hindernis, heldAmStart, imBild, landeOrt, takt, tempo, type Eingabe, type Held, type Uhr } from './bewegung';
 import { PAD_AUS, PAD_TASTEN, TASTE, padTakt } from './pad';
@@ -287,7 +287,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     klang.current ??= klangBauen();
     klang.current?.wecken();
     const alt = standRef.current;
-    const s: Stand = neu ? { ...STAND_NEU, film: true, spiel: `s${Date.now().toString(36)}`, ersetzt: alt.begonnen ? [...alt.ersetzt, alt.spiel].slice(-40) : [], begonnen: true, schwer: schwer ?? 1, musik: alt.musik, effekte: alt.effekte, blick: alt.blick } : alt;
+    const s: Stand = neu ? { ...STAND_NEU, film: true, spiel: `s${Date.now().toString(36)}`, ersetzt: (alt.begonnen ? [...alt.ersetzt, alt.spiel] : alt.ersetzt).slice(-40), begonnen: true, schwer: schwer ?? 1, musik: alt.musik, effekte: alt.effekte, blick: alt.blick } : alt;
     klang.current?.laut(einstellungen.sound ? s.musik : 0, einstellungen.sound ? s.effekte : 0);
     if (neu) { if (alt.begonnen) halter.current?.vorErsetzen(); setStand(s); r.gefunden = new Set(); }
     const g = kapitel(s, aufRad);
@@ -1441,6 +1441,15 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   const TITEL: Record<Exclude<Tafel, null>, string> = { pause: 'Pause', karte: 'Stadtplan', koennen: 'Fähigkeiten', kleider: '', fundbuch: 'Fundbuch', optionen: 'Optionen', mitwirkende: 'Über das Spiel', neu: 'Neues Spiel', schwere: 'Wie schwer?', garage: '', gaestebuch: 'Tildas Gästebuch', bus: 'Wohin?', lift: 'Welcher Stock?', konto: 'Konto', staende: 'Frühere Spielstände', rucksack: 'Rucksack', laden: 'Laden', missionen: 'Missionen', kampfende: '', ergebnis: '', erfolge: 'Erfolge', steuerung: 'Steuerung', verstecken: 'Verstecken', freund: '' };
   /** Hinter einer Theke: Die Anzeigen der Stadt treten zurück. */
   const tresen = !!(ui?.wurst || ui?.kasse || ui?.lift);
+  const altHolen = (alt: Stand) => { halter.current?.vorErsetzen(); const jetzt = standRef.current; const n = zurueckholen(alt, jetzt, `s${Date.now().toString(36)}`, Date.now()); setStand(n); r.gefunden = new Set([...n.blaetter, ...n.seiten, ...n.rad.kappen]); r.heute = n.heute; r.bilanz = n.bilanz; setProbe(n.an); setRadprobe({ rad: n.rad.modell, lack: n.rad.lack, helm: n.rad.helm }); ton('geschafft'); setTafel(null); melden('Spielstand ist zurück', `Stufe ${stufe(n.xp).stufe}`); };
+  // Nach dem Anmelden: Liegt hier noch ein besserer Stand? Erst fragen, wenn der aus dem Konto da ist.
+  const [fund, setFund] = useState<Stand | null>(null);
+  useEffect(() => {
+    if (!konto || spielt || (lage !== 'gesichert' && lage !== 'offen')) { setFund(null); return; }
+    let weg = false;
+    void halter.current?.alteStaende().then((q) => { if (!weg) setFund(fundstand(q.filter((a) => a.woher === 'Gerät').map((a) => a.stand), standRef.current)); });
+    return () => { weg = true; };
+  }, [konto?.benutzerId, lage, spielt, stand.spiel, stand.ersetzt.length]);
   const zurueck = () => { ton('knopf'); setTafel(spielt && tafel !== 'pause' && tafel !== 'karte' && tafel !== 'bus' && tafel !== 'lift' && tafel !== 'missionen' && tafel !== 'kampfende' && tafel !== 'ergebnis' && tafel !== 'freund' ? 'pause' : null); setNeuMitRad(false); };
   /** Solange der linke Daumen läuft, meldet iOS für den zweiten Finger kein Klicken. Dann zählt schon das Loslassen, und ein doppelter Klick danach zählt nicht. */
   const antippen = (tun: () => void) => ({
@@ -1473,9 +1482,23 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
           <h1 className="text-white" style={{ fontSize: 'clamp(2.75rem, 15vw, 6rem)', fontWeight: 900, lineHeight: 0.86, letterSpacing: '-.045em', textShadow: '0 3px 24px rgba(0,0,0,.5)' }}>LEAP<br /><span style={{ color: '#ffb648' }}>CITY</span></h1>
           <p className="mt-2 text-2xl font-black text-white" style={{ textShadow: '0 1px 8px rgba(0,0,0,.8)' }}>Weimar</p>
           <p className="mt-1 max-w-[17rem] text-lg text-white" style={{ textShadow: '0 1px 8px rgba(0,0,0,.8)' }}>Goethe ging hier spazieren. Flo springt. Oder fährt.</p>
-          {online.da.length > 0 ? <div className="mt-3 flex flex-wrap gap-2" role="status" aria-label="Gerade online">{online.da.slice(0, 3).map((a) => <NameAnzeige key={a.name} a={a} titel={spielName} />)}</div>
-            : !konto && stand.begonnen && <button type="button" className="mt-3 flex items-center gap-2 self-start rounded-full py-1 pl-2.5 pr-4 text-left text-base font-bold leading-tight text-white" style={{ minHeight: 48, touchAction: 'manipulation', background: 'rgba(8,24,34,.88)', boxShadow: 'inset 0 0 0 2px #6fe39a' }} onClick={() => { ton('knopf'); setTafel('konto'); }}><Dabei gross />Anmelden und sehen, wer online ist</button>}
-          <div className="mt-auto flex w-full max-w-xs flex-col gap-2.5 pt-6">
+          <div className="mb-4 mt-3 flex"><Kontozeile konto={konto} lage={lage} onKonto={() => { ton('knopf'); setTafel('konto'); }} /></div>
+          {online.da.length > 0 && <div className="mt-3 flex flex-wrap gap-2" role="status" aria-label="Gerade online">{online.da.slice(0, 3).map((a) => <NameAnzeige key={a.name} a={a} titel={spielName} />)}</div>}
+          {/* Gespielt wird nur angemeldet: Florian hatte lange ohne Konto gespielt, und niemand hat es gemerkt. Wer mitten im Spiel ist, wird nie hinausgeworfen. */}
+          {!konto && <div className="mt-auto flex w-full max-w-sm flex-col gap-3 rounded-2xl p-4 text-white" style={{ background: 'rgba(8,24,34,.9)' }}>
+            <h2 className="text-2xl font-black leading-tight">Zum Spielen anmelden</h2>
+            <p className="text-base">{stand.begonnen ? <>Dein Spielstand ist noch da: <b>{kurz(stand)}</b>. Nach dem Anmelden ist er für immer sicher.</> : 'Ein Spielname und ein Passwort reichen. Dann geht nie wieder etwas verloren.'}</p>
+            <Knopf stark onClick={() => setTafel('konto')}>Anmelden oder neues Konto</Knopf>
+            {neueFassung && <Knopf onClick={neueFassungLaden}>Neue Fassung laden</Knopf>}
+            {onZurueck && <button type="button" data-pad="zu" className="self-start px-1 text-base font-semibold underline" style={{ minHeight: 44 }} onClick={onZurueck}>Zur Sammlung</button>}
+          </div>}
+          {konto && fund && <div className="mt-4 flex w-full max-w-sm flex-col gap-3 rounded-2xl p-4 text-white" style={{ background: 'rgba(8,24,34,.94)', boxShadow: 'inset 0 0 0 2px #ffb648' }}>
+            <h2 className="text-xl font-black leading-tight">Hier liegt noch ein Spielstand</h2>
+            <p className="text-base"><b>{kurz(fund)}</b>. Ist das deiner?</p>
+            <Knopf stark onClick={() => { altHolen(fund); setFund(null); }}>Ja, damit weiterspielen</Knopf>
+            <Knopf onClick={() => { setStand({ ...standRef.current, ersetzt: [...standRef.current.ersetzt, fund.spiel].slice(-40) }); setFund(null); }}>Nein, nicht meiner</Knopf>
+          </div>}
+          {konto && !fund && <div className="mt-auto flex w-full max-w-xs flex-col gap-2.5 pt-6">
             {/* Zwei Arten, durch Weimar zu kommen: mit Federsohlen über die Dächer oder mit dem Trial-Rad über alles, was herumsteht. */}
             {([false, true] as const).map((mit) => { const g = kapitel(stand, mit); const nr = mit ? stand.rad.kapitel : stand.geschichte; const los = () => { if (stand.begonnen) losgehen(false, undefined, mit); else { setNeuMitRad(mit); setTafel('schwere'); } }; return (
               <button key={String(mit)} type="button" onClick={los} className="flex w-full items-center gap-3 rounded-xl px-4 py-2 text-left transition-transform active:scale-[.97]" style={{ minHeight: 64, touchAction: 'manipulation', background: mit === stand.rad.faehrt ? '#ffb648' : 'rgba(12,28,36,.78)', color: mit === stand.rad.faehrt ? '#17232a' : '#fff', border: mit === stand.rad.faehrt ? 'none' : '1px solid rgba(255,255,255,.2)' }}>
@@ -1485,11 +1508,10 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
             <Waffenschalter an={stand.schiessen} onAn={(schiessen) => { ton('knopf'); setStand({ ...stand, schiessen }); }} />
             <div className="grid grid-cols-2 gap-2.5">{([['kampf', 'Kampfmodus', 'Gleich loslegen'], ['faelle', 'Fälle', `${stand.faelle.length} von ${EXTRAS.filter((q) => q.art === 'fall').length} gelöst`]] as const).map(([id, n, t]) => <button key={id} type="button" className="rounded-xl px-3 py-2 text-left leading-tight text-white transition-transform active:scale-[.97]" style={{ minHeight: 58, touchAction: 'manipulation', background: 'rgba(120,44,28,.88)', border: '2px solid #ff8a5c' }} onClick={() => zeigListe(id)}><span className="block text-base font-black min-[370px]:text-lg">{n}</span><span className="block text-[13px] font-semibold text-white/85">{t}</span></button>)}<button type="button" className="col-span-2 rounded-xl px-3 py-2 text-left leading-tight text-white transition-transform active:scale-[.97]" style={{ minHeight: 58, touchAction: 'manipulation', background: 'rgba(30,84,44,.92)', border: '2px solid #7fd07a' }} onClick={() => setTafel('verstecken')}><span className="block text-lg font-black">Verstecken</span><span className="block text-[13px] font-semibold text-white/85">Gegen den Computer oder gegen Freunde</span></button><Knopf onClick={() => setTafel('laden')}>Laden</Knopf><Knopf onClick={umkleiden}>Klamotten</Knopf><Knopf onClick={werkstatt}>Werkstatt</Knopf><Knopf onClick={() => setTafel('erfolge')}>{stand.erfolge.length ? `Erfolge ${stand.erfolge.length}/${ERFOLGE.length}` : 'Erfolge'}</Knopf><Knopf onClick={() => setTafel('steuerung')}>Steuerung</Knopf><Knopf onClick={() => setTafel('optionen')}>Optionen</Knopf><Knopf onClick={() => setTafel('konto')}>{konto ? 'Konto ✓' : 'Konto'}</Knopf></div>
             {neueFassung && <Knopf stark onClick={neueFassungLaden}>Neue Fassung laden</Knopf>}
-            {!konto && stand.begonnen && <p className="text-sm font-semibold text-white" style={{ textShadow: '0 1px 6px rgba(0,0,0,.9)' }}>Dein Spielstand liegt nur auf diesem Gerät. Mit Konto ist er sicher.</p>}
             <div className="flex gap-6">
             {stand.begonnen && <button type="button" className="self-start px-1 text-base font-semibold text-white underline" style={{ minHeight: 44, textShadow: '0 1px 8px rgba(0,0,0,.8)' }} onClick={() => setTafel('neu')}>Neues Spiel</button>}
             {onZurueck && <button type="button" data-pad="zu" className="px-1 text-base font-semibold text-white underline" style={{ minHeight: 44, textShadow: '0 1px 8px rgba(0,0,0,.8)' }} onClick={onZurueck}>Zur Sammlung</button>}</div>
-          </div>
+          </div>}
         </div>
       )}
 
@@ -1623,6 +1645,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
           <div className="mx-auto flex min-h-full w-full flex-col justify-center gap-3 p-5 text-white" style={{ maxWidth: tafel === 'pause' ? '56rem' : '32rem' }}>
             <div className="flex items-center justify-between"><h2 className="text-3xl font-black">{TITEL[tafel]}</h2><button type="button" aria-label="Schließen" className="grid size-12 place-items-center rounded-xl bg-white/10 text-2xl" onClick={zurueck}>✕</button></div>
             {tafel === 'pause' && <>
+              <Kontozeile konto={konto} lage={lage} onKonto={() => { ton('knopf'); setTafel('konto'); }} />
               <p className="text-white/80">{ortsName(r.held.x, r.held.z, r.held.y)} · {stand.taler} Taler · {r.held.rad ? `${stand.rad.kappen.length} von ${KAPPEN.length} Ventilkappen · Kapitel ${Math.min(RADGESCHICHTE.length, stand.rad.kapitel + 1)} von ${RADGESCHICHTE.length}` : `${stand.blaetter.length} von ${BLAETTER.length} Blättern · Kapitel ${Math.min(GESCHICHTE.length, stand.geschichte + 1)} von ${GESCHICHTE.length}`}</p>
               <div className="flex flex-col gap-3 md:block md:columns-2 md:gap-3 md:[&>*]:mb-3 md:[&>*]:w-full md:[&>*]:break-inside-avoid">
               <Knopf stark onClick={() => setTafel(null)}>Weiterspielen</Knopf>
@@ -1679,8 +1702,8 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
               {schwerewahl(stand.schwer, (n) => { ton('knopf'); setStand({ ...stand, schwer: n }); })}
             </>}
             {tafel === 'mitwirkende' && <><p className="leading-relaxed">LEAP CITY ist ein eigenes Spiel der Spielesammlung, nach einer Idee von Ronni. Das Weimar darin ist frei nachempfunden: Straßen und Häuser sind zusammengerückt, damit man von Dach zu Dach springen kann.</p><p className="mt-3 leading-relaxed">Die Köpfe und Hände sind aus der freien Menschen-Werkstatt MakeHuman (makehumancommunity.org, CC0) entstanden und für jede Figur neu gemischt. Niemand hier ist einem echten Menschen nachgebaut.</p><p className="mt-3 leading-relaxed">So wie Flo und die Leute hier gehen, rennen, springen und sich abrollen, haben es echte Menschen vorgemacht. Ihre Bewegungen stammen aus zwei freien Sammlungen und sind auf unsere Figuren umgerechnet: 100STYLE von Ian Mason, Sebastian Starke und Taku Komura (Lizenz CC BY 4.0, doi.org/10.5281/zenodo.8127870) und die Motion Capture Database des CMU Graphics Lab (mocap.cs.cmu.edu, gefördert von der NSF, EIA-0196217).</p><p className="leading-relaxed">Goethe, Schiller, Anna Amalia und Liszt treten als Darsteller auf. Die Musik ist auf deinem Gerät gerechnet und baut auf Stücken von Johann Sebastian Bach und Ludwig van Beethoven auf. Die Verse stammen aus Goethes „Zauberlehrling“.</p><p className="text-white/80">3-D-Bibliothek: three.js</p></>}
-            {tafel === 'konto' && <KontoTafel lage={lage} stand={stand} onAlte={() => setTafel('staende')} />}
-            {tafel === 'staende' && <AlteStaende halter={halter.current} onHolen={(alt) => { halter.current?.vorErsetzen(); const jetzt = standRef.current; const n = zurueckholen(alt, jetzt, `s${Date.now().toString(36)}`, Date.now()); setStand(n); r.gefunden = new Set([...n.blaetter, ...n.seiten, ...n.rad.kappen]); r.heute = n.heute; r.bilanz = n.bilanz; setProbe(n.an); setRadprobe({ rad: n.rad.modell, lack: n.rad.lack, helm: n.rad.helm }); ton('geschafft'); setTafel(null); melden('Spielstand ist zurück', `Stufe ${stufe(n.xp).stufe}`); }} />}
+            {tafel === 'konto' && <KontoTafel lage={lage} stand={stand} onAlte={() => setTafel('staende')} onFertig={() => { ton('knopf'); setTafel(null); }} onAb={() => { if (spielt) zurueckZumMenue(); else setTafel(null); }} />}
+            {tafel === 'staende' && <AlteStaende halter={halter.current} onHolen={altHolen} />}
             {tafel === 'neu' && <><p>Es geht ganz von vorn los. Dein bisheriger Spielstand wird aufgehoben, du findest ihn unter „Konto“ bei den früheren Spielständen: Kapitel {Math.min(GESCHICHTE.length, stand.geschichte + 1)}, Stufe {stufe(stand.xp).stufe}, {stand.taler} Taler, {stand.blaetter.length} Blätter, alle Klamotten und Räder.</p><Knopf onClick={() => setTafel(null)}>Doch nicht</Knopf><Knopf stark onClick={() => setTafel('schwere')}>Neu beginnen</Knopf></>}
             {tafel === 'schwere' && <><p className="text-white/80">Du kannst das später in den Optionen ändern.</p>{schwerewahl(null, (n) => losgehen(true, n, neuMitRad))}</>}
           </div>

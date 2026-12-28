@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BLAETTER } from './orte';
-import { KOPIEN, kopieDazu, kopieFaellig, verschmelzen, zurueckholen, type Kopie } from './sicherung';
+import { fundstand, KOPIEN, kopieDazu, kopieFaellig, verschmelzen, zurueckholen, type Kopie } from './sicherung';
 import { STAND_NEU, standBereinigen, type Stand } from './stand';
 
 const [b1, b2, b3] = BLAETTER.map((q) => q.id) as [string, string, string];
@@ -20,6 +20,13 @@ describe('Spielstände zusammenführen', () => {
     const alt = st({ xp: 5000 }); const absicht = st({ spiel: 'neu-1', ersetzt: ['erstes'], xp: 3 }); const kurz = st({ spiel: 'neu-2', xp: 20, stempel: 1e12 });
     expect(verschmelzen(alt, absicht)).toBe(absicht); expect(verschmelzen(absicht, alt)).toBe(absicht);
     expect(verschmelzen(kurz, alt)).toBe(alt); expect(verschmelzen(alt, kurz)).toBe(alt);
+  });
+  it('findet nach dem Anmelden den Stand, der ohne Konto erspielt wurde, und fragt nach einem Nein nie wieder', () => {
+    const meiner = st({ xp: 4200 }); const frueher = st({ xp: 900 }); const leer: Stand = { ...STAND_NEU };
+    expect(fundstand([frueher, meiner], leer)).toBe(meiner); expect(fundstand([meiner], st({ spiel: 'neu-1', xp: 30 }))).toBe(meiner);
+    expect(fundstand([meiner], st({ spiel: 'neu-1', xp: 5000 }))).toBe(null); expect(fundstand([meiner], { ...leer, ersetzt: [meiner.spiel] })).toBe(null);
+    expect(fundstand([st({ xp: 0 }), { ...meiner, begonnen: false }], leer)).toBe(null); expect(fundstand([], leer)).toBe(null);
+    expect(fundstand([meiner], zurueckholen(meiner, leer, 'neu-2', 7))).toBe(null);
   });
   it('holt einen alten Stand so zurück, dass ihn der jetzige nicht wieder verdrängt', () => {
     const alt = st({ xp: 900 }); const jetzt = st({ spiel: 'neu-1', ersetzt: ['erstes'], xp: 2000, musik: 0.1 }); const z = zurueckholen(alt, jetzt, 'neu-2', 7);
