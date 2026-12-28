@@ -11,6 +11,7 @@ import { absprünge, linieFahren, radkuerLauf, rennenFahren, sektionFahren } fro
 import { RADGESCHICHTE } from './radgeschichte';
 import { FUSS_MAX, KAPPEN, LINIEN, RADRENNEN, RADSHOWS, SEKTIONEN, sektionSterne, stelle } from './radorte';
 import { HELME, LACKE, RAEDER } from './raeder';
+import { RADTEILE, TEILE_SERIE, mitTeilen, teileSauber, type Teile } from './radteile';
 import { STAND_NEU, radGehoert, radKaufen, radNehmen, radOutfit, radWerte, standBereinigen, type Stand } from './stand';
 import { bodenHoehe, grund, nahe } from './stadt';
 import { KUER_LEER, RADTRICKS, kuerTakt } from './tricks';
@@ -121,6 +122,14 @@ describe('Trial-Sektionen', () => {
     const k = RAEDER.find((q) => q.id === 'berg')!.werte;
     for (const s of SEKTIONEN.slice(0, 4)) expect(sektionFahren(s, k).geschafft, s.name).toBe(true);
   });
+  it('gehen auch mit jedem angebauten Teil, einzeln und alle zusammen', () => {
+    const w = RAEDER[0]!.werte; const alle = RADTEILE.filter((q) => q.wirkt);
+    expect(mitTeilen(w, TEILE_SERIE)).toEqual(w);
+    for (const q of alle) for (const n of Object.values(q.wirkt!)) { expect(n, q.name).toBeGreaterThan(0.9); expect(n, q.name).toBeLessThan(1.16); }
+    const satz: Teile[] = [{ reifen: 'glatt', felge: 'stern', lenker: 'hoch', pedal: 'baer', extra: 'ohne' }, { reifen: 'stollen', felge: 'stern', lenker: 'breit', pedal: 'serie', extra: 'korb' }];
+    // Der Testfahrer tippt grob und verschätzt sich mit fremden Werten schon einmal. Dann nimmt er einen anderen Absprung.
+    for (const t of [...satz, ...alle.map((q): Teile => ({ ...TEILE_SERIE, [q.platz]: q.id }))]) for (const s of SEKTIONEN) { let da = false; for (let nr = 0; nr < 4 && !da; nr++) { const f = sektionFahren(s, mitTeilen(w, t), 120, nr); da = f.geschafft && f.fuss === 0; } expect(da, `${s.name} ${JSON.stringify(t)}`).toBe(true); }
+  }, 240_000);
   it('stehen frei: weder in Häusern noch in anderen Dingen', () => {
     for (const s of SEKTIONEN) { expect(nahe(s.start.x, s.start.z, 0.8).length, s.name).toBe(0); for (const t of s.tore) expect(nahe(t.x, t.z, 0.5).length, s.name).toBe(0); }
   });
@@ -205,6 +214,19 @@ describe('Werkstatt', () => {
     for (const id of ['gold', 'klapp']) { expect(radGehoert({ ...s, taler: 9999 }, { art: 'rad', id })).toBe(false); expect(radKaufen({ ...s, taler: 9999 }, { art: 'rad', id }).rad.modell).toBe('twenty'); }
     const alle = { ...s, rad: { ...s.rad, kapitel: 7, sektionen: Object.fromEntries(SEKTIONEN.map((q) => [q.id, 3])) } };
     for (const id of ['gold', 'klapp']) expect(radGehoert(alle, { art: 'rad', id })).toBe(true);
+  });
+  it('verkauft Teile, baut sie an jedes Rad und erkennt Unsinn', () => {
+    let n = radKaufen(s, { art: 'reifen', id: 'glatt' });
+    expect([n.taler, n.rad.teile.reifen, n.rad.besitz]).toEqual([280, 'glatt', ['reifen-glatt']]);
+    expect(radWerte(n).tempo).toBeGreaterThan(radWerte(s).tempo);
+    n = radKaufen(n, { art: 'extra', id: 'funken' }); expect(n.rad.teile.extra).toBe('funken');
+    expect(radKaufen(n, { art: 'felge', id: 'licht' })).toBe(n);
+    expect(radNehmen(n, { art: 'rad', id: 'twenty' }).rad.teile).toEqual(n.rad.teile);
+    expect(radNehmen(n, { art: 'reifen', id: 'serie' }).rad.teile.reifen).toBe('serie');
+    expect(standBereinigen(JSON.parse(JSON.stringify(n))).rad).toEqual(n.rad);
+    expect(standBereinigen({ ...n, rad: { ...n.rad, teile: { reifen: 'glut', felge: 5, extra: 'rakete' } } }).rad.teile).toEqual(TEILE_SERIE);
+    expect(teileSauber({ reifen: '<b>', lenker: 'gold' })).toEqual({ ...TEILE_SERIE, lenker: 'gold' });
+    expect(new Set(RADTEILE.map((q) => `${q.platz}-${q.id}`)).size).toBe(RADTEILE.length);
   });
   it('wirft Unsinn aus dem Spielstand', () => {
     const n = standBereinigen({ begonnen: true, rad: { modell: 'gold', lack: 'x', kapitel: 99, kappen: ['kappe-1', 'nein'], sektionen: { 't-0': 2, 't-1': 7, foo: 3 }, besitz: ['rad-gold', 'helm-orange'] } }).rad;

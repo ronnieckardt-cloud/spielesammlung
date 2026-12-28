@@ -14,10 +14,10 @@ import { bodenHoehe, hinaus, nahe, randHoehe } from './stadt';
  */
 /** `chef` rennt los wie ein Stier, `zoff` schickt mit der Gitarre Schallwellen über den Boden. */
 export type GegnerArt = GanoveId | 'hund' | 'chef' | 'zoff';
-export const ANFUEHRER: Readonly<Partial<Record<GegnerArt, string>>> = { chef: 'Der Chef', zoff: 'Zoff', psst: 'Psst' };
+export const ANFUEHRER: Readonly<Partial<Record<GegnerArt, string>>> = { chef: 'Der Chef', zoff: 'Zoff', psst: 'Psst', niemand: 'Niemand' };
 export type Welle = { x: number; y: number; z: number; r: number; traf: boolean };
 export type Zustand = 'wartet' | 'kommt' | 'ansage' | 'schlag' | 'erholt' | 'taumelt' | 'sitzt' | 'weg';
-export type Gegner = { nr: number; art: GegnerArt; farbe: number; x: number; y: number; z: number; vx: number; vz: number; blick: number; leben: number; zustand: Zustand; uhr: number; pause: number; /** Wohin der Hund springt oder der Schlag zeigt, festgelegt bei der Ansage. */ zielt: number; /** Von welcher Seite der letzte Treffer kam: 1 oder −1. */ seite: number; /** So viele Treffer in Folge werfen ihn noch aus der Bahn. Danach beißt er die Zähne zusammen und holt aus: Nur draufhauen reicht nicht. */ wankt: number; /** Zielt gerade mit dem Blaster, wie viele Kugeln schon raus sind, und wie schnell Flo war, als er sich festlegte. */ schiesst: boolean; salve: number; vor: readonly [number, number] };
+export type Gegner = { nr: number; art: GegnerArt; farbe: number; x: number; y: number; z: number; vx: number; vz: number; blick: number; leben: number; zustand: Zustand; uhr: number; pause: number; /** Wohin der Hund springt oder der Schlag zeigt, festgelegt bei der Ansage. */ zielt: number; /** Niemand: ein Trugbild, das beim ersten Treffer verpufft; und unter wie viel Leben sich der Echte das nächste Mal verdreifacht. */ trug?: true; teilt?: number; /** Von welcher Seite der letzte Treffer kam: 1 oder −1. */ seite: number; /** So viele Treffer in Folge werfen ihn noch aus der Bahn. Danach beißt er die Zähne zusammen und holt aus: Nur draufhauen reicht nicht. */ wankt: number; /** Zielt gerade mit dem Blaster, wie viele Kugeln schon raus sind, und wie schnell Flo war, als er sich festlegte. */ schiesst: boolean; salve: number; vor: readonly [number, number] };
 export type Flasche = { x: number; y: number; z: number; vx: number; vy: number; vz: number };
 /** Wer Flo beim Großeinsatz hilft. Er sucht sich selbst jemanden aus und hält ihn beschäftigt; hauen kann ihn niemand. */
 export type HelferId = 'Rosi' | 'Kolja' | 'Mika' | 'Brandt' | 'Wieland' | 'Goethe' | 'Schiller' | 'Elli' | 'Dachdecker' | 'mann' | 'frau' | 'student';
@@ -49,6 +49,8 @@ export const WERTE: Readonly<Record<GegnerArt, Wert>> = {
   zoff: { leben: 27.5, tempo: 3.8, reich: 6.4, ansage: 0.95, pause: 1.33, punkte: 90 },
   // Psst verschwindet in einer Wolke und taucht neben einem wieder auf. Wer wegspringt, lässt ihn ins Leere greifen.
   psst: { leben: 22, tempo: 4.2, reich: 2, ansage: 0.95, pause: 1.26, punkte: 90 },
+  // Niemand steht plötzlich dreimal da. Nur der Echte trägt die goldene Feder am Hut.
+  niemand: { leben: 21, tempo: 4.4, reich: 1.8, ansage: 0.85, pause: 1.05, punkte: 90 },
   hund: { leben: 1, tempo: 7, reich: 4.2, ansage: 0.75, pause: 1.4, punkte: 15 },
 };
 /** Aus dem Laden: lauter Dinge, mit denen man im Zeichentrick haut und stupst. */
@@ -88,7 +90,7 @@ export const WELLE = { tempo: 8.5, weit: 10, hoch: 0.5 } as const;
 const ANSTURM = { dauer: 0.75, mal: 4.4, benommen: 1.6 } as const;
 /** Psst taucht so weit neben Flo auf, schräg hinter der Schulter: nah genug zum Greifen, und trotzdem im Bild. */
 const NEBEN = { weit: 1.5, winkel: 1.9, benommen: 1.5 } as const;
-const standfest = (a: GegnerArt) => (a === 'psst' || a === 'glatze' || a === 'chef' || a === 'zoff' ? 1 : 2);
+const standfest = (a: GegnerArt) => (a === 'psst' || a === 'niemand' || a === 'glatze' || a === 'chef' || a === 'zoff' ? 1 : 2);
 
 /** Sie sind viele, also hält Flo mehr aus als jeder von ihnen. */
 export const HERZEN = 8;
@@ -130,7 +132,7 @@ function frei(x: number, z: number, y: number): { x: number; z: number } {
   return q;
 }
 
-export type Ereignis = { was: 'treffer' | 'konter' | 'ansage' | 'aua' | 'genug' | 'verscheucht' | 'daneben' | 'wurf' | 'klirr' | 'ausgewichen' | 'aufgegeben' | 'welle' | 'benommen' | 'wolke' | 'voll' | 'kraft' | 'schuss' | 'klecks' | 'leer' | 'geladen'; x: number; y: number; z: number; kraft?: number; farbe?: string; /** Der wievielte Klecks, daraus wird seine Farbe. */ nr?: number; art?: GegnerArt };
+export type Ereignis = { was: 'treffer' | 'konter' | 'ansage' | 'aua' | 'genug' | 'verscheucht' | 'daneben' | 'wurf' | 'klirr' | 'ausgewichen' | 'aufgegeben' | 'welle' | 'benommen' | 'wolke' | 'dreifach' | 'voll' | 'kraft' | 'schuss' | 'klecks' | 'leer' | 'geladen'; x: number; y: number; z: number; kraft?: number; farbe?: string; /** Der wievielte Klecks, daraus wird seine Farbe. */ nr?: number; art?: GegnerArt };
 export type Eingabe = { /** In diesem Bild gedrückt. */ schlag: boolean; /** In diesem Bild abgesprungen. */ sprung: boolean; waffe: WaffeId; /** In diesem Bild die Kraft gedrückt, und welche. */ kraft?: KraftId | null; /** Schwierigkeit 0 bis 2. */ schwer: number; /** Waffenmodus: Flos Ausrüstung, und ob er gerade abdrückt. Ohne sie schießt niemand. */ blaster?: Ausruestung | null; feuer?: boolean };
 type Flo = { x: number; y: number; z: number; vx: number; vy: number; vz: number; blick: number; modus: string };
 
@@ -167,6 +169,7 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
     const d = Math.hypot(g.x - h.x, g.z - h.z) || 1;
     const [nx, nz] = [(g.x - h.x) / d, (g.z - h.z) / d];
     if (g.art === 'hund') { g.zustand = 'weg'; g.uhr = 0; g.blick = Math.atan2(nz, nx); melde('verscheucht', g); return; }
+    if (g.trug) { g.zustand = 'sitzt'; g.uhr = 0; return; }
     g.leben -= kraft; g.seite = k.griff % 2 ? 1 : -1;
     g.vx += nx * stoss; g.vz += nz * stoss;
     g.blick = Math.atan2(-nz, -nx);
@@ -264,6 +267,20 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
       return;
     }
   };
+  /** Niemand verdreifacht sich: eine Wolke, und drei stehen im Halbkreis um Flo. An welcher Stelle der Echte ist, wechselt. */
+  const dazu: Gegner[] = [];
+  const verdreifachen = (g: Gegner) => {
+    g.teilt = g.leben - WERTE.niemand.leben * 0.29;
+    const [a0, echt] = [Math.atan2(g.z - h.z, g.x - h.x), (g.nr + Math.round(g.leben) * 2) % 3];
+    melde('wolke', g);
+    const stellen = [0, 1, 2].flatMap((i) => { const a = a0 + (i - 1) * 1.05; const p = frei(h.x + Math.cos(a) * 4.1, h.z + Math.sin(a) * 4.1, g.y); const y = bodenHoehe(p.x, p.z, g.y + 0.6); return Math.abs(y - g.y) < 1.2 ? [{ i, x: p.x, y, z: p.z }] : []; });
+    for (const s of stellen) {
+      const neu = { x: s.x, y: s.y, z: s.z, vx: 0, vz: 0, blick: Math.atan2(h.z - s.z, h.x - s.x), zustand: 'kommt' as const, uhr: 0, pause: 0.45 + s.i * 0.3 };
+      if (s.i === echt) Object.assign(g, neu); else dazu.push({ ...g, ...neu, nr: k.naechste++, leben: 0.5, trug: true, wankt: 1 });
+      melde('wolke', s);
+    }
+    melde('dreifach', g);
+  };
   // --- Die anderen --- In der Zeitlupe vergeht für sie weniger Zeit, für Flo nicht.
   const ihre = k.wirkt?.art === 'zeit' ? dt * LANGSAM : dt;
   const gurrt = k.wirkt?.art === 'tauben';
@@ -283,6 +300,7 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
       switch (g.zustand) {
         case 'wartet': if (d < 16 || g.uhr > 6) { g.zustand = 'kommt'; g.uhr = 0; } break;
         case 'kommt': {
+          if (g.art === 'niemand' && !g.trug && d < 9 && g.leben > 0 && (g.teilt === undefined || g.leben <= g.teilt)) { verdreifachen(g); break; }
           const S = mitWaffen && d > NAH ? SCHUETZEN[g.art] : undefined;
           const sieht = !!S && d < S.abstand + 4 && (g.pause > 0 || freieBahn(g, h));
           const soll = S ? (sieht ? S.abstand : 4) : g.art === 'punk' ? 8 : g.art === 'chef' ? 7 : g.art === 'zoff' ? 5.8 : g.art === 'psst' ? 5 : g.art === 'hund' ? 3.4 : w.reich * 0.78;
@@ -340,7 +358,12 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
     const y = bodenHoehe(p.x, p.z, g.y + 0.6);
     if (Math.abs(y - g.y) < 1.4) { g.x = p.x; g.z = p.z; g.y = y; } else { g.vx = g.vz = 0; if (g.zustand === 'weg') g.uhr = 9; }
   }
+  k.leute.push(...dazu);
   k.leute = k.leute.filter((g) => !(g.zustand === 'weg' && g.uhr > 3.5));
+  // Ein getroffenes Trugbild ist Rauch, und ohne den Echten sind es alle.
+
+  const verpufft = () => { const da = k.leute.some((g) => g.art === 'niemand' && !g.trug && steht(g)); k.leute = k.leute.filter((g) => { if (!g.trug || (da && steht(g))) return true; melde('wolke', g); return false; }); };
+  verpufft();
 
   // --- Die Helfer --- Jeder nimmt sich einen anderen vor. Wer gerade mit einem Helfer rangelt, kommt so lange nicht zum Ausholen.
   for (const q of k.helfer) {
@@ -379,6 +402,7 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
 
   if (mitWaffen) feuerTakt(k, h, mitWaffen, !!e.feuer, dt, ihre, { melde: (was, o, mehr) => er.push({ was, x: o.x, y: o.y + 1.1, z: o.z, ...(o.art ? { art: o.art } : {}), ...mehr }), treffen, verletzt, laden });
   else if (k.kugeln.length) k.kugeln = [];
+  verpufft();
 
   // --- Schallwellen: Ringe über dem Boden, jeder trifft höchstens einmal ---
   k.wellen = k.wellen.filter((q) => {

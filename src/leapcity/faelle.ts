@@ -2,7 +2,7 @@ import { sagt, type Auftrag } from './auftrag';
 import { amBoden, aufDach, dachNahe, strecke, type Ort } from './orte';
 import { WACHE, WACHE_FRAUENPLAN } from './personen';
 import { BOLZPLATZ, first } from './dinge';
-import { TRESEN } from './hausmission';
+import { TRESEN, UHR } from './hausmission';
 import { haus } from './stadt';
 import { KASSE, THEATER } from './bauplaene';
 import { imRaum } from './raeume';
@@ -20,12 +20,15 @@ const grill = amBoden(-638, -230);
 const [aa, ps, sch] = [sagt('Anna Amalia'), sagt('Psst'), sagt('Kapuze')];
 const BUECHER = amBoden(92, 36);
 const RATHAUS = amBoden(-50, -35);
+const [g, ni, til] = [sagt('Goethe'), sagt('Niemand'), sagt('Tilda')];
+const MARKT = amBoden(25, 15);
+const GOETHES = amBoden(60, 105);
 const [li, VORPLATZ] = [sagt('Liszt'), amBoden(-288, -20)];
 /** Mitten auf dem Theaterplatz, derselbe Platz wie bei Tims Einsatz dort. */
 const DENKMAL = amBoden(-268, 0);
 const THEATERKASSE = imRaum('theater', 7.6, 0, KASSE.z);
 /** Wo die Banden stehen: am Herderplatz, viermal in Weimar-West, zweimal an der Gerberstraße, hinter dem Atrium, vor der geklauten Bühne, im Park und vor der Orangerie. */
-export const REVIERE = { herder: amBoden(-74, -188), west: amBoden(-660, -184), block: amBoden(-691, -369), gerber: amBoden(123, -323), atrium: amBoden(-45, -425), bolzplatz: amBoden(BOLZPLATZ.x, BOLZPLATZ.z), hinterhof: amBoden(-642, -420), hof: amBoden(130, -285), buehne: amBoden(92, -431), park: amBoden(142, 162), orangerie: amBoden(-4, 724) } as const;
+export const REVIERE = { herder: amBoden(-74, -188), west: amBoden(-660, -184), block: amBoden(-691, -369), gerber: amBoden(123, -323), atrium: amBoden(-45, -425), bolzplatz: amBoden(BOLZPLATZ.x, BOLZPLATZ.z), hinterhof: amBoden(-642, -420), hof: amBoden(130, -285), buehne: amBoden(92, -431), park: amBoden(142, 162), orangerie: amBoden(-4, 724), halle: amBoden(-485, 55), wiese: amBoden(255, 95) } as const;
 
 /** Rings um die Orangerie: Hier fängt das Schleichen an, und da stehen die, die lauschen. */
 const SCHLEICHWEG = amBoden(-4, 752);
@@ -154,6 +157,45 @@ export const FAELLE: readonly Fall[] = [
         { art: 'hin', ziel: 'Bring das Geld zum Theater, bevor die Vorstellung beginnt', ort: amBoden(-296, 0), nah: 6, frist: 75, traegt: 'mappe' },
         { art: 'hin', ziel: 'Hinein ins Foyer, zur Kasse', ort: THEATERKASSE, nah: 3, traegt: 'mappe' },
         { art: 'reden', ziel: 'Gib Liszt das Geld für die Leute', ort: THEATERKASSE, zeilen: [li('Alle bekommen ihr Geld zurück. Und weil wir noch Platz haben, auch eine echte Karte!'), w('Auch ich?'), li('Reihe eins, Platz sieben. Diesmal wirklich.'), b('Gustav streicht morgen früh die neue Kulisse. Unter Aufsicht. Ein Schloss mit Löwe.'), f('Und ich?'), li('Du sitzt neben dem Kommissar. Weck ihn, falls er schnarcht.'), w('Ich schnarche nicht. Ich genieße laut.')] },
+      ],
+    },
+  },
+  {
+    id: 'f-niemand', name: 'Niemand war’s', text: 'Die goldene Feder ist weg, und alle Zeugen sagen: Das war Niemand. Befragen, kombinieren und einer, der dreimal dasteht',
+    auftrag: {
+      id: 'f-niemand', titel: 'Niemand war’s', start: MARKT, xp: 360,
+      stufen: [
+        { art: 'reden', ziel: 'Sprich mit den Kommissaren auf dem Markt', ort: MARKT, zeilen: [b('Heute Abend ist hier der große Dichterwettstreit. Der erste Preis ist eine goldene Feder. War eine goldene Feder.'), f('Geklaut?'), b('Vor sieben Zeugen. Ich habe jeden gefragt: Wer war das?'), w('Und alle haben dasselbe gesagt: Niemand.'), f('Vielleicht heißt der so.'), b('Flo. Kein Mensch heißt Niemand.'), w('Ich habe es trotzdem aufgeschrieben. Siebenmal.'), b('Er ist über die Dächer und hat dabei lauter seltsames Zeug verloren. Sieh nach.')] },
+        { art: 'suchen', ziel: 'Such auf den Dächern, was er verloren hat', orte: [dach(10, 50), dach(-20, 30), dach(50, 40)] },
+        { art: 'reden', ziel: 'Sieh dir die Sachen an', zeilen: [f('Eine graue Perücke mit Zopf. Ein Kissen zum Umschnallen. Und eine Nase.'), j('Eine echte?!'), f('Aus Pappe. Wer trägt denn so was?'), j('Zopf, Bauch, große Nase … Flo, da hat sich jemand als Goethe verkleidet!'), j('Oh. Und weißt du, was ich gerade sehe? Nicht weit von dir stehen drei Goethes. Und sie streiten.')] },
+        { art: 'hin', ziel: 'Geh zu den drei Goethes', ort: GOETHES, nah: 6 },
+        {
+          art: 'verdacht', ziel: 'Finde den falschen Goethe', ort: GOETHES, frage: 'Wer ist der falsche Goethe?', regel: 'Zwei sind Darsteller und kennen sich aus. Einer erzählt etwas, das gar nicht stimmen kann.',
+          leute: [
+            { id: 'Goethe', nr: 0, name: 'Goethe eins', sagt: 'Ich war fast zwei Jahre in Italien. Hin ging es mit der Kutsche. Mir tut heute noch der Po weh.', tat: false, antwort: 'Das stimmt. 1786 ist Goethe nach Italien gereist, und Kutschen hatten harte Bänke.' },
+            { id: 'Goethe', nr: 1, name: 'Goethe zwei', sagt: 'Meinen „Faust“ habe ich im Zug nach Berlin fertig geschrieben. Am Fenster, mit Tisch.', tat: true, antwort: 'Ein Zug? Als in Deutschland die erste Eisenbahn fuhr, war Goethe schon drei Jahre tot. Erwischt!' },
+            { id: 'Goethe', nr: 2, name: 'Goethe drei', sagt: 'Ich habe Steine gesammelt. Viele. Fast achtzehntausend Stück, alle zu Hause am Frauenplan.', tat: false, antwort: 'Klingt verrückt, stimmt aber. Goethe war ganz wild auf Steine.' },
+          ],
+        },
+        { art: 'jagd', wer: 'Goethe', ziel: 'Goethe haut ab! Hinterher', weg: strecke([[52, 78], [45, 60], [10, 20], [-20, -40], [-66, -110], [-130, -150], [-180, -110]]), tempo: 9.2 },
+        { art: 'reden', ziel: 'Hör zu, was er sagt', zeilen: [f('Hab dich, Herr Goethe. Perücke runter!'), sagt('Gangster')('Okay, okay! Ich sollte nur alle ablenken. Dafür krieg ich zehn Taler.'), f('Von wem?'), sagt('Gangster')('Von Niemand.'), f('Also umsonst?'), sagt('Gangster')('Nein! Von Niemand! So heißt der! Er trägt eine weiße Larve. Keiner weiß, wie er aussieht.'), j('Sieben Zeugen hatten recht. Das muss ich Wieland erzählen.'), sagt('Gangster')('Die anderen warten bei den alten Hallen im Westen. Einer hat einen Zettel von ihm.')] },
+        { art: 'hin', ziel: 'Auf zu den alten Hallen im Westen', ort: REVIERE.halle, nah: 24 },
+        { art: 'rauferei', ziel: 'Stell seine Leute bei den Hallen', ort: REVIERE.halle, truppen: [['gangster', 'punk'], ['glatze', 'gangster', 'punk'], ['gangster', 'glatze', 'hund', 'punk']] },
+        {
+          art: 'verdacht', ziel: 'Finde heraus, wer den Zettel hat', ort: REVIERE.halle, frage: 'Wer hat den Zettel?', regel: 'Juno hört am Herzklopfen: Nur EINER von den dreien sagt die Wahrheit.',
+          leute: [
+            { id: 'glatze', nr: 0, name: 'Glatze', sagt: 'Der Punk hat ihn!', tat: false, antwort: 'Moment. Hätte ihn die Glatze, dann hätten der Punk und der Gangster beide recht. Das wäre eine Wahrheit zu viel.' },
+            { id: 'punk', nr: 1, name: 'Punk', sagt: 'Ich hab ihn nicht!', tat: false, antwort: 'Moment. Hätte ihn der Punk, dann hätten die Glatze und der Gangster beide recht. Das wäre eine Wahrheit zu viel.' },
+            { id: 'gangster', nr: 2, name: 'Gangster', sagt: 'Ich hab ihn auch nicht!', tat: true, antwort: 'Genau! Dann lügt der Gangster, die Glatze lügt auch, und nur der Punk sagt die Wahrheit. Zettel her!' },
+          ],
+        },
+        { art: 'reden', ziel: 'Lies den Zettel', zeilen: [f('„Ich habe zwei Zeiger, aber keinen Finger. Ich schlage jeden Tag und tue keinem weh. Bei mir liegt sie. Niemand.“'), j('Niemand liegt bei ihm?'), f('Nein, das ist die Unterschrift.'), j('Dieser Fall macht mich fertig. Also: Was hat zwei Zeiger und schlägt?')] },
+        { art: 'hin', ziel: '„Zwei Zeiger, aber keinen Finger.“ Wo liegt die Feder?', ort: UHR, nah: 2.6, raet: 40 },
+        { art: 'reden', ziel: 'Sieh dich in der Uhrkammer um', ort: UHR, zeilen: [til('Suchst du jemanden?'), f('Ja. Niemand.'), til('Dann ist ja gut.'), f('Nein! Einen Mann mit weißer Larve!'), til('Ach, der. Der hat sich hier hundertmal im Glas gespiegelt und geseufzt. Eine Feder hatte er am Hut, die glänzte wie Gold.'), til('Jetzt sitzt er unten an der Ilm auf der Wiese. Von hier oben sieht man ihn gut. Komisch, ich zähle drei von ihm.')] },
+        { art: 'rauferei', ziel: 'Stell Niemand auf der Wiese an der Ilm', ort: REVIERE.wiese, truppen: [['autonom', 'gangster', 'punk'], ['niemand', 'autonom']] },
+        { art: 'reden', ziel: 'Setz dich kurz dazu', zeilen: [ni('Du hast mich gefunden. Das hat noch … niemand geschafft.'), f('Warum die Feder?'), ni('Ich schreibe Gedichte. Seit Jahren. Und unter jedem steht: von Niemand. Da fragt keiner nach.'), f('Wie heißt du denn richtig?'), ni('… Norbert.'), f('Norbert ist doch gut! Norbert kann man sich merken.'), ni('Findest du?'), f('Beim Wettstreit darf jeder mitmachen. Aber mit Namen und ohne Larve. Und die Feder kommt zurück.')] },
+        { art: 'hin', ziel: 'Bring die goldene Feder zum Markt, gleich fängt der Wettstreit an', ort: MARKT, nah: 5, frist: 85, traegt: 'feder' },
+        { art: 'reden', ziel: 'Übergib die Feder', ort: MARKT, zeilen: [b('Da ist sie. Und? Wer war es nun?'), f('Niemand.'), b('Flo!'), w('Siebenmal, Kollegin. Ich habe es siebenmal aufgeschrieben.'), g('Ruhe bitte! Der erste Preis geht an ein Gedicht mit dem Titel „Der Mann, den keiner sah“. Geschrieben von … Norbert.'), f('Er hat gewonnen? Mit der Feder, die er geklaut hat?'), g('Er gibt sie gerade weiter. An das kleine Mädchen auf Platz zwei. Er sagt, ein Name genügt ihm.'), w('Und wer schreibt jetzt den Bericht?'), b('Niemand.'), w('Sehr schön.')] },
       ],
     },
   },

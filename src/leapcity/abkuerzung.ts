@@ -32,7 +32,7 @@ export function davor(o: Ort): Ort {
 /** Wohin der Knopf „Gleich hin“ führt, oder null, wenn es ihn gerade nicht gibt. */
 export function abkuerzung(l: Lauf | null, h: Ort): { nach: Ort; ziel: Ort; weit: number } | null {
   const s = l?.a.stufen[l.stufe];
-  if (!l || !s || l.aktiv || !['hin', 'reden', 'rauferei', 'jagd', 'suchen', 'schleichen'].includes(s.art)) return null;
+  if (!l || !s || l.aktiv || !['hin', 'reden', 'rauferei', 'jagd', 'suchen', 'schleichen', 'verdacht'].includes(s.art)) return null;
   if ('frist' in s && s.frist) return null;
   if (s.art === 'hin' && s.raet) return null;
   const z0 = s.art === 'schleichen' ? s.von : zielOrte(l).map((o) => ({ o, d: Math.hypot(o.x - h.x, o.z - h.z) })).sort((a, b) => a.d - b.d)[0]?.o;

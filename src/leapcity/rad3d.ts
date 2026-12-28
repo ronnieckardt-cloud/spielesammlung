@@ -5,6 +5,7 @@ import type { Lack, Radmodell } from './raeder';
 import { mitSonne, type Uni } from './stoffe3d';
 import { POGOTAKT } from './rad';
 import type { TrickArt } from './tricks';
+import { TEILE_SERIE, type Teile } from './radteile';
 
 /**
  * Das Trial-Rad, aus Rohren gebaut. Vorn ist +z, die Kette liegt rechts bei −x, der Ursprung zwischen den Rädern am Boden.
@@ -29,8 +30,10 @@ function rohr(f: Form, a: P3, b: P3, r0: number, r1: number, farbe: string, brei
 }
 const kurve = (f: Form, punkte: P3[], r: number, farbe: string, n = 24, rund = 8) => f.rein(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(punkte.map(V), false, 'catmullrom', 0.35), n, r, rund), farbe);
 
-type Satz = { lack: Form; metall: Form; gummi: Form };
-const satz = (): Satz => ({ lack: new Form(), metall: new Form(), gummi: new Form() });
+/** `licht` strahlt von selbst: Leuchtspeichen, Glutreifen, Glühwürmchen. */
+type Satz = { lack: Form; metall: Form; gummi: Form; licht: Form };
+const satz = (): Satz => ({ lack: new Form(), metall: new Form(), gummi: new Form(), licht: new Form() });
+const BUNT = ['#ff5d4a', '#ffd23f', '#5ac8a8', '#5aa0ff', '#e77fd0'];
 
 function schrift(text: string, farbe: string): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128;
@@ -40,7 +43,7 @@ function schrift(text: string, farbe: string): THREE.CanvasTexture {
   return t;
 }
 
-export function radBauen(m: Radmodell, l: Lack, u: Uni) {
+export function radBauen(m: Radmodell, l: Lack, u: Uni, teile: Teile = TEILE_SERIE) {
   const F = m.form;
   const R = F.rad / 2;
   const a = F.stand / 2;
@@ -68,7 +71,8 @@ export function radBauen(m: Radmodell, l: Lack, u: Uni) {
   const lackStoff = merken(mitSonne(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: l.id === 'chrom' || l.id === 'gold' ? 0.16 : 0.34, metalness: l.id === 'chrom' || l.id === 'gold' ? 0.95 : 0.35, clearcoat: 0.9, clearcoatRoughness: 0.12, envMapIntensity: 1.1 }), u));
   const metallStoff = merken(mitSonne(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85, envMapIntensity: 1.1 }), u));
   const gummiStoff = merken(mitSonne(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, envMapIntensity: 0.5 }), u));
-  const rein = (wo: THREE.Object3D, s: Satz, von: P3 = [0, 0, 0]) => { for (const [f, q] of [[s.lack, lackStoff], [s.metall, metallStoff], [s.gummi, gummiStoff]] as const) if (!f.leer) { const n = new THREE.Mesh(merken(f.fertig().translate(-von[0], -von[1], -von[2])), q); n.castShadow = n.receiveShadow = true; wo.add(n); } };
+  const lichtStoff = merken(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+  const rein = (wo: THREE.Object3D, s: Satz, von: P3 = [0, 0, 0]) => { for (const [f, q] of [[s.lack, lackStoff], [s.metall, metallStoff], [s.gummi, gummiStoff], [s.licht, lichtStoff]] as const) if (!f.leer) { const n = new THREE.Mesh(merken(f.fertig().translate(-von[0], -von[1], -von[2])), q); n.castShadow = n.receiveShadow = true; wo.add(n); } };
   const wurzel = new THREE.Group();
   /** Alles, was beim Tailwhip um die Steuerachse fliegt. */
   const heck = new THREE.Group(); heck.position.set(...krone); wurzel.add(heck);
@@ -150,14 +154,17 @@ export function radBauen(m: Radmodell, l: Lack, u: Uni) {
   if (klapp) klemme[1] += 0.13;
   rohr(g.metall, add(kopf, A, 0.024), klemme, klapp ? 0.014 : 0.021, klapp ? 0.013 : 0.019, klapp ? '#d8dcdf' : m.bremse === '#c9ccd0' ? schwarz : m.bremse);
   g.metall.rolle(0.0225, 0.0225, 0.052, klapp ? '#d8dcdf' : m.bremse, klemme, [0, 0, T], 16);
-  const breit = trial ? 0.355 : berg ? 0.385 : klapp ? 0.27 : 0.365;
-  const griffY = F.hoch;
+  const breit = (trial ? 0.355 : berg ? 0.385 : klapp ? 0.27 : 0.365) + (teile.lenker === 'breit' ? 0.05 : 0);
+  const griffY = F.hoch + (teile.lenker === 'hoch' ? 0.085 : 0);
+  const stangeF = teile.lenker === 'gold' ? '#e3ac34' : teile.lenker === 'breit' ? m.bremse : klapp ? '#d8dcdf' : schwarz;
+  const fransen: THREE.Group[] = [];
   for (const s of [-1, 1]) {
     const knick = klapp ? 0.09 : 0.075;
-    kurve(g.metall, [[0, klemme[1], klemme[2]], [s * 0.045, klemme[1], klemme[2]], [s * (knick + 0.05), klemme[1] + (griffY - klemme[1]) * 0.75, klemme[2] - 0.004], [s * (knick + 0.115), griffY - 0.004, klemme[2] - 0.008], [s * breit, griffY + 0.006, klemme[2] - (klapp ? 0.1 : 0.034)]], 0.0112, klapp ? '#d8dcdf' : schwarz, 40, 10);
+    kurve(g.metall, [[0, klemme[1], klemme[2]], [s * 0.045, klemme[1], klemme[2]], [s * (knick + 0.05), klemme[1] + (griffY - klemme[1]) * 0.75, klemme[2] - 0.004], [s * (knick + 0.115), griffY - 0.004, klemme[2] - 0.008], [s * breit, griffY + 0.006, klemme[2] - (klapp ? 0.1 : 0.034)]], 0.0112, stangeF, 40, 10);
     // Griff mit Rillen und Klemmring
     const [ga, ge]: [P3, P3] = [[s * (breit - 0.128), griffY + 0.0015, klemme[2] - (klapp ? 0.062 : 0.021)], [s * breit, griffY + 0.006, klemme[2] - (klapp ? 0.1 : 0.034)]];
-    rohr(g.gummi, ga, ge, 0.0165, 0.0165, klapp ? '#4a2f1d' : '#1b1d20');
+    rohr(g.gummi, ga, ge, 0.0165, 0.0165, klapp || teile.lenker === 'gold' ? '#4a2f1d' : teile.lenker === 'breit' ? l.zwei : '#1b1d20');
+    if (teile.lenker === 'fransen') { const f = satz(); for (let i = 0; i < 9; i++) f.gummi.rein(new THREE.CapsuleGeometry(0.004, 0.17 + (i % 3) * 0.03, 2, 5).translate(0, -0.1 - (i % 3) * 0.015, 0), BUNT[i % 5]!, [0, 0, 0], [0.25 + (i % 4) * 0.22, 0, s * ((i % 5) - 2) * 0.16]); const gr = new THREE.Group(); rein(gr, f); gr.position.set(ge[0] - krone[0], ge[1] - krone[1], ge[2] - krone[2]); lenkung.add(gr); fransen.push(gr); }
     for (let i = 0; i < 9; i++) { const t = (i + 0.5) / 9; g.gummi.rein(new THREE.TorusGeometry(0.0166, 0.0022, 5, 14).rotateY(T), '#26292d', [ga[0] + (ge[0] - ga[0]) * t, ga[1] + (ge[1] - ga[1]) * t, ga[2] + (ge[2] - ga[2]) * t]); }
     for (const q of [ga, ge]) g.metall.rolle(0.019, 0.019, 0.011, m.bremse, q, [0, 0, T], 14);
     // Bremshebel: ein Finger genügt
@@ -166,6 +173,17 @@ export function radBauen(m: Radmodell, l: Lack, u: Uni) {
     g.metall.rein(new THREE.CapsuleGeometry(0.0125, 0.05, 4, 10), schwarz, [hx - s * 0.036, griffY - 0.002, klemme[2] + 0.034], [0, 0, T]);
     kurve(g.metall, [[hx, griffY - 0.012, klemme[2] + 0.026], [hx + s * 0.035, griffY - 0.018, klemme[2] + 0.042], [hx + s * 0.085, griffY - 0.017, klemme[2] + 0.03]], 0.0048, m.bremse, 14, 7);
     if (!klapp) kurve(g.gummi, [[hx - s * 0.065, griffY - 0.002, klemme[2] + 0.034], [hx - s * 0.12, griffY - 0.03, klemme[2] + 0.075], [s * 0.05, krone[1] + 0.09, krone[2] + 0.07], s > 0 ? [0.066, krone[1] - 0.03, krone[2] + 0.03] : [0.03, krone[1] + 0.06, krone[2] + 0.005]], 0.0032, schwarz, 30, 5);
+  }
+  if (teile.lenker === 'hoch') g.metall.rolle(0.008, 0.008, 0.2, stangeF, [0, klemme[1] + (griffY - klemme[1]) * 0.62, klemme[2] - 0.004], [0, 0, T], 10);
+  if (teile.extra === 'klingel') g.metall.rein(new THREE.SphereGeometry(0.034, 20, 10, 0, 6.3, 0, 1.6), '#f0c14a', [0.115, griffY + 0.012, klemme[2] - 0.004]).rolle(0.036, 0.036, 0.007, '#c99a2e', [0.115, griffY + 0.01, klemme[2] - 0.004], [0, 0, 0], 20).kasten(0.152, griffY + 0.014, klemme[2] + 0.006, 0.03, 0.007, 0.012, stahl);
+  if (teile.extra === 'lampe') { const [ly, lz] = [klemme[1] + 0.012, klemme[2] + 0.075]; g.metall.rein(new THREE.CylinderGeometry(0.05, 0.03, 0.075, 20), schwarz, [0, ly, lz], [T, 0, 0]).rein(new THREE.TorusGeometry(0.049, 0.006, 8, 24), stahl, [0, ly, lz + 0.038]); g.licht.rein(new THREE.CircleGeometry(0.046, 22), '#fff1c4', [0, ly, lz + 0.04]); }
+  if (teile.extra === 'korb') {
+    const [ky2, kz] = [klemme[1] + 0.01, klemme[2] + 0.175];
+    for (let i = 0; i < 6; i++) { const q = i / 5; const [b, t2] = [0.12 + q * 0.03, 0.085 + q * 0.022]; const y = ky2 - 0.13 + q * 0.16; kurve(g.gummi, Array.from({ length: 13 }, (_, k2): P3 => { const w2 = (k2 / 12) * Math.PI * 2; return [Math.cos(w2) * b, y, kz + Math.sin(w2) * t2]; }), i === 5 ? 0.011 : 0.0075, i % 2 ? '#b98548' : '#a06f38', 30, 6); }
+    for (let i = 0; i < 18; i++) { const w2 = (i / 18) * Math.PI * 2; rohr(g.gummi, [Math.cos(w2) * 0.12, ky2 - 0.13, kz + Math.sin(w2) * 0.085], [Math.cos(w2) * 0.15, ky2 + 0.03, kz + Math.sin(w2) * 0.107], 0.0055, 0.0055, '#8f6230', 1, 5); }
+    g.gummi.rein(new THREE.CylinderGeometry(0.12, 0.12, 0.012, 24).scale(1, 1, 0.7), '#8f6230', [0, ky2 - 0.13, kz]);
+    // Der Zopf hängt vorn heraus: helle und rote Zwiebeln im Wechsel, dazwischen Stroh.
+    for (let i = 0; i < 8; i++) { const [zx, zy, zz2] = [Math.sin(i * 1.9) * 0.028, ky2 + 0.05 - Math.max(0, i - 2) * 0.034, kz + 0.02 + Math.min(i, 3) * 0.033]; g.gummi.kugel(0.031, i % 2 ? '#8e2f4a' : '#d99a3c', [zx, zy, zz2], [1, 0.88, 1], [0, 0, 0], 12).rein(new THREE.ConeGeometry(0.009, 0.026, 6), '#e6d49a', [zx, zy + 0.034, zz2]); }
   }
   if (klapp) { // Lampe, Klingel, vorderes Schutzblech
     g.metall.kugel(0.035, '#d8dcdf', [0, kopf[1] + 0.02, kopf[2] + 0.07], [1, 1, 0.9], [0, 0, 0], 14).rein(new THREE.CircleGeometry(0.029, 18), '#fff3cf', [0, kopf[1] + 0.02, kopf[2] + 0.102]).kugel(0.024, '#d8dcdf', [0.1, griffY + 0.028, klemme[2]], [1, 0.75, 1], [0, 0, 0], 12);
@@ -180,18 +198,25 @@ export function radBauen(m: Radmodell, l: Lack, u: Uni) {
   const laufrad = (hinten: boolean) => {
     const s = satz();
     const [re, rg] = [F.reifen / 2, R - F.reifen / 2];
+    const [stollig, glatt] = [teile.reifen === 'stollen', teile.reifen === 'glatt'];
     s.gummi.rein(new THREE.TorusGeometry(rg, re * 0.94, 12, 44).rotateY(T), klapp ? '#2a2724' : '#1c1d1f');
+    // Weiße Flanke, braune Flanke oder ein leuchtender Streifen: ein flacher Ring auf jeder Seite.
+    if (teile.reifen === 'weiss' || glatt || teile.reifen === 'glut') for (const x of [-1, 1]) (teile.reifen === 'glut' ? s.licht : s.gummi).rein(new THREE.TorusGeometry(rg - re * (teile.reifen === 'glut' ? 0.05 : 0.22), re * (teile.reifen === 'glut' ? 0.16 : 0.5), 6, 48).scale(1, 1, teile.reifen === 'glut' ? 1 : 0.5).rotateY(T), teile.reifen === 'weiss' ? '#f1ece0' : glatt ? '#b98348' : l.zwei, [x * re * (teile.reifen === 'glut' ? 0.93 : 0.72), 0, 0]);
     if (klapp) s.gummi.rein(new THREE.TorusGeometry(rg - re * 0.2, re * 0.9, 8, 44).scale(1, 1, 1).rotateY(T), '#c9b48a');
     // Stollen: zwei versetzte Reihen und die Schultern
-    const n = klapp ? 0 : Math.round((R * 6.283) / 0.045);
-    for (let i = 0; i < n; i++) for (const [x, v, k] of [[-0.32, 0, 1], [0.32, 0.5, 1], [-0.78, 0.25, 0.8], [0.78, 0.75, 0.8]] as const) { const b = ((i + v) / n) * Math.PI * 2; const h = Math.sqrt(Math.max(0, 1 - x * x)); s.gummi.rein(new THREE.BoxGeometry(re * 0.5 * k, 0.007, 0.02), '#232527', [x * re, Math.cos(b) * (rg + re * h * 0.98), Math.sin(b) * (rg + re * h * 0.98)], [b, 0, -x * 0.9]); }
+    const n = glatt || (klapp && !stollig) ? 0 : Math.round((R * 6.283) / (stollig ? 0.062 : 0.045));
+    for (let i = 0; i < n; i++) for (const [x, v, k] of [[-0.32, 0, 1], [0.32, 0.5, 1], [-0.78, 0.25, 0.8], [0.78, 0.75, 0.8]] as const) { const b = ((i + v) / n) * Math.PI * 2; const h = Math.sqrt(Math.max(0, 1 - x * x)); s.gummi.rein(new THREE.BoxGeometry(re * (stollig ? 0.6 : 0.5) * k, stollig ? 0.017 : 0.007, stollig ? 0.03 : 0.02), stollig ? '#2a2c2f' : '#232527', [x * re, Math.cos(b) * (rg + re * h * 0.98), Math.sin(b) * (rg + re * h * 0.98)], [b, 0, -x * 0.9]); }
     // Felge mit Kasten und zwei Flanken
     const fr = rg - re * 0.72;
     s.metall.rein(new THREE.LatheGeometry([[fr - 0.016, -0.011], [fr - 0.02, 0], [fr - 0.016, 0.011], [fr + 0.004, 0.017], [fr + 0.008, 0.012], [fr + 0.002, 0], [fr + 0.008, -0.012], [fr + 0.004, -0.017], [fr - 0.016, -0.011]].map(([x, y]) => new THREE.Vector2(x!, y!)), 48).rotateZ(T), klapp ? '#cfd3d6' : trial ? '#202327' : '#2a2d31');
     if (!klapp) for (let i = 0; i < 2; i++) s.lack.rein(new THREE.TorusGeometry(fr - 0.006, 0.0022, 5, 40).rotateY(T), l.zwei, [(i ? 1 : -1) * 0.0162, 0, 0]);
     rohr(s.metall, [-0.05, 0, 0], [0.05, 0, 0], 0.012, 0.012, stahl); rohr(s.metall, [-0.03, 0, 0], [0.03, 0, 0], 0.019, 0.019, klapp ? stahl : m.bremse, 1, 16);
     for (const x of [-0.028, 0.028]) s.metall.rolle(0.027, 0.027, 0.004, klapp ? stahl : m.bremse, [x, 0, 0], [0, 0, T], 18);
-    for (let i = 0; i < F.speichen; i++) { const seite = i % 2 ? 1 : -1; const kreuz = i % 4 < 2 ? 0.42 : -0.42; const b = (i / F.speichen) * Math.PI * 2; rohr(s.metall, [seite * 0.028, Math.cos(b + kreuz) * 0.024, Math.sin(b + kreuz) * 0.024], [seite * 0.004, Math.cos(b) * (fr - 0.018), Math.sin(b) * (fr - 0.018)], 0.0013, 0.0013, '#aeb4b9', 1, 4); }
+    if (teile.felge === 'stern') for (let i = 0; i < 5; i++) { const b = (i / 5) * Math.PI * 2; rohr(s.lack, [0, Math.cos(b) * 0.02, Math.sin(b) * 0.02], [0, Math.cos(b + 0.16) * (fr - 0.012), Math.sin(b + 0.16) * (fr - 0.012)], 0.026, 0.015, i % 5 === 0 ? l.zwei : dunkel, 0.62, 12); }
+    if (teile.felge === 'scheibe') for (const x of [-1, 1]) for (let i = 0; i < 12; i++) for (let j = 0; j < 16; j++) { const [r0, r1] = [0.024 + (j / 16) * (fr - 0.04), 0.024 + ((j + 1) / 16) * (fr - 0.04)]; const ring = new THREE.RingGeometry(r0, r1, 3, 1, (i / 12) * Math.PI * 2 + j * 0.07, Math.PI / 6); s.lack.rein(ring.rotateY(x * T), i % 2 ? l.zwei : lackF, [x * (0.03 - (j / 16) * 0.016), 0, 0]); }
+    if (teile.felge === 'licht') { for (const x of [-1, 1]) s.licht.rein(new THREE.TorusGeometry(fr - 0.034, 0.0048, 6, 48).rotateY(T), x > 0 ? '#58e6ff' : '#ff7ad9', [x * 0.013, 0, 0]); for (let i = 0; i < 8; i++) { const b = (i / 8) * Math.PI * 2; rohr(s.licht, [0, Math.cos(b) * 0.05, Math.sin(b) * 0.05], [0, Math.cos(b) * (fr - 0.036), Math.sin(b) * (fr - 0.036)], 0.0026, 0.0026, i % 2 ? '#58e6ff' : '#ff7ad9', 1, 5); } }
+    if (teile.felge === 'perlen') for (let i = 0; i < 16; i++) { const [b, w2] = [((i * 2 + 0.5) / 32) * Math.PI * 2, 0.35 + ((i * 7) % 5) * 0.12]; s.gummi.kugel(0.0095, BUNT[i % 5]!, [(i % 2 ? 1 : -1) * 0.013, Math.cos(b) * fr * w2, Math.sin(b) * fr * w2], [1, 1, 1], [0, 0, 0], 8); }
+    if (teile.felge !== 'stern' && teile.felge !== 'scheibe') for (let i = 0; i < F.speichen; i++) { const seite = i % 2 ? 1 : -1; const kreuz = i % 4 < 2 ? 0.42 : -0.42; const b = (i / F.speichen) * Math.PI * 2; rohr(s.metall, [seite * 0.028, Math.cos(b + kreuz) * 0.024, Math.sin(b + kreuz) * 0.024], [seite * 0.004, Math.cos(b) * (fr - 0.018), Math.sin(b) * (fr - 0.018)], 0.0013, 0.0013, '#aeb4b9', 1, 4); }
     if (!klapp) { // Bremsscheibe: Ring mit Löchern und fünf Armen
       const br = 0.08; const loch = new THREE.Shape(); loch.absarc(0, 0, br, 0, Math.PI * 2); const innen = new THREE.Path(); innen.absarc(0, 0, br - 0.02, 0, Math.PI * 2, true); loch.holes.push(innen); for (let i = 0; i < 20; i++) { const p = new THREE.Path(); p.absarc(Math.cos(i * 0.31416) * (br - 0.01 + (i % 2 ? 0.003 : -0.003)), Math.sin(i * 0.31416) * (br - 0.01 + (i % 2 ? 0.003 : -0.003)), 0.0036, 0, Math.PI * 2, true); loch.holes.push(p); }
       s.metall.rein(new THREE.ExtrudeGeometry(loch, { depth: 0.002, bevelEnabled: false, curveSegments: 6 }).rotateY(T), '#c8cdd1', [0.044, 0, 0]);
@@ -208,7 +233,19 @@ export function radBauen(m: Radmodell, l: Lack, u: Uni) {
   const KL = trial ? 0.158 : 0.165;
   { const s = satz(); for (const q of [-1, 1]) { rohr(s.metall, [q * 0.058, 0, 0], [q * 0.071, 0, -q * KL], 0.0145, 0.0115, schwarz, 0.75); s.metall.rolle(0.018, 0.018, 0.02, m.bremse, [q * 0.06, 0, 0], [0, 0, T], 14); } s.metall.rolle(zv, zv, 0.005, '#888e93', [kx, 0, 0], [0, 0, T], 26); s.metall.rein(new THREE.TorusGeometry(zv + 0.006, 0.004, 6, 28).rotateY(T), m.bremse, [kx + (trial ? -0.008 : 0.006), 0, 0]); rein(kurbel, s); }
   const PX = 0.128;
-  const pedale = [1, -1].map((q) => { const s = satz(); s.metall.kasten(q * 0.05, 0, 0, 0.1, 0.006, 0.086, schwarz); for (const zz of [-0.043, 0.043]) s.lack.kasten(q * 0.05, 0, zz, 0.1, 0.015, 0.009, l.zwei); for (const x of [0.002, 0.098]) s.lack.kasten(q * x, 0, 0, 0.007, 0.015, 0.09, l.zwei); rohr(s.metall, [-q * 0.012, 0, 0], [q * 0.095, 0, 0], 0.008, 0.007, stahl, 1, 8); for (const x of [0.02, 0.05, 0.08]) for (const zz of [-0.042, 0.042]) s.metall.rolle(0.0016, 0.0016, 0.022, stahl, [q * x, 0, zz], [0, 0, 0], 5); const gr = new THREE.Group(); rein(gr, s); gr.position.set(q * 0.076, 0, -q * KL); kurbel.add(gr); return gr; });
+  const pedale = [1, -1].map((q) => { const s = satz(); if (teile.pedal === 'holz') s.gummi.kasten(q * 0.05, 0, 0.026, 0.104, 0.02, 0.036, '#a8743c').kasten(q * 0.05, 0, -0.026, 0.104, 0.02, 0.036, '#96652f'); else { const pf = teile.pedal === 'baer' ? '#c4cace' : l.zwei; const pt = teile.pedal === 'baer' ? s.metall : s.lack; s.metall.kasten(q * 0.05, 0, 0, 0.1, 0.006, 0.086, schwarz); for (const zz of [-0.043, 0.043]) pt.kasten(q * 0.05, 0, zz, 0.1, 0.015, 0.009, pf); for (const x of [0.002, 0.098]) pt.kasten(q * x, 0, 0, 0.007, 0.015, 0.09, pf); if (teile.pedal === 'baer') for (let i = 0; i < 7; i++) for (const zz of [-0.047, 0.047]) s.metall.rein(new THREE.ConeGeometry(0.0055, 0.022, 4), pf, [q * (0.008 + i * 0.014), 0, zz], [zz > 0 ? T : -T, 0, 0]); } if (teile.pedal === 'licht') for (const zz of [-0.05, 0.05]) s.licht.kasten(q * 0.05, 0, zz, 0.082, 0.012, 0.006, '#c8ff5a'); if (teile.pedal === 'licht') s.licht.kasten(q * 0.104, 0, 0, 0.006, 0.012, 0.07, '#c8ff5a'); rohr(s.metall, [-q * 0.012, 0, 0], [q * 0.095, 0, 0], 0.008, 0.007, stahl, 1, 8); for (const x of [0.02, 0.05, 0.08]) for (const zz of [-0.042, 0.042]) s.metall.rolle(0.0016, 0.0016, 0.022, stahl, [q * x, 0, zz], [0, 0, 0], 5); const gr = new THREE.Group(); rein(gr, s); gr.position.set(q * 0.076, 0, -q * KL); kurbel.add(gr); return gr; });
+
+  // --- Extras, die sich bewegen ---
+  let wimpel: THREE.Group | null = null;
+  if (teile.extra === 'wimpel') {
+    const s = satz(); const fuss: P3 = [0.075, R + 0.02, -a - 0.01]; const spitze: P3 = [0.075, R + 1.18, -a - 0.14];
+    rohr(s.metall, fuss, spitze, 0.0045, 0.003, '#e9ecee', 1, 6); rein(heck, s, krone);
+    const f = satz(); const tuch = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(-0.34, -0.1), new THREE.Vector2(0, -0.2)]); f.gummi.rein(new THREE.ExtrudeGeometry(tuch, { depth: 0.004, bevelEnabled: false }).rotateY(-T), l.zwei);
+    for (const x of [-0.003, 0.007]) for (const d of [-0.42, 0.42]) f.gummi.kugel(0.031, '#f2c53a', [x, -0.085 + 0.02 * Math.sign(d), -0.095], [0.12, 0.75, 1.15], [d, 0, 0], 10);
+    wimpel = new THREE.Group(); rein(wimpel, f); wimpel.position.set(spitze[0] - krone[0], spitze[1] - krone[1], spitze[2] - krone[2]); heck.add(wimpel);
+  }
+  if (teile.extra === 'karte') { const s = satz(); const [cy, cz] = [R + R * 0.62, -a + 0.05]; s.gummi.kasten(0.034, cy, cz, 0.05, 0.088, 0.0025, '#f7f3e8').kasten(0.034, cy, cz - 0.0018, 0.012, 0.016, 0.001, '#c8342c', Math.PI / 4).kasten(0.058, cy + 0.02, cz, 0.012, 0.012, 0.05, '#c99a5a'); rein(heck, s, krone); }
+  if (teile.extra === 'funken') { const s = satz(); s.metall.kasten(0, R * 0.7, -a - R * 0.98, 0.05, 0.05, 0.012, stahl).kasten(0, R * 0.7, -a - R * 0.98 - 0.009, 0.03, 0.03, 0.01, '#ff9a3c'); for (const q of [-1, 1]) rohr(s.metall, [q * 0.062, R, -a], [q * 0.024, R * 0.72, -a - R * 0.98], 0.005, 0.005, stahl, 1, 6); rein(heck, s, krone); }
 
   // --- Bewegen ---
   const achse = V(A);
@@ -272,6 +309,10 @@ export function radBauen(m: Radmodell, l: Lack, u: Uni) {
     vorn.position.y = nabeV[1] - krone[1] + drueck; hint.position.y = nabeH[1] - krone[1] + drueck;
     vorn.rotation.x = hint.rotation.x = rd.weg / R;
     kurbel.rotation.x = rd.tritt;
+    // Fransen und Wimpel legen sich in den Fahrtwind, und der Wimpel flattert.
+    const wind = Math.min(1, Math.hypot(h.vx, h.vz) / 11);
+    for (const f of fransen) f.rotation.x = 0.15 + wind * 1.05 + Math.sin(rd.weg * 2.6) * 0.09 * wind;
+    if (wimpel) { wimpel.rotation.y = Math.sin(rd.weg * 1.7) * 0.32 * (0.3 + wind); wimpel.rotation.x = (1 - wind) * -0.75; }
     pedale.forEach((p) => { p.rotation.x = -rd.tritt - (luft ? 0.28 : 0.1); });
     // --- Ziele für den Fahrer ---
     [1, -1].forEach((s, i) => { lage.griffe[i]!.set(s * (breit - 0.062), griffY + 0.004, klemme[2] - (klapp ? 0.08 : 0.028)).sub(v1.set(...krone)).applyQuaternion(lenkung.quaternion).add(v1).y -= drueck; });

@@ -4,7 +4,7 @@ import { noten, STUECKE, type Instrument, type Note, type Stueck } from './musik
  * Klang von LEAP CITY: alles gerechnet, keine Tondatei. `musik.ts` schreibt die Noten, hier werden sie gespielt — Trommeln aus
  * vorberechneten Proben, Tasten und Bass aus Schwingungen, darüber das Knistern einer Schallplatte.
  */
-type Laut = 'kichern' | 'pfft' | 'klatsch' | 'plopp' | 'pumpe' | 'zischt' | 'kick' | 'netz' | 'senf' | 'taucht' | 'quak' | 'funk' | 'umfall' | 'gitarre' | 'hau' | 'bong' | 'klirr' | 'wuff' | 'luft' | 'los' | 'laden' | 'feder' | 'gleiten' | 'stange' | 'schwung' | 'laub' | 'taler' | 'kauf' | 'essen' | 'huf' | 'rollen' | 'seite' | 'scratch' | 'turmuhr' | 'seil' | 'perfekt' | 'sprung' | 'landung' | 'stuetz' | 'griff' | 'sauber' | 'hart' | 'aua' | 'ansage' | 'kern' | 'ring' | 'geschafft' | 'schade' | 'knopf' | 'platsch' | 'wand' | 'huepf' | 'punkt' | 'fuss' | 'abgang' | 'stoss' | 'kissen' | 'pfiff' | 'aufzug';
+type Laut = 'knatter' | 'klingel' | 'kichern' | 'pfft' | 'klatsch' | 'plopp' | 'pumpe' | 'zischt' | 'kick' | 'netz' | 'senf' | 'taucht' | 'quak' | 'funk' | 'umfall' | 'gitarre' | 'hau' | 'bong' | 'klirr' | 'wuff' | 'luft' | 'los' | 'laden' | 'feder' | 'gleiten' | 'stange' | 'schwung' | 'laub' | 'taler' | 'kauf' | 'essen' | 'huf' | 'rollen' | 'seite' | 'scratch' | 'turmuhr' | 'seil' | 'perfekt' | 'sprung' | 'landung' | 'stuetz' | 'griff' | 'sauber' | 'hart' | 'aua' | 'ansage' | 'kern' | 'ring' | 'geschafft' | 'schade' | 'knopf' | 'platsch' | 'wand' | 'huepf' | 'punkt' | 'fuss' | 'abgang' | 'stoss' | 'kissen' | 'pfiff' | 'aufzug';
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
 export function klangBauen() {
@@ -122,6 +122,9 @@ export function klangBauen() {
     feder: (t) => { ton(effekte, 120, t, 0.42, 0.34, 'sine', 420); ton(effekte, 240, t + 0.02, 0.3, 0.1, 'triangle', 760); zisch(effekte, t, 0.12, 0.2, 500, 1800, 0.8); },
     gleiten: (t) => zisch(effekte, t, 0.5, 0.18, 900, 2100, 0.9),
     stange: (t) => { ton(effekte, 1480, t, 0.5, 0.08, 'triangle', 1460); ton(effekte, 2210, t, 0.3, 0.04, 'sine'); zisch(effekte, t, 0.06, 0.2, 2600, 1200, 2); },
+    /** Die Spielkarte an den Speichen. */
+    knatter: (t, k) => zisch(effekte, t, 0.018, 0.09 + k * 0.06, 2300 + k * 900, 1300, 1.6),
+    klingel: (t) => { for (const q of [0, 0.16]) for (const [h, l] of [[1, 0.11], [2.76, 0.05], [5.4, 0.02]] as const) ton(effekte, 1980 * h, t + q, 0.5, l, 'sine'); },
     schwung: (t) => zisch(effekte, t, 0.42, 0.28, 400, 2200, 1.4),
     laub: (t) => { for (let i = 0; i < 9; i++) zisch(effekte, t + i * 0.035, 0.09, 0.16, 3600 + ((i * 731) % 2400), 1800, 0.9); },
     taler: (t, k) => { const h = Math.min(12, k); ton(effekte, midi(83 + h), t, 0.09, 0.11, 'square'); ton(effekte, midi(88 + h), t + 0.07, 0.4, 0.12, 'triangle'); ton(effekte, midi(95 + h), t + 0.07, 0.25, 0.05, 'sine'); },

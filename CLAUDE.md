@@ -5061,7 +5061,7 @@ getestet: `raum.ts` (Grundrisse, Besetzung), `kraefte.ts`, `logik.ts`, `bot.ts`.
 ## LEAP CITY — Parkour durch Weimar (`src/leapcity/`)
 
 Offene Stadt in 3-D: Flo überwindet Mauern, klettert Hauswände hoch, zieht sich an Dachkanten und springt mit Federsohlen von First zu First, oder er fährt Trial-Rad. Eigener Bereich (`#/leapcity`), **kein**
-`GameApi`-Spiel. Zehn Kapitel, sechs Fälle mit Raufereien, 70 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, 6 Parcours, 20 Trickproben, 8 Lavaketten, 4 Duelle F-L-O-H, Rennen, kleine Ereignisse, drei Aufgaben je Tag, 250 Taler, Kleiderschrank.
+`GameApi`-Spiel. Zehn Kapitel, sieben Fälle mit Raufereien, 70 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, 6 Parcours, 20 Trickproben, 8 Lavaketten, 4 Duelle F-L-O-H, Rennen, kleine Ereignisse, drei Aufgaben je Tag, 250 Taler, Kleiderschrank.
 
 **Weimar ist frei nachempfunden**, zusammengerückt und nicht maßstäblich, damit man von Dach zu Dach kommt. Goethe, Schiller, Anna Amalia
 und Liszt sind ausdrücklich **Darsteller**. Zitate sind gemeinfrei. Echte Marken gibt es nicht: Ronni nannte Fahrrad- und Schuhmarken,
@@ -5155,6 +5155,9 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 - **Schleichen** (Stufe `schleichen`): Wer in Hörweite eines Lauschers (`LAUSCHT`) schneller als `LEISE` geht oder hart landet, füllt das Maß. Klettern ist leise.
   Ist es voll, geht es am Anfang der Stelle weiter. Der Kreis am Boden ist enger als die Hörweite. Ein Test geht den Weg langsam und rennend.
 - Leute, die Schwarz tragen, heißen im Text „Kapuze“, nie „Schwarze“.
+- **Siebter Fall, „Niemand war’s“** (`f-niemand`): Alle Zeugen sagen, Niemand war es, und so heißt der Dieb. Neu darin ist **Befragen** (Stufe `verdacht`, `Verdacht.tsx`): Drei stehen da und
+  sagen etwas, einer war es. Erst antippen, dann bestätigen; wer danebenliegt, erfährt, warum es nicht sein kann. Ein Test rechnet nach, dass das Rätsel genau eine Lösung hat. Was Goethe erzählt, muss stimmen.
+- **`niemand` verdreifacht sich** (`verdreifachen` in `gauner.ts`), dreimal je Kampf. Die Trugbilder verpuffen beim ersten Treffer; nur der Echte trägt die goldene Feder am Hut (`rauf3d.ts`).
 - Vier ältere Fälle: Kunstraub, Junokopf, Bolzplatz (Weimar-West, `BOLZPLATZ`), Dreieinhalb Dosen (Punkband, `BUEHNE`). Die Bühne schaut nach Norden, damit der Turm der
   Gedenkstätte nie hinter ihr steht. Sprecher aus einer Bande gehören in `Bande` (`auftrag.ts`).
 - **Keine Sterne, kein Konfetti** (Ronni). Wer genug hat, fällt um und liegt da, auch wenn der Auftrag vorbei ist, und ist nach zweieinhalb Minuten weg
@@ -5352,11 +5355,11 @@ nirgends eine Kopie. Seitdem liegt der Stand an drei Orten (`halter.ts`): kleine
 
 ### Bestellt von Ronni und Flo, noch nicht gebaut
 
-- **Weitere Fälle:** Bisher gibt es sechs. **Nie Schusswaffen, nie Blut.** Der geplante Faden-Modus ist gestrichen: Springen und Hangeln reicht.
+- **Weitere Fälle:** Bisher gibt es sieben. **Nie Schusswaffen, nie Blut.** Der geplante Faden-Modus ist gestrichen: Springen und Hangeln reicht.
 - **Gegner** (alle sind gebaut und kommen in den Fällen vor): Skinheads (Glatze, Bomberjacke, Stiefel, ab und zu ein bulliger Hund, der angreift; **keine** verbotenen Zeichen), Punks aus der
   Gerberstraße (werfen Flaschen), Autonome in Schwarz, Gangster aus Weimar-West (Trainingsanzug, Bauchtasche, Kette, Messer). Man erkennt sie an
   Kleidung und Haltung, **nie an Hautfarbe oder Herkunft**: Jede Gruppe ist gemischt. Auch der Hund wird nur vertrieben, nie verletzt.
-- **Mehr für die Taler:** Ketten, mehr Kleidung, Teile fürs Rad, Kombos zum Freischalten (etwa Kickflip).
+- **Mehr für die Taler:** Ketten, mehr Kleidung, Kombos zum Freischalten (etwa Kickflip).
 - **Weitere Häuser von innen**, nach und nach je eins mit einer Mission darin: Gerberstraße …
 - Missionen: Goethes Statue zurückholen, Handschrift aus dem Schloss in die Bibliothek.
 
@@ -5454,6 +5457,9 @@ Helme. **Auf dem Rad immer Helm, zu Fuß immer Kappe.** Vorgabe ist ein 20-Zoll-
 | `radbot.ts`, `rad.test.ts` | Testfahrer: beweist jede Sektion, Linie, Strecke und Show |
 | `rad3d.ts`, `raddinge3d.ts`, `Garage.tsx` | Rad, Hindernisse, Werkstatt |
 
+- **Teile zum Anbauen** (`radteile.ts`, rein): Reifen, Felgen, Lenker, Pedale, Extras, zusammen 26. Sie passen an jedes Rad, bleiben beim Wechsel dran (`stand.rad.teile`), und Freunde sehen sie.
+  Sechs ändern die Werte ein wenig (höchstens 14 Prozent), alle anderen sind nur schön. `rad.test.ts` fährt jede Sektion mit jedem Teil. Der Scheinwerfer leiht sich `laterne`, eine
+  weitere Lampe hieße, alle Werkstoffe neu zu übersetzen. Ein neues Teil braucht einen Eintrag, eine Form in `rad3d.ts` und ein Bildchen in `Garage.tsx`.
 - **Stehen und HÜPF halten zielt.** Der Stick schiebt dann den Ring, und Flo landet genau dort (Test: höchstens 20 cm daneben). Im Fahren ist
   derselbe Knopf ein Hüpfer. Rot mit Kreuz heißt: Das geht nur mit einem Fuß am Boden.
 - Wer beide Daumen zugleich hebt, meint trotzdem den gezielten Sprung (`gezielt`, 170 ms).

@@ -30,16 +30,20 @@ import { kuerSterne } from './tricks';
  * einzige dunkle Nacht schenken. Doch die Zeitschalter, die sie rief, wird sie nun nicht los. In der Geschichte wird nie gekämpft: Flo
  * klettert, springt und ist schneller da. Gerauft wird nur in den Fällen der Kommissarin (`faelle.ts`) und im Kampfmodus (`kampfmodus.ts`).
  */
-export type Bande = 'Gangster' | 'Punk' | 'Glatze' | 'Chef' | 'Zoff' | 'Psst' | 'Kapuze';
-const BANDE: readonly string[] = ['Gangster', 'Punk', 'Glatze', 'Chef', 'Zoff', 'Psst', 'Kapuze'] satisfies Bande[];
+export type Bande = 'Gangster' | 'Punk' | 'Glatze' | 'Chef' | 'Zoff' | 'Psst' | 'Kapuze' | 'Niemand';
+const BANDE: readonly string[] = ['Gangster', 'Punk', 'Glatze', 'Chef', 'Zoff', 'Psst', 'Kapuze', 'Niemand'] satisfies Bande[];
 export const ausDerBande = (w: string): w is Bande => BANDE.includes(w);
 export type Wer = 'Flo' | 'Juno' | /** Jemand aus der Bande, der gerade hingesetzt wurde. */ Bande | PersonId;
 export type Zeile = { wer: Wer; text: string };
 export type Lernen = 'laufen' | 'springen' | 'gross' | 'luftsprung' | 'wand' | 'wandsprung' | 'ueber' | 'kante' | 'rolle' | 'praezise' | 'taler' | 'wurst' | 'eis' | 'stange' | 'seil' | 'feder' | 'seite' | 'trick' | 'radeln' | 'hopser' | 'punkt' | 'hinauf' | 'wheelie' | 'gross2' | 'halten' | 'stoppie' | 'pogo';
+/** Einer von dreien, die man befragt. `antwort` kommt, sobald man auf ihn zeigt. */
+export type Verdaechtig = { id: PersonId | GanoveId; nr: number; name: string; sagt: string; tat: boolean; antwort: string };
 export type Stufe =
+  /** Befragen: Drei sagen etwas, und nur einer war es. Wer danebenliegt, bekommt erklärt, warum, und darf noch einmal. */
+  | { art: 'verdacht'; ziel: string; ort: Ort; frage: string; regel: string; leute: readonly Verdaechtig[] }
   | { art: 'reden'; ziel: string; ort?: Ort; zeilen: Zeile[]; wahl?: { text: string; antwort: Zeile }[] }
   | { art: 'lernen'; ziel: string; tipp: string; was: Lernen; anzahl: number; orte?: Ort[] }
-  | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; /** Ein Rätsel: So viele Sekunden lang zeigt kein Licht, wo es hingeht. */ raet?: number; /** Tims Einsätze: Wer in so vielen Sekunden da ist, bekommt mehr. Zu spät kommen kostet nichts. */ eile?: number; traegt?: 'eis' | 'wurst' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | 'mappe' }
+  | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; /** Ein Rätsel: So viele Sekunden lang zeigt kein Licht, wo es hingeht. */ raet?: number; /** Tims Einsätze: Wer in so vielen Sekunden da ist, bekommt mehr. Zu spät kommen kostet nichts. */ eile?: number; traegt?: 'eis' | 'wurst' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | 'mappe' | 'feder' }
   | { art: 'ringe'; ziel: string; ringe: Ort[]; frist?: number }
   | { art: 'slalom'; ziel: string; kurs: Kurs }
   | { art: 'springen'; ziel: string; anzahl: number; marken: readonly [number, number, number] }
@@ -50,7 +54,7 @@ export type Stufe =
   | { art: 'lift'; ziel: string; schicht: Liftschicht }
   | { art: 'boot'; ziel: string; ort: Ort }
   | { art: 'suchen'; ziel: string; orte: Ort[]; /** So nah muss man heran, sonst fünf Meter. */ nah?: number; /** Läuft ab dem ersten Fund. */ frist?: number }
-  | { art: 'jagd'; ziel: string; weg: Ort[]; tempo: number; /** Wer flüchtet. Ohne Angabe ist es Veras Drohne. */ wer?: GanoveId | 'Sammler' }
+  | { art: 'jagd'; ziel: string; weg: Ort[]; tempo: number; /** Wer flüchtet. Ohne Angabe ist es Veras Drohne. */ wer?: GanoveId | 'Sammler' | 'Goethe' }
   | { art: 'retten'; ziel: string; von: Ort[]; nach: Ort; frist: number }
   | { art: 'sprung'; ziel: string; sprung: Sprung; sterne: number }
   | { art: 'kuer'; ziel: string; ort: Ort; dauer: number; marken: readonly [number, number, number] }
@@ -274,7 +278,7 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
   if (l.aktiv || s.art === 'hin') l.uhr += dt;
   if (frist && l.uhr > frist) return { l: nochmal(l), meldung: 'gescheitert' };
   switch (s.art) {
-    case 'reden': return { l, meldung: null };
+    case 'reden': case 'verdacht': return { l, meldung: null };
     case 'lernen': {
       if (s.was === 'seite') l.zahl = Math.max(l.zahl, p.seite ?? 0);
       else l.zahl += p[s.was] ?? 0;
@@ -526,7 +530,7 @@ export function zielOrte(l: Lauf): Ort[] {
   const s = l.a.stufen[l.stufe];
   if (!s) return [];
   switch (s.art) {
-    case 'schleichen': return [s.ort];
+    case 'schleichen': case 'verdacht': return [s.ort];
     case 'hin': return s.raet && l.uhr < s.raet ? [] : [s.ort];
     case 'reden': return s.ort ? [s.ort] : [];
     case 'ringe': return s.ringe.slice(l.zahl, l.zahl + 1);
@@ -558,6 +562,8 @@ export function wartend(l: Lauf | null): Kampf | null {
   if (!wartende.has(q)) wartende.set(q, truppe(kampfAnfang(), q.truppen[0]!, q.ort, { x: q.ort.x, z: q.ort.z + 8 }, q.zaeh));
   return wartende.get(q)!;
 }
+/** Wo die drei stehen, die man befragt: zwei links, einer rechts. Geradeaus stünde Flo selbst davor. */
+export const verdachtOrt = (o: Ort, i: number): Ort => ({ x: o.x + [-1.7, -0.92, 1.05][i]!, y: o.y, z: o.z - 3.1 + [0.35, 0, 0.1][i]! });
 /** Wer gerade wo auftritt: Wer in der Geschichte spricht, steht schon da, wenn man kommt, und bleibt noch einen Schritt lang. */
 export type Auftreten = { id: PersonId | GanoveId | 'frau' | 'mann'; ort: Ort; redet: boolean; ablauf?: 'winkt' | 'schaut' | 'steht' | 'hocke' | 'fliegt' | 'sitzt' | 'jubelt' | 'rennt' | 'japst' | 'klettert'; nr?: number; tempo?: number; /** Drehung um die Hüfte und die Blickrichtung dabei. */ dreh?: { um: 'x' | 'y' | 'schraeg'; w: number }; blick?: number };
 export function auftritteVon(l: Lauf | null, naechster: Auftrag | null, uhr: number, /** Zu Fuß und ohne Auftrag warten die Gegner auf ihren Plätzen. */ frei: Ort | null = null): Auftreten[] {
@@ -565,6 +571,9 @@ export function auftritteVon(l: Lauf | null, naechster: Auftrag | null, uhr: num
   if (sd?.art === 'duell') { const q = rivaleBild(l!.duell ?? DUELL_NEU); const o = sd.rivale.ort; return [{ id: sd.rivale.wer, ort: { x: o.x, y: o.y + q.hoch, z: o.z }, redet: false, ablauf: q.ablauf, dreh: { um: q.achse, w: q.dreh } }]; }
   if (sd?.art === 'jagd' && sd.wer) { const w = l!.drohne ?? fluchtort(fluchtweg(sd.weg), 0); const art = l!.drohne?.art; return [{ id: sd.wer, nr: 0, ort: { x: w.x, y: w.y, z: w.z }, redet: false, ablauf: !l!.aktiv ? 'winkt' : art === 'japst' ? 'japst' : art === 'satz' ? 'fliegt' : art === 'kletter' ? 'klettert' : 'rennt', ...(l!.aktiv && w.blick !== undefined ? { blick: w.blick } : {}), tempo: 1.6 }]; }
   if (sd?.art === 'schleichen') return sd.lauscher.map((ort, nr) => ({ id: 'autonom', nr, ort, redet: false, ablauf: 'schaut' }));
+  // Wer gleich befragt wird, steht schon da, sobald Flo unterwegs ist: nebeneinander, mit dem Gesicht zu ihm.
+  const dran = sd?.art === 'verdacht' ? sd : sd?.art === 'hin' || sd?.art === 'reden' ? l!.a.stufen[l!.stufe + 1] : undefined;
+  if (dran?.art === 'verdacht') return [...(sd?.art === 'verdacht' ? [] : geschichteAuftritte(l, naechster, uhr)), ...dran.leute.map((q, i): Auftreten => ({ id: q.id, nr: q.nr, ort: verdachtOrt(dran.ort, i), redet: false, ablauf: 'steht', blick: Math.PI / 2 }))];
   const wartet: Auftreten[] = frei && !l ? RIVALEN.filter((q) => Math.hypot(q.ort.x - frei.x, q.ort.z - frei.z) < 60).map((q) => ({ id: q.wer, ort: q.ort, redet: false, ablauf: Math.hypot(q.ort.x - frei.x, q.ort.z - frei.z) < 7 ? 'winkt' : 'schaut' })) : [];
   const wache = frei && !l ? [WACHE, WACHE_FRAUENPLAN].find((o) => Math.hypot(o.x - frei.x, o.z - frei.z) < 70) : undefined;
   if (wache) for (const [i, id] of (['Brandt', 'Wieland'] as const).entries()) wartet.push({ id, ort: { x: wache.x - i * 1.1, y: wache.y, z: wache.z - i * 0.5 }, redet: false, ablauf: i ? 'schaut' : 'steht' });
