@@ -1,3 +1,4 @@
+import { teileSauber, type Teile } from './radteile';
 import { SCHWERE, heldAmStart, type Held, type Modus, type P3, type Ueber, type Ueberart } from './bewegung';
 import { KLEIDER, type Garderobe, type Platz } from './kleider';
 import { TORE_MAX } from './rennen';
@@ -132,13 +133,13 @@ export const NAH = 150;
 export const sendeAbstand = (q: { nah: boolean; bewegt: boolean; rennen: boolean }): number => (q.rennen ? 160 : q.nah ? (q.bewegt ? 200 : 900) : q.bewegt ? 2500 : 4000);
 
 // --- Kleidung ---
-export type Aufzug = { an: Garderobe; rad: string; lack: string; helm: string };
+export type Aufzug = { an: Garderobe; rad: string; lack: string; helm: string; teile: Teile };
 const PLAETZE_AN: readonly Platz[] = ['oben', 'hose', 'schuh', 'kopf', 'ruck'];
 /** Nur Dinge, die es wirklich gibt. Unbekanntes wird zum ersten seiner Art. */
 export function aufzugSauber(roh: unknown): Aufzug {
   const q = (roh && typeof roh === 'object' ? roh : {}) as Record<string, unknown>; const an = (q['an'] && typeof q['an'] === 'object' ? q['an'] : {}) as Record<string, unknown>;
   const wort = (w: unknown) => (typeof w === 'string' && /^[a-z0-9-]{1,24}$/i.test(w) ? w : '');
-  return { an: Object.fromEntries(PLAETZE_AN.map((p) => [p, KLEIDER.find((k) => k.platz === p && k.id === an[p])?.id ?? KLEIDER.find((k) => k.platz === p)!.id])) as Garderobe, rad: wort(q['rad']), lack: wort(q['lack']), helm: wort(q['helm']) };
+  return { an: Object.fromEntries(PLAETZE_AN.map((p) => [p, KLEIDER.find((k) => k.platz === p && k.id === an[p])?.id ?? KLEIDER.find((k) => k.platz === p)!.id])) as Garderobe, rad: wort(q['rad']), lack: wort(q['lack']), helm: wort(q['helm']), teile: teileSauber(q['teile']) };
 }
 /** Feste Grüße. Über die Leitung geht nur die Nummer, nie eigener Text. */
 export const GRUESSE = ['Hallo!', 'Komm mit!', 'Super!', 'Haha!', 'Warte mal!', 'Tschüss!'] as const;

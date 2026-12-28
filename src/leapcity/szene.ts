@@ -6,11 +6,12 @@ import { TREIBT, tempo, type Ereignis, type Held } from './bewegung';
 import { SEILE, seilPunkt } from './dinge';
 import { radBauen } from './rad3d';
 import { lack, modell } from './raeder';
+import { TEILE_SERIE, TEILPLAETZE, type Teile } from './radteile';
 import { KAPPEN } from './radorte';
 import { drohneBauen, katzeBauen } from './figuren3d';
 import { blasterBauen } from './blaster3d';
 import { type BlasterId, type TinteId } from './blaster';
-import { raufBauen } from './rauf3d';
+import { federForm, raufBauen } from './rauf3d';
 import { hiebBild, STURZ_BILDER, type HiebId } from './raufposen';
 import { kampfAnfang, WERTE as RAUFWERTE, offen, steht, type Gegner, type Helfer, type KraftId, type Liegender, type WaffeId } from './gauner';
 import { Form } from './form3d';
@@ -43,11 +44,11 @@ export type Bild = {
   /** Am Bratwurststand steht die Kamera fest hinter dem Tresen, und Flo ist man selbst. */ fest: { von: Ort; nach: Ort; fov: number; leute: readonly Auftritt[] } | null; /** Wohin der Schuss beim Fußball gerade zeigt. */ schuss: { x: number; z: number } | null;
   held: Held; /** Von welchem Steg das Kajak stammt, in dem er sitzt. */ steg?: number; zusatz: Zusatz; /** Wer k. o. am Boden liegt. */ liegen: readonly Liegender[]; /** Eine Bande, die durch die Straßen zieht. */ bande: Bande | null; wagen: readonly Wagen[]; koerper: readonly Koerper[]; uhr: number; tag: number; regen: number; dunkel: number; /** Schnee liegt, die Lichter hängen. */ winter: boolean;
   lauf: Lauf | null; /** Der nächste Teil der Geschichte: Wer ihn erzählt, steht schon da. */ naechster: Auftrag | null; ziele: Ort[]; /** Blätter und Seiten, die schon gefunden sind. */ gefunden: ReadonlySet<string>; talerWeg: ReadonlySet<number>;
-  /** Wer gerade etwas sagt. */ spricht: string | null; waffe: WaffeId; /** Waffenmodus: was Flo in der Hand hat, welche Farbe drin ist, und ob die Drohne dabei ist. */ blaster: { id: BlasterId; tinte: TinteId; drohne: boolean } | null; gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number; /** Beim Aussuchen der Kappe rückt das Gesicht heran. */ kopf?: boolean } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | 'mappe' | null;
+  /** Wer gerade etwas sagt. */ spricht: string | null; waffe: WaffeId; /** Waffenmodus: was Flo in der Hand hat, welche Farbe drin ist, und ob die Drohne dabei ist. */ blaster: { id: BlasterId; tinte: TinteId; drohne: boolean } | null; gier: number; nick: number; dt: number; menue: boolean; /** In der Umkleide: welcher Teil des Bildes für Flo frei bleibt. */ umkleide: { oben: number; links: number; /** Beim Aussuchen der Kappe rückt das Gesicht heran. */ kopf?: boolean } | null; /** Mit wem Flo gerade redet: Dann rücken beide ins Bild, über die Sprechkarte. */ partner: Ort | null; angebote: Ort[]; spruenge: readonly Sprung[]; /** Landepunkt des nächsten Sprungs. */ lande: (Ort & { wand: boolean; /** Auf dem Rad: Da kommt man nur mit einem Fuß an. */ fuss?: boolean }) | null; /** Bühne des Bauaufzugs. */ korb: Ort | null; /** Was Flo gerade in der Hand hält. */ hand: 'wurst' | 'eis' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | 'mappe' | 'feder' | null;
 };
 /** Was ein Gegner gerade tut, als Haltung. */
 /** Was so groß ist, dass Flo es mit beiden Händen vor sich trägt. */
-const zweihaendig = (q: string | null) => !!q && ['paket', 'bild', 'kopf', 'pokal', 'kloeppel', 'mappe'].includes(q);
+const zweihaendig = (q: string | null) => !!q && ['paket', 'bild', 'kopf', 'pokal', 'kloeppel', 'mappe', 'feder'].includes(q);
 function ganoveStellen(g: Gegner, uhr: number): Auftritt {
   const v = Math.hypot(g.vx, g.vz);
   const grund = { id: g.art === 'chef' ? 'glatze' : g.art === 'zoff' ? 'punk' : g.art, nr: g.art === 'chef' ? 2 : g.art === 'zoff' ? 1 : g.farbe, groesse: g.art === 'chef' ? 1.17 : g.art === 'zoff' ? 1.06 : 1, redet: false, ort: { x: g.x, y: g.y, z: g.z }, blick: g.blick };
@@ -73,7 +74,7 @@ function helferStellen(q: Helfer, uhr: number): Auftritt {
   return v > 2 ? { ...grund, ablauf: 'rennt', bild: uhr * v * 10 + q.nr * 5 } : { ...grund, ablauf: 'rauft' };
 }
 /** Welches Rad gerade dasteht. */
-export type Radwahl = { modell: string; lack: string };
+export type Radwahl = { modell: string; lack: string; teile: Teile };
 
 /**
  * three.js sucht das Programm eines Werkstoffs neu, sobald das nächste Ding anders gebaut ist als das vorige: mit Knochen, als
@@ -154,8 +155,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
   let held = heldBauen(outfit, u);
   szene.add(held.wurzel);
   let rad: ReturnType<typeof radBauen> | null = null;
-  let radwahl: Radwahl = { modell: 'twenty', lack: 'nacht' };
-  const aufstellen = (w: Radwahl) => { if (rad && w.modell === radwahl.modell && w.lack === radwahl.lack) return; if (rad) { szene.remove(rad.wurzel); rad.aufraeumen(); } radwahl = w; rad = radBauen(modell(w.modell), lack(w.lack), u); szene.add(rad.wurzel); };
+  let radwahl: Radwahl = { modell: 'twenty', lack: 'nacht', teile: TEILE_SERIE };
+  const aufstellen = (w: Radwahl) => { if (rad && w.modell === radwahl.modell && w.lack === radwahl.lack && TEILPLAETZE.every((q) => w.teile[q.id] === radwahl.teile[q.id])) return; if (rad) { szene.remove(rad.wurzel); rad.aufraeumen(); } radwahl = w; rad = radBauen(modell(w.modell), lack(w.lack), u, w.teile); szene.add(rad.wurzel); };
   const fleck = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0.4 } }, vertexShader: 'varying vec2 q; void main(){ q = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; uniform float k; void main(){ gl_FragColor = vec4(0., 0., 0., k * pow(max(0., 1. - length(q)), 1.4)); }' }));
   szene.add(fleck);
 
@@ -250,6 +251,7 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     // Der Klöppel der Rathausglocke: ein Stück Eisen, so schwer, dass man beide Hände braucht.
     kloeppel: haltbar((f) => { const g = '#5b5f63'; f.rolle(0.022, 0.03, 0.52, g, [0.02, 0, 0], [0, 0, Math.PI / 2], 12).kugel(0.085, '#6d7276', [0.31, 0, 0], [1.1, 1, 1], [0, 0, 0], 18).rolle(0.03, 0.022, 0.12, g, [0.43, 0, 0], [0, 0, Math.PI / 2], 10).rein(new THREE.TorusGeometry(0.045, 0.014, 8, 18), '#8b6a3a', [-0.28, 0, 0]); }),
     // Die Mappe mit Goethes Gedicht: rotes Leder, eine Schleife, und ein Blatt schaut heraus.
+    feder: haltbar((f) => { federForm(f); }),
     mappe: haltbar((f) => { f.kasten(0.02, 0.035, 0, 0.36, 0.27, 0.012, '#f1e6c8').kasten(0, 0, 0.012, 0.38, 0.28, 0.012, '#7c2a26').kasten(0, 0, -0.012, 0.38, 0.28, 0.012, '#7c2a26').kasten(0, 0, 0, 0.03, 0.286, 0.04, '#d9b45a'); for (const s of [-1, 1]) f.kugel(0.026, '#d9b45a', [s * 0.03, 0.02, 0.022], [1.2, 0.7, 0.4], [0, 0, s * 0.5], 10); }),
     // Juno aus Goethes Wohnhaus: ein Kopf aus Gips, größer als ein echter.
     kopf: haltbar((f) => { const g = '#aaa496'; f.kugel(0.17, g, [0, 0.02, 0], [0.86, 1.12, 0.95], [0, 0, 0], 22).rolle(0.075, 0.1, 0.16, g, [0, -0.2, -0.02], [0.1, 0, 0], 16).rolle(0.13, 0.14, 0.03, '#8f897b', [0, -0.285, -0.01], [0, 0, 0], 20).rein(new THREE.ConeGeometry(0.02, 0.085, 6), g, [0, 0.015, 0.163], [-0.22, 0, 0], [1, 1, 0.8]).rein(new THREE.TorusGeometry(0.15, 0.022, 7, 26, Math.PI), '#9c9687', [0, 0.075, 0.03], [-0.5, 0, 0], [1, 1, 1]); for (const s of [-1, 1]) { f.kugel(0.021, '#c4beb0', [s * 0.054, 0.045, 0.137], [1.3, 0.75, 0.5], [0, 0, 0], 10).kasten(s * 0.056, 0.078, 0.142, 0.062, 0.01, 0.02, '#8a8476', 0); for (let i = 0; i < 7; i++) f.kugel(0.042, i % 2 ? g : '#99937f', [s * (0.05 + i * 0.016), 0.17 - i * 0.045, 0.075 - i * 0.024], [1, 0.8, 1], [0, 0, 0], 10); } f.kugel(0.03, '#9c9687', [0, -0.062, 0.138], [1.25, 0.5, 0.6], [0, 0, 0], 10).kugel(0.07, g, [0, 0.07, -0.17], [1, 0.9, 0.8], [0, 0, 0], 12); }),
@@ -390,6 +392,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
     laterne.position.set(h.x - Math.cos(b.gier + foto * 0.55) * (1.6 + foto * 0.7), h.y + 2.6 - foto * 0.6, h.z - Math.sin(b.gier + foto * 0.55) * (1.6 + foto * 0.7));
 
     // Am Stand hängt eine Lampe unter dem Dach: Die Kunden sollen freundlich aussehen, auch abends.
+    // Der Scheinwerfer nimmt die Lampe, die nachts ohnehin bei Flo ist: Jede weitere hieße, alle Werkstoffe neu zu übersetzen.
+    if (h.rad && !drin && !b.umkleide && radwahl.teile.extra === 'lampe') { laterne.intensity *= 2.1; laterne.color.setRGB(1, 0.9, 0.7); laterne.position.set(h.x + Math.cos(h.blick) * 5.2, h.y + 2.1, h.z + Math.sin(h.blick) * 5.2); }
     if (b.fest) { const f = b.fest; laterne.intensity = 9 + nacht * 5; laterne.color.setRGB(1, 0.9, 0.76); laterne.position.set(f.von.x + (f.nach.x - f.von.x) * 1.1, f.von.y + 0.75, f.von.z + (f.nach.z - f.von.z) * 1.1); fleck.visible = false; }
 
     // --- Landering, Spur, Rolle ---
@@ -588,7 +592,8 @@ export async function szeneBauen(leinwand: HTMLCanvasElement, outfit: Outfit, o:
       if (art === 'herz') streuen(h.x, h.y + 0.9, h.z, 30, '#ffc45a', { v: 3, hoch: 5, s: 0.08, hell: 2, dauer: 1.1, g: 3 });
       if (art === 'tauben') streuen(h.x, h.y + 2.4, h.z, 26, '#e6ebee', { v: 4, hoch: 2, s: 0.09, hell: 1, dauer: 1.6, g: 1.2 });
     },
-    funken(x: number, y: number, zz: number, art: 'kern' | 'aua' | 'taler' | 'konfetti' | 'wolke' | 'staub') {
+    funken(x: number, y: number, zz: number, art: 'kern' | 'aua' | 'taler' | 'konfetti' | 'wolke' | 'staub' | 'schlag', menge = 1) {
+      if (art === 'schlag') streuen(x, y, zz, Math.round(14 * menge), '#ffb14a', { v: 3.4, hoch: 2.6, s: 0.032, hell: 2.4, dauer: 0.42, g: 11 });
       // Ein Schlag auf die Jacke staubt. Mehr nicht: keine Sterne, kein Konfetti.
       if (art === 'staub') { streuen(x, y, zz, 8, '#a89c8a', { v: 1.9, hoch: 1.1, s: 0.03, hell: 0.6, dauer: 0.32, g: 3 }); ruettel = Math.max(ruettel, 0.2); }
       if (art === 'wolke') for (const f of ['#8d929c', '#b9bdc6', '#6b7079']) streuen(x, y, zz, 26, f, { v: 2.4, hoch: 2, s: 0.085, hell: 0.8, dauer: 0.75, g: 1 });

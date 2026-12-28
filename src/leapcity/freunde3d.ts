@@ -66,7 +66,7 @@ export function freundeZeigen(szene: THREE.Scene, u: Uni) {
           void heldVorbereiten(outfit).then(() => { if (!weg && p.laedt === kleid) { p.laedt = ''; p.fertig = { kleid, outfit }; } }, () => { p.laedt = ''; });
         }
         if (p.fertig && p.fertig.kleid === kleid && p.figur?.kleid !== kleid) {
-          ablegen(p); const held = heldBauen(p.fertig.outfit, u); const rad = h.rad ? radBauen(modell(a.rad), lack(a.lack), u) : null;
+          ablegen(p); const held = heldBauen(p.fertig.outfit, u); const rad = h.rad ? radBauen(modell(a.rad), lack(a.lack), u, a.teile) : null;
           szene.add(held.wurzel); if (rad) szene.add(rad.wurzel); p.figur = { kleid, held, rad };
         }
         const f = p.figur; const zeigt = !!f && d < SICHTBAR && !!f.rad === !!h.rad;

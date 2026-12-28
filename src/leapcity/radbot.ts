@@ -22,7 +22,7 @@ export function absprünge(h: Held, t: Tor, k: RadWerte = RAD_ANFANG): { l: numb
   }
   return gut.sort((a, b) => a.d - b.d);
 }
-export function sektionFahren(s: Sektion, k: RadWerte = RAD_ANFANG, hoechstens = 120): Fahrt {
+export function sektionFahren(s: Sektion, k: RadWerte = RAD_ANFANG, hoechstens = 120, /** Nimmt an jedem Tor den soundsovielten passenden Absprung. */ nr = 0): Fahrt {
   const l: Lage = { h: heldAmStart({ ...s.start, blick: s.blick, modus: 'boden', rad: neuesRad() }), uhr: { rest: 0 }, zeit: 0, fuss: 0 };
   const spiel: number[] = [];
   for (let i = 0; i < s.tore.length; i++) {
@@ -34,7 +34,7 @@ export function sektionFahren(s: Sektion, k: RadWerte = RAD_ANFANG, hoechstens =
     drehen(t);
     const wahl = absprünge(l.h, t, k);
     spiel.push(wahl.length);
-    const w = wahl[0];
+    const w = wahl[Math.min(nr, wahl.length - 1)];
     if (!w) return { geschafft: false, zeit: l.zeit, fuss: l.fuss, weit: i, spiel, warum: `${warum}: kein Absprung` };
     for (let n = 0; n < 90 && (l.h.ladung < w.l - 0.5 * (DT / RADLADEN) || n === 0); n++) bild(l, { ...hin(l.h, t, w.will), knopf: true }, k);
     bild(l, hin(l.h, t, w.will), k);

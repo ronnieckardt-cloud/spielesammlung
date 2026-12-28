@@ -30,6 +30,13 @@ function hundBauen(farbe: string) {
   return { g, kopf, kiefer, beine, schwanz };
 }
 
+/** Die goldene Feder: der Kiel unten im Ursprung, die Spitze oben. */
+export const federForm = (f = new Form()): Form => {
+  const s = new THREE.Shape(); s.moveTo(0, 0.1); s.bezierCurveTo(-0.09, 0.2, -0.085, 0.42, 0.02, 0.56); s.bezierCurveTo(0.075, 0.44, 0.07, 0.24, 0.006, 0.1); s.closePath();
+  f.rein(new THREE.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: false }).translate(0, 0, -0.003), '#ffc93d').rolle(0.0035, 0.007, 0.56, '#fff0b8', [0.002, 0.26, 0], [0, 0, -0.02], 6);
+  for (let i = 0; i < 5; i++) f.rein(new THREE.BoxGeometry(0.05, 0.004, 0.009), '#d99a1e', [-0.03, 0.18 + i * 0.065, 0], [0, 0, -0.7]);
+  return f;
+};
 /** Das Ding in der Hand: Der Griff liegt im Ursprung, die Spitze zeigt nach +y. */
 function waffeBauen(id: WaffeId): THREE.Mesh | null {
   const f = new Form();
@@ -66,6 +73,8 @@ export function raufBauen(szene: THREE.Scene) {
   const spur = new THREE.Group(); const [spurGanz, spurVoll] = [new THREE.Mesh(spurForm, spurBlass), new THREE.Mesh(spurForm, ringStoff)]; spurGanz.scale.set(9.5, 1, 1.5); spurVoll.position.y = 0.01; spur.add(spurGanz, spurVoll); spur.visible = false; szene.add(spur);
   // Zoffs Gitarre: gezackt, pink und mit nur fünf Saiten.
   const gitarre = (() => { const s = new THREE.Shape(); [[0.12, 0.05], [0.3, 0.2], [0.12, 0.17], [-0.06, 0.24], [-0.02, 0.1], [-0.3, 0.16], [-0.16, -0.02], [-0.32, -0.2], [0, -0.13], [0.24, -0.22], [0.14, -0.05]].forEach(([x, y], i) => (i ? s.lineTo(x!, y!) : s.moveTo(x!, y!))); s.closePath(); const f = new Form().rein(new THREE.ExtrudeGeometry(s, { depth: 0.045, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1 }), '#e8357f', [0, 0, -0.02]).kasten(0.42, 0, 0.012, 0.66, 0.05, 0.03, '#2a1c14').kasten(0.8, 0.015, 0.012, 0.16, 0.1, 0.028, '#17181b').kasten(-0.02, 0, 0.034, 0.06, 0.1, 0.016, '#17181b').kasten(0.09, 0, 0.034, 0.03, 0.1, 0.016, '#d8dcd8'); for (let i = 0; i < 5; i++) f.kasten(0.35, -0.018 + i * 0.009, 0.034, 0.86, 0.0025, 0.0025, '#eef2f2'); const n = new THREE.Mesh(f.fertig(), GRUND(0.35)); n.castShadow = true; n.visible = false; szene.add(n); return n; })();
+  // Nur der echte Niemand trägt die Feder am Hut. Sie leuchtet, damit man sie auch im Getümmel findet.
+  const feder = new THREE.Mesh(federForm().fertig(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide })); feder.scale.setScalar(1.25); feder.visible = false; szene.add(feder);
   // So weit hört ein Lauscher: ein gestrichelter Kreis. Er wird kräftiger, je lauter es gerade ist.
   const hoerStoff = new THREE.MeshBasicMaterial({ color: '#8fe3ff', transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false });
   const hoerForm = (() => { const f = new Form(); for (let i = 0; i < 30; i++) f.rein(new THREE.RingGeometry(HOERT - 0.16, HOERT, 3, 1, (i / 30) * Math.PI * 2, 0.12).rotateX(-Math.PI / 2), '#ffffff', [0, 0, 0]); return f.fertig(); })();
@@ -94,12 +103,13 @@ export function raufBauen(szene: THREE.Scene) {
       let [nh, nw] = [0, 0];
       for (const h of hunde) h.g.visible = false;
       for (const w of warnt) w.g.visible = false;
-      spur.visible = gitarre.visible = false;
+      spur.visible = gitarre.visible = feder.visible = false;
       wellen.forEach(({ g, q }, i) => { const w = k?.wellen[i]; g.visible = !!w; if (w) { g.position.set(w.x, w.y + 0.03, w.z); q.forEach((n, j) => { const r = Math.max(0.1, w.r - j * 0.55); n.scale.set(r, 0.42 - j * 0.12, r); }); } });
       flaschen.forEach((n, i) => { const q = k?.flaschen[i]; n.visible = !!q; if (q) { n.position.set(q.x, q.y, q.z); n.rotation.set(uhr * 11 + i, 0.4 * i, uhr * 7); } });
       for (const g of k?.leute ?? []) {
         if (g.art === 'hund') { const h = hunde[nh++]; if (h) hundStellen(h, g, uhr); }
         if (g.art === 'zoff') { const v = g.zustand === 'schlag' || (g.zustand === 'erholt' && g.uhr < 0.3) ? 1 : 0; gitarre.visible = true; const [c, s] = [Math.cos(g.blick), Math.sin(g.blick)]; gitarre.position.set(g.x + c * 0.3, g.y + (g.zustand === 'sitzt' ? 0.55 : 1.08) + v * 0.12, g.z + s * 0.3); gitarre.rotation.set(0, Math.PI / 2 - g.blick, 0.45 + v * 0.35 + (ruhig || g.zustand === 'sitzt' ? 0 : Math.sin(uhr * 12) * 0.05), 'YXZ'); }
+        if (g.art === 'niemand' && !g.trug && g.zustand !== 'sitzt') { const [c, s] = [Math.cos(g.blick), Math.sin(g.blick)]; feder.visible = true; feder.position.set(g.x - s * 0.12, g.y + 1.86, g.z + c * 0.12); feder.rotation.set(-0.25 + (ruhig ? 0 : Math.sin(uhr * 5) * 0.05), Math.PI / 2 - g.blick, 0.35, 'YXZ'); }
         if (g.art === 'chef' && (g.zustand === 'ansage' || g.zustand === 'schlag')) { spur.visible = true; spur.position.set(g.x, g.y + 0.05, g.z); spur.rotation.y = -g.zielt; spurGanz.visible = spurVoll.visible = g.zustand === 'ansage'; spurVoll.scale.set(Math.max(0.05, 9.5 * Math.min(1, g.uhr / 1.05)), 1, 1.5); }
         if (g.zustand === 'ansage') { const w = warnt[nw++]; if (w) { w.g.visible = true; w.g.position.set(g.x, g.y, g.z); w.a.position.y = (g.art === 'hund' ? 1.25 : 2.15) + (ruhig ? 0 : Math.sin(g.uhr * 9) * 0.04); const r = Math.max(0.55, (g.art === 'glatze' ? 1.25 : 1) * (1.5 - g.uhr * 0.8)); w.b.scale.set(r, 1, r); w.b.position.y = 0.06; } }
       }

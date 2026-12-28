@@ -14,7 +14,7 @@ const TISCH = haus(-2.6, -3.3);
 const ort = (r: RaumId) => (x: number, y: number, z: number): Ort => imRaum(r, x, y, z);
 const [sl, rh, at, gh, sw, th] = [ort('schloss'), ort('rathaus'), ort('atrium'), ort('garten'), ort('schiller'), ort('theater')];
 const BALL = sl(0, SCHLOSS.stock, -22);
-const [TURMFUSS, UHR] = [rh(0.6, TURM.unten, 12.4), rh(1.4, TURM.ebenen[3], 17.5)];
+export const [TURMFUSS, UHR] = [rh(0.6, TURM.unten, 12.4), rh(1.4, TURM.ebenen[3], 17.5)];
 const INFO = at(-18.4, 0, 3);
 const PULT = gh(-8.2, OBEN_GH, -4.4);
 const TELL = sw(-9.6, ETAGE * 2, -2.6);

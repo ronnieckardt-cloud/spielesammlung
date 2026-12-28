@@ -21,6 +21,7 @@ import type { RadWerte } from './rad';
 import { RADGESCHICHTE } from './radgeschichte';
 import { KAPPEN, LINIEN, RADRENNEN, RADSHOWS, SEKTIONEN } from './radorte';
 import { HELME, LACKE, RAEDER, helm, modell, type Radmodell } from './raeder';
+import { RADTEILE, TEILE_SERIE, TEILPLAETZE, istTeilplatz, mitTeilen, radteil, type Teile, type Teilplatz } from './radteile';
 
 /** Spielstand, Stufen, Fähigkeiten, Taler — rein. Alles Gespeicherte geht durch `standBereinigen`. */
 export type FaehigkeitId = 'luft' | 'ueber' | 'sprung' | 'rolle' | 'wand' | 'zug' | 'tempo' | 'dreifach' | 'fluss';
@@ -36,8 +37,8 @@ export const FAEHIGKEITEN: readonly { id: FaehigkeitId; name: string; text: stri
   { id: 'fluss', name: 'Zweite Luft', text: 'Dein Schwung hält doppelt so lange', ab: 7 },
 ];
 /** Alles, was zum Trial-Rad gehört. `faehrt`: Beim letzten Mal war Flo mit dem Rad unterwegs. */
-export type Radstand = { faehrt: boolean; kapitel: number; sektionen: Record<string, number>; linien: Record<string, number>; rennen: Record<string, number>; shows: Record<string, number>; proben: string[]; zurufe: Record<string, number>; kappen: string[]; show: number; besitz: string[]; modell: string; lack: string; helm: string };
-export const RADSTAND_NEU: Radstand = { faehrt: false, kapitel: 0, sektionen: {}, linien: {}, rennen: {}, shows: {}, proben: [], zurufe: {}, kappen: [], show: 0, besitz: [], modell: 'twenty', lack: 'nacht', helm: 'schwarz' };
+export type Radstand = { faehrt: boolean; kapitel: number; sektionen: Record<string, number>; linien: Record<string, number>; rennen: Record<string, number>; shows: Record<string, number>; proben: string[]; zurufe: Record<string, number>; kappen: string[]; show: number; besitz: string[]; modell: string; lack: string; helm: string; /** Was am Rad angebaut ist. */ teile: Teile };
+export const RADSTAND_NEU: Radstand = { faehrt: false, kapitel: 0, sektionen: {}, linien: {}, rennen: {}, shows: {}, proben: [], zurufe: {}, kappen: [], show: 0, besitz: [], modell: 'twenty', lack: 'nacht', helm: 'schwarz', teile: TEILE_SERIE };
 /** Drei Stufen, jederzeit umschaltbar. Schwer bringt mehr Taler, dafür ist die Uhr knapp und kein Ring zeigt die Landung. */
 export type Schwere = 0 | 1 | 2;
 export const SCHWEREN: readonly { name: string; text: string; zeit: number; taler: number; ring: boolean }[] = [
@@ -75,16 +76,16 @@ export const outfitVon = (s: Stand): Outfit => outfitAus(s.an);
 export const radOutfit = (s: Stand, id = s.rad.helm): Outfit => { const h = helm(id); return { ...outfitAus(s.an), kopf: 'radhelm', kopfton: h.farbe, kopf2: h.zwei }; };
 
 // --- Garage ---
-export type Garagenteil = { art: 'rad' | 'lack' | 'helm'; id: string };
-const teilVon = (q: Garagenteil) => (q.art === 'rad' ? RAEDER : q.art === 'lack' ? LACKE : HELME).find((w) => w.id === q.id)! as { id: string; preis?: number };
+export type Garagenteil = { art: 'rad' | 'lack' | 'helm' | Teilplatz; id: string };
+const teilVon = (q: Garagenteil) => istTeilplatz(q.art) ? radteil(q.art, q.id) : (q.art === 'rad' ? RAEDER : q.art === 'lack' ? LACKE : HELME).find((w) => w.id === q.id)! as { id: string; preis?: number };
 export const RADGEWINNE = { geschichte: { text: 'Beende die Nacht der Räder', frei: (r: Radstand) => r.kapitel >= RADGESCHICHTE.length }, null: { text: 'Null Fehler in allen 8 Sektionen', frei: (r: Radstand) => zaehle(r.sektionen, 3) >= SEKTIONEN.length } } as const;
 export const radGehoert = (s: Stand, q: Garagenteil): boolean => { const w = teilVon(q); const fuer = q.art === 'rad' ? (w as Radmodell).fuer : undefined; return fuer ? RADGEWINNE[fuer].frei(s.rad) : q.art === 'lack' && q.id === 'gold' && RADGEWINNE.null.frei(s.rad) ? true : !w.preis || s.rad.besitz.includes(`${q.art}-${q.id}`); };
 export const radKaufbar = (s: Stand, q: Garagenteil) => { const w = teilVon(q); return !radGehoert(s, q) && !!w.preis && s.taler >= w.preis; };
 /** Ein neues Rad kommt in seinem eigenen Lack; umlackieren darf man es danach. */
-export const radNehmen = (s: Stand, q: Garagenteil): Stand => { const l = q.art === 'rad' ? modell(q.id).lack : null; return { ...s, rad: { ...s.rad, [q.art === 'rad' ? 'modell' : q.art]: q.id, ...(l && q.id !== s.rad.modell && radGehoert(s, { art: 'lack', id: l }) ? { lack: l } : {}) } }; };
+export const radNehmen = (s: Stand, q: Garagenteil): Stand => { if (istTeilplatz(q.art)) return { ...s, rad: { ...s.rad, teile: { ...s.rad.teile, [q.art]: q.id } } }; const l = q.art === 'rad' ? modell(q.id).lack : null; return { ...s, rad: { ...s.rad, [q.art === 'rad' ? 'modell' : q.art]: q.id, ...(l && q.id !== s.rad.modell && radGehoert(s, { art: 'lack', id: l }) ? { lack: l } : {}) } }; };
 export const radKaufen = (s: Stand, q: Garagenteil): Stand => (radGehoert(s, q) ? radNehmen(s, q) : radKaufbar(s, q) ? radNehmen({ ...s, taler: s.taler - teilVon(q).preis!, rad: { ...s.rad, besitz: [...s.rad.besitz, `${q.art}-${q.id}`] } }, q) : s);
-/** Was das Rad kann: das Modell, dazu was Flo gelernt und gegessen hat. */
-export const radWerte = (s: Stand, b: Bissen | null = null): RadWerte => { const w = modell(s.rad.modell).werte; return { ...w, sprung: w.sprung * (s.faehig.includes('sprung') ? 1.1 : 1) * (b?.art === 'eis' ? 1.12 : 1), wendig: w.wendig * (s.faehig.includes('luft') ? 1.2 : 1), tempo: w.tempo * (s.faehig.includes('tempo') ? 1.08 : 1) * (b?.art === 'wurst' ? 1.12 : 1) }; };
+/** Was das Rad kann: das Modell und seine Teile, dazu was Flo gelernt und gegessen hat. */
+export const radWerte = (s: Stand, b: Bissen | null = null): RadWerte => { const w = mitTeilen(modell(s.rad.modell).werte, s.rad.teile); return { ...w, sprung: w.sprung * (s.faehig.includes('sprung') ? 1.1 : 1) * (b?.art === 'eis' ? 1.12 : 1), wendig: w.wendig * (s.faehig.includes('luft') ? 1.2 : 1), tempo: w.tempo * (s.faehig.includes('tempo') ? 1.08 : 1) * (b?.art === 'wurst' ? 1.12 : 1) }; };
 export const neuGewonnen = (alt: Stand, neu: Stand) => KLEIDER.filter((q) => q.fuer && gehoert(neu, q) && !gehoert(alt, q));
 
 /** Stufe n kostet 150 + 60 · (n − 1) Punkte. */
@@ -104,8 +105,8 @@ export const medaille = (gold: number, zeit: number) => (zeit <= gold ? 3 : zeit
 
 function radBereinigen(roh: unknown, zahl: (n: unknown, bis: number, sonst: number) => number, liste: (l: unknown, e: readonly string[]) => string[], wertung: (o: unknown, ids: readonly string[]) => Record<string, number>): Radstand {
   const q = (typeof roh === 'object' && roh ? roh : {}) as Partial<Record<keyof Radstand, unknown>>;
-  const alleTeile = [...RAEDER.map((w) => ({ art: 'rad', w })), ...LACKE.map((w) => ({ art: 'lack', w })), ...HELME.map((w) => ({ art: 'helm', w }))];
-  return { faehrt: q.faehrt === true, kapitel: Math.floor(zahl(q.kapitel, RADGESCHICHTE.length, 0)), sektionen: wertung(q.sektionen, SEKTIONEN.map((w) => w.id)), linien: wertung(q.linien, LINIEN.map((w) => w.id)), rennen: wertung(q.rennen, RADRENNEN.map((w) => w.id)), shows: wertung(q.shows, RADSHOWS.map((w) => w.id)), proben: liste(q.proben, RADPROBEN.map((w) => w.id)), zurufe: wertung(q.zurufe, ZURUFE.map((w) => w.id)), kappen: liste(q.kappen, KAPPEN.map((w) => w.id)), show: Math.floor(zahl(q.show, 1e6, 0)), besitz: liste(q.besitz, alleTeile.filter((w) => (w.w as { preis?: number }).preis).map((w) => `${w.art}-${w.w.id}`)), modell: 'twenty', lack: 'nacht', helm: 'schwarz' };
+  const alleTeile = [...RAEDER.map((w) => ({ art: 'rad', w })), ...LACKE.map((w) => ({ art: 'lack', w })), ...HELME.map((w) => ({ art: 'helm', w })), ...RADTEILE.map((w) => ({ art: w.platz, w }))];
+  return { faehrt: q.faehrt === true, kapitel: Math.floor(zahl(q.kapitel, RADGESCHICHTE.length, 0)), sektionen: wertung(q.sektionen, SEKTIONEN.map((w) => w.id)), linien: wertung(q.linien, LINIEN.map((w) => w.id)), rennen: wertung(q.rennen, RADRENNEN.map((w) => w.id)), shows: wertung(q.shows, RADSHOWS.map((w) => w.id)), proben: liste(q.proben, RADPROBEN.map((w) => w.id)), zurufe: wertung(q.zurufe, ZURUFE.map((w) => w.id)), kappen: liste(q.kappen, KAPPEN.map((w) => w.id)), show: Math.floor(zahl(q.show, 1e6, 0)), besitz: liste(q.besitz, alleTeile.filter((w) => (w.w as { preis?: number }).preis).map((w) => `${w.art}-${w.w.id}`)), modell: 'twenty', lack: 'nacht', helm: 'schwarz', teile: { ...TEILE_SERIE } };
 }
 const heuteLesen = (o: unknown): Heute => { const q = o as Partial<Heute> | undefined; return typeof q?.tag === 'string' && /^\d{4}-\d\d-\d\d$/.test(q.tag) && Array.isArray(q.zahlen) && q.zahlen.length === 3 && q.zahlen.every((n) => typeof n === 'number' && n >= 0 && n < 1e6) ? { tag: q.tag, zahlen: [...q.zahlen] as Heute['zahlen'] } : HEUTE_LEER; };
 /** Wer schon vor Tims erstem Funkspruch lange gespielt hat, wartet nicht noch einmal eine Viertelstunde. */
@@ -146,5 +147,6 @@ export function standBereinigen(roh: unknown): Stand {
   if (q.look !== 2 && (Object.keys(ERSTE) as Platz[]).every((p) => s.an[p] === ERSTE[p])) s.an = { ...GARDEROBE_NEU };
   const g = q.rad as Partial<Record<string, unknown>> | undefined;
   for (const [art, feld] of [['rad', 'modell'], ['lack', 'lack'], ['helm', 'helm']] as const) { const id = g?.[feld]; if (typeof id === 'string' && (art === 'rad' ? RAEDER : art === 'lack' ? LACKE : HELME).some((w) => w.id === id) && radGehoert(s, { art, id })) s.rad[feld] = id; }
+  for (const { id: art } of TEILPLAETZE) { const id = (g?.['teile'] as Record<string, unknown> | undefined)?.[art]; if (typeof id === 'string' && RADTEILE.some((w) => w.platz === art && w.id === id) && radGehoert(s, { art, id })) s.rad.teile[art] = id; }
   return s;
 }

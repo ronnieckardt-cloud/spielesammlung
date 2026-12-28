@@ -37,7 +37,7 @@ describe('Raufereien', () => {
     for (const art of ['gangster', 'glatze', 'autonom', 'punk', 'hund'] as const) { const q = kampf([art, art, art], { reaktion: 0.3 }); expect(q.gewonnen, `${art} nach ${q.t.toFixed(0)} s, ${q.k.herzen} Herzen`).toBe(true); expect(q.t).toBeLessThan(60); }
   });
   it('macht jeden Anführer schwer, aber schaffbar — und nur für den, der springt', () => {
-    for (const art of ['chef', 'zoff', 'psst'] as const) {
+    for (const art of ['chef', 'zoff', 'psst', 'niemand'] as const) {
       const klug = kampf([art], { reaktion: 0.3 });
       expect(klug.gewonnen, `${art}: ${klug.k.herzen} Herzen nach ${klug.t.toFixed(0)} s`).toBe(true);
       expect(klug.t, art).toBeGreaterThan(5); expect(klug.t).toBeLessThan(60);
@@ -55,6 +55,15 @@ describe('Raufereien', () => {
     // Wer stehen bleibt, wird erwischt, und dann ist er nicht benommen.
     let q2 = truppe(kampfAnfang(), ['psst'], ORT, flo()); for (let i = 0; i < 900 && q2.herzen === HERZEN; i++) q2 = kampfTakt(q2, flo(), NICHTS, 1 / 60).k; expect(q2.herzen).toBe(HERZEN - 1); for (let i = 0; i < 20; i++) { const q = kampfTakt(q2, flo(), NICHTS, 1 / 60); expect(q.ereignisse.some((e) => e.was === 'benommen')).toBe(false); q2 = q.k; }
     expect(auf).toBeGreaterThan(2); expect(ab).toBeGreaterThan(2); expect(k.herzen).toBe(HERZEN);
+  });
+  it('verdreifacht Niemand dreimal: Trugbilder verpuffen beim ersten Treffer, und ohne den Echten bleibt keins stehen', () => {
+    let k = truppe(kampfAnfang(), ['niemand'], ORT, flo()); let h = flo(); let [mal, meiste, plaetze] = [0, 0, new Set<number>()];
+    for (let i = 0; i < 6000 && offen(k) > 0; i++) {
+      const q = kampfTakt({ ...k, schutz: 1 }, h, { ...NICHTS, schlag: i % 22 === 0 }, 1 / 60); k = q.k; h = { ...q.h, modus: 'boden' };
+      if (q.ereignisse.some((e) => e.was === 'dreifach')) { mal++; const l = [...k.leute].sort((a, b) => a.nr - b.nr); expect(l.filter((g) => !g.trug)).toHaveLength(1); for (const g of l) expect(nahe(g.x, g.z, 0.2)).toHaveLength(0); const e = l[0]!; plaetze.add(Math.round((Math.atan2(e.z - h.z, e.x - h.x) - h.blick) * 2)); }
+      meiste = Math.max(meiste, k.leute.length); expect(k.leute.every((g) => !g.trug || g.zustand !== 'sitzt')).toBe(true);
+    }
+    expect(offen(k)).toBe(0); expect(k.leute).toHaveLength(1); expect(k.leute[0]!.trug).toBeUndefined(); expect(mal).toBe(3); expect(meiste).toBeLessThanOrEqual(5); expect(plaetze.size).toBeGreaterThan(1);
   });
   it('macht den Chef benommen, wenn er ins Leere rennt', () => {
     let k = truppe(kampfAnfang(), ['chef'], ORT, flo()); let h = flo(); let [ab, lang] = [false, 0];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GESCHICHTE, LAUSCHT, ausDerBande, auftragTakt, laufAnfang, type Lauf } from './auftrag';
+import { GESCHICHTE, LAUSCHT, auftritteVon, verdachtOrt, ausDerBande, auftragTakt, laufAnfang, type Lauf } from './auftrag';
 import { standHoehe } from './bewegung';
 import { EINSAETZE, einsatzauftrag } from './einsaetze';
 import { SATZ, fluchtort, fluchtweg } from './flucht';
@@ -35,7 +35,7 @@ describe('Fälle der Kommissare', () => {
         else if (s.art === 'suchen') h = platz(s.orte.find((_, i) => !l.erledigt.includes(i))!);
         else if (s.art === 'ringe') { const q = s.ringe[l.zahl]!; h = platz({ ...q, y: q.y - 1 }); }
         else if (s.art === 'jagd') { const d = l.drohne ?? s.weg[0]!; h = platz({ x: d.x, y: d.y, z: d.z }); }
-        if (s.art === 'reden') { l = { ...laufAnfang(l.a), stufe: l.stufe + 1 }; fertig = l.stufe >= l.a.stufen.length; continue; }
+        if (s.art === 'reden' || s.art === 'verdacht') { l = { ...laufAnfang(l.a), stufe: l.stufe + 1 }; fertig = l.stufe >= l.a.stufen.length; continue; }
         if (l.kampf && offen(l.kampf)) { const g = l.kampf.leute.find((w) => w.zustand !== 'sitzt')!; h = { ...h, x: h.x + Math.max(-0.1, Math.min(0.1, g.x - h.x)), z: h.z + Math.max(-0.1, Math.min(0.1, g.z - h.z)) }; const k = kampfTakt({ ...l.kampf, schutz: 1 }, h, { schlag: n % 20 === 0, sprung: false, waffe: 'stab', schwer: 1 }, 1 / 60); l = { ...l, kampf: k.k }; h = k.h; }
         const a = auftragTakt(l, h, {}, 1 / 60);
         l = a.l; if (a.meldung === 'geschafft') fertig = true;
@@ -73,6 +73,22 @@ describe('Fälle der Kommissare', () => {
     expect(standBereinigen({ ...STAND_NEU, waffe: 'degen' }).waffe).toBe('faust');
     const v = verschmelzen({ ...a, stempel: 2 }, { ...STAND_NEU, begonnen: true, waffen: ['stab'], stempel: 1 });
     expect(v.faelle).toEqual(['f-kunstraub']); expect([...v.waffen].sort()).toEqual(['pfanne', 'stab']);
+  });
+});
+describe('Befragen', () => {
+  const alle = FAELLE.flatMap((q) => q.auftrag.stufen).filter((s) => s.art === 'verdacht');
+  it('hat immer genau einen Täter, und zu jedem gibt es eine Erklärung', () => {
+    expect(alle).toHaveLength(2);
+    for (const s of alle) { expect(s.leute).toHaveLength(3); expect(s.leute.filter((q) => q.tat)).toHaveLength(1); expect(new Set(s.leute.map((q) => q.name)).size).toBe(3); for (const q of s.leute) { expect(q.antwort.length).toBeGreaterThan(20); expect(q.sagt.length).toBeLessThan(110); } for (let i = 0; i < 3; i++) { const o = verdachtOrt(s.ort, i); expect(nahe(o.x, o.z, 0.4)).toHaveLength(0); expect(dingeNah(o.x, o.z, 0.3)).toHaveLength(0); } }
+  });
+  it('der Zettel hat genau eine Lösung: Nur einer sagt die Wahrheit', () => {
+    // 0 Glatze: „Der Punk hat ihn“, 1 Punk: „Ich nicht“, 2 Gangster: „Ich auch nicht“
+    const wahr = (d: number) => [d === 1, d !== 1, d !== 2].filter(Boolean).length;
+    expect([0, 1, 2].filter((d) => wahr(d) === 1)).toEqual([alle[1]!.leute.findIndex((q) => q.tat)]);
+  });
+  it('zeigt die drei schon, während Flo noch hinläuft', () => {
+    const a = FAELLE.find((q) => q.id === 'f-niemand')!.auftrag; const nr = a.stufen.findIndex((s) => s.art === 'verdacht');
+    for (const stufe of [nr - 1, nr]) expect(auftritteVon({ ...laufAnfang(a), stufe }, null, 0).filter((q) => q.id === 'Goethe').map((q) => q.nr)).toEqual([0, 1, 2]);
   });
 });
 describe('Schleichen', () => {

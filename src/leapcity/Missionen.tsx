@@ -17,6 +17,7 @@ const KOPF: Record<GegnerArt, ReactNode> = {
   hund: <><path d="M7 8l4-4 3 5h5l3-5 4 4-1 10c-1 6-4 9-9 9s-8-3-9-9z" fill="#8a6242" /><ellipse cx="16.500" cy="21" rx="5" ry="4" fill="#d9b48c" /><ellipse cx="16.500" cy="18.500" rx="2" ry="1.500" fill="#23282e" /></>,
   chef: <><circle cx="16" cy="16" r="10" fill={HAUT} /><path d="M7 8L3 2l8 3zM25 8l4-6-8 3z" fill="#f2ead8" /><path d="M9 13l5 2M23 13l-5 2M12 21h8" stroke="#5a3a28" strokeWidth="2.200" strokeLinecap="round" /></>,
   zoff: <><circle cx="16" cy="18" r="8" fill={HAUT} /><path d="M11 13L6 4l6 4 1-6 3 6 3-6 1 6 6-4-5 9z" fill="#57e0ff" /><ellipse cx="16" cy="22" rx="3.500" ry="2.500" fill="#7a2430" /></>,
+  niemand: <><path d="M5 12c4-9 18-9 22 0l2 3H3z" fill="#5b3f7d" /><ellipse cx="16" cy="19" rx="7.500" ry="9.500" fill="#f4f1ea" /><path d="M10.500 18q2.500-2 4 0M17.500 18q2-2 4 0" stroke="#17151c" strokeWidth="2.200" fill="none" strokeLinecap="round" /><path d="M13.500 24.500h5" stroke="#17151c" strokeWidth="1.500" strokeLinecap="round" /><path d="M23 11c1-5 4-8 7-9-1 4-3 8-6 10z" fill="#ffc93d" /></>,
   psst: <><circle cx="16" cy="17" r="8.500" fill="#cfc6b8" /><path d="M7 16C7 3 25 3 25 16" fill="none" stroke="#5b6168" strokeWidth="2.500" /><rect x="4.500" y="13" width="5" height="9" rx="2.500" fill="#f2c321" /><rect x="22.500" y="13" width="5" height="9" rx="2.500" fill="#f2c321" /><path d="M16 19v8" stroke="#a89c8a" strokeWidth="3" strokeLinecap="round" /></>,
 };
 const Koepfe = ({ arten }: { arten: readonly GegnerArt[] }) => <span className="flex -space-x-1.5">{arten.map((a) => <svg key={a} viewBox="0 0 32 32" className="size-9 rounded-full" style={{ background: 'rgba(255,255,255,.16)', boxShadow: '0 0 0 2px #1a2a33' }} aria-hidden="true">{KOPF[a]}</svg>)}</span>;
@@ -31,7 +32,7 @@ export type Liste = 'kampf' | 'tim' | 'faelle' | 'wasser';
 /** Alles, was man sofort anfangen kann, ohne es erst in der Stadt zu suchen: ein Tipp, und Flo steht davor. */
 export function Missionen({ liste, stand, laeuft, onListe, onKampf, onEinsatz, onExtra }: { liste: Liste; stand: Stand; /** Name des laufenden Auftrags, der dabei abbricht. */ laeuft: string | null; onListe: (l: Liste) => void; onKampf: (id: string) => void; onEinsatz: (q: Einsatz) => void; onExtra: (q: Extra) => void }) {
   const offenKampf = KAEMPFE.find((q) => !stand.kaempfe[q.id])?.id;
-  const FALL_KOEPFE: Record<string, GegnerArt[]> = { 'f-kunstraub': ['gangster', 'glatze', 'hund'], 'f-juno': ['punk', 'autonom'], 'f-bolzplatz': ['glatze', 'chef'], 'f-dosen': ['punk', 'zoff'], 'f-psst': ['autonom', 'psst'], 'f-karten': ['gangster', 'punk', 'hund'] };
+  const FALL_KOEPFE: Record<string, GegnerArt[]> = { 'f-kunstraub': ['gangster', 'glatze', 'hund'], 'f-juno': ['punk', 'autonom'], 'f-bolzplatz': ['glatze', 'chef'], 'f-dosen': ['punk', 'zoff'], 'f-psst': ['autonom', 'psst'], 'f-karten': ['gangster', 'punk', 'hund'], 'f-niemand': ['gangster', 'punk', 'niemand'] };
   const faelle = EXTRAS.filter((q) => q.art === 'fall');
   const offenFall = faelle.find((q) => !q.sterne(stand))?.id;
   // Der nächste Einsatz steht erst da, wenn Tim zum ersten Mal gefunkt haben kann. Vorher wäre die Überraschung weg.

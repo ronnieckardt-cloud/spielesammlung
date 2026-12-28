@@ -10,7 +10,7 @@ import { beschaeftigtMelden, neueFassungBeobachten, neueFassungDa, neueFassungLa
 import { AlteStaende, KontoTafel, Kontozeile, kurz, useKonto } from './Konto';
 import { halterBauen, type Halter, type Sicherungslage } from './halter';
 import { fundstand, zurueckholen } from './sicherung';
-import { ausDerBande, GESCHICHTE, auftragTakt, auftritteVon, ereignis, gelesen, kuerauftrag, laufAnfang, rennauftrag, sektionauftrag, sprungauftrag, zielOrte, type Auftrag, type Lauf, type Meldung, type Passiert, type Zeile } from './auftrag';
+import { ausDerBande, GESCHICHTE, auftragTakt, auftritteVon, type Stufe, ereignis, gelesen, kuerauftrag, laufAnfang, rennauftrag, sektionauftrag, sprungauftrag, zielOrte, type Auftrag, type Lauf, type Meldung, type Passiert, type Zeile } from './auftrag';
 import { KEINE, ROLLZEIT, hindernis, heldAmStart, imBild, landeOrt, takt, tempo, type Eingabe, type Held, type Uhr } from './bewegung';
 import { PAD_AUS, PAD_TASTEN, TASTE, padTakt } from './pad';
 import { padAbwaehlen, padDruck, padSchritt, padZurueck } from './padmenue';
@@ -34,7 +34,7 @@ import { koerperAmStart, koerperTakt } from './koerper';
 import { GROSSEINSAETZE, grossVon } from './grosseinsaetze';
 import { gemeldet, istDran, ruheAnfang, ruheTakt } from './ruhe';
 import { SORTEN, bandeTakt, bandeWeit, bandenauftrag, neueBande, type Bande } from './banden';
-import { fahrendeDinge, mitgenommen, traegerVon, verkehrAmStart, verkehrTakt, wagenOrt } from './leben';
+import { fahrendeDinge, menschenNah, mitgenommen, traegerVon, verkehrAmStart, verkehrTakt, wagenOrt } from './leben';
 import { stueckFuer } from './musik';
 import { amBoden, AUSSICHTEN, BLAETTER, BUDEN, KUEREN, RENNEN, SEITEN, SPRUENGE, TALER, sprungSterne, type Bude, type Ort } from './orte';
 import { PARCOURS } from './parkour';
@@ -44,6 +44,8 @@ import { aufzug, LINIENBAU } from './radbau';
 import { RADGESCHICHTE, radrennauftrag, showauftrag } from './radgeschichte';
 import { FUSS_MAX, KAPPEN, LINIEN, RADRENNEN, RADSHOWS, SEKTIONEN, sektionSterne, stelle, type Sektion } from './radorte';
 import { RAEDER } from './raeder';
+import { Verdacht } from './Verdacht';
+import { teileSauber } from './radteile';
 import { PLAETZE, bodenHoehe, grund, ortsName, strahl, teichBei, viertel, WASSER, nahe } from './stadt';
 import { BISSEN_LANG, FAEHIGKEITEN, SCHWEREN, STAND_NEU, anziehen, gehoert, koennen, kaufen, lernbar, medaille, neuGewonnen, outfitVon, radGehoert, radKaufen, radNehmen, radOutfit, radWerte, punkteFrei, standBereinigen, stufe, type Bissen, type Garagenteil, type Radstand, type Schwere, type Stand } from './stand';
 import type { Bild, szeneBauen } from './szene';
@@ -98,7 +100,11 @@ const ohneKopf = ({ kopf: _k, kopfton: _t, kopf2: _z, ...o }: Outfit) => o;
 const bogen = (a: number, b: number) => `M${Math.cos(a) * 48} ${-Math.sin(a) * 48}A48 48 0 0 0 ${Math.cos(b) * 48} ${-Math.sin(b) * 48}`;
 const kmh = (h: Held) => Math.round(Math.hypot(h.vx, h.vz) * 3.6);
 const radnummer = (s: Stand) => Math.max(0, RAEDER.findIndex((q) => q.id === s.rad.modell));
-const radwahl = (s: Stand) => ({ modell: s.rad.modell, lack: s.rad.lack });
+const radwahl = (s: Stand) => ({ modell: s.rad.modell, lack: s.rad.lack, teile: s.rad.teile });
+type Verhoer = Extract<Stufe, { art: 'verdacht' }>;
+/** Steht Flo vor denen, die er befragen soll? */
+const befragt = (s: Stufe | undefined | null, h: Ort): s is Verhoer => s?.art === 'verdacht' && Math.hypot(h.x - s.ort.x, h.z - s.ort.z) < 7 && Math.abs(h.y - s.ort.y) < 4;
+const probeVon = (s: Stand): Radprobe => ({ rad: s.rad.modell, lack: s.rad.lack, helm: s.rad.helm, ...s.rad.teile });
 /** Der nächste Teil der Geschichte, je nachdem, womit Flo unterwegs ist. */
 const kapitel = (s: Stand, rad: boolean): Auftrag | undefined => (rad ? RADGESCHICHTE[s.rad.kapitel] : GESCHICHTE[s.geschichte]);
 /** Welche Blätter man auf dem Plan sieht: alle im Umkreis der Aussichten, die man schon bestiegen hat. */
@@ -127,7 +133,7 @@ type Ui = {
   /** Rauferei: Herzen, Trefferfolge, und ob jemand in Reichweite steht. */ rauf: { herzen: number; voll: number; folge: number; nah: boolean; konter: boolean; /** Ladung der Kraft, 0 bis 1. */ kraft: number; offen: number; welle: number; wellen: number; /** Waffenmodus: Kleckse im Tank, und wie weit er sich gerade füllt (0 = fertig). */ tank: { rest: number; voll: number; laedt: number } | null; /** Der Anführer und wie viel Kraft er noch hat, 0 bis 1. */ chef: { name: string; rest: number } | null } | null;
   /** Verstecken: Sekunden bis zum Suchen, was die Knöpfe gerade tun, und wie sehr man auffällt. */ versteck: { zu: number | null; klopfen: boolean; tarnt: boolean | null; hier: boolean; entdeckt: number | null } | null;
   kmh: number; stufe: number; xp: number; ziel: string; tipp: string; titel: string; /** Straße, Platz oder Haus, wo Flo gerade ist. */ wo: string; weit: number | null; zaehler: string; frist: number | null; /** Beim Schleichen: wie voll das Maß ist, 0 bis 1. */ laut: number | null; /** Duell: wie viele Buchstaben Flo und der andere schon haben. */ floh: { flo: number; er: number; wer: string } | null; /** Trickprobe: was verlangt ist und was davon schon sitzt. */ liste: { name: string; da: boolean }[] | null; ort: string; taler: number; bissen: { art: Bissen['art']; rest: number } | null;
-  /** Fußball: wie weit der Schuss geladen ist und ob Flo den Ball hat. Bratwurststand: welche Schicht läuft. */ kick: { laden: number; ball: boolean } | null; wurst: Schicht | null; kasse: Kassenschicht | null; lift: Liftschicht | null;
+  /** Fußball: wie weit der Schuss geladen ist und ob Flo den Ball hat. Bratwurststand: welche Schicht läuft. */ kick: { laden: number; ball: boolean } | null; wurst: Schicht | null; kasse: Kassenschicht | null; lift: Liftschicht | null; /** Wen Flo gerade befragt. */ verdacht: Verhoer | null;
   modus: Held['modus']; fluss: number; /** Kommt etwas zum Überwinden, und ist es schon in Reichweite? */ vorn: 'weit' | 'nah' | null; /** Jetzt wäre der Augenblick für ROLLE; `lohnt`: Der Fall ist tief genug. */ rollen: { jetzt: boolean; lohnt: boolean } | null; reden: { zeile: Zeile; letzte: boolean; wahl: { text: string; antwort: Zeile }[] | null } | null; angebot: Angebot | null; /** So viele Meter spart „Gleich hin“. */ hin: number | null; ladung: number; luftspruenge: number;
   /** Welcher Trick jetzt käme und ob die Zeit bis zum Boden noch reicht; dazu die offene Kür. */
   trick: { kurz: string; passt: boolean; /** Zur Seite, nach unten, nach oben: Welcher große ginge noch? */ gross: boolean[]; haelt: boolean } | null; kuer: { teile: string; punkte: number; mal: number; rest: number } | null;
@@ -177,7 +183,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   const [film, setFilm] = useState<'laden' | 'wunsch' | null>(() => (einstellungen.reducedMotion || G.__leapStart || stand.film || stand.begonnen ? null : 'laden'));
   const filmRef = useRef(film); filmRef.current = film;
   const [probe, setProbe] = useState<Garderobe>(stand.an);
-  const [radprobe, setRadprobe] = useState<Radprobe>({ rad: stand.rad.modell, lack: stand.rad.lack, helm: stand.rad.helm });
+  const [radprobe, setRadprobe] = useState<Radprobe>(() => probeVon(stand));
   /** Ein neues Spiel darf auch gleich mit dem Rad beginnen. */
   const [neuMitRad, setNeuMitRad] = useState(false);
   const [ui, setUi] = useState<Ui | null>(null);
@@ -200,6 +206,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     gier: 0, nick: -0.08, schau: 9, kopfNah: false, stick: { id: -1, x0: 0, y0: 0, x: 0, y: 0 }, /** Letzte Stellung des Sticks, und wann er und wann der Sprungknopf losgelassen wurden. */ gezielt: { x: 0, y: 0, wann: -1e9, los: 0 }, blick: { id: -1, x: 0, y: 0 }, knopf: false, knopfId: -1, /** Wann ÜBER und ROLLE zuletzt getippt wurden: Beides darf ein wenig zu früh kommen. */ ueberAb: -9, rolleAb: -9, /** TAUCHEN ist gehalten. */ tauch: false, tauchId: -1, /** FEUER ist gehalten. */ feuer: false, feuerId: -1, /** Verstecken: Auf TARNEN oder HIER getippt, und das Versteck, das der andere sucht. */ tarnAb: false, tarnTaste: false, hierAb: false, freund: null as Freundesrunde | null, versteckt: null as Versteckt | null, wieOft: 0, /** Fußball: wann zuletzt geschossen wurde und wohin der Stick zeigt. */ kickAb: -9, kicks: 0, schuss: null as { x: number; z: number } | null, /** Bratwurststand: feste Kamera, Kunden, und die Kasse nach Feierabend. */ fest: null as Bild['fest'], kasse: undefined as number | undefined, /** Eben vom Zehner abgesprungen. */ vomTurm: false, /** Wann er zuletzt nass wurde: Der Spruch dazu kommt nicht bei jedem Hineinhüpfen. */ nassAb: -99, /** Von welchem Steg das Kajak stammt. */ steg: -1, hartGelandet: 0, hart: 0, salto: 0, rolle: 0, geladen: false,
     tasten: new Set<string>(), pad: PAD_AUS, zufall: null as Auftrag | null, zufallRest: 0, heute: stand.heute, heuteSeit: 0, marke: null as Ort | null, aua: 0, gefunden: new Set([...stand.blaetter, ...stand.seiten, ...stand.rad.kappen, ...stand.schaetze]), sperre: null as string | null, meldNr: 0,
     /** Wer noch am Boden liegt. Tim am Funk: gespielte Sekunden, der laufende Spruch, was seinetwegen wartet, und ob Flo den Weg übersprungen hat. */ liegen: [] as readonly Liegender[], stopp: 0, spielzeit: stand.spielzeit, bilanz: stand.bilanz, ruhe: ruheAnfang(), funkruf: null as { q: Einsatz | null; saetze: readonly string[]; nr: number; uhr: number } | null, geparkt: null as Lauf | null, abgekuerzt: false,
+    /** Angebaute Teile: wann die Klingel zuletzt ging, und wo die Spielkarte zuletzt geknattert hat. */ klingelt: -1e9, knattert: [0, 0] as [number, number],
     schlagAb: false, kraftAb: false, getippt: -1e9, /** Wo Flo stand, als die Rauferei begann. */ vorRauf: null as Ort | null, bestFolge: 0, talerWeg: new Set<number>(), talerKette: 0, talerUhr: 0, bissen: null as Bissen | null, hand: 0, gesprochen: {} as Partial<Record<PersonId, number>>, plauschBei: null as PersonId | null, gekauft: {} as Passiert, schwung: 0, lande: null as ReturnType<typeof landeOrt>, landeBei: { x: 0, z: 0 }, kuer: KUER_LEER as Kuer, trickTaste: false, rollTaste: false, geste: null as Geste | null, gesteId: -1, gesteX: 0, gesteY: 0, lupe: 0, bildNr: 0, fehl: 0, glocke: -1, seite: 0, hoch: false, hochId: -1, aufzug: null as { q: Sektion; t: number } | null, zuFuss: false, winter: false,
   }).current;
   const standRef = useRef(stand);
@@ -230,7 +237,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   const setStand = useCallback((s: Stand) => { const n = halter.current?.speichern(s) ?? s; standRef.current = n; setStandBild(n); }, []);
   // Der Halter steht vor allem anderen: Er holt den Stand aus Kopie und Konto, noch während die Stadt lädt.
   useEffect(() => {
-    const h = halterBauen(() => standRef.current, (s) => { standRef.current = s; setStandBild(s); setProbe(s.an); setRadprobe({ rad: s.rad.modell, lack: s.rad.lack, helm: s.rad.helm }); r.gefunden = new Set([...s.blaetter, ...s.seiten, ...s.rad.kappen]); r.heute = s.heute; r.bilanz = s.bilanz; }, setLage);
+    const h = halterBauen(() => standRef.current, (s) => { standRef.current = s; setStandBild(s); setProbe(s.an); setRadprobe(probeVon(s)); r.gefunden = new Set([...s.blaetter, ...s.seiten, ...s.rad.kappen]); r.heute = s.heute; r.bilanz = s.bilanz; }, setLage);
     halter.current = h;
     // Mit gestelltem Spielstand (nur für Bildschirmfotos) bleibt alles, wie es ist.
     if (!G.__leapStart?.stand) void h.start();
@@ -398,7 +405,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       if (!w) return;
       if (p.neu.size || p.schritt) setMitPad(true);
       const st = r.lauf?.a.stufen[r.lauf.stufe];
-      const redet = st?.art === 'reden' && (!st.ort || weit(r.held, st.ort) < 9);
+      const redet = (st?.art === 'reden' && (!st.ort || weit(r.held, st.ort) < 9)) || befragt(st, r.held);
       if (!spieltRef.current || tafelRef.current || redet || r.plauschBei) {
         r.pad = { ...p, links: [0, 0] };
         if (p.schritt) padSchritt(w, p.schritt);
@@ -425,7 +432,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       const umkleide = tafelRef.current === 'kleider' || tafelRef.current === 'garage';
       const pause = !spieltRef.current || tafelRef.current !== null;
       const st = r.lauf?.a.stufen[r.lauf.stufe];
-      const redet = st?.art === 'reden' && (!st.ort || weit(r.held, st.ort) < 9);
+      const redet = (st?.art === 'reden' && (!st.ort || weit(r.held, st.ort) < 9)) || befragt(st, r.held);
       let dt = haken?.halt !== undefined && r.zeit > haken.halt ? 0 : dtRoh;
       const echt = dt;
       // Ein großer Trick mit viel Luft darunter läuft kurz langsamer: Man sieht ihn, und man kann zielen.
@@ -507,6 +514,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       if (r.plauschBei) return personOrt(person(r.plauschBei)!, r.zeit);
       const l = r.lauf;
       const st = l?.a.stufen[l.stufe];
+      if (befragt(st, r.held)) return { x: st.ort.x, y: st.ort.y, z: st.ort.z - 3 };
       if (!l || st?.art !== 'reden' || !st.ort || weit(r.held, st.ort) > 9) return null;
       const da = auftritteVon(l, null, r.zeit)[0]?.ort ?? PERSONEN.filter((p) => st.zeilen.some((z) => z.wer === p.id)).map((p) => personOrt(p, r.zeit)).find((o) => weit(o, r.held) < 9);
       return da && flach(da, r.held) > 0.5 ? da : null;
@@ -687,6 +695,12 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       if (r.kuer.trick) r.salto = 0;
       r.salto = r.held.modus === 'luft' ? Math.max(0, r.salto - dt / 0.5) : 0;
       r.rolle = Math.max(0, r.rolle - dt / 0.72);
+      if (r.held.rad && !drin) {
+        const [h, w, was] = [r.held, r.held.rad, sd.rad.teile.extra]; const v = Math.hypot(h.vx, h.vz); const unten = h.modus === 'boden';
+        if (was === 'karte' && unten && Math.abs(w.weg - r.knattert[0]) > 0.24 && r.zeit - r.knattert[1] > 0.05) { r.knattert = [w.weg, r.zeit]; ton('knatter', Math.min(1, v / 14)); }
+        if (was === 'klingel' && v > 3 && r.bildNr % 8 === 0 && r.zeit - r.klingelt > 4 && menschenNah(h, r.zeit, 9).some((q) => Math.abs(Math.sin(Math.atan2(q.z - h.z, q.x - h.x) - h.blick)) < 0.5 && Math.cos(Math.atan2(q.z - h.z, q.x - h.x) - h.blick) > 0)) { r.klingelt = r.zeit; ton('klingel'); }
+        if (was === 'funken' && unten) { const [x, z] = [h.x - Math.cos(h.blick) * 0.62, h.z - Math.sin(h.blick) * 0.62]; if (vor.modus === 'luft') sz.funken(x, h.y + 0.08, z, 'schlag', 1.6); else if (w.hochZeit > 0.15 && v > 2 && r.bildNr % 4 === 0) sz.funken(x, h.y + 0.08, z, 'schlag', 0.4); }
+      }
       if (r.held.rad) { const w = r.held.rad; if (r.held.modus === 'boden') passiert.radeln = Math.hypot(r.held.x - vor.x, r.held.z - vor.z); if (w.hochZeit > 0) passiert.wheelie = dt; }
       if (r.held.ladung > 0.1 && !r.geladen && !rad) ton('laden');
       r.geladen = r.held.ladung > 0.1;
@@ -903,6 +917,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
         case 'geladen': ton('knopf'); break;
         case 'welle': ton('gitarre'); break;
         case 'wolke': ton('schwung'); sz.funken(e.x, e.y, e.z, 'wolke'); break;
+        case 'dreifach': ton('scratch'); melden('Er ist dreimal da!', 'Nur der Echte hat die goldene Feder am Hut', true); break;
         case 'benommen': ton('hart'); sz.funken(e.x, e.y - 0.8, e.z, 'staub'); rufen('Jetzt ist er offen!'); break;
         case 'klirr': ton('klirr'); sz.funken(e.x, e.y + 1.1, e.z, 'staub'); break;
         case 'wurf': case 'daneben': ton('schwung'); break;
@@ -1079,7 +1094,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
       if (h.modus === 'boot') { if (s?.art === 'slalom' || s?.art === 'boot') return null; if (r.lauf && s?.art === 'reden' && s.ort && weit(h, s.ort) < 9) return null; const o = landung(h); return o ? { art: 'raus', id: 'raus', titel: 'Aussteigen', text: o.steg ? 'Am Steg festmachen' : 'Ans Ufer' } : null; }
       const turm = (): Angebot => ({ art: 'turm', id: 'turm', titel: s?.art === 'springen' ? 'Wieder hinauf' : 'Auf den Zehner', text: 'Zehn Meter über dem Wasser' });
       if (s?.art === 'springen' && !h.rad && flach(h, ZEHNER) < 60 && (h.modus === 'schwimmt' || (h.modus === 'boden' && h.y < 2))) return turm();
-      if (h.modus !== 'boden' || r.aufzug || (s?.art === 'reden' && (!s.ort || weit(h, s.ort) < 9))) return null;
+      if (h.modus !== 'boden' || r.aufzug || (s?.art === 'reden' && (!s.ort || weit(h, s.ort) < 9)) || befragt(s, h)) return null;
       const drin = raumBei(h.x, h.z);
       if (drin && flach(tuer(drin).innen, h) < 2.4 && Math.abs(tuer(drin).innen.y - h.y) < 1.5) return { art: 'tuer', id: drin, titel: 'Hinausgehen', text: 'Zurück auf die Straße' };
       if (drin === 'jakob') { if (weit(DACHTUER.innen, h) < 2.2) return { art: 'dach', id: 'hinaus', titel: 'Hinaus aufs Dach', text: '44 Meter über Weimar' }; const i = AUFZUG.findIndex((q) => weit(q, h) < 1.9); if (i >= 0) return { art: 'lift', id: String(i), titel: 'Aufzug fahren', text: 'Eingang, 6, 12 oder das Dach' }; }
@@ -1183,7 +1198,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
         versteck: ((v) => (v && s?.art === 'versteck' ? { zu: s.spiel.art === 'suchen' && v.phase === 'zaehlen' ? Math.ceil(restzeit(v, s.spiel)) : null, klopfen: v.vor !== null, tarnt: s.spiel.art === 'suchen' ? null : !!v.tarnung, hier: s.spiel.art === 'platz', entdeckt: s.spiel.art === 'verstecken' && v.phase === 'laeuft' ? Math.round(v.entdeckt * 12) / 12 : null } : null))(l?.versteck),
         floh: s?.art === 'duell' ? { flo: l!.duell?.flo ?? 0, er: l!.duell?.er ?? 0, wer: s.rivale.wer } : null, liste: s?.art === 'probe' ? s.probe.folge.map((q, i) => ({ name: q.name, da: l!.erledigt.includes(i) })) : null,
         weit: z ? Math.round(weit(h, z) / 5) * 5 : null,
-        kick: s?.art === 'fussball' && l!.kick ? { laden: Math.round(l!.kick.laden * 12) / 12, ball: l!.kick.ball.bei === 0 } : null, wurst: s?.art === 'wurst' ? s.schicht : null, kasse: s?.art === 'kasse' ? s.schicht : null, lift: s?.art === 'lift' ? s.schicht : null,
+        kick: s?.art === 'fussball' && l!.kick ? { laden: Math.round(l!.kick.laden * 12) / 12, ball: l!.kick.ball.bei === 0 } : null, wurst: s?.art === 'wurst' ? s.schicht : null, kasse: s?.art === 'kasse' ? s.schicht : null, lift: s?.art === 'lift' ? s.schicht : null, verdacht: befragt(s, h) ? s : null,
         zaehler: s?.art === 'versteck' ? (s.spiel.art === 'suchen' && !s.spiel.feste ? `${l!.versteck?.punkte ?? 0} / ${s.spiel.anzahl}` : '') : s?.art === 'fussball' ? `${l!.kick?.tore[0] ?? 0} : ${l!.kick?.tore[1] ?? 0}` : s?.art === 'slalom' ? `${l!.zahl} P${(l!.slalom?.serie ?? 0) > 1 ? ` · ×${Math.min(5, l!.slalom!.serie)}` : ''}` : s?.art === 'springen' ? (s.anzahl > 1 ? `${(l!.noten?.length ?? 0)} / ${s.anzahl} · ${l!.zahl.toFixed(1).replace('.', ',')}` : '') : s?.art === 'kuer' ? punkteText(l!.zahl) : s?.art === 'ringe' ? `${l!.zahl} / ${s.ringe.length}` : s?.art === 'sektion' ? `${l!.zahl} / ${s.sektion.tore.length}` : s?.art === 'suchen' ? `${l!.erledigt.length} / ${s.orte.length}` : s?.art === 'retten' ? `${l!.erledigt.length} / ${s.von.length}` : s?.art === 'rollen' ? `${l!.zahl} / ${s.anzahl}` : s?.art === 'parcours' ? `${l!.zahl} / ${s.parcours.tore.length}` : s?.art === 'probe' ? `${l!.erledigt.length} / ${s.probe.folge.length}` : s?.art === 'lava' ? `${l!.zahl} / ${s.lava.daecher.length - 1}` : s?.art === 'zuruf' ? `${l!.zahl}` : s?.art === 'lernen' && s.anzahl > 1 ? `${Math.min(s.anzahl, Math.floor(l!.zahl))} / ${s.anzahl}` : '',
         frist: l?.a.id === RENNEN_ID ? null : s?.art === 'versteck' ? (l!.versteck ? Math.ceil(restzeit(l!.versteck, s.spiel)) : null) : s?.art === 'fussball' ? Math.max(0, Math.ceil(s.partie.dauer - (l!.kick?.uhr ?? 0))) : kuerUhr !== null ? Math.ceil(kuerUhr) : frist === null ? null : Math.ceil(frist), ort: raum ? HAUSNAME[raum] : viertel(h.x, h.z), modus: h.modus, vorn: redet ? null : kommtWas(), rollen: h.modus === 'luft' && !h.rad ? ((lohnt) => ({ lohnt, jetzt: h.rollt > 0 || (lohnt && r.lande!.zeit < ROLLZEIT * 0.95) }))(!!r.lande && -h.vy + 27 * r.lande.zeit > 17) : null,
         fluss: Math.round(h.fluss * 20) / 20, ladung: Math.round(Math.max(0, h.modus === 'boden' ? h.ladung : 0) * 12) / 12, luftspruenge: h.luftspruenge,
@@ -1235,6 +1250,13 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     r.lauf = n.l; r.antwort = null;
     if (l.a.id === 'ende') { r.lauf = null; return; }
     nachMeldungRef.current(n.meldung, l);
+  };
+
+  /** Der Richtige ist gefunden. Wer keinen Falschen beschuldigt hat, bekommt etwas extra. */
+  const ueberfuehrt = (daneben: number) => {
+    const l = r.lauf; if (!l || l.a.stufen[l.stufe]?.art !== 'verdacht') return;
+    const n = gelesen(l); r.lauf = n.l; nachMeldungRef.current(n.meldung, l);
+    if (!daneben) { verdienen(20, {}, 15); melden('Auf Anhieb!', '15 Taler extra'); }
   };
 
   // --- Missionen und Kampfmodus: ein Tipp, und Flo steht davor ---
@@ -1350,7 +1372,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   };
   const gruessen = (nr: number) => { if (!r.freunde?.gruessen(nr)) return; ton('ring', nr * 2); if (nr === 0 || nr === 1 || nr === 5) r.winkt = r.zeit + GRUSS_LANG / 1000; melden(`Du: ${GRUESSE[nr]}`); setTafel(null); };
   useEffect(() => {
-    const f = freundeBauen({ aufzug: () => { const s = standRef.current; return { an: s.an, rad: s.rad.modell, lack: s.rad.lack, helm: s.rad.helm }; }, onStups: () => rennenSehenRef.current(), onGruss: (name, text) => { if (spieltRef.current) { melden(`${name}: ${text}`); ton('ring', 5); } } });
+    const f = freundeBauen({ aufzug: () => { const s = standRef.current; return { an: s.an, rad: s.rad.modell, lack: s.rad.lack, helm: s.rad.helm, teile: s.rad.teile }; }, onStups: () => rennenSehenRef.current(), onGruss: (name, text) => { if (spieltRef.current) { melden(`${name}: ${text}`); ton('ring', 5); } } });
     r.freunde = f; return () => { f.zu(); if (r.freunde === f) r.freunde = null; };
   }, [r, melden, ton]);
   const freundzeilen = () => { const l = r.freunde?.bilder() ?? []; return online.da.filter((a) => a.wo === 'leapcity').map((a) => { const q = l.find((f) => f.name === a.name); return { name: a.name, genau: anzeige(a, spielName).genau, weit: q ? Math.round(flach(q.held, r.held)) : null }; }); };
@@ -1472,10 +1494,10 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   const umkleideZu = () => { const an = standRef.current.an; if (JSON.stringify(an) !== JSON.stringify(probe)) zeigen(an); r.schau = 9; if (!spieltRef.current) menueStellen(); setTafel(null); };
 
   // --- Werkstatt: Flo sitzt auf, das Rad steht quer zur Kamera ---
-  const radZeigen = (q: Radprobe) => { const s = standRef.current; szene.current?.rad({ modell: q.rad, lack: q.lack }); szene.current?.anziehen(radOutfit(s, q.helm)); };
+  const radZeigen = (q: Radprobe) => { const s = standRef.current; szene.current?.rad({ modell: q.rad, lack: q.lack, teile: teileSauber(q) }); szene.current?.anziehen(radOutfit(s, q.helm)); };
   const werkstatt = () => {
     const s = standRef.current;
-    const q: Radprobe = { rad: s.rad.modell, lack: s.rad.lack, helm: s.rad.helm };
+    const q = probeVon(s);
     r.zuFuss = !r.held.rad;
     const sicht = freieSicht(r.held);
     let beste = { a: r.held.blick, d: 0 };
@@ -1485,7 +1507,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
     setRadprobe(q); radZeigen(q); ton('knopf'); setTafel('garage');
   };
   const radProbieren = (q: Garagenteil) => { const s = standRef.current; const l = q.art === 'rad' ? (q.id === s.rad.modell ? s.rad.lack : (RAEDER.find((w) => w.id === q.id)?.lack ?? radprobe.lack)) : radprobe.lack; const n = { ...radprobe, lack: l, [q.art]: q.id }; setRadprobe(n); ton('knopf'); radZeigen(n); };
-  const teilNehmen = (q: Garagenteil) => { const s = standRef.current; const hat = radGehoert(s, q); const n = hat ? radNehmen(s, q) : radKaufen(s, q); if (n === s) return; setStand(n); ton(hat ? 'ring' : 'kauf', 7); setRadprobe({ ...radprobe, rad: n.rad.modell, lack: q.art === 'helm' ? radprobe.lack : n.rad.lack }); };
+  const teilNehmen = (q: Garagenteil) => { const s = standRef.current; const hat = radGehoert(s, q); const n = hat ? radNehmen(s, q) : radKaufen(s, q); if (n === s) return; setStand(n); ton(hat ? 'ring' : 'kauf', 7); setRadprobe({ ...radprobe, rad: n.rad.modell, lack: q.art === 'rad' || q.art === 'lack' ? n.rad.lack : radprobe.lack }); };
   const werkstattZu = () => {
     const s = standRef.current;
     szene.current?.rad(radwahl(s));
@@ -1551,7 +1573,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
   const TITEL: Record<Exclude<Tafel, null>, string> = { pause: 'Pause', karte: 'Stadtplan', koennen: 'Fähigkeiten', kleider: '', fundbuch: 'Fundbuch', optionen: 'Optionen', mitwirkende: 'Über das Spiel', neu: 'Neues Spiel', schwere: 'Wie schwer?', garage: '', gaestebuch: 'Tildas Gästebuch', bus: 'Wohin?', lift: 'Welcher Stock?', konto: 'Konto', staende: 'Frühere Spielstände', rucksack: 'Rucksack', laden: 'Laden', missionen: 'Missionen', kampfende: '', ergebnis: '', erfolge: 'Erfolge', steuerung: 'Steuerung', verstecken: 'Verstecken', freund: '', freunde: 'Freunde in Weimar', rennende: '' };
   /** Hinter einer Theke: Die Anzeigen der Stadt treten zurück. */
   const tresen = !!(ui?.wurst || ui?.kasse || ui?.lift);
-  const altHolen = (alt: Stand) => { halter.current?.vorErsetzen(); const jetzt = standRef.current; const n = zurueckholen(alt, jetzt, `s${Date.now().toString(36)}`, Date.now()); setStand(n); r.gefunden = new Set([...n.blaetter, ...n.seiten, ...n.rad.kappen]); r.heute = n.heute; r.bilanz = n.bilanz; setProbe(n.an); setRadprobe({ rad: n.rad.modell, lack: n.rad.lack, helm: n.rad.helm }); ton('geschafft'); setTafel(null); melden('Spielstand ist zurück', `Stufe ${stufe(n.xp).stufe}`); };
+  const altHolen = (alt: Stand) => { halter.current?.vorErsetzen(); const jetzt = standRef.current; const n = zurueckholen(alt, jetzt, `s${Date.now().toString(36)}`, Date.now()); setStand(n); r.gefunden = new Set([...n.blaetter, ...n.seiten, ...n.rad.kappen]); r.heute = n.heute; r.bilanz = n.bilanz; setProbe(n.an); setRadprobe(probeVon(n)); ton('geschafft'); setTafel(null); melden('Spielstand ist zurück', `Stufe ${stufe(n.xp).stufe}`); };
   // Nach dem Anmelden: Liegt hier noch ein besserer Stand? Erst fragen, wenn der aus dem Konto da ist.
   const [fund, setFund] = useState<Stand | null>(null);
   useEffect(() => {
@@ -1654,7 +1676,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
                 {ui.zaehler && <span className="shrink-0 text-base font-bold tabular-nums">{ui.zaehler}</span>}
                 {ui.frist !== null && <span className="shrink-0 rounded-md px-1.5 text-lg font-bold tabular-nums" style={{ background: ui.frist < 10 ? '#ff7a5c' : 'transparent', color: ui.frist < 10 ? '#14222a' : '#fff' }}>{ui.frist} s</span>}
               </div>
-              {online.da.length > 0 && !funk && !eingang && !ui.rennen && !ui.rauf && !ui.reden && !plausch && !tresen && <button type="button" className="pointer-events-auto mt-2 flex max-w-[min(28rem,100%)] items-center gap-1.5 self-start rounded-full py-1 pl-2.5 pr-3.5 text-left text-sm font-bold text-white" style={{ minHeight: 44, touchAction: 'manipulation', background: 'rgba(8,20,28,.72)', boxShadow: ui.mit ? 'inset 0 0 0 2px #6fe39a' : 'none' }} aria-label="Freunde in Weimar" onClick={() => { ton('knopf'); setFreundwahl(null); setRennfehler(''); setTafel('freunde'); }}><Dabei /><span className="truncate">{online.da.length > 2 ? `${online.da.slice(0, 2).map((a) => a.name).join(', ')} und ${online.da.length - 2} mehr` : online.da.map((a) => onlineText(a)).join('  |  ')}</span></button>}
+              {online.da.length > 0 && !ui.verdacht && !funk && !eingang && !ui.rennen && !ui.rauf && !ui.reden && !plausch && !tresen && <button type="button" className="pointer-events-auto mt-2 flex max-w-[min(28rem,100%)] items-center gap-1.5 self-start rounded-full py-1 pl-2.5 pr-3.5 text-left text-sm font-bold text-white" style={{ minHeight: 44, touchAction: 'manipulation', background: 'rgba(8,20,28,.72)', boxShadow: ui.mit ? 'inset 0 0 0 2px #6fe39a' : 'none' }} aria-label="Freunde in Weimar" onClick={() => { ton('knopf'); setFreundwahl(null); setRennfehler(''); setTafel('freunde'); }}><Dabei /><span className="truncate">{online.da.length > 2 ? `${online.da.slice(0, 2).map((a) => a.name).join(', ')} und ${online.da.length - 2} mehr` : online.da.map((a) => onlineText(a)).join('  |  ')}</span></button>}
               {eingang && ui.stoerbar && !ui.reden && !plausch && !ui.rennen && <div className="mt-2 max-w-md rounded-xl p-3 text-white" style={{ background: 'rgba(8,24,34,.94)', boxShadow: 'inset 0 0 0 2px #6fe39a' }} role="alert"><p className="text-lg font-black leading-tight">{eingang.name} fordert dich heraus!</p><p className="text-[15px] font-semibold text-white/85">Rennen auf „{streckeVon(eingang.strecke).name}“, {eingang.einsatz ? `um ${eingang.einsatz} Taler` : 'um die Ehre'}. Ohne Federsohlen</p>
                 <div className="pointer-events-auto mt-2 grid grid-cols-[1.6fr_1fr] gap-2">{([['Annehmen', true], ['Nein', false]] as const).map(([n, ja]) => <button key={n} type="button" data-pad={ja ? 'los' : undefined} className="relative rounded-xl px-2 text-base font-black" style={{ minHeight: 48, touchAction: 'manipulation', background: ja ? '#ffb648' : 'rgba(255,255,255,.16)', color: ja ? '#17232a' : '#fff' }} {...antippen(() => rennenAntwort(ja))}>{n}{ja && taste('Y')}</button>)}</div></div>}
               {(gefragt || ui.rennen) && !ui.reden && <p className="mt-2 flex items-center gap-2 self-start rounded-full px-3.5 py-1.5 text-base font-black text-white" style={{ background: 'rgba(8,24,34,.9)', boxShadow: `inset 0 0 0 2px ${ui.rennen?.vorn === 'er' ? '#ff8a7a' : ui.rennen?.vorn === 'ich' ? '#8fe3a4' : '#ffb648'}` }} role="status">{gefragt ? `Warte auf ${gefragt.name} …` : ui.rennen!.ziel ? `${ui.rennen!.name} läuft noch …` : ui.rennen!.zahl !== null ? 'Gleich geht es los' : ui.rennen!.vorn === 'ich' ? '▲ Du liegst vorn' : ui.rennen!.vorn === 'er' ? `▼ ${ui.rennen!.name} liegt vorn` : 'Kopf an Kopf'}</p>}
@@ -1680,7 +1702,7 @@ export function LeapCitySeite({ einstellungen, onZurueck }: { einstellungen: Gam
               {meld && !ui.reden && !plausch && <div className="mt-3 max-w-md self-center text-center text-white" role="status" key={meld.nr} style={{ textShadow: '0 2px 10px rgba(0,0,0,.85), 0 0 3px #000' }}><p style={{ fontSize: meld.gross ? 'clamp(1.8rem, 8vw, 3.2rem)' : '1.35rem', fontWeight: 900, lineHeight: 1.05 }}>{meld.text}</p>{meld.klein && <p className="mt-1 text-base font-semibold">{meld.klein}</p>}</div>}
               <div className="relative min-h-0 flex-1"><p ref={ruf} className="absolute inset-x-0 top-2 text-center text-xl font-black" style={{ opacity: 0, color: '#bff4fb', textShadow: '0 2px 8px rgba(0,0,0,.9), 0 0 3px #000', transition: 'opacity .2s' }} aria-hidden="true" /></div>
 
-              {ui.wurst ? <Wurststand key={`${ui.wurst.id}`} schicht={ui.wurst} halt={tafel !== null} ruhig={einstellungen.reducedMotion} ton={ton} onKunden={(q, sp, oben) => kundenStellen(q, sp, oben, BUDEN.find((w) => w.id === ui.wurst!.bude)!, true)} onFertig={(n) => { r.kasse = n; }} /> : ui.kasse ? <Theaterkasse key={ui.kasse.id} schicht={ui.kasse} halt={tafel !== null} ruhig={einstellungen.reducedMotion} ton={ton} onGaeste={(q, sp, oben) => kundenStellen(q, sp, oben, kassenPlatz(), false)} onFertig={(n) => { r.kasse = n; }} /> : ui.lift ? <Aufzugdienst key={ui.lift.id} schicht={ui.lift} halt={tafel !== null} ruhig={einstellungen.reducedMotion} ton={ton} onBild={(q, sp, oben, st) => kundenStellen(q, sp, oben, liftPlatz(st), false)} onFertig={(n) => { r.kasse = n; }} /> : ui.reden ? karte(ui.reden.zeile, ui.reden.wahl ? ui.reden.wahl.map((w) => <Knopf key={w.text} onClick={() => redenWeiter(w.antwort)}>{w.text}</Knopf>) : <Knopf stark onClick={() => redenWeiter()}>Weiter</Knopf>)
+              {ui.wurst ? <Wurststand key={`${ui.wurst.id}`} schicht={ui.wurst} halt={tafel !== null} ruhig={einstellungen.reducedMotion} ton={ton} onKunden={(q, sp, oben) => kundenStellen(q, sp, oben, BUDEN.find((w) => w.id === ui.wurst!.bude)!, true)} onFertig={(n) => { r.kasse = n; }} /> : ui.kasse ? <Theaterkasse key={ui.kasse.id} schicht={ui.kasse} halt={tafel !== null} ruhig={einstellungen.reducedMotion} ton={ton} onGaeste={(q, sp, oben) => kundenStellen(q, sp, oben, kassenPlatz(), false)} onFertig={(n) => { r.kasse = n; }} /> : ui.lift ? <Aufzugdienst key={ui.lift.id} schicht={ui.lift} halt={tafel !== null} ruhig={einstellungen.reducedMotion} ton={ton} onBild={(q, sp, oben, st) => kundenStellen(q, sp, oben, liftPlatz(st), false)} onFertig={(n) => { r.kasse = n; }} /> : ui.verdacht ? <Verdacht key={ui.verdacht.ziel} frage={ui.verdacht.frage} regel={ui.verdacht.regel} leute={ui.verdacht.leute} onTon={(gut) => { ton(gut === null ? 'knopf' : gut ? 'geschafft' : 'schade'); if (gut !== null) haptik(gut ? 'perfekt' : 'fehler'); }} onFertig={ueberfuehrt} /> : ui.reden ? karte(ui.reden.zeile, ui.reden.wahl ? ui.reden.wahl.map((w) => <Knopf key={w.text} onClick={() => redenWeiter(w.antwort)}>{w.text}</Knopf>) : <Knopf stark onClick={() => redenWeiter()}>Weiter</Knopf>)
                 : plausch ? karte(plausch, <div className="grid grid-cols-2 gap-2"><Knopf stark onClick={plauschWeiter}>Mehr</Knopf><Knopf zu onClick={() => { r.plauschBei = null; setPlausch(null); }}>Tschüss</Knopf></div>)
                   : (
                     <div className="flex flex-col items-end gap-2">
