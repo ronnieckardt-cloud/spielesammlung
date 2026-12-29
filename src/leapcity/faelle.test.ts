@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MERKMALE, SCHEIN, getroffen, scharfeAugen } from './schein';
 import { GESCHICHTE, LAUSCHT, auftritteVon, verdachtOrt, ausDerBande, auftragTakt, laufAnfang, type Lauf } from './auftrag';
 import { standHoehe } from './bewegung';
 import { EINSAETZE, einsatzauftrag } from './einsaetze';
@@ -35,7 +36,7 @@ describe('Fälle der Kommissare', () => {
         else if (s.art === 'suchen') h = platz(s.orte.find((_, i) => !l.erledigt.includes(i))!);
         else if (s.art === 'ringe') { const q = s.ringe[l.zahl]!; h = platz({ ...q, y: q.y - 1 }); }
         else if (s.art === 'jagd') { const d = l.drohne ?? s.weg[0]!; h = platz({ x: d.x, y: d.y, z: d.z }); }
-        if (s.art === 'reden' || s.art === 'verdacht') { l = { ...laufAnfang(l.a), stufe: l.stufe + 1 }; fertig = l.stufe >= l.a.stufen.length; continue; }
+        if (s.art === 'reden' || s.art === 'verdacht' || s.art === 'vergleich') { l = { ...laufAnfang(l.a), stufe: l.stufe + 1 }; fertig = l.stufe >= l.a.stufen.length; continue; }
         if (l.kampf && offen(l.kampf)) { const g = l.kampf.leute.find((w) => w.zustand !== 'sitzt')!; h = { ...h, x: h.x + Math.max(-0.1, Math.min(0.1, g.x - h.x)), z: h.z + Math.max(-0.1, Math.min(0.1, g.z - h.z)) }; const k = kampfTakt({ ...l.kampf, schutz: 1 }, h, { schlag: n % 20 === 0, sprung: false, waffe: 'stab', schwer: 1 }, 1 / 60); l = { ...l, kampf: k.k }; h = k.h; }
         const a = auftragTakt(l, h, {}, 1 / 60);
         l = a.l; if (a.meldung === 'geschafft') fertig = true;
@@ -89,6 +90,18 @@ describe('Befragen', () => {
   it('zeigt die drei schon, während Flo noch hinläuft', () => {
     const a = FAELLE.find((q) => q.id === 'f-niemand')!.auftrag; const nr = a.stufen.findIndex((s) => s.art === 'verdacht');
     for (const stufe of [nr - 1, nr]) expect(auftritteVon({ ...laufAnfang(a), stufe }, null, 0).filter((q) => q.id === 'Goethe').map((q) => q.nr)).toEqual([0, 1, 2]);
+  });
+});
+describe('Scheine vergleichen', () => {
+  const alle = FAELLE.flatMap((q) => q.auftrag.stufen).filter((s) => s.art === 'vergleich');
+  it('hat je fünf Fehler, jeder einzeln mit dem Daumen zu treffen, und keiner kommt zweimal vor', () => {
+    expect(alle).toHaveLength(2); expect(new Set(alle.flatMap((s) => s.fehler)).size).toBe(10);
+    for (const s of alle) { expect(s.fehler).toHaveLength(5); for (const a of s.fehler) { const p = MERKMALE[a]; expect(p.x).toBeGreaterThan(24); expect(p.x).toBeLessThan(SCHEIN.b - 24); expect(p.y).toBeGreaterThan(14); expect(p.y).toBeLessThan(SCHEIN.h - 14); expect(p.klar.length).toBeLessThan(100); for (const b of s.fehler) if (a !== b) expect(Math.hypot(p.x - MERKMALE[b].x, p.y - MERKMALE[b].y), `${a} ${b}`).toBeGreaterThan(56); } }
+  });
+  it('findet, was unter dem Daumen liegt, auch auf einem kleinen Handy, und sonst nichts', () => {
+    const f = alle[0]!.fehler; for (const id of f) for (const mass of [0.75, 1, 2]) expect(getroffen(f, MERKMALE[id].x + 14, MERKMALE[id].y - 12, mass)).toBe(id);
+    expect(getroffen(f, 180, 100, 1)).toBeNull(); expect(getroffen(f.filter((q) => q !== 'hut'), MERKMALE.hut.x, MERKMALE.hut.y, 1)).toBeNull();
+    expect(scharfeAugen(2, 0)).toBe(true); expect(scharfeAugen(3, 0)).toBe(false); expect(scharfeAugen(0, 1)).toBe(false);
   });
 });
 describe('Schleichen', () => {

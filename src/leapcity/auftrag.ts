@@ -1,4 +1,5 @@
 import { KICKMARKEN, type Kick, type Partie } from './fussball';
+import type { MerkmalId } from './schein';
 import { marken as versteckMarken, type Spielart, type Versteck } from './versteck';
 import type { Schicht } from './wurst';
 import type { Kassenschicht } from './kasse';
@@ -30,8 +31,8 @@ import { kuerSterne } from './tricks';
  * einzige dunkle Nacht schenken. Doch die Zeitschalter, die sie rief, wird sie nun nicht los. In der Geschichte wird nie gekämpft: Flo
  * klettert, springt und ist schneller da. Gerauft wird nur in den Fällen der Kommissarin (`faelle.ts`) und im Kampfmodus (`kampfmodus.ts`).
  */
-export type Bande = 'Gangster' | 'Punk' | 'Glatze' | 'Chef' | 'Zoff' | 'Psst' | 'Kapuze' | 'Niemand';
-const BANDE: readonly string[] = ['Gangster', 'Punk', 'Glatze', 'Chef', 'Zoff', 'Psst', 'Kapuze', 'Niemand'] satisfies Bande[];
+export type Bande = 'Gangster' | 'Punk' | 'Glatze' | 'Chef' | 'Zoff' | 'Psst' | 'Kapuze' | 'Niemand' | 'Blüte';
+const BANDE: readonly string[] = ['Gangster', 'Punk', 'Glatze', 'Chef', 'Zoff', 'Psst', 'Kapuze', 'Niemand', 'Blüte'] satisfies Bande[];
 export const ausDerBande = (w: string): w is Bande => BANDE.includes(w);
 export type Wer = 'Flo' | 'Juno' | /** Jemand aus der Bande, der gerade hingesetzt wurde. */ Bande | PersonId;
 export type Zeile = { wer: Wer; text: string };
@@ -41,6 +42,8 @@ export type Verdaechtig = { id: PersonId | GanoveId; nr: number; name: string; s
 export type Stufe =
   /** Befragen: Drei sagen etwas, und nur einer war es. Wer danebenliegt, bekommt erklärt, warum, und darf noch einmal. */
   | { art: 'verdacht'; ziel: string; ort: Ort; frage: string; regel: string; leute: readonly Verdaechtig[] }
+  /** Zwei Geldscheine vergleichen, siehe `schein.ts`. Geht überall, die Scheine hat Flo in der Hand. */
+  | { art: 'vergleich'; ziel: string; frage: string; regel: string; fehler: readonly MerkmalId[] }
   | { art: 'reden'; ziel: string; ort?: Ort; zeilen: Zeile[]; wahl?: { text: string; antwort: Zeile }[] }
   | { art: 'lernen'; ziel: string; tipp: string; was: Lernen; anzahl: number; orte?: Ort[] }
   | { art: 'hin'; ziel: string; ort: Ort; nah: number; frist?: number; /** Ein Rätsel: So viele Sekunden lang zeigt kein Licht, wo es hingeht. */ raet?: number; /** Tims Einsätze: Wer in so vielen Sekunden da ist, bekommt mehr. Zu spät kommen kostet nichts. */ eile?: number; traegt?: 'eis' | 'wurst' | 'paket' | 'bild' | 'kopf' | 'pokal' | 'kloeppel' | 'mappe' | 'feder' }
@@ -278,7 +281,7 @@ export function auftragTakt(alt: Lauf, h: Held, p: Passiert, dt: number, langsam
   if (l.aktiv || s.art === 'hin') l.uhr += dt;
   if (frist && l.uhr > frist) return { l: nochmal(l), meldung: 'gescheitert' };
   switch (s.art) {
-    case 'reden': case 'verdacht': return { l, meldung: null };
+    case 'reden': case 'verdacht': case 'vergleich': return { l, meldung: null };
     case 'lernen': {
       if (s.was === 'seite') l.zahl = Math.max(l.zahl, p.seite ?? 0);
       else l.zahl += p[s.was] ?? 0;
@@ -533,6 +536,7 @@ export function zielOrte(l: Lauf): Ort[] {
     case 'schleichen': case 'verdacht': return [s.ort];
     case 'hin': return s.raet && l.uhr < s.raet ? [] : [s.ort];
     case 'reden': return s.ort ? [s.ort] : [];
+    case 'vergleich': return [];
     case 'ringe': return s.ringe.slice(l.zahl, l.zahl + 1);
     case 'boot': return [s.ort];
     case 'slalom': { const t = naechstesTor(s.kurs, l.slalom ?? null); return t ? [ortVon(t, 0)] : [{ ...aufDerIlm(s.kurs.bis), y: WASSER }]; }

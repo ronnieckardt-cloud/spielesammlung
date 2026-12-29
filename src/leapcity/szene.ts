@@ -52,7 +52,7 @@ const zweihaendig = (q: string | null) => !!q && ['paket', 'bild', 'kopf', 'poka
 function ganoveStellen(g: Gegner, uhr: number): Auftritt {
   const v = Math.hypot(g.vx, g.vz);
   const grund = { id: g.art === 'chef' ? 'glatze' : g.art === 'zoff' ? 'punk' : g.art, nr: g.art === 'chef' ? 2 : g.art === 'zoff' ? 1 : g.farbe, groesse: g.art === 'chef' ? 1.17 : g.art === 'zoff' ? 1.06 : 1, redet: false, ort: { x: g.x, y: g.y, z: g.z }, blick: g.blick };
-  const hieb: HiebId = g.art === 'punk' ? 'wurf' : (g.nr + Math.round(g.leben)) % 2 ? 'hiebA' : 'hiebB';
+  const hieb: HiebId = g.art === 'punk' || g.art === 'bluete' ? 'wurf' : (g.nr + Math.round(g.leben)) % 2 ? 'hiebA' : 'hiebB';
   if (g.schiesst && g.zustand !== 'taumelt' && g.zustand !== 'sitzt') return { ...grund, ablauf: 'zielt', bild: uhr * 10 };
   switch (g.zustand) {
     case 'wartet': return { ...grund, ablauf: 'droht' };

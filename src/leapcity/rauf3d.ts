@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GRUND } from './figuren3d';
 import { Form } from './form3d';
-import { KRAEFTE, type Gegner, type Kampf, type Liegender, type WaffeId } from './gauner';
+import { BEUTEL, KRAEFTE, type Gegner, type Kampf, type Liegender, type WaffeId } from './gauner';
 
 /** Alles, was bei einer Rauferei dazukommt und kein Mensch ist: Hunde, Flaschen, Warnzeichen und das Ding in Flos Hand. Keine Regeln. */
 /** Gezeichnet wird der Bereich, in dem Rennen gefährlich wird, etwas enger als `LAUSCHT`. */
@@ -67,6 +67,9 @@ export function raufBauen(szene: THREE.Scene) {
   const wellenZart = wellenStoff.clone(); wellenZart.opacity = 0.32;
   const reif = new THREE.CylinderGeometry(1, 1, 1, 56, 1, true).translate(0, 0.5, 0);
   const wellen = Array.from({ length: 3 }, () => { const g = new THREE.Group(); const q = [wellenStoff, wellenZart, wellenZart].map((m) => { const n = new THREE.Mesh(reif, m); g.add(n); return n; }); g.visible = false; szene.add(g); return { g, q }; });
+  // Farbbeutel: Am Boden wächst ein Kleckskreis, bis er den Rand erreicht. Dann platzt es genau dort.
+  const beutelForm = new Form().kugel(0.17, '#ffffff', [0, 0, 0], [1, 0.9, 1], [0, 0, 0], 16).rolle(0.03, 0.07, 0.09, '#ffffff', [0, 0.18, 0], [0, 0, 0], 10).fertig();
+  const beutel = BEUTEL.farben.map((farbe) => { const g = new THREE.Group(); const rand = new THREE.Mesh(ringForm, new THREE.MeshBasicMaterial({ color: farbe, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false })); const voll = new THREE.Mesh(new THREE.CircleGeometry(1, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: farbe, transparent: true, opacity: 0.45, depthWrite: false, toneMapped: false })); const ball = new THREE.Mesh(beutelForm, new THREE.MeshStandardMaterial({ color: farbe, roughness: 0.35 })); ball.castShadow = true; g.add(rand, voll); g.visible = ball.visible = false; szene.add(g, ball); return { g, rand, voll, ball }; });
   // Der Weg des Chefs: ein Streifen am Boden, der sich füllt.
   const spurForm = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0);
   const spurBlass = ringStoff.clone(); spurBlass.opacity = 0.25;
@@ -105,6 +108,8 @@ export function raufBauen(szene: THREE.Scene) {
       for (const w of warnt) w.g.visible = false;
       spur.visible = gitarre.visible = feder.visible = false;
       wellen.forEach(({ g, q }, i) => { const w = k?.wellen[i]; g.visible = !!w; if (w) { g.position.set(w.x, w.y + 0.03, w.z); q.forEach((n, j) => { const r = Math.max(0.1, w.r - j * 0.55); n.scale.set(r, 0.42 - j * 0.12, r); }); } });
+      for (const w of beutel) w.g.visible = w.ball.visible = false;
+      for (const q of k?.beutel ?? []) { const w = beutel[q.nr % 3]!; const t = Math.min(1, q.uhr / q.lang); w.g.visible = w.ball.visible = true; w.g.position.set(q.x, q.y + 0.06, q.z); w.rand.scale.set(BEUTEL.weit, 1, BEUTEL.weit); const r = Math.max(0.05, BEUTEL.weit * t); w.voll.scale.set(r, 1, r); w.ball.position.set(q.von[0] + (q.x - q.von[0]) * t, q.von[1] + (q.y - q.von[1]) * t + Math.sin(t * Math.PI) * (2.4 + q.nr * 1.1), q.von[2] + (q.z - q.von[2]) * t); w.ball.rotation.set(t * 5, q.nr, t * 3); }
       flaschen.forEach((n, i) => { const q = k?.flaschen[i]; n.visible = !!q; if (q) { n.position.set(q.x, q.y, q.z); n.rotation.set(uhr * 11 + i, 0.4 * i, uhr * 7); } });
       for (const g of k?.leute ?? []) {
         if (g.art === 'hund') { const h = hunde[nh++]; if (h) hundStellen(h, g, uhr); }

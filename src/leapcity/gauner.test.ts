@@ -15,7 +15,7 @@ function kampf(arten: readonly GegnerArt[], o: { reaktion: number; weicht?: bool
   const alle: Ereignis[] = [];
   let [hoch, naechster, t, meiste] = [0, 0, 0, 0];
   for (; t < (o.sek ?? 90) && offen(k) > 0 && k.herzen > 0; t += dt) {
-    const droht = k.leute.find((g) => g.zustand === 'ansage' && g.uhr >= o.reaktion && Math.hypot(g.x - h.x, g.z - h.z) < WERTE[g.art].reich + 1) ?? k.flaschen.find((q) => Math.hypot(q.x - h.x, q.z - h.z) < 5) ?? k.wellen.find((q) => { const d = Math.hypot(q.x - h.x, q.z - h.z) - q.r; return !q.traf && d > 0 && d < 1.6; });
+    const droht = k.leute.find((g) => g.zustand === 'ansage' && g.uhr >= o.reaktion && Math.hypot(g.x - h.x, g.z - h.z) < WERTE[g.art].reich + 1) ?? k.flaschen.find((q) => Math.hypot(q.x - h.x, q.z - h.z) < 5) ?? k.beutel.find((w) => Math.hypot(w.x - h.x, w.z - h.z) < 2.1 && w.uhr > o.reaktion) ?? k.wellen.find((q) => { const d = Math.hypot(q.x - h.x, q.z - h.z) - q.r; return !q.traf && d > 0 && d < 1.6; });
     const sprung = o.weicht !== false && !!droht && h.modus === 'boden' && hoch <= 0;
     const schlag = o.haut !== false && !sprung && h.modus === 'boden' && t > naechster && k.leute.some((g) => Math.hypot(g.x - h.x, g.z - h.z) < 4.6 && g.zustand !== 'sitzt');
     if (schlag) naechster = t + 0.34;
@@ -37,7 +37,7 @@ describe('Raufereien', () => {
     for (const art of ['gangster', 'glatze', 'autonom', 'punk', 'hund'] as const) { const q = kampf([art, art, art], { reaktion: 0.3 }); expect(q.gewonnen, `${art} nach ${q.t.toFixed(0)} s, ${q.k.herzen} Herzen`).toBe(true); expect(q.t).toBeLessThan(60); }
   });
   it('macht jeden Anführer schwer, aber schaffbar — und nur für den, der springt', () => {
-    for (const art of ['chef', 'zoff', 'psst', 'niemand'] as const) {
+    for (const art of ['chef', 'zoff', 'psst', 'niemand', 'bluete'] as const) {
       const klug = kampf([art], { reaktion: 0.3 });
       expect(klug.gewonnen, `${art}: ${klug.k.herzen} Herzen nach ${klug.t.toFixed(0)} s`).toBe(true);
       expect(klug.t, art).toBeGreaterThan(5); expect(klug.t).toBeLessThan(60);
@@ -55,6 +55,14 @@ describe('Raufereien', () => {
     // Wer stehen bleibt, wird erwischt, und dann ist er nicht benommen.
     let q2 = truppe(kampfAnfang(), ['psst'], ORT, flo()); for (let i = 0; i < 900 && q2.herzen === HERZEN; i++) q2 = kampfTakt(q2, flo(), NICHTS, 1 / 60).k; expect(q2.herzen).toBe(HERZEN - 1); for (let i = 0; i < 20; i++) { const q = kampfTakt(q2, flo(), NICHTS, 1 / 60); expect(q.ereignisse.some((e) => e.was === 'benommen')).toBe(false); q2 = q.k; }
     expect(auf).toBeGreaterThan(2); expect(ab).toBeGreaterThan(2); expect(k.herzen).toBe(HERZEN);
+  });
+  it('zeigt bei jedem Farbbeutel vorher, wo er platzt, und lässt Blüte danach mit leerem Eimer dastehen', () => {
+    // Wer stehen bleibt, wird getroffen, und zwar genau da, wo der Kreis war.
+    let k = truppe(kampfAnfang(), ['bluete'], ORT, flo()); let kreis: Kampf['beutel'] = []; let leer = 0;
+    for (let i = 0; i < 1200 && !leer; i++) { const q = kampfTakt(k, flo(), NICHTS, 1 / 60); k = q.k; if (k.beutel.length === 3) kreis = k.beutel; if (q.ereignisse.some((e) => e.was === 'benommen')) leer = i; }
+    expect(kreis).toHaveLength(3); expect(leer).toBeGreaterThan(0); expect(k.herzen).toBeLessThan(HERZEN); expect(k.herzen).toBeGreaterThanOrEqual(HERZEN - 2); expect(Math.min(...kreis.map((q) => q.lang))).toBeGreaterThan(0.6);
+    // Wer aus allen Kreisen hinausläuft, bekommt nichts ab.
+    k = truppe(kampfAnfang(), ['bluete'], ORT, flo()); for (let i = 0; i < 900; i++) k = kampfTakt(k, k.beutel.length ? { ...flo(), x: flo().x + 6, z: flo().z + 5 } : flo(), NICHTS, 1 / 60).k; expect(k.herzen).toBe(HERZEN);
   });
   it('verdreifacht Niemand dreimal: Trugbilder verpuffen beim ersten Treffer, und ohne den Echten bleibt keins stehen', () => {
     let k = truppe(kampfAnfang(), ['niemand'], ORT, flo()); let h = flo(); let [mal, meiste, plaetze] = [0, 0, new Set<number>()];

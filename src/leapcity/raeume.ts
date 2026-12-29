@@ -216,6 +216,7 @@ export const HAUSTUEREN: readonly Haustuer[] = [
   { id: 'schiller', haus: 'Schillers Wohnhaus', aussen: { x: -149.4, z: 83.8, blick: 1.945 }, innen: { x: 1200 + 6, y: 0, z: 2400 - 5.9, blick: Math.PI / 2 } },
   { id: 'theater', haus: 'Nationaltheater', aussen: { x: -301.2, z: 0, blick: Math.PI }, innen: { x: 1200, y: 0, z: 2800 + 19.9, blick: -Math.PI / 2 } },
   { id: 'jakob', haus: 'Langer Jakob', aussen: { x: 56, z: -275.7, blick: -Math.PI / 2 }, innen: { x: 1200 + 4, y: 0, z: 3200 + 6.9, blick: -Math.PI / 2 } },
+  { id: 'gerber', haus: 'Gerberhaus', aussen: { x: 105.7, z: -274.65, blick: -0.17 }, innen: { x: 1200 - 11, y: 0, z: 3600 + 7.9, blick: -Math.PI / 2 } },
 ];
 /** Der Lange Jakob hat oben noch eine Tür: vom zwölften Stock hinaus auf das wirkliche Dach. */
 export const DACHTUER = { aussen: { x: 53.4, y: 44, z: -284, blick: Math.PI }, innen: { x: 1200 + JAKOB.dach.x - 0.9, y: JAKOB.stock[2], z: 3200 + JAKOB.dach.z, blick: Math.PI } } as const;
@@ -223,11 +224,11 @@ export const DACHTUER = { aussen: { x: 53.4, y: 44, z: -284, blick: Math.PI }, i
 export const aufDemJakob = (o: { x: number; y: number; z: number }) => o.y > 40 && Math.abs(o.x - 52) < 21 && Math.abs(o.z + 284) < 8;
 /** Vor der Aufzugtür auf jedem Stockwerk. */
 export const AUFZUG = JAKOB.stock.map((y) => ({ x: 1200 + JAKOB.aufzug.x - 1.1, y, z: 3200 + JAKOB.aufzug.z }));
-export const HAUSNAME: Readonly<Record<RaumId, string>> = { saal: 'Herzogin Anna Amalia Bibliothek', goethe: 'Goethes Wohnhaus', schloss: 'Stadtschloss', rathaus: 'Rathaus', atrium: 'Atrium', garten: 'Goethes Gartenhaus', schiller: 'Schillers Wohnhaus', theater: 'Nationaltheater', jakob: 'Langer Jakob' };
+export const HAUSNAME: Readonly<Record<RaumId, string>> = { saal: 'Herzogin Anna Amalia Bibliothek', goethe: 'Goethes Wohnhaus', schloss: 'Stadtschloss', rathaus: 'Rathaus', atrium: 'Atrium', garten: 'Goethes Gartenhaus', schiller: 'Schillers Wohnhaus', theater: 'Nationaltheater', jakob: 'Langer Jakob', gerber: 'Gerberhaus' };
 /** In welchem Haus man gerade ist. */
 export const raumBei = (x: number, z: number): RaumId | null => (drinnen(x) ? RAEUME[Math.max(0, Math.min(RAEUME.length - 1, Math.round(z / ABSTAND)))]! : null);
 /** Im Museum trägt man Filzpantoffeln: langsamer, und die Federn sind gedämpft. Im Rathaus und im Atrium darf man springen. */
-export const PANTOFFELN: Readonly<Record<RaumId, { tempo: number; sprung: number }>> = { saal: { tempo: 0.62, sprung: 0.9 }, goethe: { tempo: 0.62, sprung: 0.9 }, garten: { tempo: 0.58, sprung: 0.9 }, schiller: { tempo: 0.6, sprung: 0.9 }, schloss: { tempo: 0.75, sprung: 0.95 }, rathaus: { tempo: 0.75, sprung: 1 }, atrium: { tempo: 0.9, sprung: 1 }, theater: { tempo: 0.85, sprung: 1 }, jakob: { tempo: 0.9, sprung: 1 } };
+export const PANTOFFELN: Readonly<Record<RaumId, { tempo: number; sprung: number }>> = { saal: { tempo: 0.62, sprung: 0.9 }, goethe: { tempo: 0.62, sprung: 0.9 }, garten: { tempo: 0.58, sprung: 0.9 }, schiller: { tempo: 0.6, sprung: 0.9 }, schloss: { tempo: 0.75, sprung: 0.95 }, rathaus: { tempo: 0.75, sprung: 1 }, atrium: { tempo: 0.9, sprung: 1 }, theater: { tempo: 0.85, sprung: 1 }, jakob: { tempo: 0.9, sprung: 1 }, gerber: { tempo: 0.9, sprung: 1 } };
 /** Eine Rolltreppe nimmt einen mit: so viele Meter in der Sekunde, solange man auf ihr steht. */
 export function rollband(h: Ort3): { x: number; z: number } | null {
   if (raumBei(h.x, h.z) !== 'atrium') return null;
@@ -320,6 +321,12 @@ export const SCHAETZE: readonly Schatz[] = ([
   ['jakob', 3.2, -3, 5.4, 'Ein Denkmal mit Aufzug', 'Denkmäler sind nicht nur Schlösser und Statuen: Auch der Lange Jakob steht unter Denkmalschutz.'],
   ['jakob', -13.6, -4, 9.8, 'Zwei Türme', 'Eigentlich sind es zwei Türme nebeneinander. Dazwischen ist eine schmale Fuge aus Glas.'],
   ['jakob', -4, 3, 9.8, 'Schnell wie das Licht', 'Funkwellen sind so schnell wie Licht. In einer einzigen Sekunde kämen sie mehr als siebenmal um die ganze Erde.'],
+  ['gerber', -8, 7.6, 1, 'Was ein Gerber macht', 'Gerber machten aus Tierhäuten Leder. Dafür brauchten sie viel Wasser, darum wohnten sie am Bach. Gerochen hat es schlimm.'],
+  ['gerber', 12.2, -4, 1, 'Farbe durchs Sieb', 'Beim Siebdruck drückt man Farbe durch ein feines Netz. Wo das Netz zugeklebt ist, bleibt das Papier weiß.'],
+  ['gerber', 4.6, 2.6, 1, 'Doppelt so laut', 'Zehn Dezibel mehr, und ein Ton kommt uns etwa doppelt so laut vor. Bei Konzerten gehören deshalb Stöpsel in die Ohren.'],
+  ['gerber', -14.2, 2.2, 5.4, 'Für alle gekocht', 'In vielen Jugendhäusern wird zusammen gekocht. Gegessen wird, was da ist, und abgewaschen auch zusammen.'],
+  ['gerber', 14.6, 1.6, 5.4, 'Aus drei mach alle', 'Aus Cyan, Magenta und Gelb kann man fast jede Farbe mischen. Drucker nehmen noch Schwarz dazu.'],
+  ['gerber', 6.6, -7.4, 9.8, 'Eine einzige Rille', 'Eine Schallplatte hat auf jeder Seite nur eine einzige Rille. Sie läuft als lange Spirale von außen nach innen.'],
 ] as const).map(([raum, x, z, y, was, satz], i) => ({ id: `h-${i}`, raum, x: MITTE[raum][0] + x, y, z: MITTE[raum][1] + z, was, satz }));
 /** Orte in einem Haus, vom Mittelpunkt aus gemessen. */
 export const imRaum = (raum: RaumId, x: number, y: number, z: number): Ort3 => ({ x: MITTE[raum][0] + x, y, z: MITTE[raum][1] + z });

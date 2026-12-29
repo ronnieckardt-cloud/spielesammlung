@@ -7,7 +7,7 @@ import type { Haus } from './stadt';
  * Hier stehen nur **Zimmer, Türen und Durchbrüche**. Die Mauern rechnet `mauern` selbst aus: Überall, wo kein Zimmer ist, ist Stein. So kann
  * keine Wand vergessen werden, und jede Tür ist wirklich offen.
  */
-export const RAEUME = ['saal', 'goethe', 'schloss', 'rathaus', 'atrium', 'garten', 'schiller', 'theater', 'jakob'] as const;
+export const RAEUME = ['saal', 'goethe', 'schloss', 'rathaus', 'atrium', 'garten', 'schiller', 'theater', 'jakob', 'gerber'] as const;
 export type RaumId = (typeof RAEUME)[number];
 /** Die Häuser liegen in einer Reihe weit im Osten, alle 400 Meter eins. */
 export const ABSTAND = 400;
@@ -417,4 +417,62 @@ const jakob: Plan = {
     g.stueck('stadtmodell', -5.6, -5.2, 5, 3.6, E2, 0.9, S); for (const x of [-13.2, -11]) g.stueck('zeichentisch', x, -7.6, 1.6, 0.9, E2, 1, S); g.stueck('zeichentisch', 1.2, -7.6, 1.6, 0.9, E2, 1, S); g.stueck('hocker', -13.2, -6.5, 0.5, 0.5, E2, 0.5); g.stueck('hocker', 1.2, -6.5, 0.5, 0.5, E2, 0.5); g.stueck('modellregal', 4.45, -5.2, 3, 0.6, E2, 2.2, W, true); g.stueck('topfpflanze', -14.2, -2.3, 0.6, 0.6, E2, 1.5);
   },
 };
-export const PLAENE: readonly Plan[] = [schloss, rathaus, atrium, gartenhaus, schiller, theater, jakob];
+
+// ---------------------------------------------------------------- Gerberhaus
+/** Das bunte Haus in der Gerberstraße: unten Konzertsaal, Druckerei und Radwerkstatt, oben Küche, Proberaum und Atelier, ganz oben der Dachboden. */
+export const GERBER = { stock: [0, E1, E2], buehne: 1, /** Oberkante der Lampenbrücke quer durch den Saal, und wo sie hängt. */ bruecke: 5.8, brueckeZ: -1 } as const;
+const gerber: Plan = {
+  raum: 'gerber',
+  zimmer: [
+    ['treppege', 'Treppenhaus', -14, -6, -11, -1.5, 0, E2 + HZ],
+    ['flurge', 'Eingang', -16, -6, -1.5, 9, 0, HZ], ['konzert', 'Konzertsaal', -6, 10, -11, 9, 0, E1 + HZ], ['druck', 'Druckwerkstatt', 10, 20, -11, -1, 0, HZ], ['radge', 'Radwerkstatt', 10, 20, -1, 9, 0, HZ],
+    ['kuechege', 'Küche für alle', -16, -6, -1.5, 9, E1, HZ], ['probe', 'Proberaum', 10, 20, -11, -1, E1, HZ], ['malge', 'Atelier', 10, 20, -1, 9, E1, HZ],
+    ['dachge', 'Dachboden', -6, 10, -11, 9, E2, HZ],
+  ],
+  tueren: [
+    [-11, -1.5, true, 1.8, 0, 2.7], [-6, 3.4, false, 2.6, 0, 3], [10, -4.6, false, 1.8, 0, 2.7], [10, 4, false, 1.8, 0, 2.7], [15, -1, true, 1.7, 0, 2.6],
+    [-11, -1.5, true, 1.6, E1, 2.7], [-6, 3.4, false, 1.8, E1, 2.7], [10, -4.6, false, 1.6, E1, 2.7], [10, 4, false, 1.6, E1, 2.7], [15, -1, true, 1.5, E1, 2.6],
+    [-6, -2.85, false, 1.6, E2, 2.7],
+  ],
+  fenster: [
+    [0, -1, -10, -11, 1.4, 3.2, 5.6], [0, -1, -10, -11, 1.4, 7.6, 10], [0, 1, -8, 9, 1.8, 1, 3.2], [-1, 0, -16, 3.4, 2, 1, 3.2],
+    ...[-1.4, 5.4].flatMap((x) => [[0, 1, x, 9, 2.4, 1, 3.3] as const, [0, 1, x, 9, 2.4, E1 + 0.9, E1 + 3.2] as const]),
+    ...[12.6, 17.4].map((x) => [0, -1, x, -11, 2.2, 1, 3.2] as const), [1, 0, 20, -6, 2.6, 1, 3.2], ...[12.6, 17.4].map((x) => [0, 1, x, 9, 2.2, 0.9, 3.2] as const),
+    ...[-13.4, -8.8].map((x) => [0, 1, x, 9, 1.9, E1 + 0.9, E1 + 3.1] as const), [-1, 0, -16, 3.4, 1.9, E1 + 0.9, E1 + 3.1],
+    [0, -1, 15, -11, 1.8, E1 + 1.2, E1 + 3.1], ...[12.6, 17.4].map((x) => [0, 1, x, 9, 2.6, E1 + 0.7, E1 + 3.3] as const), [1, 0, 20, 4, 3.2, E1 + 0.7, E1 + 3.3],
+    ...[-2.4, 2, 6.4].map((x) => [0, 1, x, 9, 1.7, E2 + 0.9, E2 + 2.9] as const), ...[-1, 5].map((x) => [0, -1, x, -11, 1.7, E2 + 0.9, E2 + 2.9] as const),
+  ],
+  einbau: [
+    ...[E1, E2].map((y) => ['treppege', 'beton', -14, -6, -4.2, -1.5, y - 0.4, y] as const), ...[0, E1].map((y) => ['treppege', 'beton', -14, -6, -11, -8.4, y + 1.85, y + 2.2] as const),
+    ['konzert', 'bohlen', -2.8, 6.6, -11, -6.2, TIEF, GERBER.buehne],
+    // Galerie ringsum, vorn über der Bühne offen
+    ['konzert', 'stahl', -6, -3, -11, 9, E1 - 0.45, E1], ['konzert', 'stahl', 7, 10, -11, 9, E1 - 0.45, E1], ['konzert', 'stahl', -3, 7, 6, 9, E1 - 0.45, E1],
+    ['konzert', 'stahl', -3, 7, GERBER.brueckeZ - 0.55, GERBER.brueckeZ + 0.55, GERBER.bruecke - 0.3, GERBER.bruecke],
+  ],
+  moebel: (g) => {
+    for (const y of [0, E1]) { g.stiege('betontreppe', -7.95, -6.3, 4.2, 3.4, N, y, y + 2.2); g.stiege('betontreppe', -12.05, -6.3, 4.2, 3.4, S, y + 2.2, y + ETAGE); }
+    brust(g, 'stahlgelaender', -9.8, -4.15, -6.2, -4.15, E2); brust(g, 'stahlgelaender', -10.25, -8.4, -10.25, -4.2, E1 + 2.2, 0.9, 0.12);
+    // Eingang
+    g.stueck('couch', -15.2, 6.6, 2.4, 0.9, 0, 0.45, O); g.stueck('schwarzbrett', -6.5, 6.8, 2.4, 0.3, 0, 2.2, W, true); g.stueck('kistenstapel', -14.9, -0.4, 1.5, 0.9, 0, 1.2, S); g.stueck('schirmstaender', -13.2, 8.4, 0.5, 0.5, 0, 0.8);
+    // Konzertsaal: Schlagzeug, Verstärker, zwei Lautsprechertürme, hinten Mischpult und Saftbar
+    g.stiege('holztreppe', 7.9, -8.6, 2.4, 1.5, W, 0, GERBER.buehne);
+    g.stueck('schlagzeug', 1.9, -9.4, 2, 1.6, GERBER.buehne, 1.1, S); g.stueck('keyboard', 5.2, -8, 1.4, 0.45, GERBER.buehne, 0.95, S); for (const x of [-1.6, 4.2]) g.stueck('verstaerker', x, -10.3, 0.9, 0.5, GERBER.buehne, 1, S); g.stueck('gitarre', -0.4, -9.9, 0.5, 0.5, GERBER.buehne, 1.2, S, true); for (const x of [0, 3.6]) g.stueck('mikro', x, -7, 0.4, 0.4, GERBER.buehne, 1.5, S, true);
+    for (const x of [-4.4, 8.5]) g.stueck('boxturm', x, -6.2, 1.5, 1.2, 0, 2.7, S);
+    g.stueck('mischpult', 2, 4.4, 2.6, 1, 0, 1, N); g.stueck('saftbar', -4.6, 6.6, 3.2, 0.9, 0, 1.1, O); for (const z of [5.6, 6.6, 7.6]) g.stueck('hocker', -3.4, z, 0.45, 0.45, 0, 0.6); g.stueck('couch', 8.9, 7.4, 2.4, 0.95, 0, 0.45, W); g.stueck('kistenstapel', 6, 7.9, 1.5, 0.9, 0, 1.2, N);
+    brust(g, 'stahlgelaender', -3.12, -11, -3.12, -1.7, E1); brust(g, 'stahlgelaender', -3.12, -0.3, -3.12, 6, E1); brust(g, 'stahlgelaender', 7.12, -11, 7.12, -1.7, E1); brust(g, 'stahlgelaender', 7.12, -0.3, 7.12, 6, E1); brust(g, 'stahlgelaender', -3, 6.12, 7, 6.12, E1);
+    for (const x of [-1.6, 5.4]) g.stueck('bank3', x, 8.4, 2, 0.5, E1, 0.46, N);
+    // Druckwerkstatt: das Karussell mit den vier Sieben, Trockengestell, Farbregal, Leine voller Plakate
+    g.stueck('siebdruck', 15, -6.2, 3, 3, 0, 1.05, S); g.stueck('trockengestell', 11, -9, 1.7, 0.9, 0, 1.9, O, true); g.stueck('farbregal', 19.4, -9.2, 2.6, 0.6, 0, 2.3, W, true); g.stueck('schneidetisch', 18.8, -2.6, 2.2, 1.2, 0, 0.9, W); g.stueck('plakatleine', 13, -1.7, 3.6, 0.4, 0, 2.5, S, true); g.stueck('eimer', 11.2, -6.8, 0.45, 0.45, 0, 0.4); g.stueck('eimer', 18.9, -4.6, 0.45, 0.45, 0, 0.4); g.stueck('drehstuhl', 17.3, -2.8, 0.55, 0.55, 0, 0.5, O);
+    // Radwerkstatt
+    g.stueck('werkbank', 19.3, 4, 3, 0.9, 0, 0.9, W); g.stueck('montagestaender', 15.4, 4.4, 1.7, 0.6, 0, 1.7, N, true); for (let i = 0; i < 5; i++) g.stueck('fahrrad', 11.6 + i * 1.15, 7.8, 0.55, 1.75, 0, 1.05, N); g.stueck('schrankregal', 11.6, -0.55, 2, 0.5, 0, 2.2, S, true); g.stueck('kistenstapel', 18.8, 0, 1.5, 0.9, 0, 1.2, S);
+    // Küche für alle: eine lange Tafel
+    g.stueck('kuechenzeile', -15.4, 6, 4.6, 0.7, E1, 0.92, O); g.stueck('kuehlschrank', -15.3, 0, 0.85, 0.8, E1, 2, O, true); g.stueck('esstisch', -10.6, 4.4, 4.6, 1.3, E1, 0.78, S); for (const x of [-12.2, -11.1, -10, -8.9]) for (const s of [-1, 1]) g.stueck('stuhl2', x, 4.4 + s * 1.15, 0.5, 0.5, E1, 0.46, s > 0 ? N : S); g.stueck('topfpflanze', -6.8, 8.2, 0.6, 0.6, E1, 1.5); g.stueck('schuhregal', -7.4, -1.1, 1.8, 0.4, E1, 1, S);
+    // Proberaum
+    g.stueck('schlagzeug', 17.6, -9, 2, 1.6, E1, 1.1, S); for (const x of [11.4, 12.8]) g.stueck('verstaerker', x, -10.4, 0.9, 0.5, E1, 1, S); for (const z of [-7.6, -6.4]) g.stueck('gitarre', 10.7, z, 0.5, 0.5, E1, 1.2, O, true); g.stueck('keyboard', 19.3, -5.2, 1.4, 0.45, E1, 0.95, W); g.stueck('mikro', 14.6, -6.6, 0.4, 0.4, E1, 1.5, S, true); g.stueck('couch', 18.6, -1.8, 2.4, 0.95, E1, 0.45, N); g.stueck('sitzsack', 12, -2.4, 1, 1, E1, 0.5);
+    // Atelier: Staffeleien, Farben, ein Sofa zum Nachdenken
+    g.stueck('staffelei', 13.2, 6.6, 1.1, 0.8, E1, 1.9, N, true); g.stueck('staffelei', 16.4, 7, 1.1, 0.8, E1, 1.9, N, true); g.stueck('staffelei', 18.6, 5.2, 1.1, 0.8, E1, 1.9, W, true); g.stueck('farbregal', 12.6, -0.5, 2.6, 0.6, E1, 2.3, S, true); g.stueck('zeichentisch', 18.8, 0.6, 1.6, 0.9, E1, 1, W); g.stueck('hocker', 17.7, 0.6, 0.5, 0.5, E1, 0.5); g.stueck('eimer', 14.8, 6.8, 0.45, 0.45, E1, 0.4); g.stueck('sitzsack', 15.2, 3, 1, 1, E1, 0.5);
+    // Dachboden: alles, was mal eine Bühne war
+    g.stueck('kistenstapel', 8.9, -9.8, 1.5, 0.9, E2, 1.2, W); g.stueck('kistenstapel', 6.6, -10.2, 1.5, 0.9, E2, 1.2, S); g.stueck('truhe', -4.9, 7.6, 1.6, 0.8, E2, 0.85, O); g.stueck('puppe', 8.8, 6.6, 0.6, 0.6, E2, 1.7, W, true); g.stueck('plakatleine', 2, -3.4, 4.4, 0.4, E2, 2.5, S, true); g.stueck('sofa', 2, 8, 2.6, 0.8, E2, 0.5, N); g.stueck('rundtisch', 2, 6.2, 1.2, 1.2, E2, 0.6); g.stueck('schrankregal', 9.4, 1, 2.4, 0.5, E2, 2.2, W, true); g.stueck('boxturm', -4.8, -9.8, 1.5, 1.2, E2, 2.7, S); g.stueck('trockengestell', 9.3, -4.4, 1.7, 0.9, E2, 1.9, W, true);
+  },
+};
+export const PLAENE: readonly Plan[] = [schloss, rathaus, atrium, gartenhaus, schiller, theater, jakob, gerber];
