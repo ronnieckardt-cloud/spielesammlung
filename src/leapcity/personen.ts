@@ -4,7 +4,7 @@ import { dingeNah } from './dinge';
 import { JAKOB } from './bauplaene';
 
 /** Wer in Weimar einen Namen hat. Goethe und die anderen Berühmten sind Darsteller im Kostüm; was sie erzählen, stimmt. */
-export type PersonId = 'Goethe' | 'Schiller' | 'Anna Amalia' | 'Liszt' | 'Rosi' | 'Elli' | 'Mika' | 'Tilda' | 'Kolja' | 'Vera' | 'Brandt' | 'Wieland' | 'Tim' | 'Sammler';
+export type PersonId = 'Goethe' | 'Schiller' | 'Anna Amalia' | 'Liszt' | 'Rosi' | 'Elli' | 'Mika' | 'Tilda' | 'Kolja' | 'Vera' | 'Brandt' | 'Wieland' | 'Tim' | 'Sammler' | 'Nele';
 export type Person = { id: PersonId; rolle: string; farbe: string; ort?: Ort; blick?: number; weg?: Weg; tempo?: number; spricht: readonly string[] };
 /** Ein Spaziergang neben der Kutschenspur: Von allen Abständen zur Mitte wird der genommen, auf dem am wenigsten im Weg steht. */
 const weg = (p: readonly (readonly [number, number])[]): Weg => {
@@ -48,6 +48,8 @@ export const PERSONEN: readonly Person[] = [
   { id: 'Mika', rolle: 'im „Sprungbrett“', farbe: '#ffd23f', ...an('b-laden'), spricht: ['Weit, eng, kurz, lang: Hauptsache, du kannst drin springen.', 'Die Baggys sind gerade erst reingekommen. Vorsicht an den Regenrinnen.', 'Aufdrucke mache ich selbst. Der Ginkgo ist mein Liebling, den gibt es aber nicht für Geld.'] },
   { id: 'Tim', rolle: 'am Funk, mit Fernglas', farbe: '#8fd6ff', ort: { x: 1201.2, y: JAKOB.stock[2], z: 3202.2 }, blick: Math.PI / 2, spricht: [
     'Von hier oben sehe ich alles. Auch dass du gestern bei Rot gegangen bist.', 'Das große Rohr da ist für die Sterne. Tagsüber nehme ich es für dich.', 'Funk ist besser als Telefon. Da hört niemand mit. Außer … na ja, alle.', 'Ich bin nicht faul. Einer muss doch oben bleiben und aufpassen!', 'Im Atelier nebenan haben sie ganz Weimar aus Holz gebaut. Dich hab ich auch schon draufgestellt.'] },
+  { id: 'Nele', rolle: 'druckt im Gerberhaus', farbe: '#ff8fc0', ort: { x: 1212.4, y: 0, z: 3596.6 }, blick: Math.PI / 2, spricht: [
+    'Vorsicht, die Plakate sind noch nass. Und jetzt deine Jacke auch.', 'Hier darf jeder mitmachen. Nur den Pinsel auswaschen, das macht keiner.', 'Der Tisch mit den vier Armen ist ein Karussell für Siebe. Jede Farbe bekommt ihre eigene Runde.', 'Das Haus ist laut, bunt und meistens offen. So soll es sein.'] },
 ];
 /** Sie gibt es nur in der Geschichte. Sie stehen dort, wo ihr Kapitel spielt, und sonst nirgends in der Stadt. */
 const NUR_GESCHICHTE: Readonly<Partial<Record<PersonId, { rolle: string; farbe: string }>>> = { Tilda: { rolle: 'zieht die Rathausuhr auf', farbe: '#b9d98a' }, Kolja: { rolle: 'Dachdeckermeister', farbe: '#ffa25c' }, Vera: { rolle: 'hat das Lichtnetz gebaut', farbe: '#d3b8ff' }, Brandt: { rolle: 'Kommissarin', farbe: '#9cc7ff' }, Wieland: { rolle: 'Kommissar, wie der Dichter', farbe: '#e6d29a' }, Tim: { rolle: 'am Funk, mit Fernglas', farbe: '#8fd6ff' }, Sammler: { rolle: 'mit Zylinder und Handschuhen', farbe: '#d9b8ff' } };

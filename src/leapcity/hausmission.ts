@@ -1,12 +1,12 @@
 import type { Auftrag, Zeile } from './auftrag';
 import { amBoden, type Ort } from './orte';
-import { ATRIUM, ETAGE, JAKOB, OBEN_GH, SCHLOSS, THEATER, TURM, WUERFEL } from './bauplaene';
+import { ATRIUM, ETAGE, GERBER, JAKOB, OBEN_GH, SCHLOSS, THEATER, TURM, WUERFEL } from './bauplaene';
 import { HAUSNAME, STOCK, SAAL, imRaum, tuer, type RaumId } from './raeume';
 
 /** Je Haus eine Aufgabe, die nur dort geht — rein. Die Rätsel sind mit dem zu lösen, was im Zimmer steht. */
 export type Hausmission = { id: string; raum: RaumId; name: string; text: string; /** Hier fängt sie an, drinnen. */ ort: Ort; auftrag: Auftrag };
 const sagt = (wer: Zeile['wer']) => (text: string): Zeile => ({ wer, text });
-const [f, a, g, li, ti, el, sch, tm] = [sagt('Flo'), sagt('Anna Amalia'), sagt('Goethe'), sagt('Liszt'), sagt('Tilda'), sagt('Elli'), sagt('Schiller'), sagt('Tim')];
+const [f, a, g, li, ti, el, sch, tm, ne] = [sagt('Flo'), sagt('Anna Amalia'), sagt('Goethe'), sagt('Liszt'), sagt('Tilda'), sagt('Elli'), sagt('Schiller'), sagt('Tim'), sagt('Nele')];
 const saal = (x: number, z: number, oben = false): Ort => imRaum('saal', x, oben ? SAAL.empore : 0, z);
 const haus = (x: number, z: number): Ort => imRaum('goethe', x, STOCK, z);
 export const TRESEN = saal(-14.6, 6);
@@ -21,6 +21,13 @@ const TELL = sw(-9.6, ETAGE * 2, -2.6);
 const RAMPE = th(0, THEATER.buehne, -11);
 const lj = ort('jakob');
 const [, SECHS, ZWOELF] = JAKOB.stock;
+export const gb = ort('gerber');
+/** Die Waschküche im Langen Jakob, vor der Leine. */
+export const WASCHKUECHE = ort('jakob')(-9.9, 0, 2.6);
+/** Neben dem Druckkarussell im Gerberhaus. */
+export const DRUCK = gb(12.4, 0, -3.4);
+const [, OBEN_GB, DACH_GB] = GERBER.stock;
+const LAMPE = (x: number) => gb(x, GERBER.bruecke, GERBER.brueckeZ);
 /** Vor Tims Funkpult, und auf dem wirklichen Dach darüber. */
 const FUNK = lj(1.2, ZWOELF, 2.2);
 const dach = (x: number, z: number): Ort => ({ x, y: 44, z });
@@ -147,6 +154,19 @@ export const HAUSMISSIONEN: readonly Hausmission[] = [
         { art: 'ringe', ziel: 'Der Wind rüttelt daran! Spann die vier Seile an den Ecken des Dachs', frist: 26, ringe: [dach(70, -288.6), dach(70, -279.4), dach(34, -279.4), dach(34, -288.6)] },
         { art: 'hin', ziel: 'Funkprobe! Hinunter zum Atrium, bevor Tim bis fünfzig gezählt hat', ort: amBoden(22, -350), nah: 6, frist: 50 },
         { art: 'reden', ziel: 'Hörst du Tim?', zeilen: [tm('… achtundvierzig, neunundvierzig … Hallo? Flo? Hörst du mich?'), f('Laut und deutlich. Und du?'), tm('Ich höre dich, und ich sehe dich. Du stehst vor dem Atrium, und dein linker Schuh ist offen.'), f('… Stimmt.'), tm('Siehst du. Ohne mich fällst du noch hin. Komm mich wieder besuchen, ja? Hier oben ist immer ein Sitzsack frei.')] },
+      ],
+    },
+  },
+  {
+    id: 'i-gerber', raum: 'gerber', name: 'Soundcheck', text: 'Heute Abend ist Konzert im Gerberhaus, und nichts geht', ort: DRUCK,
+    auftrag: {
+      id: 'i-gerber', titel: 'Soundcheck', start: DRUCK, xp: 230, stufen: [
+        { art: 'reden', ziel: 'Sprich mit Nele in der Druckwerkstatt', ort: DRUCK, zeilen: [ne('Nicht anlehnen! Alles nass. Hallo.'), f('Hallo. Hier ist ja was los.'), ne('Um acht ist Konzert, die Band heißt „Aufzug“. Hundert Leute kommen. Und die Band sitzt da und kann nicht spielen.'), f('Warum nicht?'), ne('Die Trommelstöcke sind weg, das Kabel ist weg, das Plektrum ist weg, und den Zettel mit den Liedern hat jemand als Lesezeichen benutzt.'), f('Und das liegt alles hier irgendwo?'), ne('Das liegt immer alles hier irgendwo.')] },
+        { art: 'suchen', ziel: 'Finde Trommelstöcke, Kabel, Plektrum und Liederzettel im ganzen Haus', nah: 2.6, orte: [gb(-9.4, OBEN_GB, 6.8), gb(17.4, 0, 2.2), gb(13.4, OBEN_GB, -4.4), gb(4.2, DACH_GB, 4.8)] },
+        { art: 'reden', ziel: 'Bring alles zu Nele', ort: DRUCK, zeilen: [ne('Die Stöcke waren in der Küche?'), f('Jemand hat damit Nudeln umgerührt.'), ne('Deshalb klang es gestern so weich. Jetzt fehlt nur noch das Licht. Oben im Saal hängt eine Brücke mit fünf Scheinwerfern.'), f('Und wo ist der Schalter?'), ne('An jedem Scheinwerfer einer. Von der Galerie aufs Geländer und hinüber. Ich mach das nicht, ich hab Farbe an den Schuhen.')] },
+        { art: 'ringe', ziel: 'Hinauf auf die Lampenbrücke, und schalte alle fünf Scheinwerfer an', frist: 60, ringe: [LAMPE(-2.2), LAMPE(-0.1), LAMPE(2), LAMPE(4.1), LAMPE(6.2)] },
+        { art: 'hin', ziel: 'Licht läuft! Jetzt auf die Bühne, ein Mikrofon testen', ort: gb(1.8, GERBER.buehne, -6.9), nah: 1.8, frist: 30 },
+        { art: 'reden', ziel: 'Sprich ins Mikrofon', ort: gb(1.8, GERBER.buehne, -6.9), zeilen: [f('Eins, zwei. Eins, zwei. Warum sagen das eigentlich alle?'), ne('Weil „drei“ noch keiner geschafft hat, bevor es pfeift.'), f('… Drei.'), ne('Siehst du! Alles da, alles an, alles laut. Du bekommst den besten Platz im Haus.'), f('Welchen denn?'), ne('Oben auf der Brücke natürlich. Aber setz dich hin und nimm Stöpsel mit.')] },
       ],
     },
   },

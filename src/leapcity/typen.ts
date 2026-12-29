@@ -7,7 +7,7 @@ export type Kostuem = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type Farben = { haut: string; oben: string; unten: string; schuh: string; haar: string; hut: string; ruck: string; zwei: string; muster: number };
 export type Typ = { id: string; leib: Leib; groesse: number; kopf?: number; hut?: 'kappe' | 'muetze' | 'fischer'; ruck?: true; kost: Kostuem; farben: readonly Farben[]; extras?: Extra[] };
 /** Kleinigkeiten, die an einem Knochen hängen. */
-export type Extra = 'brille' | 'schleife' | 'stock' | 'buch' | 'zange' | 'eis' | 'faecher' | 'perlen' | 'rockweit' | 'noten' | 'handtasche' | 'kopftuch' | 'handy' | 'schluessel' | 'zylinder' | 'werkzeug' | 'goldkette' | 'bauchtasche' | 'iro' | 'maske' | 'gehoerschutz' | 'larve';
+export type Extra = 'brille' | 'schleife' | 'stock' | 'buch' | 'zange' | 'eis' | 'faecher' | 'perlen' | 'rockweit' | 'noten' | 'handtasche' | 'kopftuch' | 'handy' | 'schluessel' | 'zylinder' | 'werkzeug' | 'goldkette' | 'bauchtasche' | 'iro' | 'maske' | 'gehoerschutz' | 'larve' | 'farbschuerze';
 const L = (o: Partial<Leib>): Leib => ({ frau: false, breit: 1, bauch: 0, alter: 0, kind: 0, oben: 'hemd', unten: 'hose', haar: 'kurz', nase: 0, kinn: 0, wange: 0, saat: 1, ...o });
 const HAUT = ['#efc8a6', '#e3b18a', '#d9a47c', '#b47a50', '#7d4f33', '#f2d2b6'];
 const HAAR = ['#2a1d16', '#5b3a22', '#9a6a34', '#1b1a1c', '#c9a05c', '#7a3a1e', '#8f8a84'];
@@ -32,7 +32,7 @@ export const EINWOHNER: readonly Typ[] = [
  * Die Gegner. Man erkennt sie an Kleidung und Haltung, nie an Hautfarbe oder Herkunft: Jede Gruppe ist gemischt. Verbotene Zeichen trägt keiner.
  */
 /** `niemand` kann aussehen wie jeder, siehe `gauner.ts`. `psst` ist der Anführer der Leute in Schwarz: lang, dünn, grau, mit Gehörschutz. Ihm ist alles zu laut. */
-export type GanoveId = 'glatze' | 'punk' | 'autonom' | 'gangster' | 'psst' | 'niemand';
+export type GanoveId = 'glatze' | 'punk' | 'autonom' | 'gangster' | 'psst' | 'niemand' | 'bluete';
 /** Reihum hell und dunkel: Schon zwei nebeneinander sehen nie gleich aus. */
 const GEMISCHT = ['#f2d2b6', '#8a5a3a', '#e3b18a', '#efc8a6', '#b47a50'];
 const trupp = (n: number, saat: number, fest: Partial<Farben>, wechsel: Partial<Record<keyof Farben, readonly string[]>> = {}): Farben[] => bunt(n, saat, { muster: 0, ...fest }).map((f, i) => ({ ...f, ...Object.fromEntries(Object.entries({ haut: GEMISCHT, ...wechsel }).map(([k, l]) => [k, l[i % l.length]])) }));
@@ -44,6 +44,8 @@ export const GANOVEN: Readonly<Record<GanoveId, Typ>> = {
   psst: { id: 'psst', leib: L({ breit: 0.86, alter: 0.4, oben: 'mantel', unten: 'eng', haar: 'kurz', nase: 0.7, kinn: 0.2, saat: 55 }), groesse: 1.13, kost: 0, farben: [{ haut: '#eac3a2', oben: '#4a4e58', unten: '#2b2d33', schuh: '#8d9096', haar: '#8f9096', hut: '#444444', ruck: '#444444', zwei: '#6d7280', muster: 0 }], extras: ['gehoerschutz'] },
   // Niemand trägt eine weiße Theaterlarve. Keiner kann hinterher sagen, wie er aussah.
   niemand: { id: 'niemand', leib: L({ breit: 0.96, oben: 'mantel', unten: 'hose', haar: 'kurz', saat: 56 }), groesse: 1.07, hut: 'fischer', kost: 0, farben: [{ haut: '#d9b08c', oben: '#5b3f7d', unten: '#26242e', schuh: '#1a191e', haar: '#2a2420', hut: '#3a2c52', ruck: '#444444', zwei: '#c98f2e', muster: 2 }], extras: ['larve'] },
+  // Blüte malt, druckt und fälscht. Barett, Malerbrille und eine Schürze voller Farbe.
+  bluete: { id: 'bluete', leib: L({ frau: true, breit: 0.94, alter: 0.2, oben: 'longsleeve', unten: 'hose', haar: 'bob', nase: 0.3, kinn: 0.2, saat: 57 }), groesse: 1.05, kost: 0, farben: [{ haut: '#d9a47c', oben: '#f4efe2', unten: '#3a3f5c', schuh: '#b0452e', haar: '#b03a6a', hut: '#444444', ruck: '#444444', zwei: '#24506a', muster: 1 }], extras: ['farbschuerze'] },
 };
 const F = (haut: string, oben: string, unten: string, schuh: string, haar: string, zwei: string, muster = 0, hut = '#444444', ruck = '#444444'): Farben[] => [{ haut, oben, unten, schuh, haar, hut, ruck, zwei, muster }];
 export const DARSTELLER: Readonly<Record<PersonId | 'Kutscher' | 'Dachdecker', Typ>> = {
@@ -60,6 +62,7 @@ export const DARSTELLER: Readonly<Record<PersonId | 'Kutscher' | 'Dachdecker', T
   Brandt: { id: 'Brandt', leib: L({ frau: true, breit: 1, alter: 0.45, oben: 'jacke', unten: 'hose', haar: 'zopf', nase: 0.2, kinn: 0.2, saat: 43 }), groesse: 1.01, hut: 'kappe', kost: 9, farben: F('#b47a50', '#1d2c4a', '#22283a', '#17181b', '#1b1716', '#dfe6ea', 0, '#1d2c4a') },
   Wieland: { id: 'Wieland', leib: L({ breit: 1.02, bauch: 0.25, alter: 0.4, oben: 'mantel', unten: 'hose', haar: 'locken', nase: 0.3, kinn: -0.2, saat: 44 }), groesse: 1.04, kost: 0, farben: F('#efc8a6', '#a89a78', '#3c4048', '#4a3323', '#6a4a2c', '#8a7d5e', 2), extras: ['brille'] },
   // Tim hört man nur, gesehen wird er im Funkbild. Der Sammler rennt am Ende wirklich über die Dächer.
+  Nele: { id: 'Nele', leib: L({ frau: true, breit: 0.94, oben: 'shirt', unten: 'hose', haar: 'bob', nase: -0.2, wange: 0.3, saat: 47 }), groesse: 0.98, hut: 'muetze', kost: 5, farben: F('#c98f68', '#e84f8a', '#33506a', '#f2c230', '#2a8fb0', '#e8e2d2', 1, '#f2b430') },
   Tim: { id: 'Tim', leib: L({ breit: 0.9, oben: 'hoodie', unten: 'weit', haar: 'kurz', saat: 46 }), groesse: 0.94, kost: 0, farben: F('#f0c9a8', '#2f7fb8', '#3f4a58', '#f2efe6', '#b5622d', '#22303a', 0, '#ffd23f') },
   Sammler: { id: 'Sammler', leib: L({ breit: 0.88, alter: 0.6, oben: 'mantel', unten: 'eng', haar: 'kurz', nase: 0.9, kinn: 0.5, saat: 47 }), groesse: 1.08, kost: 4, farben: F('#ecc6a4', '#4a2560', '#1f1b26', '#121114', '#2a2420', '#d9b04a'), extras: ['zylinder'] },
   Dachdecker: { id: 'Dachdecker', leib: L({ breit: 1.08, oben: 'jacke', unten: 'downhill', haar: 'kurz', kinn: 0.4, saat: 42 }), groesse: 1, hut: 'kappe', kost: 0, farben: [...F('#e3b18a', '#3a3f47', '#2b2e34', '#5a3b26', '#5b3a22', '#e8892a', 0, '#f2c230'), ...F('#b47a50', '#8a5a34', '#3a3f47', '#2a2420', '#1b1a1c', '#ffd84a', 0, '#f2c230'), ...F('#efc8a6', '#4d6148', '#4a4238', '#3a3f45', '#c9a05c', '#e8892a', 0, '#f2c230')], extras: ['werkzeug'] },

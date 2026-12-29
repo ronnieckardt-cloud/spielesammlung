@@ -18,7 +18,7 @@ export function raufbot(auftrag: Auftrag, start: Ort, reaktion: number, weicht =
     if (a.meldung === 'geschafft' || a.meldung === 'gescheitert' || a.meldung === 'weg') return { m: a.meldung, t, herzen: l.kampf?.herzen ?? 0, truppen: l.zahl + (a.meldung === 'geschafft' ? 1 : 0), leute, gezuendet };
     l = a.l; const k = l.kampf; if (!k) continue;
     leute = Math.max(leute, k.leute.length);
-    const droht = k.leute.find((g) => g.zustand === 'ansage' && g.uhr >= reaktion && Math.hypot(g.x - h.x, g.z - h.z) < (g.schiesst ? 15 : WERTE[g.art].reich + 1)) ?? k.kugeln.find((f) => f.von === 'gegner' && Math.hypot(f.x - h.x, f.z - h.z) < 4) ?? k.flaschen.find((f) => Math.hypot(f.x - h.x, f.z - h.z) < 5) ?? k.wellen.find((w) => { const d = Math.hypot(w.x - h.x, w.z - h.z) - w.r; return !w.traf && d > 0 && d < 1.6; });
+    const droht = k.leute.find((g) => g.zustand === 'ansage' && g.uhr >= reaktion && Math.hypot(g.x - h.x, g.z - h.z) < (g.schiesst ? 15 : WERTE[g.art].reich + 1)) ?? k.kugeln.find((f) => f.von === 'gegner' && Math.hypot(f.x - h.x, f.z - h.z) < 4) ?? k.flaschen.find((f) => Math.hypot(f.x - h.x, f.z - h.z) < 5) ?? k.beutel.find((w) => Math.hypot(w.x - h.x, w.z - h.z) < 2.1 && w.uhr > reaktion) ?? k.wellen.find((w) => { const d = Math.hypot(w.x - h.x, w.z - h.z) - w.r; return !w.traf && d > 0 && d < 1.6; });
     const boden = h.modus === 'boden';
     const sprung = weicht && !!droht && boden && hoch <= 0;
     const n = k.leute.filter((g) => g.zustand !== 'sitzt' && g.zustand !== 'weg').sort((x, y) => Math.hypot(x.x - h.x, x.z - h.z) - Math.hypot(y.x - h.x, y.z - h.z))[0];

@@ -5061,7 +5061,7 @@ getestet: `raum.ts` (Grundrisse, Besetzung), `kraefte.ts`, `logik.ts`, `bot.ts`.
 ## LEAP CITY — Parkour durch Weimar (`src/leapcity/`)
 
 Offene Stadt in 3-D: Flo überwindet Mauern, klettert Hauswände hoch, zieht sich an Dachkanten und springt mit Federsohlen von First zu First, oder er fährt Trial-Rad. Eigener Bereich (`#/leapcity`), **kein**
-`GameApi`-Spiel. Zehn Kapitel, sieben Fälle mit Raufereien, 70 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, 6 Parcours, 20 Trickproben, 8 Lavaketten, 4 Duelle F-L-O-H, Rennen, kleine Ereignisse, drei Aufgaben je Tag, 250 Taler, Kleiderschrank.
+`GameApi`-Spiel. Zehn Kapitel, acht Fälle mit Raufereien, 70 Ginkgoblätter, 8 Seiten des „Zauberlehrlings“, 12 Sprungproben, 8 Küren, 6 Parcours, 20 Trickproben, 8 Lavaketten, 4 Duelle F-L-O-H, Rennen, kleine Ereignisse, drei Aufgaben je Tag, 250 Taler, Kleiderschrank.
 
 **Weimar ist frei nachempfunden**, zusammengerückt und nicht maßstäblich, damit man von Dach zu Dach kommt. Goethe, Schiller, Anna Amalia
 und Liszt sind ausdrücklich **Darsteller**. Zitate sind gemeinfrei. Echte Marken gibt es nicht: Ronni nannte Fahrrad- und Schuhmarken,
@@ -5158,6 +5158,9 @@ die Ermittler aus dem Weimarer Tatort: Umgesetzt ist ein eigenes Paar mit trocke
 - **Siebter Fall, „Niemand war’s“** (`f-niemand`): Alle Zeugen sagen, Niemand war es, und so heißt der Dieb. Neu darin ist **Befragen** (Stufe `verdacht`, `Verdacht.tsx`): Drei stehen da und
   sagen etwas, einer war es. Erst antippen, dann bestätigen; wer danebenliegt, erfährt, warum es nicht sein kann. Ein Test rechnet nach, dass das Rätsel genau eine Lösung hat. Was Goethe erzählt, muss stimmen.
 - **`niemand` verdreifacht sich** (`verdreifachen` in `gauner.ts`), dreimal je Kampf. Die Trugbilder verpuffen beim ersten Treffer; nur der Echte trägt die goldene Feder am Hut (`rauf3d.ts`).
+- **Achter Fall, „Frisch gedruckt“** (`f-bluete`): Falschgeld. Neu darin ist **Scheine vergleichen** (Stufe `vergleich`, `schein.ts` rein, `Scheine.tsx`): Der falsche Schein weicht an fünf
+  Stellen ab, danebentippen kostet nur die Belohnung. Im zweiten Schein sind die Fehler eine Nachricht. Zwei Fehler liegen nie enger als 56 Einheiten beieinander (Test), sonst trifft der Daumen den falschen.
+- **`bluete` wirft drei Farbbeutel** (`beutel` in `gauner.ts`): Der Kreis am Boden zeigt, wo jeder platzt. Danach ist ihr Eimer leer, und sie steht benommen da.
 - Vier ältere Fälle: Kunstraub, Junokopf, Bolzplatz (Weimar-West, `BOLZPLATZ`), Dreieinhalb Dosen (Punkband, `BUEHNE`). Die Bühne schaut nach Norden, damit der Turm der
   Gedenkstätte nie hinter ihr steht. Sprecher aus einer Bande gehören in `Bande` (`auftrag.ts`).
 - **Keine Sterne, kein Konfetti** (Ronni). Wer genug hat, fällt um und liegt da, auch wenn der Auftrag vorbei ist, und ist nach zweieinhalb Minuten weg
@@ -5284,8 +5287,8 @@ einer großen Stadt suchen muss, gibt es für ein Kind nicht. Neue Missionen geh
 
 ### Häuser von innen
 
-Neun Häuser sind begehbar, nach Fotos und Grundrissen gebaut, rund anderthalbmal so groß wie das Vorbild: Rokokosaal der Anna Amalia Bibliothek, Goethes Wohnhaus, **Stadtschloss,
-Rathaus mit Uhrturm, Atrium, Goethes Gartenhaus, Schillers Wohnhaus, Nationaltheater, Langer Jakob**. Je Haus eine Aufgabe (`hausmission.ts`) und sechs leuchtende Fundstücke mit einem wahren Satz (`SCHAETZE`).
+Zehn Häuser sind begehbar, nach Fotos und Grundrissen gebaut, rund anderthalbmal so groß wie das Vorbild: Rokokosaal der Anna Amalia Bibliothek, Goethes Wohnhaus, **Stadtschloss,
+Rathaus mit Uhrturm, Atrium, Goethes Gartenhaus, Schillers Wohnhaus, Nationaltheater, Langer Jakob, Gerberhaus**. Je Haus eine Aufgabe (`hausmission.ts`) und sechs leuchtende Fundstücke mit einem wahren Satz (`SCHAETZE`).
 
 | Datei | Zweck |
 |---|---|
@@ -5320,6 +5323,8 @@ Rathaus mit Uhrturm, Atrium, Goethes Gartenhaus, Schillers Wohnhaus, Nationalthe
   Richtungen. Der Aufzug fährt als Tafel `lift` (E, 6, 12, Dach). Das Stadtmodell im Atelier entsteht aus `HAEUSER`. Angebote in Häusern gelten nur auf ihrem Stockwerk.
 - **Aufzugdienst** (`aufzug.ts` rein mit Testspielern, `Aufzugdienst.tsx`): Stockwerke antippen, Leute ans Ziel bringen, mehrere auf einmal zählen weit mehr. Drei Sterne gibt es nur mit
   Überblick, blindes Tippen bringt höchstens einen. Durch die offene Tür sieht man das wirkliche Stockwerk (`liftPlatz`). Prüfen: `lauf: 'j-lift1' … 'j-lift3'`, `'i-jakob'`.
+- **Gerberhaus** (`GERBER`): Konzertsaal mit Galerie und Lampenbrücke, Druckwerkstatt (dort steht Nele), Radwerkstatt, Küche, Proberaum, Atelier, Dachboden. Die Plakate und das Wandbild sind selbst gemalt
+  (`gmal`, `gbanner`, `gplakat0…3` in `schilder.ts`). Prüfen: `lauf: 'i-gerber' | 'f-bluete' | 'x-bluete'`.
 - **Sechster Fall `f-karten`** und die Hausmission `i-theater`. Prüfen: `lauf: 'j-kasse1' … 'j-kasse3'`.
 
 ### Erfolge, Bestzeiten, Effekte
@@ -5355,12 +5360,12 @@ nirgends eine Kopie. Seitdem liegt der Stand an drei Orten (`halter.ts`): kleine
 
 ### Bestellt von Ronni und Flo, noch nicht gebaut
 
-- **Weitere Fälle:** Bisher gibt es sieben. **Nie Schusswaffen, nie Blut.** Der geplante Faden-Modus ist gestrichen: Springen und Hangeln reicht.
+- **Weitere Fälle:** Bisher gibt es acht. **Nie Schusswaffen, nie Blut.** Der geplante Faden-Modus ist gestrichen: Springen und Hangeln reicht.
 - **Gegner** (alle sind gebaut und kommen in den Fällen vor): Skinheads (Glatze, Bomberjacke, Stiefel, ab und zu ein bulliger Hund, der angreift; **keine** verbotenen Zeichen), Punks aus der
   Gerberstraße (werfen Flaschen), Autonome in Schwarz, Gangster aus Weimar-West (Trainingsanzug, Bauchtasche, Kette, Messer). Man erkennt sie an
   Kleidung und Haltung, **nie an Hautfarbe oder Herkunft**: Jede Gruppe ist gemischt. Auch der Hund wird nur vertrieben, nie verletzt.
 - **Mehr für die Taler:** Ketten, mehr Kleidung, Kombos zum Freischalten (etwa Kickflip).
-- **Weitere Häuser von innen**, nach und nach je eins mit einer Mission darin: Gerberstraße …
+- **Weitere Häuser von innen**, nach und nach je eins mit einer Mission darin.
 - Missionen: Goethes Statue zurückholen, Handschrift aus dem Schloss in die Bibliothek.
 
 ### Freunde live in der Stadt, Rennen gegen sie

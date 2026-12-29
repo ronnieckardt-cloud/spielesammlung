@@ -2,7 +2,7 @@ import { sagt, type Auftrag } from './auftrag';
 import { amBoden, aufDach, dachNahe, strecke, type Ort } from './orte';
 import { WACHE, WACHE_FRAUENPLAN } from './personen';
 import { BOLZPLATZ, first } from './dinge';
-import { TRESEN, UHR } from './hausmission';
+import { DRUCK, TRESEN, UHR, WASCHKUECHE, gb } from './hausmission';
 import { haus } from './stadt';
 import { KASSE, THEATER } from './bauplaene';
 import { imRaum } from './raeume';
@@ -20,6 +20,9 @@ const grill = amBoden(-638, -230);
 const [aa, ps, sch] = [sagt('Anna Amalia'), sagt('Psst'), sagt('Kapuze')];
 const BUECHER = amBoden(92, 36);
 const RATHAUS = amBoden(-50, -35);
+const [ro, ne, bl, ga, t2] = [sagt('Rosi'), sagt('Nele'), sagt('Blüte'), sagt('Gangster'), sagt('Tim')];
+/** Am Rand des Marktes, wo Rosi mit ihrer Kasse steht. */
+const KASSENSTURZ = amBoden(31, 0);
 const [g, ni, til] = [sagt('Goethe'), sagt('Niemand'), sagt('Tilda')];
 const MARKT = amBoden(25, 15);
 const GOETHES = amBoden(60, 105);
@@ -196,6 +199,32 @@ export const FAELLE: readonly Fall[] = [
         { art: 'reden', ziel: 'Setz dich kurz dazu', zeilen: [ni('Du hast mich gefunden. Das hat noch … niemand geschafft.'), f('Warum die Feder?'), ni('Ich schreibe Gedichte. Seit Jahren. Und unter jedem steht: von Niemand. Da fragt keiner nach.'), f('Wie heißt du denn richtig?'), ni('… Norbert.'), f('Norbert ist doch gut! Norbert kann man sich merken.'), ni('Findest du?'), f('Beim Wettstreit darf jeder mitmachen. Aber mit Namen und ohne Larve. Und die Feder kommt zurück.')] },
         { art: 'hin', ziel: 'Bring die goldene Feder zum Markt, gleich fängt der Wettstreit an', ort: MARKT, nah: 5, frist: 85, traegt: 'feder' },
         { art: 'reden', ziel: 'Übergib die Feder', ort: MARKT, zeilen: [b('Da ist sie. Und? Wer war es nun?'), f('Niemand.'), b('Flo!'), w('Siebenmal, Kollegin. Ich habe es siebenmal aufgeschrieben.'), g('Ruhe bitte! Der erste Preis geht an ein Gedicht mit dem Titel „Der Mann, den keiner sah“. Geschrieben von … Norbert.'), f('Er hat gewonnen? Mit der Feder, die er geklaut hat?'), g('Er gibt sie gerade weiter. An das kleine Mädchen auf Platz zwei. Er sagt, ein Name genügt ihm.'), w('Und wer schreibt jetzt den Bericht?'), b('Niemand.'), w('Sehr schön.')] },
+      ],
+    },
+  },
+  {
+    id: 'f-bluete', name: 'Frisch gedruckt', text: 'In Weimar tauchen falsche Taler auf. Scheine vergleichen, Spuren suchen und drei Farbbeutel auf einmal',
+    auftrag: {
+      id: 'f-bluete', titel: 'Frisch gedruckt', start: KASSENSTURZ, xp: 380,
+      stufen: [
+        { art: 'reden', ziel: 'Sprich mit Rosi und Wieland', ort: KASSENSTURZ, zeilen: [ro('Flo! In meiner Kasse klebt was. Drei Bratwürste, ein Zehntalerschein, und jetzt habe ich rosa Finger.'), f('Der färbt ab?'), ro('Seit vierzig Jahren nehme ich Geld. Abgefärbt hat noch keins.'), w('Falschgeld. Profis sagen „Blüte“ dazu. Wir haben heute schon elf davon.'), f('Und woran erkennt man die?'), w('Am Vergleichen. Ich habe es versucht, aber meine Brille ist beschlagen. Es riecht hier so gut.')] },
+        { art: 'vergleich', ziel: 'Vergleich die beiden Scheine', frage: 'Was stimmt hier nicht?', regel: 'Der falsche Schein hat fünf Fehler. Tippe sie an.', fehler: ['zahl', 'blatt', 'hut', 'wort', 'jahr'] },
+        { art: 'reden', ziel: 'Sag Wieland, was du gefunden hast', zeilen: [w('Ein Partyhut. Bei Goethe. Und elf Leute haben das nicht gemerkt.'), f('Und „Taler“ mit h.'), w('Das Papier ist gut, die Farbe ist noch feucht. Das macht keiner zu Hause am Küchentisch. Dafür braucht man eine richtige Druckerei.'), j('Eine gibt es mitten in der Stadt, Flo. Im Gerberhaus! Da, wo es so bunt ist.'), w('Hör dich dort um. Aber höflich. Bis jetzt ist das nur ein Verdacht.')] },
+        { art: 'hin', ziel: 'Geh ins Gerberhaus zur Druckwerkstatt', ort: DRUCK, nah: 4 },
+        { art: 'reden', ziel: 'Zeig Nele den Schein', ort: DRUCK, zeilen: [f('Hast du den gedruckt?'), ne('Den? Schau mal hin! Die Farbe läuft über den Rand. Wenn ich so drucke, darfst du mich auslachen.'), f('Wieland sagt, das kommt aus einer richtigen Druckerei.'), ne('Tut es ja auch. Das ist unser Papier. Und seit gestern fehlt mir ein Sieb, zwei Eimer Farbe und meine gute Schere.'), f('Dann hat hier jemand eingebrochen?'), ne('Eingebrochen? Unsere Tür ist immer offen. Such ruhig, vielleicht war da jemand schlampig.')] },
+        { art: 'suchen', ziel: 'Such im Gerberhaus nach Spuren', nah: 2.6, orte: [gb(11.6, 0, -7.2), gb(-8, 4.4, 2), gb(6.4, 8.8, -8.6)] },
+        { art: 'reden', ziel: 'Sieh dir die Spuren an', zeilen: [f('Ein rosa Schuhabdruck. Eine Dose Malerlack. Und auf dem Dachboden lag dieser Zettel.'), j('Lies vor!'), f('„Erst nass, dann trocken. Bei uns hängt das Geld an der Leine, neben fremden Socken. Zwölf Stockwerke darüber wohnt der Wind.“'), j('Geld neben Socken? Wer hängt denn Geld auf?'), f('Einer, bei dem die Farbe noch feucht ist.')] },
+        { art: 'hin', ziel: '„Neben fremden Socken.“ Wo trocknet das Geld?', ort: WASCHKUECHE, nah: 3, raet: 40 },
+        { art: 'reden', ziel: 'Sieh dir die Wäscheleine an', ort: WASCHKUECHE, zeilen: [f('An der Leine hängt nur noch Wäsche. Aber im Korb, unter den Socken: vierzig Zehntalerscheine! Noch feucht.'), t2('Hier Tim, zwölf Stockwerke über dir. Hast du gerade gesagt, dass unsere Waschküche voller Geld ist?'), f('Voller Falschgeld.'), t2('Dann ist das Geldwäsche! Haha! … Flo? Verstehst du? Geld. Wäsche.'), f('Ja, Tim.'), t2('Schade. Übrigens: Unten rennt gerade einer weg. Mit einem Wäschekorb.')] },
+        { art: 'jagd', wer: 'gangster', ziel: 'Hol den mit dem Wäschekorb ein', weg: strecke([[100, -262], [60, -200], [20, -170], [-40, -150], [-100, -170], [-180, -120]]), tempo: 9.3 },
+        { art: 'reden', ziel: 'Hör zu, was er sagt', zeilen: [ga('Ich trage nur die Wäsche! Ich kann nicht mal malen!'), f('Wer malt denn?'), ga('Sage ich nicht. Hier, nimm den. Der ist ganz neu. Und wir haben extra Fehler reingemacht, damit alle Bescheid wissen.'), f('Bescheid worüber?'), ga('… Oh. Das war jetzt schon zu viel, oder?')] },
+        { art: 'vergleich', ziel: 'Vergleich den neuen Schein', frage: 'Welche Fehler sind Absicht?', regel: 'Wieder fünf Fehler. Diesmal steckt eine Nachricht darin.', fehler: ['uhr', 'stadt', 'brille', 'ente', 'saeulen'] },
+        { art: 'reden', ziel: 'Lies die Nachricht', zeilen: [f('Die Uhr steht auf acht. Und statt Weimar steht da GERBER.'), j('Ein Treffen! Um acht am Gerberhaus!'), f('Und die Sonnenbrille?'), j('Vielleicht sollen alle eine aufsetzen. Damit man sie nicht erkennt.'), f('Und die Ente?'), j('… Die Ente mag einfach nur Enten. Es ist kurz vor acht, Flo! Los!')] },
+        { art: 'hin', ziel: 'In den Hof hinter dem Gerberhaus', ort: REVIERE.hof, nah: 20 },
+        { art: 'rauferei', ziel: 'Stell Blüte und ihre Leute', ort: REVIERE.hof, truppen: [['gangster', 'punk'], ['glatze', 'gangster', 'autonom'], ['bluete', 'gangster']] },
+        { art: 'reden', ziel: 'Setz dich kurz dazu', zeilen: [bl('Mein schöner Eimer. Leer.'), f('Du kannst richtig gut zeichnen. Warum machst du Falschgeld?'), bl('Weil das jeder in die Hand nimmt! Meine Bilder hat noch nie einer angeguckt. Den Schein schon. Da gucken sie sogar zweimal.'), f('Und der Partyhut?'), bl('Er sieht immer so ernst aus. Ich dachte, ein Hut hilft.'), f('Komm mit rein. Nele fehlt sowieso jemand, der ihr die Schere zurückbringt.')] },
+        { art: 'hin', ziel: 'Bring Blüte zu Nele in die Druckwerkstatt', ort: DRUCK, nah: 4 },
+        { art: 'reden', ziel: 'Sprich mit Nele', ort: DRUCK, zeilen: [ne('Meine Schere! Und wer ist das?'), f('Das ist Blüte. Sie hat den Goethe mit Hut gemacht.'), ne('Der war lustig. Falsch, aber lustig.'), w('Das ganze Falschgeld wird eingestampft. Und bei Rosi wird abgewaschen, vier Wochen lang.'), ne('Und danach druckst du hier. Plakate. Mit deinem Namen drunter, und jeder darf hingucken.'), ro('Das erste ist schon fertig, es hängt an meiner Bude: „Rostbratwurst, zwei Taler“. Mit Goethe drauf.'), f('Mit Hut?'), ro('Mit Hut. Und seitdem ist die Schlange doppelt so lang.')] },
       ],
     },
   },

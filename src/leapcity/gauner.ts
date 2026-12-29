@@ -14,7 +14,9 @@ import { bodenHoehe, hinaus, nahe, randHoehe } from './stadt';
  */
 /** `chef` rennt los wie ein Stier, `zoff` schickt mit der Gitarre Schallwellen über den Boden. */
 export type GegnerArt = GanoveId | 'hund' | 'chef' | 'zoff';
-export const ANFUEHRER: Readonly<Partial<Record<GegnerArt, string>>> = { chef: 'Der Chef', zoff: 'Zoff', psst: 'Psst', niemand: 'Niemand' };
+export const ANFUEHRER: Readonly<Partial<Record<GegnerArt, string>>> = { chef: 'Der Chef', zoff: 'Zoff', psst: 'Psst', niemand: 'Niemand', bluete: 'Blüte' };
+/** Ein Farbbeutel von Blüte: Er ist unterwegs, und am Boden steht schon, wo er platzt. `uhr` läuft bis `lang`. */
+export type Beutel = { x: number; y: number; z: number; von: readonly [number, number, number]; uhr: number; lang: number; nr: number };
 export type Welle = { x: number; y: number; z: number; r: number; traf: boolean };
 export type Zustand = 'wartet' | 'kommt' | 'ansage' | 'schlag' | 'erholt' | 'taumelt' | 'sitzt' | 'weg';
 export type Gegner = { nr: number; art: GegnerArt; farbe: number; x: number; y: number; z: number; vx: number; vz: number; blick: number; leben: number; zustand: Zustand; uhr: number; pause: number; /** Wohin der Hund springt oder der Schlag zeigt, festgelegt bei der Ansage. */ zielt: number; /** Niemand: ein Trugbild, das beim ersten Treffer verpufft; und unter wie viel Leben sich der Echte das nächste Mal verdreifacht. */ trug?: true; teilt?: number; /** Von welcher Seite der letzte Treffer kam: 1 oder −1. */ seite: number; /** So viele Treffer in Folge werfen ihn noch aus der Bahn. Danach beißt er die Zähne zusammen und holt aus: Nur draufhauen reicht nicht. */ wankt: number; /** Zielt gerade mit dem Blaster, wie viele Kugeln schon raus sind, und wie schnell Flo war, als er sich festlegte. */ schiesst: boolean; salve: number; vor: readonly [number, number] };
@@ -25,7 +27,7 @@ export type Helfer = { id: HelferId; nr: number; x: number; y: number; z: number
 export type Kampf = {
   helfer: Helfer[];
   /** So lange gilt ein Tipp auf SCHLAG noch, der zu früh kam. */ will: number;
-  leute: Gegner[]; flaschen: Flasche[]; wellen: Welle[]; /** Waffenmodus: was gerade fliegt, und Flos Farbtank. */ kugeln: Kugel[]; feuer: Feuer; herzen: number; voll: number;
+  leute: Gegner[]; flaschen: Flasche[]; wellen: Welle[]; beutel: Beutel[]; /** Waffenmodus: was gerade fliegt, und Flos Farbtank. */ kugeln: Kugel[]; feuer: Feuer; herzen: number; voll: number;
   /** Treffer in Folge, ohne selbst getroffen zu werden, und wie lange die Folge noch hält. */
   folge: number; folgeUhr: number;
   /** Läuft beim Schlagen ab; `griff` ist der wievielte Schlag der Folge (0 bis 3), der vierte trifft alle ringsum. */
@@ -51,6 +53,8 @@ export const WERTE: Readonly<Record<GegnerArt, Wert>> = {
   psst: { leben: 22, tempo: 4.2, reich: 2, ansage: 0.95, pause: 1.26, punkte: 90 },
   // Niemand steht plötzlich dreimal da. Nur der Echte trägt die goldene Feder am Hut.
   niemand: { leben: 21, tempo: 4.4, reich: 1.8, ansage: 0.85, pause: 1.05, punkte: 90 },
+  // Blüte wirft drei Farbbeutel nacheinander. Jeder zeigt vorher, wo er platzt; danach ist ihr Eimer leer.
+  bluete: { leben: 24, tempo: 3.9, reich: 6.8, ansage: 0.8, pause: 1.2, punkte: 90 },
   hund: { leben: 1, tempo: 7, reich: 4.2, ansage: 0.75, pause: 1.4, punkte: 15 },
 };
 /** Aus dem Laden: lauter Dinge, mit denen man im Zeichentrick haut und stupst. */
@@ -90,11 +94,13 @@ export const WELLE = { tempo: 8.5, weit: 10, hoch: 0.5 } as const;
 const ANSTURM = { dauer: 0.75, mal: 4.4, benommen: 1.6 } as const;
 /** Psst taucht so weit neben Flo auf, schräg hinter der Schulter: nah genug zum Greifen, und trotzdem im Bild. */
 const NEBEN = { weit: 1.5, winkel: 1.9, benommen: 1.5 } as const;
-const standfest = (a: GegnerArt) => (a === 'psst' || a === 'niemand' || a === 'glatze' || a === 'chef' || a === 'zoff' ? 1 : 2);
+/** Farbbeutel: so weit spritzt es, so lange fliegt der erste, und so viel später kommt jeder weitere. */
+export const BEUTEL = { weit: 1.55, flug: 0.75, dann: 0.42, benommen: 1.7, farben: ['#e8307a', '#22b8d8', '#ffd22a'] } as const;
+const standfest = (a: GegnerArt) => (a === 'bluete' || a === 'psst' || a === 'niemand' || a === 'glatze' || a === 'chef' || a === 'zoff' ? 1 : 2);
 
 /** Sie sind viele, also hält Flo mehr aus als jeder von ihnen. */
 export const HERZEN = 8;
-export const kampfAnfang = (herzen = HERZEN): Kampf => ({ helfer: [], leute: [], flaschen: [], wellen: [], kugeln: [], feuer: FEUER_NEU, herzen, voll: herzen, folge: 0, folgeUhr: 0, schlag: 0, will: 0, hiebe: 0, griff: 0, faust: null, schutz: 1, konter: 0, lupe: 0, duckt: 0, naechste: 1, ladung: 0, wirkt: null, eile: 1 });
+export const kampfAnfang = (herzen = HERZEN): Kampf => ({ helfer: [], leute: [], flaschen: [], wellen: [], beutel: [], kugeln: [], feuer: FEUER_NEU, herzen, voll: herzen, folge: 0, folgeUhr: 0, schlag: 0, will: 0, hiebe: 0, griff: 0, faust: null, schutz: 1, konter: 0, lupe: 0, duckt: 0, naechste: 1, ladung: 0, wirkt: null, eile: 1 });
 export const steht = (g: Gegner) => g.zustand !== 'sitzt' && g.zustand !== 'weg';
 export const offen = (k: Kampf) => k.leute.filter(steht).length;
 
@@ -149,7 +155,7 @@ export const REICH_KNOPF = 7;
 export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh: number): { k: Kampf; h: H; ereignisse: Ereignis[] } {
   const dt = Math.min(0.05, dtRoh);
   const er: Ereignis[] = [];
-  const k: Kampf = { ...alt, helfer: alt.helfer.map((g) => ({ ...g })), leute: alt.leute.map((g) => ({ ...g })), flaschen: alt.flaschen.map((q) => ({ ...q })), wellen: alt.wellen.map((q) => ({ ...q })), faust: alt.faust ? { ...alt.faust } : null, kugeln: alt.kugeln.map((q) => ({ ...q })), feuer: { ...alt.feuer } };
+  const k: Kampf = { ...alt, helfer: alt.helfer.map((g) => ({ ...g })), leute: alt.leute.map((g) => ({ ...g })), flaschen: alt.flaschen.map((q) => ({ ...q })), wellen: alt.wellen.map((q) => ({ ...q })), beutel: alt.beutel.map((q) => ({ ...q })), faust: alt.faust ? { ...alt.faust } : null, kugeln: alt.kugeln.map((q) => ({ ...q })), feuer: { ...alt.feuer } };
   const mitWaffen = e.blaster ?? null;
   // Die Weste gibt es einmal je Kampf dazu.
   if (mitWaffen && k.voll < HERZEN + mitWaffen.ausbau.panzer && k.voll >= HERZEN) { k.herzen += HERZEN + mitWaffen.ausbau.panzer - k.voll; k.voll = HERZEN + mitWaffen.ausbau.panzer; }
@@ -216,7 +222,7 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
     if (e.kraft === 'tauben') for (const g of k.leute) if (g.zustand === 'ansage') { g.zustand = 'kommt'; g.uhr = 0; g.pause = 0.6; }
   }
   if (e.sprung) {
-    const droht = k.leute.some((g) => (g.zustand === 'ansage' || (g.art === 'chef' && g.zustand === 'schlag')) && Math.hypot(g.x - h.x, g.z - h.z) < (g.schiesst ? 16 : WERTE[g.art].reich + 2)) || k.kugeln.some((q) => q.von === 'gegner' && Math.hypot(q.x - h.x, q.z - h.z) < 6) || k.flaschen.some((q) => Math.hypot(q.x - h.x, q.z - h.z) < 5) || k.wellen.some((q) => { const d = Math.hypot(q.x - h.x, q.z - h.z) - q.r; return !q.traf && d > -0.3 && d < 3; });
+    const droht = k.leute.some((g) => (g.zustand === 'ansage' || (g.art === 'chef' && g.zustand === 'schlag')) && Math.hypot(g.x - h.x, g.z - h.z) < (g.schiesst ? 16 : WERTE[g.art].reich + 2)) || k.kugeln.some((q) => q.von === 'gegner' && Math.hypot(q.x - h.x, q.z - h.z) < 6) || k.flaschen.some((q) => Math.hypot(q.x - h.x, q.z - h.z) < 5) || k.beutel.some((q) => Math.hypot(q.x - h.x, q.z - h.z) < BEUTEL.weit + 0.5) || k.wellen.some((q) => { const d = Math.hypot(q.x - h.x, q.z - h.z) - q.r; return !q.traf && d > -0.3 && d < 3; });
     k.duckt = 0.5;
     if (droht) { k.konter = 2.2; k.lupe = 0.35; k.schutz = Math.max(k.schutz, 0.8); melde('ausgewichen', h); laden(LADEN.ausgewichen); }
   }
@@ -303,7 +309,7 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
           if (g.art === 'niemand' && !g.trug && d < 9 && g.leben > 0 && (g.teilt === undefined || g.leben <= g.teilt)) { verdreifachen(g); break; }
           const S = mitWaffen && d > NAH ? SCHUETZEN[g.art] : undefined;
           const sieht = !!S && d < S.abstand + 4 && (g.pause > 0 || freieBahn(g, h));
-          const soll = S ? (sieht ? S.abstand : 4) : g.art === 'punk' ? 8 : g.art === 'chef' ? 7 : g.art === 'zoff' ? 5.8 : g.art === 'psst' ? 5 : g.art === 'hund' ? 3.4 : w.reich * 0.78;
+          const soll = S ? (sieht ? S.abstand : 4) : g.art === 'punk' ? 8 : g.art === 'chef' ? 7 : g.art === 'zoff' ? 5.8 : g.art === 'psst' ? 5 : g.art === 'bluete' ? 6 : g.art === 'hund' ? 3.4 : w.reich * 0.78;
           // Wer nicht dran ist, umkreist Flo auf Abstand, statt sich dazuzudrängen.
           const dran = !gurrt && g.pause === 0 && holen < holtAus(offen(k), k.eile);
           const abstand = dran ? soll : Math.max(soll, S ? 7 : 3.4);
@@ -322,6 +328,8 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
             g.zustand = 'schlag'; g.uhr = 0; g.blick = g.zielt;
             if (g.art === 'punk') { const t = Math.max(0.45, d / 13); k.flaschen.push({ x: g.x, y: g.y + 1.7, z: g.z, vx: (dx / t), vy: (h.y + 0.9 - g.y - 1.7) / t + 9 * t, vz: dz / t }); melde('wurf', g); }
             if (g.art === 'zoff') { k.wellen.push({ x: g.x, y: g.y, z: g.z, r: 0.5, traf: false }); melde('welle', g); }
+            // Der erste dahin, wo Flo steht, der zweite dahin, wo er hinläuft, der dritte dazwischen und etwas daneben: Stehen bleiben ist falsch, stur geradeaus auch.
+            if (g.art === 'bluete') { const quer = (g.nr + Math.round(g.leben)) % 2 ? 1 : -1; for (let i = 0; i < 3; i++) { const lang = (BEUTEL.flug + i * BEUTEL.dann) * zeit; const vor = [0, 0.75, 0.4][i]!; const seit = i === 2 ? 1.3 * quer : 0; const [x, z] = [h.x + h.vx * vor - (dz / d) * seit, h.z + h.vz * vor + (dx / d) * seit]; k.beutel.push({ x, y: bodenHoehe(x, z, h.y + 0.6), z, von: [g.x, g.y + 1.7, g.z], uhr: 0, lang, nr: i }); } melde('wurf', g); }
           }
           break;
         case 'schlag': {
@@ -334,13 +342,15 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
           const lang = g.art === 'hund' ? 0.42 : g.art === 'chef' ? ANSTURM.dauer : 0.2;
           if (g.art === 'chef') { wx = Math.cos(g.zielt) * ANSTURM.mal; wz = Math.sin(g.zielt) * ANSTURM.mal; }
           if (g.art === 'hund') { wx = Math.cos(g.zielt) * 1.7; wz = Math.sin(g.zielt) * 1.7; }
-          if (g.art !== 'punk' && g.art !== 'zoff' && g.art !== 'chef' && g.art !== 'hund' && d > 0.95 && d < w.reich) { const v = Math.min(0.5, d - 0.95) * Math.min(1, ihre * 14); g.x += Math.cos(g.zielt) * v; g.z += Math.sin(g.zielt) * v; }
+          if (g.art !== 'punk' && g.art !== 'zoff' && g.art !== 'bluete' && g.art !== 'chef' && g.art !== 'hund' && d > 0.95 && d < w.reich) { const v = Math.min(0.5, d - 0.95) * Math.min(1, ihre * 14); g.x += Math.cos(g.zielt) * v; g.z += Math.sin(g.zielt) * v; }
           const reich = g.art === 'hund' ? 0.95 : g.art === 'chef' ? 1.15 : w.reich;
           // Getroffen wird erst, wenn die Faust da ist.
-          if (g.art !== 'punk' && g.art !== 'zoff' && (g.art === 'chef' || g.art === 'hund' || (g.uhr <= 0.14 && (g.art === 'psst' || g.uhr >= 0.08))) && d < reich && h.y - g.y < 1.05 && g.y - h.y < 1.6 && Math.abs(winkel(zu - g.zielt)) < 1.05) verletzt(g);
+          if (g.art !== 'punk' && g.art !== 'zoff' && g.art !== 'bluete' && (g.art === 'chef' || g.art === 'hund' || (g.uhr <= 0.14 && (g.art === 'psst' || g.uhr >= 0.08))) && d < reich && h.y - g.y < 1.05 && g.y - h.y < 1.6 && Math.abs(winkel(zu - g.zielt)) < 1.05) verletzt(g);
           if (g.art === 'chef' && g.uhr > lang) { g.zustand = 'taumelt'; g.uhr = -ANSTURM.benommen; g.wankt = 1; g.pause = w.pause * zeit; g.vx *= 0.3; g.vz *= 0.3; melde('benommen', g); break; }
           // Nur wer ins Leere greift, ist danach benommen: Nach einem Treffer läuft bei Flo noch der lange Schutz.
           if (g.art === 'psst' && g.uhr > lang && k.schutz < 0.9) { g.zustand = 'taumelt'; g.uhr = -NEBEN.benommen; g.wankt = 1; g.pause = w.pause * zeit; melde('benommen', g); break; }
+          // Der Eimer ist leer: Erst wenn alle drei geplatzt sind, sucht sie nach dem nächsten.
+          if (g.art === 'bluete') { if (!k.beutel.length) { g.zustand = 'taumelt'; g.uhr = -BEUTEL.benommen; g.wankt = 1; g.pause = w.pause * zeit; melde('benommen', g); } break; }
           if (g.uhr > lang) { g.zustand = 'erholt'; g.uhr = 0; g.wankt = standfest(g.art); g.pause = w.pause * (0.8 + ((g.nr * 37) % 10) / 22) * zeit; }
           break;
         }
@@ -410,6 +420,14 @@ export function kampfTakt<H extends Flo>(alt: Kampf, held: H, e: Eingabe, dtRoh:
     const d = Math.hypot(q.x - h.x, q.z - h.z);
     if (!q.traf && d > vorher - 1.1 && d < q.r + 0.3 && h.y < q.y + WELLE.hoch && h.y > q.y - 1.5) { if (k.schutz <= 0) q.traf = true; verletzt(q); }
     return q.r < WELLE.weit;
+  });
+
+  // --- Farbbeutel: platzen da, wo der Kreis am Boden ist ---
+  k.beutel = k.beutel.filter((q) => {
+    q.uhr += ihre; if (q.uhr < q.lang) return true;
+    if (Math.hypot(q.x - h.x, q.z - h.z) < BEUTEL.weit && h.y < q.y + 1.1 && h.y > q.y - 1.5) verletzt(q);
+    er.push({ was: 'klecks', x: q.x, y: q.y + 0.15, z: q.z, farbe: BEUTEL.farben[q.nr % 3]!, kraft: 0.5 });
+    return false;
   });
 
   // --- Flaschen: fliegen im Bogen und zerspringen am Boden ---

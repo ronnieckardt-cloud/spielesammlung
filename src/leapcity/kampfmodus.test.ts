@@ -45,7 +45,7 @@ describe('Kampfmodus', () => {
     }
   }, 180000);
   it('mischt die Truppen so, wie das Bild sie zeigen kann', () => {
-    for (const q of KAEMPFE) for (const w of q.truppen) { const n = (a: string) => w.filter((k) => k === a).length; expect(n('hund')).toBeLessThanOrEqual(2); expect(n('punk')).toBeLessThanOrEqual(3); expect(n('chef') + n('zoff') + n('psst')).toBeLessThanOrEqual(1); expect(w.length).toBeGreaterThan(0); expect(w.length).toBeLessThanOrEqual(5); }
+    for (const q of KAEMPFE) for (const w of q.truppen) { const n = (a: string) => w.filter((k) => k === a).length; expect(n('hund')).toBeLessThanOrEqual(2); expect(n('punk')).toBeLessThanOrEqual(3); expect(n('chef') + n('zoff') + n('psst') + n('bluete')).toBeLessThanOrEqual(1); expect(w.length).toBeGreaterThan(0); expect(w.length).toBeLessThanOrEqual(5); }
   });
   it('zählt Sterne, schlägt den nächsten offenen Kampf vor und verliert nichts beim Zusammenführen', () => {
     expect([8, 6, 5, 3, 2, 1].map(kampfSterne)).toEqual([3, 3, 2, 2, 1, 1]);

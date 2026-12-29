@@ -151,7 +151,7 @@ export function neuZierat(M: Marken, an: (h: Haus, bau: (f: Form) => void) => vo
   const pz = HAUS('Polizei');
   an(pz, (f) => { const v = pz.t / 2; const y = pz.y0; f.marke = M.licht; for (const s of [-1, 1]) f.kasten(s * 1.9, y + 3.1, v + 0.3, 0.3, 0.5, 0.3, '#3f86ff'); f.marke = M.stein; for (let i = 0; i < 3; i++) f.kasten(0, y + 0.08 + i * 0.15, v + 0.9 - i * 0.3, 4.2 - i * 0.4, 0.15, 2 - i * 0.5, '#a79d8b'); });
   // Echte Türen, wo man hineinkann: Vorher war dort nur ein Fenster, und niemand kam auf die Idee.
-  for (const [id, holz, rahmen] of [['saal', '#6a3f22', '#efe6d0'], ['goethe', '#4a5f48', '#efe6d0'], ['schloss', '#5c3820', '#e6ddca'], ['rathaus', '#5a3a24', '#cfc2a6'], ['garten', '#4f7048', '#f0e8d6'], ['schiller', '#3f6a62', '#efe6d0'], ['theater', '#5c3820', '#e6ddca']] as const) {
+  for (const [id, holz, rahmen] of [['saal', '#6a3f22', '#efe6d0'], ['goethe', '#4a5f48', '#efe6d0'], ['schloss', '#5c3820', '#e6ddca'], ['rathaus', '#5a3a24', '#cfc2a6'], ['garten', '#4f7048', '#f0e8d6'], ['schiller', '#3f6a62', '#efe6d0'], ['theater', '#5c3820', '#e6ddca'], ['gerber', '#d8482e', '#f2b430']] as const) {
     const t = HAUSTUEREN.find((q) => q.id === id)!.aussen; const [c, s] = [Math.cos(t.blick), Math.sin(t.blick)]; const y = grund(t.x, t.z); const weit = strahl(t.x, y + 1, t.z, c, 0, s, 6)?.weit ?? 1.5; const [wx, wz] = [t.x + c * weit, t.z + s * weit]; const auf = id === 'theater' ? 0.9 : 0;
     frei(wx - c, wz - s, (f) => {
       const [dreh, vor] = [-Math.atan2(s, c) + Math.PI / 2, 0.1]; const teil = (u: number, v: number, w: number, b: number, h: number, d: number, farbe: string) => f.kasten(wx - c * (w + vor) - s * u, y + auf + v, wz - s * (w + vor) + c * u, b, h, d, farbe, dreh);
