@@ -85,7 +85,7 @@ const HAUT = ['#efbf9a', '#c98f68', '#8d5a3c', '#e2ad86'];
  * Ein Mensch von knapp zwei Metern. `wer`: 0 Mann, 1 Frau, 2 noch ein Mann, 3 Kind. `schritt` sagt, welches Bein vorn ist:
  * Die Szene wechselt zwischen beiden Haltungen, so laufen die Leute wirklich, ohne dass sich ein einziges Netz verformen muss.
  */
-export function mensch(b: Bauer, e: Epoche, wer: 0 | 1 | 2 | 3, schritt: 0 | 1 = 0) {
+export function mensch(b: Bauer, e: Epoche, wer: 0 | 1 | 2 | 3, schritt: 0 | 1 = 0, hut = true) {
   const g = wer === 3 ? 0.7 : 1;
   const frau = wer === 1;
   const haut = HAUT[(wer + e) % 4]!;
@@ -120,6 +120,7 @@ export function mensch(b: Bauer, e: Epoche, wer: 0 | 1 | 2 | 3, schritt: 0 | 1 =
   for (const s of [-1, 1]) k(s * 0.065, 1.68, 0.183, 0.035, 0.05, 0.02, '#2a201b', 'glatt'); k(0, 1.635, 0.2, 0.035, 0.05, 0.04, ton(haut, 0.92), 'glatt');
   const haar = ['#5a3a22', '#a8622f', '#2b221c', '#d9ad5a'][(wer + e * 3) % 4]!;
   ku(0.2, haar, 0, 1.71, -0.045, [0.98, 0.98, 0.95], 'fell', 9);
+  if (!hut) return;
   if (e === 0) { if (frau) { ku(0.21, zier, 0, 1.73, -0.05, [1, 0.95, 1], 'stoff', 9); } else if (wer !== 3) { ro(0.36, 0.38, 0.04, '#d2ae62', 0, 1.79, 0, 12, 'fell'); ro(0.17, 0.2, 0.17, '#c9a55c', 0, 1.88, 0, 9, 'fell'); } }
   if (e === 1) { if (frau) { ku(0.17, '#efe9dc', 0, 1.88, -0.05, [1, 1.2, 1], 'fell', 8); ku(0.21, '#efe9dc', 0, 1.72, -0.06, [1, 1, 0.95], 'fell', 8); } else { ku(0.21, '#efe9dc', 0, 1.7, -0.06, [1.05, 0.95, 0.95], 'fell', 8); b.rein(new THREE.CylinderGeometry(0.38 * g, 0.34 * g, 0.09 * g, 3), '#2b2522', 'stoff', [0, 1.85 * g, 0], [0, Math.PI, 0]); ro(0.17, 0.19, 0.14, '#2b2522', 0, 1.9, 0, 9); } }
   if (e === 2) { if (frau) { ro(0.36, 0.36, 0.04, zier, 0, 1.82, 0.02, 12); ro(0.17, 0.2, 0.12, zier, 0, 1.88, 0, 9); ku(0.08, '#c9402e', 0.16, 1.9, 0.08, [1, 1, 1], 'laub', 5); } else if (wer === 0) { ro(0.27, 0.27, 0.03, '#1f1d1c', 0, 1.81, 0, 12); ro(0.18, 0.17, 0.3, '#1f1d1c', 0, 1.97, 0, 11); ro(0.18, 0.18, 0.05, '#7a2f34', 0, 1.85, 0, 11); } else { ro(0.21, 0.2, 0.09, '#6e5a44', 0, 1.84, -0.01, 9); k(0, 1.81, 0.2, 0.26, 0.03, 0.14, '#5a4836'); } }

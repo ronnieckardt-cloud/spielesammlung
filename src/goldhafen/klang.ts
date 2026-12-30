@@ -6,13 +6,13 @@ export type Laut = 'tak' | 'axt' | 'fall' | 'glocke' | 'wind' | 'knall' | 'wasse
 type Rezept = { teile: readonly [form: OscillatorType, faktor: number, laut: number][]; an: number; /** Nachklang in Sekunden, bei `halten` Ausklingen nach dem Ton. */ aus: number; halten?: boolean; filter?: number; zu?: number; beben?: number; hall: number; laut: number };
 const REZEPT: Partial<Record<Instrument, Rezept>> = {
   laute: { teile: [['triangle', 1, 1], ['sawtooth', 1, 0.24], ['sine', 2, 0.3]], an: 0.004, aus: 1.1, filter: 3400, zu: 700, hall: 0.3, laut: 0.5 },
-  cembalo: { teile: [['sawtooth', 1, 0.5], ['square', 2, 0.2], ['sawtooth', 4, 0.1]], an: 0.002, aus: 0.55, filter: 6500, zu: 1500, hall: 0.3, laut: 0.34 },
+  cembalo: { teile: [['sawtooth', 1, 0.5], ['square', 2, 0.2], ['sawtooth', 4, 0.1]], an: 0.002, aus: 0.55, filter: 6500, zu: 1500, hall: 0.3, laut: 0.5 },
   klavier: { teile: [['triangle', 1, 1], ['sine', 2, 0.34], ['sine', 3, 0.12], ['sawtooth', 1.002, 0.12]], an: 0.003, aus: 1.3, filter: 4200, zu: 800, hall: 0.2, laut: 0.5 },
   epiano: { teile: [['sine', 1, 1], ['sine', 2.001, 0.24], ['sine', 7, 0.07]], an: 0.004, aus: 1.4, hall: 0.3, laut: 0.52 },
   synth: { teile: [['sawtooth', 1, 0.5], ['sawtooth', 1.007, 0.5]], an: 0.004, aus: 0.32, filter: 4200, zu: 700, hall: 0.4, laut: 0.4 },
   glas: { teile: [['sine', 1, 1], ['sine', 2.76, 0.24], ['sine', 5.4, 0.08], ['triangle', 0.5, 0.3]], an: 0.004, aus: 1.7, hall: 0.55, laut: 0.52 },
   floete: { teile: [['sine', 1, 1], ['triangle', 1, 0.34], ['sine', 2, 0.16]], an: 0.05, aus: 0.14, halten: true, beben: 0.006, hall: 0.4, laut: 0.42 },
-  geige: { teile: [['sawtooth', 1, 0.6], ['sawtooth', 1.004, 0.4]], an: 0.07, aus: 0.2, halten: true, filter: 2600, zu: 2600, beben: 0.007, hall: 0.4, laut: 0.27 },
+  geige: { teile: [['sawtooth', 1, 0.6], ['sawtooth', 1.004, 0.4]], an: 0.07, aus: 0.2, halten: true, filter: 2600, zu: 2600, beben: 0.007, hall: 0.4, laut: 0.38 },
   horn: { teile: [['sawtooth', 1, 0.5], ['triangle', 1, 0.8]], an: 0.05, aus: 0.18, halten: true, filter: 1900, zu: 1200, beben: 0.003, hall: 0.35, laut: 0.5 },
   leit: { teile: [['triangle', 1, 0.8], ['square', 1.003, 0.16], ['sine', 2, 0.2]], an: 0.02, aus: 0.2, halten: true, filter: 3200, zu: 2400, beben: 0.005, hall: 0.35, laut: 0.42 },
   flaeche: { teile: [['sawtooth', 1, 0.4], ['sawtooth', 1.006, 0.4], ['sine', 0.5, 0.5]], an: 0.5, aus: 0.9, halten: true, filter: 1300, zu: 1300, hall: 0.6, laut: 0.26 },

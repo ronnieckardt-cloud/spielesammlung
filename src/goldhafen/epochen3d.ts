@@ -180,7 +180,7 @@ export function silo(b: Bauer, x: number, z: number, h: number, r: number, f: st
 function staemme(b: Bauer, x: number, z: number) { for (let r = 0; r < 3; r++) for (let i = 0; i < 3 - r; i++) b.rolle(0.18, 0.18, 2.3, '#7d5a3a', 'rinde', [x, 0.2 + r * 0.31, z + (i - (2 - r) / 2) * 0.38], [0, 0, H], 7); }
 
 /** Diese stehen in `wunder3d.ts`. */
-type Woanders = 'steinbruch' | 'kakaogarten' | 'schokohaus' | 'dampfwerk' | 'oelpumpe' | 'raffinerie' | 'windrad' | 'solarpark' | 'sportpark' | 'leuchtturm' | 'schloss' | 'riesenrad' | 'fernsehturm' | 'sternenlift';
+type Woanders = 'steinbruch' | 'kakaogarten' | 'schokohaus' | 'dampfwerk' | 'oelpumpe' | 'raffinerie' | 'windrad' | 'solarpark' | 'sportpark' | 'leuchtturm' | 'schloss' | 'riesenrad' | 'fernsehturm' | 'sternenlift' | 'wachturm';
 const BAUTEN: Record<Exclude<Art, 'weg' | 'haus' | Woanders>, (b: Bauer, e: Epoche) => void> = {
   kontor(b, e) {
     b.kasten(0, -1.35, 0, 8.9, 2.7, 8.9, e < 3 ? '#a89c86' : '#b9bdbb', 'stein'); b.kasten(0, 0.02, 0, 8.7, 0.12, 8.7, ...GRUND[e]);

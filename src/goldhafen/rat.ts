@@ -29,6 +29,9 @@ export type Rat = { sagt: string; bau?: Art; haus?: Bau; tafel?: 'handel' | 'sch
 export function ratschlag(w: Welt, a: Abgeleitet): Rat | null {
   const ab = w.bauten.find((b) => !a.tuer.has(b.id) && !BAU[b.art].ohneWeg);
   if (ab && w.wege.size) return { sagt: `Ein Gebäude hängt an keiner Straße: ${nameVon(ab.art, ab.zeit)}.`, haus: ab };
+  const flick = w.bauten.find((b) => b.kaputt);
+  if (flick) return { sagt: `Hier muss etwas repariert werden: ${nameVon(flick.art, flick.zeit)}.`, haus: flick };
+  if (w.schwere && w.raubNr && freigeschaltet(w, 'wachturm') && !w.bauten.some((b) => b.art === 'wachturm')) return { sagt: 'Die Räuber kommen bestimmt wieder. Ein Wachturm am Hafen spritzt sie von selbst nass.', bau: 'wachturm' };
   const haeuser = w.bauten.filter((b) => b.art === 'haus');
   if (w.einnahmen < w.ausgaben && w.gold < 400 && haeuser.length > 3) return { sagt: 'Die Stadt gibt mehr aus, als sie einnimmt. Mehr Häuser bringen mehr Steuern, und Betriebe ohne Arbeit dürfen Pause machen.', bau: 'haus' };
   // Was den meisten Leuten fehlt, zuerst.

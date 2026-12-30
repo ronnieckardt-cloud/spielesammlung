@@ -48,6 +48,9 @@ const K = {
   strom: <path d="M13.500 1.500L4 14h6.500L9 22.500 20 9.500h-7z" fill="currentColor" />,
   neu: <><path d="M12 2l7 7h-4v4H9V9H5z" fill="currentColor" /><path d="M6 16h12M6 20h12" stroke="currentColor" strokeWidth="2.600" strokeLinecap="round" /></>,
   ziehen: <path d="M12 1l4 4.500h-2.500v5h5V8L23 12l-4.500 4v-2.500h-5v5H16L12 23l-4-4.500h2.500v-5h-5V16L1 12l4.500-4v2.500h5v-5H8z" fill="currentColor" />,
+  feuer: <><path d="M12 2q1 5 4 7.500t3 6.500a7 7 0 01-14 0q0-4 3-6 0 3 2 3.500 2-3 2-11.500z" fill="#ff8a3c" /><path d="M12 12q3 3 3 5.500a3 3 0 01-6 0Q9 15 12 12z" fill="#ffe07a" /></>,
+  tropfen: <><path d="M12 2.500q7 8 7 12.500a7 7 0 01-14 0q0-4.500 7-12.500z" fill="#6fd0f2" /><path d="M8.500 14.500a3.500 3.500 0 003 3.500" stroke="#fff" strokeWidth="1.800" strokeLinecap="round" fill="none" /></>,
+  achtung: <><path d="M12 2.500L22.500 21h-21z" fill="#ffd35c" stroke="#3b2a1a" strokeWidth="1.500" strokeLinejoin="round" /><path d="M12 9v5.500M12 17.300v.6" stroke="#3b2a1a" strokeWidth="2.200" strokeLinecap="round" /></>,
   herz: <path d="M12 21q-10-7-10-13a5 5 0 0110-2 5 5 0 0110 2q0 6-10 13z" fill="currentColor" />,
   hoch: <path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor" />,
 };

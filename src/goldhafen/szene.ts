@@ -4,6 +4,7 @@ import { nachbearbeitungBauen } from '../games/laufen/effekte';
 import { saatAus } from '../core/rng';
 import { KARTE, MEER, N, feldAn, hoehe, inselAn, nr } from './karte';
 import { bereit, gebietFelder, mitte, routeFuer, saft, type Abgeleitet, type Bau, type Welt } from './logik';
+import { istDa, reichweite } from './gefahr';
 import { FELD, epocheFuer, modellBauen, modellFuer, rauchVon, wandelbar, type Modell } from './modelle3d';
 import { gelaendeBauen, meerBauen, strassenBauen } from './gelaende3d';
 import { NABE } from './epochen3d';
@@ -52,7 +53,7 @@ class Schwarm {
       if (alt.instanceColor) { this.netz.setColorAt(0, WEISS); (this.netz.instanceColor!.array as Float32Array).set(alt.instanceColor.array as Float32Array); }
       this.szene.remove(alt); alt.dispose();
     }
-    if (farbe) this.netz.setColorAt(this.zahl, farbe);
+    if (farbe || this.netz.instanceColor) this.netz.setColorAt(this.zahl, farbe ?? WEISS);
     this.netz.setMatrixAt(this.zahl++, m);
   }
   fertig() { this.netz.count = this.zahl; this.netz.visible = this.zahl > 0; this.netz.instanceMatrix.needsUpdate = true; if (this.netz.instanceColor) this.netz.instanceColor.needsUpdate = true; if (this.stueck && this.zahl) this.netz.computeBoundingSphere(); }
@@ -129,7 +130,14 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   rauch.frustumCulled = false; rauch.renderOrder = 3;
   const funken = new THREE.InstancedMesh(kugel, new THREE.MeshBasicMaterial({ toneMapped: false }), 420);
   funken.frustumCulled = false; funken.visible = false;
-  szene.add(rauch, funken);
+  /** Wasser: Strahlen der Wachtürme, Eimer, Spritzer. Und die Flammen, die davon ausgehen. */
+  const tropfen = new THREE.InstancedMesh(kugel, new THREE.MeshLambertMaterial({ color: 0xbfe9f7, emissive: 0x2f7f9f, transparent: true, opacity: 0.88 }), 420);
+  const flammen = new THREE.InstancedMesh(new THREE.ConeGeometry(0.5, 1.6, 7).translate(0, 0.7, 0), new THREE.MeshBasicMaterial({ toneMapped: false }), 120);
+  const regen = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 2.8, 0.14), new THREE.MeshBasicMaterial({ color: 0xcfe2ec, transparent: true, opacity: 0.5, depthWrite: false }), 700);
+  for (const q of [tropfen, flammen, regen]) { q.frustumCulled = false; q.count = 0; }
+  regen.renderOrder = 7;
+  let grau = 0;
+  szene.add(rauch, funken, tropfen, flammen, regen);
   let feuer = -1;
   /** Himmel mit Wolken, Sonne und Sternen. Im Spiel schaut man immer nach unten, gebaut wird er deshalb erst für den Vorspann. */
   let himmel: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> | null = null;
@@ -236,7 +244,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   let waechst = 0;
   let ersteRunde = true;
   let hausWege: number[][] = [];
-  const beweglich = new Set<Modell>(['fluegel', 'mensch0a', 'mensch0b', 'mensch1a', 'mensch1b', 'mensch2a', 'mensch2b', 'mensch3a', 'mensch3b', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'schaf', 'reh0', 'reh1', 'pkw0', 'pkw1', 'flieger', 'moewe', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt0', 'axt1', 'hacke0', 'hacke1', 'faellbaum', 'stumpf', 'zeitpfeil']);
+  const beweglich = new Set<Modell>(['raeuber0a', 'raeuber0b', 'raeuber1a', 'raeuber1b', 'raubboot', 'beutesack', 'fluegel', 'mensch0a', 'mensch0b', 'mensch1a', 'mensch1b', 'mensch2a', 'mensch2b', 'mensch3a', 'mensch3b', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'schaf', 'reh0', 'reh1', 'pkw0', 'pkw1', 'flieger', 'moewe', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt0', 'axt1', 'hacke0', 'hacke1', 'faellbaum', 'stumpf', 'zeitpfeil']);
   const istBewegt = (k: string) => beweglich.has(k.split('@')[0] as Modell);
 
   function waldBauen(w: Welt, a: Abgeleitet) {
@@ -247,7 +255,10 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   /** Häuser, Felder und Laternen stehen nur im Speicher der Grafikkarte, wenn sie im Bild sein können. Wer die Kamera schiebt, bekommt alle paar Meter eine neue Auswahl. */
   let sicht = { x: 0, z: 0, r: 0 };
   const sichtbar = (x: number, z: number, rand = 0) => Math.hypot(x - sicht.x, z - sicht.z) < sicht.r + rand;
+  const [RUINE, DUERR] = [new THREE.Color(0.42, 0.38, 0.36), new THREE.Color(0.74, 0.58, 0.44)];
+  let schaden = '';
   function aufbauen(w: Welt, a: Abgeleitet) {
+    const duerr = istDa(w, 'ernte') ? DUERR : undefined;
     for (const [k, q] of schwarm) if (!istBewegt(k)) q.leeren();
     let dunkel = 0;
     const da = new Set<string>();
@@ -263,13 +274,14 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       const m = mitte(b);
       if (!sichtbar(m.x * FELD, m.y * FELD, WUNDER[b.art] ? 25 : 0)) continue;
       if (dunkel < 900 && b.art !== 'garten') saum.setMatrixAt(dunkel++, M.compose(P.set(m.x * FELD + 0.25, 0.035, m.y * FELD - 0.15), Q.identity(), G.set(BAU[b.art].b * FELD + 2.3, 1, BAU[b.art].t * FELD + 2.3)));
+      if (b.kaputt) { Q.setFromEuler(new THREE.Euler(0.035, 0, b.id % 2 ? 0.05 : -0.05)); S(modellFuer(b.art, b.stufe, b.id), e).dazu(M.compose(P.set(m.x * FELD, -0.05, m.y * FELD), Q, G.set(1, 0.95, 1)), RUINE); continue; }
       S(modellFuer(b.art, b.stufe, b.id), e).dazu(stell(m.x * FELD, 0, m.y * FELD, 0, 0.7 + 0.3 * Math.min(1, s), Math.max(0.02, s)));
     }
     for (const k of geboren.keys()) if (!da.has(k)) geboren.delete(k);
     a.gebiet.forEach((id, i) => {
       const b = id ? a.finde.get(id) : undefined;
       if (!b || !sichtbar((i % N) * FELD, Math.floor(i / N) * FELD)) return;
-      if (b?.art === 'hof' || b?.art === 'plantage' || b?.art === 'kakaogarten') S(b.art === 'hof' ? 'kornfeld' : b.art === 'plantage' ? 'gewuerzfeld' : 'kakaofeld').dazu(stell(((i % N) + 0.5) * FELD, 0, (Math.floor(i / N) + 0.5) * FELD, b.art === 'hof' && b.id % 2 ? Math.PI / 2 : 0));
+      if (b?.art === 'hof' || b?.art === 'plantage' || b?.art === 'kakaogarten') S(b.art === 'hof' ? 'kornfeld' : b.art === 'plantage' ? 'gewuerzfeld' : 'kakaofeld').dazu(stell(((i % N) + 0.5) * FELD, 0, (Math.floor(i / N) + 0.5) * FELD, b.art === 'hof' && b.id % 2 ? Math.PI / 2 : 0, 1, duerr ? 0.62 : 1), duerr);
     });
     // Laternen am Straßenrand, immer an einer freien Kante.
     let lampen = 0;
@@ -391,14 +403,75 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   /** Die Felder, die einem Betrieb gehören. */
   const eigene = new Map<number, number[]>();
 
+  /** Räuber, Wasserstrahlen und Feuer. */
+  function gefahr(w: Welt, a: Abgeleitet, dt: number) {
+    let [nass, heiss] = [0, 0];
+    const t = ruhig ? 0 : zeit;
+    const platsch = (x: number, y: number, z: number, u: number, k0: number, n = 9) => { for (let k = 0; k < n && nass < 420; k++) { const c = k * 2.4 + k0; const r = u * (1.4 + (k % 3) * 0.5); tropfen.setMatrixAt(nass++, stell(x + Math.cos(c) * r, y + u * 2.4 - u * u * 4.2 + (k % 2) * 0.2, z + Math.sin(c) * r, 0, 0.17 * (1 - u * 0.7))); } };
+    const z = w.raub;
+    if (z && w.not) {
+      const an = w.not.kommt > 0 ? w.not.kommt / 30 : 0;
+      const [bx, by] = [z.boot.x, z.boot.y];
+      const [lx, ly] = [(z.land % N) + 0.5, Math.floor(z.land / N) + 0.5];
+      const l = Math.hypot(bx - lx, by - ly) || 1;
+      // Aus der offenen See heran, mit dem Bug voran.
+      const [ox, oy] = [bx + ((bx - lx) / l) * an * 22, by + ((by - ly) / l) * an * 22];
+      const kursZ = Math.atan2(lx - bx, ly - by);
+      S('raubboot', zeitalter).dazu(schaukeln('raub', ox, oy, kursZ, dt, 1.25));
+      if (an > 0 && !ruhig) kielwasser(ox, oy, kursZ, 6, 3.4);
+      if (!an) z.leute.forEach((r, i) => {
+        if (r.weg_ || r.schritt < 0) return;
+        const s = Math.max(0, Math.min(r.weg.length - 2, Math.floor(r.schritt)));
+        const [p, q] = [r.weg[s]!, r.weg[s + 1] ?? r.weg[s]!];
+        const rueck = r.heim ? -1 : 1;
+        const dreh = Math.atan2(((q % N) - (p % N)) * rueck, (Math.floor(q / N) - Math.floor(p / N)) * rueck);
+        const tritt = t * (r.mut <= 0 ? 9 : 5) + i;
+        const seit = ((i % 3) - 1) * 0.22;
+        const [x, y] = [r.x + seit * Math.cos(dreh), r.y - seit * Math.sin(dreh)];
+        const h = Math.max(-0.4, Math.min(0, hoehe(x, y))) + 0.06 + Math.abs(Math.sin(tritt * Math.PI)) * 0.1;
+        // Etwas größer als die Leute der Stadt, damit der Finger sie trifft. Wer nass wird, schüttelt sich.
+        const m = stell(x * FELD, h, y * FELD, dreh + (r.nass > 0 && !ruhig ? Math.sin(zeit * 26) * 0.35 : 0), 1.55);
+        S(`raeuber${i ? 0 : 1}${Math.floor(tritt) % 2 ? 'b' : 'a'}` as Modell, zeitalter).dazu(m);
+        if (r.ware) S('beutesack').dazu(m);
+        if (r.nass > 0) platsch(x * FELD, 1.6, y * FELD, 1 - r.nass / 0.5, i, 7);
+      });
+      for (const s of z.strahlen) {
+        const [sx, sz] = [s.x * FELD, s.y * FELD];
+        const turm = s.von ? a.finde.get(s.von) : undefined;
+        if (turm) { const m = mitte(turm); const [ax, az] = [m.x * FELD, m.y * FELD]; for (let k = 0; k < 16 && nass < 420; k++) { const u = k / 15 - Math.max(0, s.alter - 0.25) * 4 * (1 - k / 15); tropfen.setMatrixAt(nass++, stell(ax + (sx - ax) * u, 5.8 * (1 - u) + 1.2 * u + Math.sin(u * Math.PI) * 2.6, az + (sz - az) * u, 0, 0.13 + u * 0.13)); } }
+        else for (let k = 0; k < 8 && nass < 420; k++) tropfen.setMatrixAt(nass++, stell(sx + Math.cos(k * 2.4) * 0.3, 5.5 - s.alter * 11 + k * 0.28, sz + Math.sin(k * 2.4) * 0.3, 0, 0.2));
+      }
+    }
+    if (w.not && w.not.kommt <= 0) for (const k of Object.keys(w.not.brennt)) {
+      const b = a.finde.get(+k); if (!b) continue;
+      const m = mitte(b); const h = Math.min(6, hochVon(b.art, b.stufe, b.id, epocheVon(b)));
+      const kraft = 0.55 + w.not.brennt[+k]! * 0.22;
+      for (let i = 0; i < 9 && heiss < 120; i++) { const [u, v] = [i * 2.4, 0.4 + (i % 3) * 0.75]; const zuck = 1 + Math.sin(t * (5 + (i % 4)) + i * 2) * 0.22; flammen.setColorAt(heiss, FARBE.set(i % 3 === 0 ? '#ffe07a' : i % 3 === 1 ? '#ff9a3c' : '#f2602a')); flammen.setMatrixAt(heiss++, stell(m.x * FELD + Math.cos(u) * v, h * (i % 2 ? 0.5 : 0.8), m.y * FELD + Math.sin(u) * v, u, kraft * (1.15 - (i % 3) * 0.2), kraft * zuck * 1.5)); }
+    }
+    tropfen.count = nass; tropfen.instanceMatrix.needsUpdate = true;
+    flammen.count = heiss; flammen.instanceMatrix.needsUpdate = true; if (flammen.instanceColor) flammen.instanceColor.needsUpdate = true;
+  }
+  /** Regen fällt immer rings um die Stelle, auf die man schaut. */
+  function wetter(w: Welt, b: Blick, dt: number) {
+    const soll = w.not?.art === 'sturm' ? (w.not.kommt > 0 ? 0.55 * (1 - w.not.kommt / 30) : 1) : 0;
+    grau += (soll - grau) * Math.min(1, dt * 0.9);
+    regen.count = ruhig || !istDa(w, 'sturm') ? 0 : 700;
+    if (!regen.count) return;
+    const r = Math.min(70, b.weit * 0.6);
+    for (let i = 0; i < 700; i++) { const [u, v] = [streu(i, 1), streu(i, 2)]; const f = (zeit * (1.5 + streu(i, 3) * 0.4) + streu(i, 4)) % 1; Q.setFromEuler(AXT.set(0, 0, 0.24, 'XYZ')); regen.setMatrixAt(i, M.compose(P.set(b.x + (u - 0.5) * 2 * r + (f - 0.5) * 7, 28 * (1 - f), b.z + (v - 0.5) * 2 * r), Q, G.set(1, 1, 1))); }
+    regen.instanceMatrix.needsUpdate = true;
+  }
+
   function bewegtes(w: Welt, a: Abgeleitet, dt: number, lauf: number) {
     for (const [k, q] of schwarm) if (istBewegt(k)) q.leeren();
     const ze = zeitalter;
     let puff = 0;
     wellen = 0;
+    gefahr(w, a, dt);
     for (const b of w.bauten) {
       const m = mitte(b);
-      const laeuft = !b.pause && a.tuer.has(b.id);
+      const laeuft = !b.pause && !b.kaputt && a.tuer.has(b.id);
+      if (w.not?.brennt[b.id] && w.not.kommt <= 0 && !ruhig) for (let k = 0; k < 7 && puff < 160; k++) { const t = (zeit * 0.3 + k / 7) % 1; rauch.setMatrixAt(puff++, stell(m.x * FELD + t * 3 + Math.sin(k * 5) * 0.5, 3.5 + t * 8, m.y * FELD, 0, (0.4 + t * 1.5) * Math.min(1, (1 - t) * 2.5))); rauch.setColorAt(puff - 1, RUSS.setScalar(0.16 + t * 0.3)); }
       if (b.art === 'muehle') { Q.setFromEuler(new THREE.Euler(0, 0, ruhig ? 0.4 : (laeuft ? zeit * 0.7 : 0.4) + b.id)); const e = epocheVon(b); const q = NABE[e]; S('fluegel', e).dazu(M.compose(P.set(m.x * FELD + q[0], q[1], m.y * FELD + q[2]), Q, G.set(1, 1, 1))); }
       if (b.karre) { S('karren', ze).dazu(aufWeg(b.karre.weg, Math.max(0, b.karre.weit), b.karre.heim, 0.14, ze ? 0.95 : 1.15)); if (b.karre.ladung > 0 || Object.values(b.karre.rein).some((n) => n! > 0)) S('ladung', ze).dazu(M); }
       const r = rauchVon(b.art, epocheVon(b));
@@ -407,6 +480,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       const h = Math.min(24, hochVon(b.art, b.stufe, b.id, epocheVon(b))) + 1.3;
       const auf = ruhig ? 0 : Math.sin(zeit * 3 + b.id) * 0.22;
       if (ohneZeichen) { /* Im Vorspann schwebt nichts über den Häusern. */ }
+      else if (b.kaputt) S('ruf').dazu(stell(m.x * FELD, h + auf, m.y * FELD, Math.PI / 4, 1.3));
       else if (!a.tuer.has(b.id) && !BAU[b.art].ohneWeg) S('ruf').dazu(stell(m.x * FELD, h + auf, m.y * FELD, Math.PI / 4, 1.3));
       else if (hervor.has(b.id)) S('zeitpfeil').dazu(stell(m.x * FELD, h + auf, m.y * FELD, 0.67, 1.3));
       else if (bereit(w, a, b)) S('pfeil').dazu(stell(m.x * FELD, h + auf, m.y * FELD, 0.67, 1.25));
@@ -425,7 +499,8 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
     // Rehe äsen, schauen kurz auf und gehen erst weg, wenn dort gebaut wird.
     for (const i of rehe) if (!a.belegt[i] && !w.wege.has(i) && ![1, -1, N, -N].some((d) => w.wege.has(i + d) || a.belegt[i + d])) for (let k = 0; k < 1 + (i % 2); k++) { const t = (ruhig ? 0 : zeit * 0.11) + i * 0.7 + k * 2.3; S(Math.sin(t * 5) > 0.35 ? 'reh1' : 'reh0').dazu(stell(((i % N) + 0.5 + Math.sin(t * 0.5) * 0.25 + k * 0.35) * FELD, 0, (Math.floor(i / N) + 0.5 + Math.cos(t * 0.4) * 0.25) * FELD, i + k * 2 + Math.sin(t * 0.5) * 0.6, k ? 0.8 : 1)); }
     // Leute: aus dem Haus zum Markt und wieder heim.
-    const leute = Math.min(70, Math.floor(hausWege.length * 1.6));
+    // Bei Sturm, Schnupfen und wenn Räuber da sind, bleiben die meisten daheim.
+    const leute = Math.floor(Math.min(70, Math.floor(hausWege.length * 1.6)) * (w.not && w.not.kommt <= 0 && w.not.art !== 'ernte' && w.not.art !== 'strom' ? 0.35 : 1));
     for (let i = 0; i < leute; i++) {
       const weg = hausWege[i % hausWege.length]!;
       const lang = weg.length - 1;
@@ -500,7 +575,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       if (g?.felder) for (const i of g.felder) auf(i, g.ok ? '#ffe28a' : '#ff5a3c');
       const q = BAU[b.art].gebiet;
       if (q) gebietFelder(b.art, b.x, b.y, (i) => { if (KARTE.feld[i] === q.feld && !a.belegt[i] && a.naechstes[i] === -1 && (g ? !a.gebiet[i] : a.gebiet[i] === (gewaehlt as Bau).id)) auf(i, '#ffd257'); });
-      const r = BAU[b.art].umkreis;
+      const r = b.art === 'wachturm' ? reichweite(g ? g.wie ?? ({ zeit: zeitalter } as Bau) : (gewaehlt as Bau)) : BAU[b.art].umkreis;
       if (r) { ring.visible = true; ring.position.set(m.x * FELD, 0.4, m.y * FELD); ring.scale.setScalar(r * FELD); }
       if (gewaehlt && !g) for (let y = 0; y < BAU[b.art].t; y++) for (let x = 0; x < BAU[b.art].b; x++) auf(nr(b.x + x, b.y + y), '#ffffff');
     }
@@ -543,11 +618,12 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       const abend = Math.max(0, 1 - Math.abs(Math.abs(uhr - 0.5) - 0.17) / 0.09);
       w3.uni.uNacht.value = nacht;
       sonne.color.setRGB(1, 0.92 - abend * 0.24 - nacht * 0.25, 0.8 - abend * 0.42 + nacht * 0.1).lerp(tag.setRGB(0.5, 0.65, 1), nacht);
-      sonne.intensity = 3 - nacht * 1.9; grund.intensity = 1.55 - nacht * 0.62;
+      wetter(w, b, dt);
+      sonne.intensity = (3 - nacht * 1.9) * (1 - grau * 0.72); grund.intensity = (1.55 - nacht * 0.62) * (1 - grau * 0.2);
       grund.color.setRGB(0.86 - nacht * 0.4, 0.92 - nacht * 0.32, 1);
-      dunst.setRGB(0.52 + abend * 0.2, 0.7 - abend * 0.12, 0.78 - abend * 0.18).lerp(tag.setRGB(0.05, 0.09, 0.18), nacht);
+      dunst.setRGB(0.52 + abend * 0.2, 0.7 - abend * 0.12, 0.78 - abend * 0.18).lerp(tag.setRGB(0.05, 0.09, 0.18), nacht).lerp(tag.setRGB(0.3, 0.37, 0.42), grau * 0.7 * (1 - nacht));
       (meer.stoff.uniforms['uDunst']!.value as THREE.Color).copy(dunst);
-      (meer.stoff.uniforms['uLicht']!.value as THREE.Color).setRGB(1, 1 - abend * 0.12, 1 - abend * 0.2).multiplyScalar(1 - nacht * 0.62);
+      (meer.stoff.uniforms['uLicht']!.value as THREE.Color).setRGB(1, 1 - abend * 0.12, 1 - abend * 0.2).multiplyScalar((1 - nacht * 0.62) * (1 - grau * 0.45));
 
       if (ersteRunde) zeitalter = w.ansicht;
       else if (w.ansicht !== zeitalter) {
@@ -558,11 +634,13 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       if (wandel) { const r = (zeit - wandel.seit) * WANDEL_TEMPO; welle.visible = true; welle.position.set(kern.x * FELD, 0.5, kern.y * FELD); welle.scale.setScalar(Math.max(0.1, r * FELD)); welleStoff.opacity = 0.85 * Math.max(0, 1 - r / 48); if (r > 60) { wandel = null; welle.visible = false; } waechst = Math.max(1, waechst); }
       w3.uni.uWolken.value = ruhig ? 0 : 0.2 * (1 - nacht);
       w3.uni.uZimmer.value = zeitalter >= 3 ? 1 : 0;
-      schein.visible = nacht > 0.05; scheinStoff.color.set(zeitalter === 4 ? 0x7fe6e0 : zeitalter === 3 ? 0xffe9c4 : 0xffc46a).multiplyScalar(nacht * 0.55);
+      schein.visible = nacht > 0.05 && !istDa(w, 'strom'); scheinStoff.color.set(zeitalter === 4 ? 0x7fe6e0 : zeitalter === 3 ? 0xffe9c4 : 0xffc46a).multiplyScalar(nacht * 0.55);
       const r0 = b.frei ? 260 : b.weit * 0.72 + 34;
       const versetzt = Math.hypot(b.x - sicht.x, b.z - sicht.z) > 12 || Math.abs(r0 - sicht.r) > 9;
       if (versetzt) sicht = { x: b.x, z: b.z, r: r0 };
-      if (a.fassung !== fassung) { fassung = a.fassung; wegeAufbauen(w, a); waldBauen(w, a); aufbauen(w, a); } else if (waechst || versetzt) aufbauen(w, a);
+      const merk = w.bauten.reduce((s, q) => (q.kaputt ? `${s}${q.id},` : s), istDa(w, 'ernte') ? 'e' : '');
+      const neuerSchaden = merk !== schaden; schaden = merk;
+      if (a.fassung !== fassung) { fassung = a.fassung; wegeAufbauen(w, a); waldBauen(w, a); aufbauen(w, a); } else if (waechst || versetzt || neuerSchaden) aufbauen(w, a);
       bewegtes(w, a, dt, lauf);
       vorschau(a, geist, gewaehlt);
       kamera.position.set(b.x, 0, b.z).addScaledVector(RICHTUNG, b.weit);
@@ -659,7 +737,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       for (const s of [...schwarm.values(), ...wald.values()]) s.netz.dispose();
       for (const s of [w3.haus, w3.ding, w3.laub, w3.gras]) s.dispose();
       himmel?.geometry.dispose(); himmel?.material.dispose();
-      land.geometry.dispose(); strasse.geometry.dispose(); kugel.dispose(); sonne.shadow.map?.dispose();
+      land.geometry.dispose(); strasse.geometry.dispose(); kugel.dispose(); flammen.geometry.dispose(); regen.geometry.dispose(); sonne.shadow.map?.dispose();
       renderer.dispose(); renderer.forceContextLoss();
     },
   };

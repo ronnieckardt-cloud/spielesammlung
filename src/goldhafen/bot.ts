@@ -2,6 +2,7 @@ import { INSELN, N, inselAn } from './karte';
 import { ableiten, aufruesten, aufruestPreis, ausbauen, bauen, bereit, darfBauen, einlagern, epocheStarten, freigeschaltet, gueteFuer, kosten, leeresAbgeleitet, linieSetzen, mitte, neueWelt, saft, schiffKaufen, strassenVorschlag, takt, turmLiefern, veraltet, wegeBauen, wunderFertig, type Abgeleitet, type Welt } from './logik';
 import { allesGeschafft, aufgabe, aufgabePruefen } from './aufgaben';
 import { bitteErfuellen, bitteTakt } from './bitten';
+import { flicken, loeschen, notHelfen, schwereSetzen, type Schwere } from './gefahr';
 import { BAU, NEUSTOFF, STUFEN, WUNDER, type Art, type Stufe, type Ware } from './waren';
 
 /**
@@ -17,6 +18,8 @@ export function platzFuer(w: Welt, a: Abgeleitet, art: Art, insel: number): Baua
   const m = kern ? mitte(kern) : INSELN[insel]!;
   const haeuser = w.bauten.filter((b) => b.art === 'haus' && b.insel === insel).map(mitte);
   const maerkte = w.bauten.filter((b) => b.insel === insel && b.art === 'markt').map(mitte);
+  // Wachtürme: einer am Hafen, einer am Markt, dann reihum an die übrigen Lager.
+  if (art === 'wachturm') { const l = w.bauten.filter((b) => b.insel === insel && (b.art === 'kontor' || b.art === 'markt' || b.art === 'speicher')); const z = mitte(l[zahl(w, 'wachturm') % l.length]!); m.x = z.x; m.y = z.y; }
   const orte: [number, number, number][] = [];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     if (inselAn(x, y) !== insel || darfBauen(w, a, art, x, y)) continue;
@@ -45,8 +48,9 @@ function hinstellen(w: Welt, a: Abgeleitet, art: Art, insel: number): boolean {
 
 export type Botlauf = { w: Welt; a: Abgeleitet; zeiten: { minute: number; titel: string; epoche: number }[]; pleite: number };
 /** `merken` wird bei jedem Zug gerufen: So entsteht der Zeitraffer im Vorspann. */
-export function botSpielt(minuten: number, vorher?: Welt, merken?: (w: Welt) => void): Botlauf {
+export function botSpielt(minuten: number, vorher?: Welt, merken?: (w: Welt) => void, schwere?: Schwere): Botlauf {
   const w = vorher ?? neueWelt();
+  if (schwere !== undefined) schwereSetzen(w, schwere);
   const a = ableiten(w, leeresAbgeleitet());
   const zeiten: Botlauf['zeiten'] = [];
   let pleite = 0;
@@ -86,6 +90,9 @@ function zug(w: Welt, a: Abgeleitet) {
   if (knappes && jetzt?.tafel !== 'handel') for (const k of ['glas', 'stahl'] as Ware[]) if (l[k] < 15 && (w.gemacht[k] ?? 0) > 0) regel(k, 'kauf', 20);
   if (w.bitte && l[w.bitte.ware] > w.bitte.menge + 6) bitteErfuellen(w);
 
+  // Löschen, flicken, Suppe kochen: ein Handgriff je Zug, wie ein Kind, das nebenher noch baut.
+  if (w.not && w.not.kommt <= 0) { const id = Object.keys(w.not.brennt)[0]; if (id) loeschen(w, +id); else if (w.not.art !== 'raub' && w.gold > 900) notHelfen(w); }
+  const kaputt = w.bauten.find((b) => b.kaputt); if (kaputt && l.holz > 12) flicken(w, kaputt);
   const leute = haeuser.reduce((s, b) => s + b.leute, 0);
   const ab = (s: Stufe) => haeuser.reduce((n, b) => n + (b.stufe >= s ? STUFEN[b.stufe]!.platz : 0), 0);
   const plan: [Art, number][] = [];
@@ -108,6 +115,7 @@ function zug(w: Welt, a: Abgeleitet) {
   if (leute > 60) muss('haus', 18);
   muss('lehmgrube', 2); muss('ziegelei', 1); if (e >= 2) { muss('lehmgrube', 4); muss('ziegelei', 2); }
   muss('speicher', 1);
+  if (w.schwere && w.meiste[1]! > 12) muss('wachturm', Math.min(5, 1 + w.schwere + e));
   if (ab(2) > 0) { const brot = Math.max(1, Math.ceil((ab(2) * 0.045) / 3.6)); muss('schule', 1); muss('hof', brot * 2); muss('muehle', brot); }
   if (ab(2) && knapp('brot') && zahl(w, 'muehle') && w.zeit % 60 < 3) { const s = zahl(w, 'muehle'); if (zahl(w, 'hof') < s * 3) muss('hof', zahl(w, 'hof') + 1); else muss('muehle', s + 1); }
   if (e >= 1) {

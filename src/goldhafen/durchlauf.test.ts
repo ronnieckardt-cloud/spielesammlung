@@ -4,10 +4,10 @@ import { botSpielt, wieWeit } from './bot';
 import { einwohner, freigeschaltet } from './logik';
 import { bilanz, ratschlag } from './rat';
 
-/** Ein ganzes Spiel vom ersten Strohdach bis zu den Sternen, zweimal: einmal auf Tempo, einmal mit Nachsehen in jeder Minute. */
+/** Ein ganzes Spiel vom ersten Strohdach bis zu den Sternen: auf Gemütlich, und auf Normal mit Nachsehen in jeder Minute. Stürmisch steht nebenan, damit beide zugleich laufen. */
 describe('Durchlauf', () => {
   it('spielt sich mit dem Testspieler ganz durch', () => {
-    const { w, zeiten, pleite } = botSpielt(240);
+    const { w, zeiten, pleite } = botSpielt(240, undefined, undefined, 0);
     expect(wieWeit(w)).toContain('fertig');
     expect(w.epoche).toBe(4);
     expect(zeiten).toHaveLength(ALLE_AUFGABEN);
@@ -16,7 +16,7 @@ describe('Durchlauf', () => {
     // Keine Aufgabe zieht sich ewig.
     zeiten.forEach((z, i) => expect(z.minute - (zeiten[i - 1]?.minute ?? 0), z.titel).toBeLessThan(26));
     expect(w.zeit / 60).toBeGreaterThan(60);
-    expect(pleite).toBeLessThan(120);
+    expect(pleite).toBeLessThan(2);
     expect(einwohner(w)).toBeGreaterThan(200);
   });
   it('verlangt nie etwas, das es noch nicht gibt', () => {

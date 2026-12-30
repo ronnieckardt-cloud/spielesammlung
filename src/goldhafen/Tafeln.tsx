@@ -1,3 +1,4 @@
+import { FLICKEN, NOT, STUFE, notText, type Schwere } from './gefahr';
 import { useState, type ReactNode } from 'react';
 import { INSELN } from './karte';
 import { KAPITEL, aufgabe, wohin, type Wohin } from './aufgaben';
@@ -168,8 +169,45 @@ export function BitteTafel({ w, onGeben, onNein, onZu }: { w: Welt; onGeben: () 
   );
 }
 
+/** Was gerade los ist, was man dagegen tun kann und was beim nächsten Mal hilft. */
+export function NotTafel({ w, onHelfen, onHin, onTurm, onZu }: { w: Welt; onHelfen: () => void; onHin: () => void; onTurm: () => void; onZu: () => void }) {
+  const q = w.not;
+  if (!q) return null;
+  const t = notText(q.art, w.epoche);
+  const h = NOT[q.art].hilfe;
+  const kommt = q.kommt > 0;
+  const n = h && kosten(w, 0, h.gold ?? 0, h.braucht);
+  const wohin = q.art === 'raub' || (q.art === 'feuer' && !kommt);
+  const turm = (q.art === 'raub' || q.art === 'feuer') && freigeschaltet(w, 'wachturm');
+  return (
+    <Tafel titel={t.name} onZu={onZu} kopf={<span className="rounded-xl px-2 py-1 text-xs font-extrabold text-white" style={{ background: kommt ? '#b57a16' : '#a8341f' }}>{kommt ? `kommt in ${Math.ceil(q.kommt)} s` : q.art === 'raub' ? 'jetzt' : `noch ${Math.ceil(q.rest)} s`}</span>}>
+      <p className="rounded-2xl bg-white/70 p-3 text-base leading-snug font-semibold">{kommt ? t.warnt : t.da}</p>
+      {h && !kommt && <button type="button" disabled={!!n} onClick={onHelfen} className={`${KNOPF} mt-3 flex w-full flex-wrap items-center justify-center gap-2 bg-[#e2ad3b] p-3 text-base`}>{h.knopf} <Preis w={w} insel={0} gold={h.gold ?? 0} braucht={h.braucht} klein /></button>}
+      <div className="mt-2 flex gap-2">{wohin && <button type="button" onClick={onHin} className={`${KNOPF} flex-1 bg-[#24405e] p-3 text-base text-white`}>Zeig mir, wo</button>}{turm && <button type="button" onClick={onTurm} className={`${KNOPF} flex-1 bg-[#3b2a1a]/10 p-3 text-base`}>Wachturm bauen</button>}</div>
+      <p className="mt-3 flex items-start gap-2 text-sm font-semibold"><Jule gross={34} e={w.epoche} /><span className="pt-1.5">{t.tipp}</span></p>
+    </Tafel>
+  );
+}
+
+const STUFENFARBE = ['#2f7d5b', '#24405e', '#8d3f30'];
+/** Drei Karten. Beim ersten Mal wählt man damit seine Stadt, später stellt man sie um. */
+export function StufeTafel({ w, onWahl, onZu }: { w: Welt; onWahl: (s: Schwere) => void; onZu?: () => void }) {
+  const neu = w.zeit < 1;
+  return (
+    <Tafel titel={neu ? 'Wie soll es losgehen?' : 'Schwierigkeit'} onZu={onZu ?? (() => onWahl(w.schwere))}>
+      <div className="flex flex-col gap-2">{([0, 1, 2] as const).map((s) => { const q = STUFE[s]; const an = !neu && w.schwere === s; return (
+        <button key={s} type="button" aria-pressed={an} onClick={() => onWahl(s)} className={`${KNOPF} p-3 text-left text-white`} style={{ background: STUFENFARBE[s], boxShadow: an ? 'inset 0 0 0 4px #ffd35c' : undefined }}>
+          <span className="flex items-center gap-2 text-lg"><span className="flex">{Array.from({ length: s + 1 }, (_, i) => <Bild key={i} art={s ? 'tropfen' : 'herz'} gross={18} />)}</span>{q.name}{an && <span className="ml-auto flex items-center gap-1 text-sm"><Bild art="haken" gross={16} />Gerade</span>}</span>
+          <span className="mt-0.5 block text-sm leading-snug font-semibold">{q.sagt}</span>
+          {neu && <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm font-extrabold"><span className="flex items-center gap-1"><Bild art="gold" gross={17} />{q.gold}</span>{(['holz', 'werkzeug', 'stein', 'ziegel'] as const).filter((k) => q.lager[k]).map((k) => <span key={k} className="flex items-center gap-0.5"><WarenBild ware={k} gross={19} />{q.lager[k]}</span>)}</span>}
+        </button>); })}</div>
+      <p className="mt-2 text-center text-sm font-semibold opacity-80">{neu ? 'Umstellen geht jederzeit im Menü.' : 'Deine Stadt bleibt, wie sie ist.'}</p>
+    </Tafel>
+  );
+}
+
 const PROZENT = (n: number) => `${Math.round(n * 100)} %`;
-type InfoTun = { ausbauen: () => void; alle: () => void; pause: () => void; liefern: () => void; abriss: () => void; aufruesten: (alle: boolean) => void; versetzen: () => void; strasse: () => void; bauen: (q: Art) => void; oeffnen: (t: 'lager' | 'handel' | 'schiffe') => void };
+type InfoTun = { flicken: () => void; ausbauen: () => void; alle: () => void; pause: () => void; liefern: () => void; abriss: () => void; aufruesten: (alle: boolean) => void; versetzen: () => void; strasse: () => void; bauen: (q: Art) => void; oeffnen: (t: 'lager' | 'handel' | 'schiffe') => void };
 export function BauInfo({ w, a, b, bild, tun, onZu }: { w: Welt; a: Abgeleitet; b: Bau; bild?: string; tun: InfoTun; onZu: () => void }) {
   const [sicher, setSicher] = useState(false);
   const q = BAU[b.art];
@@ -193,6 +231,7 @@ export function BauInfo({ w, a, b, bild, tun, onZu }: { w: Welt; a: Abgeleitet; 
   const preis = veraltet(w, b) ? aufruestPreis(w, b) : null;
   return (
     <Tafel titel={b.art === 'haus' ? s.einer : nameVon(b.art, b.zeit)} onZu={onZu} kopf={!plan && b.art !== 'weg' ? <span className="rounded-xl bg-[#24405e] px-2 py-1 text-xs font-extrabold text-white">{EPOCHEN[b.zeit]!.jahr}</span> : undefined}>
+      {!!b.kaputt && <div className="mb-2 flex items-center gap-2 rounded-2xl bg-[#c9402e] p-2.5 text-sm font-bold text-white"><span className="flex-1">Beschädigt! Bis zur Reparatur steht die Arbeit still. Allein brauchen die Leute noch {Math.ceil(b.kaputt)} s.</span><button type="button" onClick={tun.flicken} className={`${KNOPF} flex shrink-0 items-center gap-1.5 bg-white px-3 py-2 text-sm text-[#3b2a1a]`}>Reparieren <Preis w={w} insel={b.insel} gold={0} braucht={FLICKEN} klein /></button></div>}
       {!am && <div className="mb-2 flex items-center gap-2 rounded-2xl bg-[#c9402e] p-2.5 text-sm font-bold text-white"><span className="flex-1">Nicht angeschlossen! Hier fehlt eine Straße.</span><button type="button" onClick={tun.strasse} className={`${KNOPF} shrink-0 bg-white px-3 py-2 text-sm text-[#a8341f]`}>Straße bauen</button></div>}
       {b.art === 'haus' ? (
         <>
@@ -209,7 +248,7 @@ export function BauInfo({ w, a, b, bild, tun, onZu }: { w: Welt; a: Abgeleitet; 
       ) : turm ? (
         <>
           <p className="mb-1 text-sm font-semibold">{q.sagt}</p>
-          <p className="mb-2 text-sm font-bold">Bauabschnitt {b.stufe + 2} von {plan!.length + 1}. Liefere, was gerade da ist, auch in kleinen Teilen.</p>
+          <p className="mb-2 text-sm font-bold">Bauabschnitt {b.stufe + 2} von {plan!.length + 1}. Liefere, was gerade da ist, auch in kleinen Teilen. Die Leute legen es dafür zurück.</p>
           <ul className="flex flex-col gap-1.5">{(Object.entries(turm.braucht) as [Ware, number][]).map(([k, m]) => <li key={k} className="flex items-center gap-2 text-sm font-bold"><WarenBild ware={k} gross={26} /><span className="w-20 truncate">{WARE[k].name}</span><span className="h-4 flex-1 overflow-hidden rounded-full bg-[#3b2a1a]/15"><span className="block h-full rounded-full bg-[#2f7d5b]" style={{ width: `${((b.vorrat[k] ?? 0) / m) * 100}%` }} /></span><span className="w-14 text-right tabular-nums">{b.vorrat[k] ?? 0}/{m}</span></li>)}</ul>
           <button type="button" onClick={tun.liefern} className={`${KNOPF} mt-3 flex w-full items-center justify-center gap-2 bg-[#e2ad3b] p-3 text-base`}>Liefern <span className="text-sm">zuletzt</span> <Preis w={w} insel={0} gold={turm.gold} /></button>
         </>

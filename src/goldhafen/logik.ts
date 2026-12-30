@@ -1,4 +1,6 @@
 import { INSELN, KARTE, LAND_AB, N, drin, feldAn, inselAn, nr } from './karte';
+import { STUFE, gefahrTakt, istDa, notFaktor, type Not, type NotMeldung, type Schwere } from './gefahr';
+import type { Raubzug } from './feinde';
 import { ARTEN, BAU, EPOCHEN, EPOCHE_TEMPO, STUFEN, WARE, WAREN, WUENSCHE, WUNDER, WUNSCH_STEUER, ZEIT_ARBEIT, ZEIT_STEUER, aufruestKosten, bedarfBis, stromBedarf, type Art, type Epoche, type Gebiet, type Lager, type Stufe, type Ware } from './waren';
 
 /**
@@ -14,6 +16,7 @@ export type Bau = {
   fertig: number; vorrat: Lager; arbeit: number; karre: Karre | null; pause: boolean; wartet: number;
   /** Häuser: Stufe, Bewohner, Zufriedenheit. Bei Wunderwerken ist `stufe` der Bauabschnitt. */
   stufe: number; leute: number; laune: number;
+  /** Beschädigt: So viele Sekunden steht der Betrieb noch still. */ kaputt?: number;
   /** Aus welchem Zeitalter es stammt. Aufrüsten holt es in die Gegenwart. */ zeit: Epoche;
 };
 export type Schiff = { name: string; von: number; nach: number; hin: Ware[]; zurueck: Ware[]; ladung: Lager; weit: number; heim: boolean; liegt: number; laeuft: boolean };
@@ -30,6 +33,7 @@ export type Welt = {
   /** Strom: geliefert und gebraucht. */ strom: { da: number; will: number };
   /** Jemand aus der Stadt braucht etwas. `bitteNr` zählt, damit alle drankommen. */ bitte: { nr: number; ware: Ware; menge: number; gold: number } | null; bitteZeit: number; bitteNr: number;
   verkauftJe: Partial<Record<Ware, number>>;
+  /** Gemütlich, Normal oder Stürmisch, und was gerade schiefgeht (`gefahr.ts`, `feinde.ts`). */ schwere: Schwere; not: Not | null; notZeit: number; notNr: number; raub: Raubzug | null; raubNr: number;
 };
 export type Abgeleitet = {
   belegt: Int32Array; /** Schritte bis zum nächsten Lager, -1 = nicht angeschlossen. */ weit: Int32Array; naechstes: Int32Array;
@@ -65,7 +69,7 @@ export function neueWelt(stadt = 0, ersetzt: number[] = []): Welt {
   const w: Welt = {
     zeit: 0, gold: 1200, naechste: 1, bauten: [], wege: new Set(), lager: INSELN.map((_, i) => (i === 0 ? { ...leer(), holz: 36, werkzeug: 16, fisch: 12 } : null)),
     versorgt: INSELN.map(() => ({})), meiste: [0, 0, 0, 0], schiffe: [], regeln: {}, haendler: { zeit: 60, da: false, geschaeft: [] },
-    treibgut: null, treibZeit: 50, schritt: 0, reif: false, hilfeZeit: 0, verkauft: 0, gemacht: {}, fertig: false, einnahmen: 0, ausgaben: 0, takt: 1, angebunden: 0, stadt, ersetzt, epoche: 0, ansicht: 0, strom: { da: 0, will: 0 }, bitte: null, bitteZeit: 200, bitteNr: 0, verkauftJe: {},
+    treibgut: null, treibZeit: 50, schritt: 0, reif: false, hilfeZeit: 0, verkauft: 0, gemacht: {}, fertig: false, einnahmen: 0, ausgaben: 0, takt: 1, angebunden: 0, stadt, ersetzt, epoche: 0, ansicht: 0, strom: { da: 0, will: 0 }, bitte: null, bitteZeit: 200, bitteNr: 0, verkauftJe: {}, schwere: 1, not: null, notZeit: STUFE[1].erste, notNr: 0, raub: null, raubNr: 0,
   };
   setzen(w, 'kontor', START_KONTOR.x, START_KONTOR.y);
   return w;
@@ -373,7 +377,7 @@ export function routeFuer(a: Abgeleitet, von: number, nach: number): number[] {
 }
 
 // --- Der Lauf der Zeit ---
-export type Ereignis = { art: 'haendler' | 'ankunft' | 'treibgut' | 'frei' | 'hilfe' | 'fertig' | 'aufgabe'; text?: string };
+export type Ereignis = { art: 'haendler' | 'ankunft' | 'treibgut' | 'frei' | 'hilfe' | 'fertig' | 'aufgabe' | 'not'; text?: string; not?: NotMeldung };
 
 /** Ein Rechenschritt. Lange Pausen werden nicht nachgeholt, der Aufrufer deckelt `dt`. */
 export function takt(w: Welt, a: Abgeleitet, dt: number): Ereignis[] {
@@ -383,7 +387,9 @@ export function takt(w: Welt, a: Abgeleitet, dt: number): Ereignis[] {
   w.takt += dt;
   if (w.takt >= 1) { const d = w.takt; w.takt = 0; leuteTakt(w, a, d, e); }
   for (const s of w.schiffe) schiffTakt(w, a, s, dt);
-  haendlerTakt(w, dt, e);
+  if (!istDa(w, 'sturm')) haendlerTakt(w, dt, e);
+  const n = gefahrTakt(w, a, dt);
+  if (n) e.push({ art: 'not', not: n });
   if (!w.treibgut) {
     w.treibZeit -= dt;
     if (w.treibZeit <= 0) { w.treibgut = treibgutSuchen(w, a); w.treibZeit = 75; if (w.treibgut) e.push({ art: 'treibgut' }); }
@@ -398,7 +404,7 @@ export function takt(w: Welt, a: Abgeleitet, dt: number): Ereignis[] {
 /** Wie viel vom nötigen Strom da ist, 0 bis 1. */
 export const saft = (w: Welt) => (w.strom.will > 0 ? Math.min(1, w.strom.da / w.strom.will) : 1);
 /** Aufgerüstete Betriebe sind schneller. Ohne Strom fallen sie auf das Tempo von früher zurück, nie darunter. */
-export const fleiss = (w: Welt, b: Bau) => 1 + ZEIT_ARBEIT * b.zeit * (b.zeit >= 2 && stromBedarf(b.art) ? saft(w) : 1);
+export const fleiss = (w: Welt, b: Bau) => (1 + ZEIT_ARBEIT * b.zeit * (b.zeit >= 2 && stromBedarf(b.art) ? saft(w) : 1)) * STUFE[w.schwere].tempo * notFaktor(w, b);
 /** Läuft dieses Kraftwerk gerade? */
 export function liefert(a: Abgeleitet, b: Bau): boolean {
   const q = BAU[b.art];
@@ -531,20 +537,27 @@ export function turmLiefern(w: Welt, a: Abgeleitet, b: Bau): Nein {
 }
 export const wunderFertig = (b: Bau) => !!WUNDER[b.art] && b.stufe >= WUNDER[b.art]!.length;
 
+/** Was dem laufenden Bauabschnitt eines Wunderwerks noch fehlt. Das legen die Leute zurück, statt es selbst zu verbrauchen: Sonst äßen sie die Schokolade fürs Riesenrad schneller auf, als sie entsteht. */
+export function fuersWunder(w: Welt, insel: number): Set<Ware> {
+  const r = new Set<Ware>();
+  for (const b of w.bauten) if (b.insel === insel) for (const [k, m] of Object.entries(WUNDER[b.art]?.[b.stufe]?.braucht ?? {}) as [Ware, number][]) if ((b.vorrat[k] ?? 0) < m) r.add(k);
+  return r;
+}
 /** Alles, was die Leute verbrauchen. */
 const ESSBAR = [...STUFEN.flatMap((s) => s.bedarf), ...WUENSCHE].flatMap((q) => (q && q !== 'strom' && 'ware' in q ? [q] : []));
 function leuteTakt(w: Welt, a: Abgeleitet, dt: number, e: Ereignis[]) {
   const [min, zahl] = [dt / 60, [0, 0, 0, 0]];
-  w.strom.da = w.bauten.reduce((s, b) => s + (liefert(a, b) ? BAU[b.art].strom! * (a.guete.get(b.id) ?? 1) : 0), 0);
+  w.strom.da = istDa(w, 'strom') ? 0 : w.bauten.reduce((s, b) => s + (liefert(a, b) ? BAU[b.art].strom! * (a.guete.get(b.id) ?? 1) : 0), 0);
   w.strom.will = w.bauten.reduce((s, b) => s + (b.zeit >= 2 && a.tuer.has(b.id) && !b.pause ? stromBedarf(b.art) : 0), 0);
   let [ein, aus] = [0, 0];
   INSELN.forEach((_, insel) => {
     const l = w.lager[insel];
     if (!l) return;
     const will: Partial<Record<Ware, number>> = {};
+    const spart = fuersWunder(w, insel);
     for (const b of w.bauten) if (b.art === 'haus' && b.insel === insel) {
       for (const q of bedarfBis(b.stufe as Stufe)) if ('ware' in q) will[q.ware] = (will[q.ware] ?? 0) + b.leute * q.je * min;
-      for (const q of WUENSCHE.slice(1, b.zeit + 1)) if (q && q !== 'strom' && 'ware' in q) will[q.ware] = (will[q.ware] ?? 0) + b.leute * q.je * min;
+      for (const q of WUENSCHE.slice(1, b.zeit + 1)) if (q && q !== 'strom' && 'ware' in q && !spart.has(q.ware)) will[q.ware] = (will[q.ware] ?? 0) + b.leute * q.je * min;
     }
     for (const q of ESSBAR) {
       const m = will[q.ware] ?? 0;
@@ -567,7 +580,7 @@ function leuteTakt(w: Welt, a: Abgeleitet, dt: number, e: Ereignis[]) {
       const wunsch = wuensche(w, a, b).filter((r) => r.da).length * WUNSCH_STEUER;
       const rauch = a.rauch.get(b.id)?.some((r) => liefert(a, r)) ? 0.25 : 0;
       ein += b.leute * STUFEN[b.stufe]!.steuer * (0.6 + 0.4 * b.laune + (a.schoen.get(b.id) ?? 0) + wunsch - rauch) * (1 + ZEIT_STEUER * b.zeit);
-    } else aus += BAU[b.art].unterhalt * (b.pause ? 0.4 : 1);
+    } else aus += BAU[b.art].unterhalt * (b.pause ? 0.4 : 1) * STUFE[w.schwere].unterhalt;
   }
   aus += w.schiffe.length * 6;
   w.einnahmen = ein; w.ausgaben = aus;
@@ -607,6 +620,8 @@ function schiffTakt(w: Welt, a: Abgeleitet, s: Schiff, dt: number) {
     let frei = laderaum(w) - Object.values(s.ladung).reduce((n, m) => n + m, 0);
     waren.forEach((k, i) => { const m = Math.max(0, Math.min(Math.floor(l[k]), Math.floor(frei / (waren.length - i)))); l[k] -= m; s.ladung[k] = (s.ladung[k] ?? 0) + m; frei -= m; });
   }
+  // Bei Sturm bleibt jeder, wo er ist: im Hafen oder vor Anker.
+  if (istDa(w, 'sturm')) return;
   s.weit += dt * SCHIFF_TEMPO * (s.heim ? -1 : 1);
   if (s.heim ? s.weit <= 0 : s.weit >= lang) {
     s.weit = s.heim ? 0 : lang;

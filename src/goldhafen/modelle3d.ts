@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Bauer, ton } from '../abenteuer/bauer';
 import * as E from './epochen3d';
 import * as W from './wunder3d';
+import * as F from './feinde3d';
 import * as Sch from './schiffe3d';
 import * as Na from './natur3d';
 import { BAU, type Epoche } from './waren';
@@ -408,7 +409,8 @@ const BAUPLAENE = {
   kontor, markt, holz: holzfaeller, fischer, schaefer, weberei, kapelle, lehmgrube, ziegelei, hof, muehle, schule, mine, schmiede, plantage, theater, speicher, brunnen, garten,
   leuchtturm0: (b: Bauer) => leuchtturm(b, 0), leuchtturm1: (b: Bauer) => leuchtturm(b, 1), leuchtturm2: (b: Bauer) => leuchtturm(b, 2), leuchtturm3: (b: Bauer) => leuchtturm(b, 3), leuchtturm4: (b: Bauer) => leuchtturm(b, 4),
   ...stufen('schloss'), ...stufen('riesenrad'), ...stufen('fernsehturm'), ...stufen('sternenlift'), rad: W.rad3d, gondel: W.gondel, rotor: W.rotor, pumpe: W.pumpe, kabine: W.kabine,
-  steinbruch: (b: Bauer) => W.NEUBAU.steinbruch(b, 0), kakaogarten: (b: Bauer) => W.NEUBAU.kakaogarten(b, 1), schokohaus: (b: Bauer) => W.NEUBAU.schokohaus(b, 1), dampfwerk: (b: Bauer) => W.NEUBAU.dampfwerk(b, 2), oelpumpe: (b: Bauer) => W.NEUBAU.oelpumpe(b, 3), raffinerie: (b: Bauer) => W.NEUBAU.raffinerie(b, 3), windrad: (b: Bauer) => W.NEUBAU.windrad(b, 3), solarpark: (b: Bauer) => W.NEUBAU.solarpark(b, 3), sportpark: (b: Bauer) => W.NEUBAU.sportpark(b, 3),
+  steinbruch: (b: Bauer) => W.NEUBAU.steinbruch(b, 0), kakaogarten: (b: Bauer) => W.NEUBAU.kakaogarten(b, 1), schokohaus: (b: Bauer) => W.NEUBAU.schokohaus(b, 1), dampfwerk: (b: Bauer) => W.NEUBAU.dampfwerk(b, 2), oelpumpe: (b: Bauer) => W.NEUBAU.oelpumpe(b, 3), raffinerie: (b: Bauer) => W.NEUBAU.raffinerie(b, 3), windrad: (b: Bauer) => W.NEUBAU.windrad(b, 3), solarpark: (b: Bauer) => W.NEUBAU.solarpark(b, 3), sportpark: (b: Bauer) => W.NEUBAU.sportpark(b, 3), wachturm: (b: Bauer) => W.NEUBAU.wachturm(b, 0),
+  raeuber0a: (b: Bauer) => F.raeuber(b, 0, false, 0), raeuber0b: (b: Bauer) => F.raeuber(b, 0, false, 1), raeuber1a: (b: Bauer) => F.raeuber(b, 0, true, 0), raeuber1b: (b: Bauer) => F.raeuber(b, 0, true, 1), raubboot: (b: Bauer) => F.raubboot(b, 0), beutesack: F.beutesack,
   axt0: (b: Bauer) => W.arbeiter(b, 0, 'axt', 0), axt1: (b: Bauer) => W.arbeiter(b, 0, 'axt', 1), hacke0: (b: Bauer) => W.arbeiter(b, 0, 'hacke', 0), hacke1: (b: Bauer) => W.arbeiter(b, 0, 'hacke', 1),
   fluegel, baum0: Na.eiche, baum1: Na.linde, baum2: Na.birke, baum3: (b: Bauer) => Na.bluetenbaum(b, '#f0b8c8'), baum4: (b: Bauer) => Na.bluetenbaum(b, '#f6efe2'), tanne: Na.tanne, buche: Na.buche, kiefer: Na.kiefer, farn: Na.farn, totholz: Na.totholz, reh0: (b: Bauer) => Na.reh(b, false), reh1: (b: Bauer) => Na.reh(b, true), strauch: Na.strauch, palme, kornfeld, gewuerzfeld, kakaofeld, stumpf: stumpfBaum, faellbaum: Na.tanne, zeitpfeil, schaf,
   mensch0a: (b: Bauer) => Na.mensch(b, 0, 0, 0), mensch0b: (b: Bauer) => Na.mensch(b, 0, 0, 1), mensch1a: (b: Bauer) => Na.mensch(b, 0, 1, 0), mensch1b: (b: Bauer) => Na.mensch(b, 0, 1, 1), mensch2a: (b: Bauer) => Na.mensch(b, 0, 2, 0), mensch2b: (b: Bauer) => Na.mensch(b, 0, 2, 1), mensch3a: (b: Bauer) => Na.mensch(b, 0, 3, 0), mensch3b: (b: Bauer) => Na.mensch(b, 0, 3, 1),
@@ -421,15 +423,16 @@ const BAUPLAENE = {
 export type Modell = keyof typeof BAUPLAENE;
 export const MODELLE = Object.keys(BAUPLAENE) as Modell[];
 /** Was sich dreht oder fährt, braucht alle Seiten. Häuser stehen immer gleich zur Kamera, ihre Rückwand sieht nie jemand. */
-const RUNDUM = new Set<Modell>(['fluegel', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt0', 'axt1', 'hacke0', 'hacke1', 'buche', 'kiefer', 'farn', 'totholz', 'reh0', 'reh1', 'faellbaum', 'stumpf', 'zeitpfeil', 'schaf', 'mensch0a', 'mensch0b', 'mensch1a', 'mensch1b', 'mensch2a', 'mensch2b', 'mensch3a', 'mensch3b', 'zier0', 'zier1', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'baum0', 'baum1', 'baum2', 'baum3', 'baum4', 'strauch', 'lavendel', 'pilz', 'tanne', 'palme', 'pkw0', 'pkw1', 'flieger', 'grasbusch', 'blume0', 'blume1', 'blume2', 'brocken', 'schilf', 'moewe', 'laterne']);
+const RUNDUM = new Set<Modell>(['raeuber0a', 'raeuber0b', 'raeuber1a', 'raeuber1b', 'raubboot', 'beutesack', 'fluegel', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt0', 'axt1', 'hacke0', 'hacke1', 'buche', 'kiefer', 'farn', 'totholz', 'reh0', 'reh1', 'faellbaum', 'stumpf', 'zeitpfeil', 'schaf', 'mensch0a', 'mensch0b', 'mensch1a', 'mensch1b', 'mensch2a', 'mensch2b', 'mensch3a', 'mensch3b', 'zier0', 'zier1', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'baum0', 'baum1', 'baum2', 'baum3', 'baum4', 'strauch', 'lavendel', 'pilz', 'tanne', 'palme', 'pkw0', 'pkw1', 'flieger', 'grasbusch', 'blume0', 'blume1', 'blume2', 'brocken', 'schilf', 'moewe', 'laterne']);
 /** Ab 1700 sieht dasselbe Ding anders aus. Was hier fehlt (Bäume, Felder, Schafe, der Leuchtturm), bleibt in jeder Zeit gleich. */
 const SPAETER: Partial<Record<Modell, (b: Bauer, e: Epoche) => void>> = {
   axt0: (b, e) => W.arbeiter(b, e, 'axt', 0), axt1: (b, e) => W.arbeiter(b, e, 'axt', 1), hacke0: (b, e) => W.arbeiter(b, e, 'hacke', 0), hacke1: (b, e) => W.arbeiter(b, e, 'hacke', 1),
   karren: E.wagen, zier0: (b, e) => Na.zier(b, e, 0), zier1: (b, e) => Na.zier(b, e, 1), fluegel: E.fluegelAb1700, laterne: E.laterne, flieger: E.flieger,
   pkw0: (b, e) => E.gefaehrt(b, e, 0), pkw1: (b, e) => E.gefaehrt(b, e, 1), ladung: (b, e) => { if (e < 3) { kiste(b, 0, 0.05, 0.6, e === 1 ? 0.88 : 0.75); kiste(b, 0.1, -0.65, 0.5, e === 1 ? 0.88 : 0.75, '#c79a62'); } else b.kasten(0, 0.6, 0, 0.1, 0.1, 0.1, '#f4f6f6', 'lack'); },
+  raeuber0a: (b, e) => F.raeuber(b, e, false, 0), raeuber0b: (b, e) => F.raeuber(b, e, false, 1), raeuber1a: (b, e) => F.raeuber(b, e, true, 0), raeuber1b: (b, e) => F.raeuber(b, e, true, 1), raubboot: F.raubboot,
   schiff: (b, e) => Sch.schiff(b, e, false), haendlerschiff: (b, e) => Sch.schiff(b, e, true), boot: Sch.boot,
 };
-const GEBAEUDE = new Set<string>(['kontor', 'markt', 'holz', 'fischer', 'schaefer', 'weberei', 'kapelle', 'lehmgrube', 'ziegelei', 'hof', 'muehle', 'schule', 'mine', 'schmiede', 'plantage', 'theater', 'speicher', 'brunnen', 'garten', 'sandgrube', 'glashuette', 'station', 'kohlemine', 'stahlwerk', 'kupfermine', 'technikwerk', 'kristallmine', 'kraftwerk', 'steinbruch', 'kakaogarten', 'schokohaus', 'dampfwerk', 'oelpumpe', 'raffinerie', 'windrad', 'solarpark', 'sportpark'] satisfies Art[]);
+const GEBAEUDE = new Set<string>(['kontor', 'markt', 'holz', 'fischer', 'schaefer', 'weberei', 'kapelle', 'lehmgrube', 'ziegelei', 'hof', 'muehle', 'schule', 'mine', 'schmiede', 'plantage', 'theater', 'speicher', 'brunnen', 'garten', 'sandgrube', 'glashuette', 'station', 'kohlemine', 'stahlwerk', 'kupfermine', 'technikwerk', 'kristallmine', 'kraftwerk', 'steinbruch', 'kakaogarten', 'schokohaus', 'dampfwerk', 'oelpumpe', 'raffinerie', 'windrad', 'solarpark', 'sportpark', 'wachturm'] satisfies Art[]);
 /** Was es noch gar nicht gab, sieht auch beim Zurückreisen aus wie in seinem ersten Zeitalter. */
 export const epocheFuer = (m: Modell, e: Epoche): Epoche => (GEBAEUDE.has(m) && m !== 'kontor' ? (Math.max(e, BAU[m as Art].epoche ?? 0) as Epoche) : e);
 const person = (m: Modell) => /^mensch(\d)([ab])$/.exec(m);

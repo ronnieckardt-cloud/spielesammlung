@@ -1,5 +1,6 @@
 import { INSELN, N } from './karte';
 import { ableiten, leeresAbgeleitet, neueWelt, type Bau, type Welt } from './logik';
+import type { Schwere } from './gefahr';
 import { KAPITEL, vorspulen } from './aufgaben';
 import { BAU, EPOCHEN, WAREN, WUNDER, type Art, type Epoche, type Lager, type Ware } from './waren';
 
@@ -57,6 +58,9 @@ export function auspacken(roh: unknown): Welt | null {
   const liste = (v: unknown) => (Array.isArray(v) ? v.filter((k): k is Ware => WAREN.includes(k as Ware)) : []);
   w.schiffe = (Array.isArray(q.schiffe) ? q.schiffe : []).slice(0, 4).map((s) => ({ name: String(s.name ?? 'Schiff').slice(0, 20), von: 0, nach: Math.floor(z(s.nach, -1, INSELN.length - 1, -1)), hin: liste(s.hin), zurueck: liste(s.zurueck), ladung: waren(s.ladung, 60), weit: z(s.weit, 0, 500, 0), heim: s.heim === true, liegt: z(s.liegt, 0, 10, 0), laeuft: s.laeuft === true }));
   w.bitteZeit = z(q.bitteZeit, 0, 400, 120); w.bitteNr = Math.floor(z(q.bitteNr, 0, 1e6, 0));
+  // Wer seine Stadt vor den Schwierigkeiten begonnen hat, soll nicht plötzlich überfallen werden. Umstellen kann man jederzeit.
+  w.schwere = Math.floor(z(q.schwere, 0, 2, 0)) as Schwere;
+  w.notZeit = Math.max(60, z(q.notZeit, 0, 2000, 300)); w.notNr = Math.floor(z(q.notNr, 0, 1e6, 0)); w.raubNr = Math.floor(z(q.raubNr, 0, 1e6, 0));
   // Städte von vor den Kapiteln kennen kein `schritt`: Was längst dasteht, gilt als geschafft.
   if (typeof q.schritt === 'number') { w.schritt = Math.floor(z(q.schritt, 0, KAPITEL[w.epoche]!.aufgaben.length, 0)); w.reif = w.schritt >= KAPITEL[w.epoche]!.aufgaben.length; }
   else { const a = ableiten(w, leeresAbgeleitet()); vorspulen(w, a); }

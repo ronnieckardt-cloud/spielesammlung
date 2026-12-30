@@ -13,7 +13,7 @@ export type Lager = Partial<Record<Ware, number>>;
 
 export type Stufe = 0 | 1 | 2 | 3;
 export type Art = 'kontor' | 'weg' | 'haus' | 'holz' | 'fischer' | 'markt' | 'schaefer' | 'weberei' | 'kapelle' | 'lehmgrube' | 'ziegelei' | 'hof' | 'muehle' | 'schule' | 'mine' | 'schmiede' | 'plantage' | 'theater' | 'speicher' | 'brunnen' | 'garten' | 'leuchtturm' | 'sandgrube' | 'glashuette' | 'station' | 'kohlemine' | 'stahlwerk' | 'kupfermine' | 'technikwerk' | 'kristallmine' | 'kraftwerk'
-  | 'steinbruch' | 'kakaogarten' | 'schokohaus' | 'dampfwerk' | 'oelpumpe' | 'raffinerie' | 'windrad' | 'solarpark' | 'sportpark' | 'schloss' | 'riesenrad' | 'fernsehturm' | 'sternenlift';
+  | 'steinbruch' | 'kakaogarten' | 'schokohaus' | 'dampfwerk' | 'oelpumpe' | 'raffinerie' | 'windrad' | 'solarpark' | 'sportpark' | 'schloss' | 'riesenrad' | 'fernsehturm' | 'sternenlift' | 'wachturm';
 /** Was ein Betrieb ringsum braucht. Jedes Feld gehört nur einem Betrieb, zu dicht gebaute nehmen sich also etwas weg. */
 export type Gebiet = { feld: 'wald' | 'wasser' | 'gras' | 'lehm' | 'berg' | 'strand'; radius: number; voll: number; wort: string };
 export type Bauart = {
@@ -46,6 +46,7 @@ export const BAU: Record<Art, Bauart> = {
   theater: { name: 'Theater', sagt: 'Für alle Häuser im Umkreis.', b: 3, t: 3, gold: 900, braucht: { stein: 15, ziegel: 20, glas: 4 }, unterhalt: 34, gruppe: 'wohnen', umkreis: 13, epoche: 1, ab: { stufe: 3, leute: 1 } },
   speicher: { name: 'Speicherhaus', sagt: 'Platz für 30 mehr von jeder Ware. Karren laden auch hier ab.', b: 2, t: 2, gold: 160, braucht: { holz: 8, werkzeug: 2 }, unterhalt: 5, gruppe: 'waren', ab: { stufe: 1, leute: 1 } },
   brunnen: { name: 'Brunnen', sagt: 'Schön! Häuser ringsum zahlen etwas mehr.', b: 1, t: 1, gold: 60, braucht: { ziegel: 1 }, unterhalt: 1, gruppe: 'schoen', umkreis: 4, ohneWeg: true, ab: { stufe: 1, leute: 20 } },
+  wachturm: { name: 'Wachturm', sagt: 'Spritzt Räuber nass und löscht Feuer in der Nähe. Am besten einer am Ufer und einer am Markt.', b: 1, t: 1, gold: 160, braucht: { holz: 8, stein: 4 }, unterhalt: 5, gruppe: 'wohnen', ohneWeg: true, ab: { stufe: 0, leute: 30 } },
   garten: { name: 'Blumengarten', sagt: 'Schön! Häuser ringsum zahlen etwas mehr.', b: 2, t: 2, gold: 90, unterhalt: 2, gruppe: 'schoen', umkreis: 5, ohneWeg: true, ab: { stufe: 0, leute: 24 } },
   leuchtturm: { name: 'Goldener Leuchtturm', sagt: 'Das Wunderwerk von 1500. Er wächst in fünf Bauabschnitten.', b: 3, t: 3, gold: 400, braucht: { holz: 15, stein: 15 }, unterhalt: 0, gruppe: 'schoen', einmal: true, wunder: true, ab: { stufe: 2, leute: 12 } },
   // --- Neue Rohstoffe und Betriebe: jedes Zeitalter bringt eine eigene Kette, und die nächste baut darauf auf ---
@@ -134,6 +135,7 @@ const NAMEN: Partial<Record<Art, readonly [string, string, string, string, strin
   mine: ['Eisenmine', 'Eisenmine', 'Eisenzeche', 'Eisenbergwerk', 'Bohrstation'], schmiede: ['Schmiede', 'Schmiede', 'Werkzeugfabrik', 'Maschinenbau', 'Roboterwerk'],
   plantage: ['Gewürzgarten', 'Gewürzgarten', 'Gewürzfarm', 'Gewürzfarm', 'Gewürzkuppel'], theater: ['Rundtheater', 'Opernhaus', 'Oper', 'Konzerthaus', 'Klangkuppel'],
   speicher: ['Speicherhaus', 'Speicherhaus', 'Lagerhaus', 'Logistikhalle', 'Lagerkapsel'], garten: ['Blumengarten', 'Schlossgarten', 'Stadtpark', 'Stadtpark', 'Lichtgarten'],
+  wachturm: ['Wachturm', 'Wasserbastion', 'Spritzenturm', 'Küstenwache', 'Blasenturm'],
   steinbruch: ['Steinbruch', 'Steinbruch', 'Steinbruch', 'Steinwerk', 'Steinfräse'], kakaogarten: ['Kakaogarten', 'Kakaogarten', 'Kakaofarm', 'Kakaofarm', 'Kakaokuppel'],
   schokohaus: ['Schokoladenküche', 'Schokoladenküche', 'Schokoladenfabrik', 'Schokoladenfabrik', 'Schokodrucker'],
   sandgrube: ['Sandgrube', 'Sandgrube', 'Sandgrube', 'Sandwerk', 'Sandsauger'], glashuette: ['Glashütte', 'Glashütte', 'Glasfabrik', 'Glaswerk', 'Glasdrucker'],

@@ -4,6 +4,7 @@ import type { Art as Stoff } from '../abenteuer/oberflaechen';
 import { auto, block, fenster, hecke, kugel, kuppel, mansarde, platz, reif, schlot, stumpf, tuer } from './epochen3d';
 import { bluetenbaum, eiche, mensch } from './natur3d';
 import { flaeche, strich } from './schiffe3d';
+import { wachturm } from './feinde3d';
 import type { Art, Epoche } from './waren';
 
 /** Steinbruch, Kakao, Strom, Öl, Sport und die Wunderwerke. Was sich dreht oder bewegt (Rad, Rotor, Pumpe, Kabine), ist ein eigenes Netz. */
@@ -39,7 +40,8 @@ function huette(b: Bauer, e: Epoche, x: number, z: number, w: number, t: number,
   stumpf(b, x, 1.76, z, w + 0.6, t + 0.6, 0.2, t * 0.4, 1.3, '#a8854a', 'fell'); b.kasten(x, 0.7, z + t / 2 + 0.03, 0.6, 1.3, 0.06, '#6e4427', 'holz'); b.kasten(x + w / 2 + 0.03, 0.95, z, 0.06, 0.5, 0.5, '#57788a', 'fensterlicht');
 }
 
-export const NEUBAU: Record<Extract<Art, 'steinbruch' | 'kakaogarten' | 'schokohaus' | 'dampfwerk' | 'oelpumpe' | 'raffinerie' | 'windrad' | 'solarpark' | 'sportpark'>, (b: Bauer, e: Epoche) => void> = {
+export const NEUBAU: Record<Extract<Art, 'steinbruch' | 'kakaogarten' | 'schokohaus' | 'dampfwerk' | 'oelpumpe' | 'raffinerie' | 'windrad' | 'solarpark' | 'sportpark' | 'wachturm'>, (b: Bauer, e: Epoche) => void> = {
+  wachturm,
   /** Abgestufte Felswand, Kran, behauene Blöcke. */
   steinbruch(b, e) {
     platz(b, 2, 2, '#a89c86', 'sand');

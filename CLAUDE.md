@@ -3471,9 +3471,10 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 | `karte.ts` | drei Inseln, alles aus einer Funktion `ufer(x, y)` — rein |
 | `waren.ts` | Waren, Gebäude, Bedürfnisse, Wunderwerke: **alle Zahlen des Spiels** — rein |
 | `logik.ts`, `aufgaben.ts`, `bitten.ts`, `rat.ts`, `stand.ts`, `bot.ts` | Regeln, 62 Aufgaben in fünf Kapiteln, Bitten der Leute, Jules Rat, Spielstand, Testspieler — rein, getestet |
+| `gefahr.ts`, `feinde.ts` | drei Schwierigkeiten, Nöte, Räuber und Wachtürme — rein, getestet |
 | `sicherung.ts` | Gerät, Tresor und Konto; `besserer` entscheidet, welche Stadt gilt (getestet) |
 | `modelle3d.ts`, `epochen3d.ts`, `wunder3d.ts`, `schiffe3d.ts`, `natur3d.ts`, `gelaende3d.ts`, `szene.ts` | three.js, benutzt `Bauer` und Oberflächen aus Florianville |
-| `musik.ts` (rein), `klang.ts` | ein Lied, in jedem Zeitalter anders gespielt |
+| `musik.ts` (rein), `klang.ts` | jedes Zeitalter hat sein eigenes Lied, dazu zwei gemeinsame und eins für den Abend |
 | `film/`, `werkzeuge/film/goldhafen*` | Vorspann: Schnittplan, Regie, Ton |
 | `Tafeln.tsx`, `Zeichen.tsx`, `GoldhafenSeite.tsx` | Fenster, Bilder, Finger und Schleife |
 
@@ -3490,9 +3491,14 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 - Beim Lesen der Aufgabe, im Menü und während des Vorspanns steht die Zeit, bei allen anderen Fenstern nicht.
 - Neue Gebäude: Eintrag in `BAU`, ein Modell in `BAUPLAENE` und in `epochen3d.ts` (Test). Kennungen bleiben für immer, sie stehen im Spielstand. Höchstens 17 m hoch, nur Wunderwerke dürfen höher.
 - Städte von vor den Kapiteln rücken beim Laden dorthin vor, wo sie hingehören (`vorspulen`).
+- **Drei Schwierigkeiten** (`STUFE`): Gemütlich kennt keine Nöte, Normal und Stürmisch schon. Alte Städte stehen auf Gemütlich. Alles, was schiefgeht, hängt an **einer** Uhr (`gefahrTakt`), kündigt sich 30 s vorher an und
+  zerstört nie etwas: Beschädigtes steht still, bis man es repariert oder 150 s vergehen. Missernte, Sturm, Feuer, Schnupfen, Stromausfall, und jedes zweite Mal Räuber.
+- **Räuber** laufen vom Strand zum Lager und tragen je Kopf höchstens fünf Stück weg. Tippen und Wachtürme spritzen sie nass, dann lassen sie alles fallen. Nur Wasser, niemand wird verletzt. Mit drei Türmen verliert man
+  weniger als ein Drittel (Test).
+- **Was ein Wunderwerk gerade braucht, verbrauchen die Leute nicht als Extrawunsch** (`fuersWunder`). Sonst äßen sie die Schokolade fürs Riesenrad schneller auf, als sie entsteht: Der Testspieler hing dort 48 Minuten fest.
 - Es werden nur Gebäude gezeichnet, die im Bild sein können (`sicht`). Über einer Million Dreiecke je Bild war es vorher.
 - **Der Vorspann** ist mit der Spielszene gedreht (`Blick.frei` stellt die Kamera frei, der Himmel entsteht erst dann). Neu drehen, am besten aus einer Kopie des Projekts: `goldhafen.mjs` je Format (rund 15 Minuten), Ton mit `ton.mjs`, dann
-  `schneiden.mjs`. Er läuft beim ersten Mal, danach steht er im Menü. `shell/Vorspann.tsx` spielt auch den von LEAP CITY.
+  `schneiden.mjs … goldhafen`. Er läuft beim ersten Mal, danach steht er im Menü. `shell/Vorspann.tsx` spielt auch den von LEAP CITY.
 - Prüfhaken: `__goldStart = { stand, tafel, blick, tempo }` (mit `stand` wird nichts gespeichert), `__goldStand()`, `__goldTag` (0…1, 0,5 = Nacht), `__goldQualitaet`, `__goldInfo = {}`.
 - **Nicht geprüft:** Bildrate auf einem echten iPad, und hören kann ich die Musik nicht.
 

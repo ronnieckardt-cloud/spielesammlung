@@ -1,12 +1,12 @@
 /**
- * Schneidet den Vorspann zusammen: node werkzeuge/film/schneiden.mjs <ordner mit den Szenen> <ton.wav> <ziel.mp4>
- * Jede Szene liegt als Ordner voller JPGs da. Der Plan steht in `src/leapcity/film/schnitt.ts`; passt eine Szene nicht genau, läuft sie ein wenig langsamer oder schneller.
+ * Schneidet den Vorspann zusammen: node werkzeuge/film/schneiden.mjs <ordner mit den Szenen> <ton.wav> <ziel.mp4> [leapcity|goldhafen]
+ * Jede Szene liegt als Ordner voller JPGs da. Der Plan steht in `src/<spiel>/film/schnitt.ts`; passt eine Szene nicht genau, läuft sie ein wenig langsamer oder schneller.
  */
 import { execFileSync } from 'node:child_process'; import fs from 'node:fs';
-const [ordner, ton, ziel] = process.argv.slice(2);
-const plan = fs.readFileSync(new URL('../../src/leapcity/film/schnitt.ts', import.meta.url), 'utf8');
+const [ordner, ton, ziel, spiel = 'leapcity'] = process.argv.slice(2);
+const plan = fs.readFileSync(new URL(`../../src/${spiel}/film/schnitt.ts`, import.meta.url), 'utf8');
 const szenen = [...plan.matchAll(/\{ name: '(\w+)', schlaege: (\d+) \}/g)].map((m) => ({ name: m[1], schlaege: +m[2] }));
-const [SCHLAG, B] = [60 / 94, 24];
+const [SCHLAG, B] = [60 / +(/SCHLAG = 60 \/ (\d+)/.exec(plan)?.[1] ?? 94), 24];
 const gesamt = szenen.reduce((n, s) => n + s.schlaege, 0) * SCHLAG;
 const ein = []; const filter = []; let ab = 0;
 szenen.forEach((s, i) => {
