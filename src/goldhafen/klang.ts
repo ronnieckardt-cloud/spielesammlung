@@ -1,8 +1,8 @@
-import { noten, type Instrument, type Note } from './musik';
+import { BOGEN, EIGENES, LIEDER, naechstesStueck, noten, type Instrument, type Note, type Stueck } from './musik';
 import type { Epoche } from './waren';
 
 /** Der Klang von Goldhafen: spielt die Noten aus `musik.ts` und ein paar Geräusche. Alles im Browser gerechnet, keine Tondateien. */
-export type Laut = 'tak' | 'axt' | 'fall' | 'glocke' | 'wind' | 'knall' | 'wasser';
+export type Laut = 'tak' | 'axt' | 'fall' | 'glocke' | 'wind' | 'knall' | 'wasser' | 'moewe';
 type Rezept = { teile: readonly [form: OscillatorType, faktor: number, laut: number][]; an: number; /** Nachklang in Sekunden, bei `halten` Ausklingen nach dem Ton. */ aus: number; halten?: boolean; filter?: number; zu?: number; beben?: number; hall: number; laut: number };
 const REZEPT: Partial<Record<Instrument, Rezept>> = {
   laute: { teile: [['triangle', 1, 1], ['sawtooth', 1, 0.24], ['sine', 2, 0.3]], an: 0.004, aus: 1.1, filter: 3400, zu: 700, hall: 0.3, laut: 0.5 },
@@ -16,7 +16,7 @@ const REZEPT: Partial<Record<Instrument, Rezept>> = {
   horn: { teile: [['sawtooth', 1, 0.5], ['triangle', 1, 0.8]], an: 0.05, aus: 0.18, halten: true, filter: 1900, zu: 1200, beben: 0.003, hall: 0.35, laut: 0.5 },
   leit: { teile: [['triangle', 1, 0.8], ['square', 1.003, 0.16], ['sine', 2, 0.2]], an: 0.02, aus: 0.2, halten: true, filter: 3200, zu: 2400, beben: 0.005, hall: 0.35, laut: 0.42 },
   flaeche: { teile: [['sawtooth', 1, 0.4], ['sawtooth', 1.006, 0.4], ['sine', 0.5, 0.5]], an: 0.5, aus: 0.9, halten: true, filter: 1300, zu: 1300, hall: 0.6, laut: 0.26 },
-  bass: { teile: [['triangle', 1, 1], ['sine', 2, 0.5], ['sawtooth', 1, 0.16]], an: 0.01, aus: 0.18, halten: true, filter: 1200, zu: 700, hall: 0.05, laut: 0.55 },
+  bass: { teile: [['triangle', 1, 1], ['sine', 2, 0.5], ['sawtooth', 1, 0.16]], an: 0.01, aus: 0.18, halten: true, filter: 1200, zu: 700, hall: 0.05, laut: 0.4 },
 };
 
 export type Band = { note: (n: Note, t: number, schlag: number) => void; laut: (l: Laut, t: number, staerke?: number, hoehe?: number) => void; staerke: (v: number, sek?: number) => void };
@@ -68,11 +68,12 @@ export function bandBauen(c: BaseAudioContext, ziel: AudioNode): Band {
     },
     laut(l, t, staerke = 1, hoehe = 0) {
       const k = Math.pow(2, hoehe / 12);
-      if (l === 'tak') { schlagTon(t, 820 * k, 560 * k, 0.09, 0.3 * staerke, 'triangle', 0.35); geraeusch(t, 0.03, 'bandpass', 2600 * k, 1800 * k, 0.24 * staerke); }
+      if (l === 'tak') { schlagTon(t, 784 * k, 560 * k, 0.09, 0.3 * staerke, 'triangle', 0.35); geraeusch(t, 0.03, 'bandpass', 2600 * k, 1800 * k, 0.24 * staerke); }
       else if (l === 'axt') { schlagTon(t, 300, 150, 0.12, 0.4 * staerke, 'triangle', 0.4); geraeusch(t, 0.06, 'bandpass', 1700, 700, 0.55 * staerke, 0.001, 0.4); }
       else if (l === 'fall') { geraeusch(t, 1.1, 'bandpass', 500, 2300, 0.32 * staerke, 0.7); schlagTon(t + 1.1, 90, 38, 0.5, 0.7 * staerke); geraeusch(t + 1.08, 0.5, 'lowpass', 1300, 200, 0.55 * staerke, 0.004, 0.4); }
-      else if (l === 'glocke') for (const [f, v] of [[1, 1], [2.76, 0.4], [5.4, 0.16]] as const) schlagTon(t, 780 * k * f, 779 * k * f, 1.7 / f + 0.3, 0.16 * v * staerke, 'sine', 0.6);
+      else if (l === 'glocke') for (const [f, v] of [[1, 1], [2.76, 0.4], [5.4, 0.16]] as const) schlagTon(t, 784 * k * f, 783 * k * f, 1.7 / f + 0.3, 0.16 * v * staerke, 'sine', 0.6);
       else if (l === 'wind') geraeusch(t, 1.1, 'bandpass', 350, 2600, 0.26 * staerke, 0.55, 0.4, 1.4);
+      else if (l === 'moewe') for (let i = 0; i < 3; i++) { const o = c.createOscillator(); o.type = 'sawtooth'; const u = t + i * 0.34; o.frequency.setValueAtTime(980 * k, u); o.frequency.linearRampToValueAtTime(1500 * k, u + 0.07); o.frequency.exponentialRampToValueAtTime(820 * k, u + 0.27); const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 2; o.connect(f).connect(huelle(u, 0.03, 0.1 * staerke * (1 - i * 0.22), u + 0.3, 0, 0.8)); o.start(u); o.stop(u + 0.32); }
       else if (l === 'wasser') geraeusch(t, 2.4, 'lowpass', 900, 380, 0.16 * staerke, 1.1, 0.1);
       else { schlagTon(t, 120, 40, 0.4, 0.4 * staerke); geraeusch(t + 0.02, 0.7, 'highpass', 1800, 5200, 0.16 * staerke, 0.004, 0.6); }
     },
@@ -80,24 +81,28 @@ export function bandBauen(c: BaseAudioContext, ziel: AudioNode): Band {
   };
 }
 
-/** Musik im Spiel: leise, langsam, mit langen Pausen dazwischen. Der Ton startet erst nach der ersten Berührung, sonst bleibt iOS stumm. */
-export type Musik = { an: () => void; aus: () => void; epoche: (e: Epoche) => void; weg: () => void };
-const SCHLAG = 60 / 82;
-/** Ein Durchgang nur begleitet, einer mit Melodie, dann vier Takte Stille. */
-const RUNDE = 36;
+/** Musik im Spiel. Der Ton startet erst nach der ersten Berührung, sonst bleibt iOS stumm. */
+export type Musik = { an: () => void; aus: () => void; lage: (e: Epoche, nacht: boolean) => void; weg: () => void };
 export function musikBauen(): Musik {
   let c: AudioContext | null = null;
   let band: Band | null = null;
-  let e: Epoche = 0;
-  let [takt, naechster, uhr, soll] = [0, 0, 0, false];
+  let [e, nacht]: [Epoche, boolean] = [0, false];
+  let stueck: Stueck = EIGENES[0];
+  let [nr, takt, naechster, uhr, soll, meer] = [0, 0, 0, 0, false, 0];
   const planen = () => {
     if (!c || !band || !soll || c.state !== 'running') return;
-    if (naechster < c.currentTime) naechster = c.currentTime + 0.15;
-    while (naechster < c.currentTime + 1.2) {
-      const r = takt % RUNDE;
-      if (r < 32) for (const n of noten(e, r, r < 16 ? 0.35 : 0.65)) band.note(n, naechster + n.s * SCHLAG, SCHLAG);
-      naechster += 4 * SCHLAG; takt++;
+    const jetzt = c.currentTime;
+    if (naechster < jetzt) naechster = jetzt + 0.15;
+    while (naechster < jetzt + 1.2) {
+      const lied = LIEDER[stueck];
+      const schlag = 60 / lied.bpm;
+      // Vier Takte Vorspiel, zwei Durchgänge, vier Takte Nachspiel.
+      if (takt < BOGEN.takte) for (const n of noten(e, takt < 4 ? takt : takt < 36 ? takt - 4 : takt - 36 + 12, BOGEN.voll(takt), stueck)) band.note(n, naechster + n.s * schlag, schlag);
+      naechster += lied.schlaege * schlag;
+      if (++takt >= BOGEN.takte + BOGEN.pause) { takt = 0; stueck = naechstesStueck(++nr, nacht, e); }
     }
+    // Leise dazu: Wellen, und ab und zu ruft eine Möwe.
+    if (meer < jetzt) { band.laut('wasser', jetzt + 0.1, 0.5); if (!nacht && Math.floor(jetzt) % 5 === 0) band.laut('moewe', jetzt + 0.9, 0.45, (Math.floor(jetzt) % 3) - 1); meer = jetzt + 4.3; }
   };
   const sicht = () => { if (!c) return; if (document.hidden) void c.suspend(); else if (soll) void c.resume(); };
   document.addEventListener('visibilitychange', sicht);
@@ -105,13 +110,14 @@ export function musikBauen(): Musik {
     an() {
       soll = true;
       try {
-        if (!c) { c = new AudioContext(); const g = c.createGain(); g.gain.value = 0.32; g.connect(c.destination); band = bandBauen(c, g); uhr = window.setInterval(planen, 250); }
+        if (!c) { c = new AudioContext(); const g = c.createGain(); g.gain.value = 0.45; g.connect(c.destination); band = bandBauen(c, g); uhr = window.setInterval(planen, 250); }
         if (c.state !== 'running') void c.resume();
         band!.staerke(0.9, 1.5);
       } catch { c = null; }
     },
     aus() { soll = false; band?.staerke(0, 0.5); },
-    epoche(q) { e = q; },
+    // Ein neues Zeitalter bringt sofort sein eigenes Lied, ab dem nächsten Takt.
+    lage(q, n) { if (q !== e || !c) { e = q; nr = 0; takt = 0; stueck = naechstesStueck(0, n, q); } nacht = n; },
     weg() { soll = false; window.clearInterval(uhr); document.removeEventListener('visibilitychange', sicht); void c?.close().catch(() => {}); c = null; },
   };
 }

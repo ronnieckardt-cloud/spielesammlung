@@ -37,7 +37,7 @@ export function ratschlag(w: Welt, a: Abgeleitet): Rat | null {
     const k = 'ware' in q.bedarf ? q.bedarf.ware : q.bedarf.bau;
     const alt = fehlt.get(k);
     if (alt) { alt.n += h.leute; continue; }
-    if ('bau' in q.bedarf) { if (freigeschaltet(w, q.bedarf.bau)) fehlt.set(k, { n: h.leute, rat: { sagt: `Einige Häuser haben kein Gebäude dieser Art in der Nähe: ${nameVon(q.bedarf.bau, w.epoche)}.`, bau: q.bedarf.bau } }); continue; }
+    if ('bau' in q.bedarf) { if (freigeschaltet(w, q.bedarf.bau)) fehlt.set(k, { n: h.leute, rat: { sagt: `Für manche Häuser ist der Weg zu weit: ${nameVon(q.bedarf.bau, w.epoche)}. Bau noch eins in ihre Nähe.`, bau: q.bedarf.bau } }); continue; }
     const wer = herstellerVon(q.bedarf.ware)!;
     if (!freigeschaltet(w, wer)) continue;
     const da = w.bauten.filter((b) => b.art === wer);

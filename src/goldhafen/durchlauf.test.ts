@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALLE_AUFGABEN, aufgabe } from './aufgaben';
+import { ALLE_AUFGABEN, aufgabe, wohin } from './aufgaben';
 import { botSpielt, wieWeit } from './bot';
 import { einwohner, freigeschaltet } from './logik';
 import { bilanz, ratschlag } from './rat';
@@ -26,6 +26,10 @@ describe('Durchlauf', () => {
     for (let i = 0; i < 220 && !r.w.fertig; i++) {
       const q = aufgabe(r.w);
       if (q && !gesehen.has(q.titel)) { gesehen.add(q.titel); if (q.bau) expect(freigeschaltet(r.w, q.bau), q.titel).toBe(true); }
+      // Der Knopf unter der Aufgabe führt immer irgendwohin, und dort darf man auch bauen.
+      const ziel = wohin(r.w, r.a);
+      if (q) expect(ziel, q.titel).not.toBeNull();
+      if (ziel?.bau) expect(freigeschaltet(r.w, ziel.bau), `${q!.titel}: ${ziel.bau}`).toBe(true);
       const rat = ratschlag(r.w, r.a);
       if (rat?.bau) expect(freigeschaltet(r.w, rat.bau), rat.sagt).toBe(true);
       expect(Object.values(bilanz(r.w, r.a, 0)).every(Number.isFinite)).toBe(true);

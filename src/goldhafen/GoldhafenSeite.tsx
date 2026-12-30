@@ -3,9 +3,12 @@ import { haptik } from '../core/haptik';
 import { sfx } from '../core/sfx';
 import type { Einstellungen } from '../core/types';
 import { kontoJetzt } from '../shell/konto';
-import { fortschrittLesen, fortschrittSchreiben, goldhafenLesen } from '../shell/speicher';
+import { fortschrittLesen, fortschrittSchreiben, goldhafenGeraetLesen, goldhafenGeraetSchreiben, goldhafenLesen } from '../shell/speicher';
+import { Vorspann } from '../shell/Vorspann';
+import { textBei } from './film/schnitt';
+import { musikBauen, type Musik } from './klang';
 import { tresorLesen } from '../shell/tresor';
-import { KAPITEL, aufgabe, aufgabePruefen, type Aufgabe } from './aufgaben';
+import { KAPITEL, aufgabe, aufgabePruefen, type Wohin } from './aufgaben';
 import { bitteAblehnen, bitteErfuellen, bitteTakt, bitteText } from './bitten';
 import { INSELN, N, inselAn, nr } from './karte';
 import { START_KONTOR, abreissen, ableiten, aufruesten, ausbauen, bauen, bereit, darfBauen, darfVersetzen, einlagern, einwohner, epocheHindernis, epocheStarten, freigeschaltet, gueteFuer, leeresAbgeleitet, linieSetzen, mitte, neueWelt, rand, saft, schiffKaufen, strassenVorschlag, takt, treibgutHolen, turmLiefern, veraltet, versetzen, wegeBauen, wunderFertig, type Bau, type Ereignis, type Welt } from './logik';
@@ -32,6 +35,8 @@ type Werkzeug = { art: Art; x: number; y: number; zieht?: number } | 'abriss' | 
 /** Nur für Prüfungen am Rechner, auf einem echten Gerät nie gesetzt. */
 type Haken = { stand?: unknown; tafel?: Offen; blick?: Partial<Blick>; tempo?: number };
 
+/** Dieselbe Uhr wie der Himmel: Ein Tag dauert acht Minuten. */
+const istNacht = (zeit: number) => Math.abs(((zeit / 480 + 0.12) % 1) - 0.5) < 0.14;
 const begrenzen = (b: Blick) => { b.x = Math.max(12 * FELD, Math.min(94 * FELD, b.x)); b.z = Math.max(12 * FELD, Math.min(90 * FELD, b.z)); b.weit = Math.max(26, Math.min(170, b.weit)); };
 const nachZeit = (g: unknown) => ((g as Gespeichert | null)?.welt?.['zeit'] as number | undefined) ?? -1;
 
@@ -54,6 +59,18 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   const blick = useRef<Blick>({ x: (START_KONTOR.x + 2) * FELD, z: (START_KONTOR.y - 1) * FELD, weit: 72, ...haken?.blick });
   const [laedt, setLaedt] = useState(true);
   const [fehler, setFehler] = useState(false);
+  const [geraet, setGeraetRoh] = useState(goldhafenGeraetLesen);
+  const setGeraet = (q: typeof geraet) => { setGeraetRoh(q); goldhafenGeraetSchreiben(q); };
+  /** Der Vorspann läuft beim ersten Mal, während die Stadt aufgebaut wird. Danach gibt es ihn im Menü. */
+  const [film, setFilm] = useState(() => !geraet.film && !haken && !einstellungen.reducedMotion);
+  const filmRef = useRef(film);
+  filmRef.current = film;
+  const musik = useRef<Musik | null>(null);
+  const klingt = einstellungen.sound && geraet.musik && !film;
+  useEffect(() => { if (!klingt) { musik.current?.aus(); return; } musik.current?.an(); }, [klingt]);
+  useEffect(() => () => { musik.current?.weg(); musik.current = null; }, []);
+  /** Der Ton darf erst nach einer Berührung beginnen. */
+  const musikAn = () => { if (!klingt) return; musik.current ??= musikBauen(); musik.current.lage(welt.w.ansicht, istNacht(welt.w.zeit)); musik.current.an(); };
   const [, malen] = useState(0);
   const neu = useCallback(() => malen((n) => n + 1), []);
   const [offen, setOffenRoh] = useState<Offen>(haken?.tafel ?? (welt.w.zeit < 1 ? 'aufgabe' : null));
@@ -163,6 +180,8 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         if (weg) return;
         const dt = Math.max(0, Math.min(0.05, (jetzt - letzte) / 1000));
         letzte = jetzt;
+        // Solange der Vorspann läuft, ruht das Spiel dahinter: Beides zugleich ruckelt.
+        if (filmRef.current) { bild = requestAnimationFrame(schritt); return; }
         const w = welt.w;
         // Beim Lesen der Aufgabe und im Menü steht die Zeit. Beim Bauen nicht: Dabei soll man sehen, dass die Stadt lebt.
         const steht = offenRef.current === 'menue' || offenRef.current === 'aufgabe';
@@ -195,11 +214,11 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         const b = gewaehlt.current ? a.finde.get(gewaehlt.current) ?? null : null;
         s.zeichnen(w, a, blick.current, geist, b, dt, w.zeit);
         anzeige += dt; gesichert += dt;
-        if (anzeige > 0.3) { anzeige = 0; neu(); }
+        if (anzeige > 0.3) { anzeige = 0; neu(); musik.current?.lage(w.ansicht, istNacht(w.zeit)); }
         if (gesichert > 12) { gesichert = 0; sichern(); }
         bild = requestAnimationFrame(schritt);
       };
-      bild = requestAnimationFrame((j) => { letzte = j; schritt(j); setLaedt(false); });
+      bild = requestAnimationFrame((j) => { letzte = j; const an = filmRef.current; filmRef.current = false; schritt(j); filmRef.current = an; setLaedt(false); });
     };
     void los();
     const haken2 = globalThis as { __goldStand?: () => unknown };
@@ -348,13 +367,13 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
     if (inselAn(Math.floor(blick.current.x / FELD), Math.floor(blick.current.z / FELD)) !== wo || art === 'kontor') { const k = art === 'kontor' ? undefined : welt.w.bauten.find((b) => b.art === 'kontor' && b.insel === wo); const m = k ? mitte(k) : INSELN[wo]!; blick.current = { x: m.x * FELD, z: m.y * FELD, weit: 80 }; }
     waehlen(art);
   };
-  const zeigen = (q: Aufgabe) => {
-    const w = welt.w;
-    // Steht das Gebäude schon und fehlt nur die Ware, zeigt der Knopf darauf.
-    if (q.alt) { const l = w.bauten.filter((b) => veraltet(w, b) && (q.alt === 'haus' ? b.art === 'haus' : q.alt === 'station' ? b.art === 'station' : !!BAU[b.art].arbeit)); szene.current?.hervorheben(new Set(l.map((b) => b.id))); if (l[0]) { setOffen(null); fliege(l[0], 66); melden(q.alt === 'station' ? 'Tippe sie an und rüste sie auf' : 'Tippe auf ein Gebäude mit blauem Pfeil'); } return; }
-    const da = q.bau && w.bauten.find((b) => b.art === q.bau && BAU[b.art].wunder);
-    if (da) { zeigeBau(da); fliege(da, 80); return; }
-    if (q.bau) gleichBauen(q.bau); else setOffen(q.tafel ?? null);
+  const zeigen = (q: Wohin) => {
+    if (q.alle && q.zeig) {
+      szene.current?.hervorheben(new Set(q.alle.map((b) => b.id))); setOffen(null); fliege(q.zeig, 66);
+      if (q.alle.length > 1) melden('Tippe auf ein Gebäude mit blauem Pfeil'); else zeigeBau(q.zeig);
+    } else if (q.zeig) { fliege(q.zeig, BAU[q.zeig.art].wunder ? 80 : 56); zeigeBau(q.zeig); }
+    else if (q.bau) gleichBauen(q.bau);
+    else setOffen(q.tafel ?? null);
   };
   const raten = (r: Rat) => { if (r.bau) gleichBauen(r.bau); else if (r.haus) { fliege(r.haus); zeigeBau(r.haus); } else setOffen(r.tafel ?? null); };
 
@@ -408,7 +427,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   const GLAS = 'rounded-2xl border border-white/20 bg-[#12283a]/80 text-white shadow-lg';
 
   return (
-    <div ref={buehne} className="relative min-h-0 flex-1 overflow-hidden select-none" style={{ background: '#6fa9b8' }}>
+    <div ref={buehne} onPointerUpCapture={musikAn} className="relative min-h-0 flex-1 overflow-hidden select-none" style={{ background: '#6fa9b8' }}>
       <canvas ref={leinwand} className="absolute inset-0 size-full" aria-label="Goldhafen von oben" role="img" />
       <div className="absolute inset-0 touch-none" onPointerDown={runter} onPointerMove={ziehen} onPointerUp={(e) => hoch(e)} onPointerCancel={(e) => hoch(e, true)} onWheel={rad} />
 
@@ -490,11 +509,13 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
       {offen === 'menue' && (
         <Tafel titel="Goldhafen" onZu={() => setOffen(null)}>
           <ul className="flex flex-col gap-1.5 text-sm font-semibold"><li>Ein Finger schiebt die Karte, zwei Finger zoomen.</li><li>Beim Bauen kommt die Straße von selbst dazu. Umziehen kostet nichts.</li><li>Tippe ein Haus an, dann siehst du, was den Leuten fehlt.</li><li>Rotes Ausrufezeichen: Hier fehlt eine Straße. Goldener Pfeil: Dieses Haus kannst du ausbauen. Blauer Pfeil: Dieses Gebäude kannst du in die neue Zeit holen.</li><li>Eine Kiste im Meer kannst du antippen und behalten.</li><li>Deine Stadt wird von selbst gespeichert, {lage === 'gesichert' ? 'auch in deinem Konto.' : lage === 'laeuft' ? 'gerade geht sie ins Konto.' : 'ins Konto kommt sie, sobald Netz da ist.'}</li></ul>
-          <button type="button" onClick={() => { if (!nochmal) { setNochmal(true); return; } halter.current?.neuanfang(); welt.w = neueWelt(Date.now(), [w.stadt, ...w.ersetzt].slice(0, 20)); welt.w.wer = w.wer; szene.current?.hervorheben(new Set()); ableiten(welt.w, a); sichern(); void halter.current?.jetzt(); hin(0); setOffen('aufgabe'); }} className={`${KNOPF} mt-4 w-full p-3 text-base`} style={nochmal ? { background: '#c9402e', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{nochmal ? 'Ja, die Stadt aufgeben und neu anfangen' : 'Neue Stadt anfangen'}</button>
+          <div className="mt-4 grid grid-cols-2 gap-2"><button type="button" aria-pressed={geraet.musik} disabled={!einstellungen.sound} onClick={() => setGeraet({ ...geraet, musik: !geraet.musik })} className={`${KNOPF} p-3 text-base`} style={geraet.musik && einstellungen.sound ? { background: '#2f7d5b', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{einstellungen.sound ? (geraet.musik ? 'Musik ist an' : 'Musik ist aus') : 'Ton ist aus'}</button><button type="button" onClick={() => { setOffen(null); setFilm(true); }} className={`${KNOPF} bg-[#24405e] p-3 text-base text-white`}>Vorspann ansehen</button></div>
+          <button type="button" onClick={() => { if (!nochmal) { setNochmal(true); return; } halter.current?.neuanfang(); welt.w = neueWelt(Date.now(), [w.stadt, ...w.ersetzt].slice(0, 20)); welt.w.wer = w.wer; szene.current?.hervorheben(new Set()); ableiten(welt.w, a); sichern(); void halter.current?.jetzt(); hin(0); setOffen('aufgabe'); }} className={`${KNOPF} mt-2 w-full p-3 text-base`} style={nochmal ? { background: '#c9402e', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{nochmal ? 'Ja, die Stadt aufgeben und neu anfangen' : 'Neue Stadt anfangen'}</button>
         </Tafel>
       )}
 
-      {laedt && !fehler && <div className="absolute inset-0 z-30 grid place-items-center" style={{ background: 'linear-gradient(180deg,#2c6f8a,#7fb9bd 60%,#e6d2a0)' }}><div className="text-center text-white"><p className="text-5xl font-black drop-shadow-[0_3px_8px_rgba(0,0,0,.4)]">Goldhafen</p><p className="mt-2 text-lg font-bold">Die Segel werden gesetzt …</p></div></div>}
+      {laedt && !fehler && !film && <div className="absolute inset-0 z-30 grid place-items-start justify-center bg-cover bg-center pt-[16%]" style={{ background: `url(/film/goldhafen-${window.innerHeight >= window.innerWidth ? 'hoch' : 'quer'}.jpg) center/cover, linear-gradient(180deg,#2c6f8a,#7fb9bd 60%,#e6d2a0)` }}><div className="text-center text-white [text-shadow:0_2px_14px_rgba(10,30,45,.7)]"><p className="text-5xl font-black drop-shadow-[0_3px_8px_rgba(0,0,0,.4)]">Goldhafen</p><p className="mt-2 text-lg font-bold">Die Segel werden gesetzt …</p></div></div>}
+      {film && !fehler && <div className="absolute inset-0 z-30"><Vorspann datei="goldhafen" beschreibung="Vorspann: Ein Schiff erreicht eine Insel, und aus einem Fischerdorf wächst über fünf Zeitalter eine Stadt" textBei={textBei} titel={<span style={{ fontSize: '.8em' }}>GOLD<span style={{ color: '#ffcf5c' }}>HAFEN</span></span>} farbe="#ffcf5c" baut="Die Segel werden gesetzt" los="Stadt gründen" fertig={!laedt} ton={einstellungen.sound} onEnde={(geschafft) => { setFilm(false); if (geschafft && !geraet.film) setGeraet({ ...geraet, film: true }); }} /></div>}
       {fehler && <div className="absolute inset-0 z-30 grid place-items-center bg-[#12283a] p-6 text-center text-white"><div><p className="text-lg font-bold">Die 3-D-Ansicht lässt sich hier nicht starten.</p><button type="button" onClick={onZurueck} className="spielknopf mt-4">← Zurück</button></div></div>}
       <span className="sr-only">{WAREN.length} Waren, {INSELN.length} Inseln</span>
     </div>

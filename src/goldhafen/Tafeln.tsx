@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { INSELN } from './karte';
-import { KAPITEL, aufgabe, type Aufgabe } from './aufgaben';
+import { KAPITEL, aufgabe, wohin, type Wohin } from './aufgaben';
 import { bitteText } from './bitten';
 import { bilanz, herstellerVon, ratschlag, type Rat } from './rat';
 import { MAX_SCHIFFE, aufruestPreis, beduerfnisse, bereit, beweglich, deckel, epocheHindernis, epocheReif, fleiss, freigeschaltet, kaufPreis, kosten, laderaum, liefert, saft, schiffPreis, verkaufPreis, veraltet, wuensche, type Abgeleitet, type Bau, type Regel, type Schiff, type Welt } from './logik';
@@ -129,12 +129,12 @@ export function SchiffTafel({ w, onKaufen, onLinie, onZu }: { w: Welt; onKaufen:
   );
 }
 
-export function AufgabenTafel({ w, a, onZeigen, onRat, onZu }: { w: Welt; a: Abgeleitet; onZeigen: (q: Aufgabe) => void; onRat: (r: Rat) => void; onZu: () => void }) {
+export function AufgabenTafel({ w, a, onZeigen, onRat, onZu }: { w: Welt; a: Abgeleitet; onZeigen: (q: Wohin) => void; onRat: (r: Rat) => void; onZu: () => void }) {
   const k = KAPITEL[w.epoche]!;
   const q = aufgabe(w);
   const [ist, soll] = q?.stand(w, a) ?? [1, 1];
   const rat = w.zeit > 30 ? ratschlag(w, a) : null;
-  const text = q && (q.alt ? (q.alt === 'haus' ? 'Zeig mir alte Häuser' : q.alt === 'betrieb' ? 'Zeig mir alte Betriebe' : 'Zeig sie mir') : q.bau === 'weg' ? 'Straße ziehen' : q.bau ? 'Jetzt bauen' : q.tafel === 'handel' ? 'Zum Handel' : q.tafel ? 'Zu den Schiffen' : null);
+  const ziel = wohin(w, a);
   return (
     <Tafel titel={`Kapitel ${w.epoche + 1}: ${EPOCHEN[w.epoche]!.name}`} onZu={onZu}>
       <div className="mb-3 flex items-start gap-3"><Jule gross={64} e={w.epoche} /><p className="relative flex-1 rounded-2xl rounded-tl-none bg-white/75 p-3 text-[15px] leading-snug font-semibold"><span className="block text-xs font-extrabold opacity-60">{k.jule}</span>{!q ? k.ende : w.schritt === 0 ? k.anfang : q.sagt}</p></div>
@@ -145,7 +145,7 @@ export function AufgabenTafel({ w, a, onZeigen, onRat, onZu }: { w: Welt; a: Abg
           {w.schritt === 0 && <p className="mt-1 text-[15px] leading-snug font-semibold">{q.sagt}</p>}
           <div className="mt-2.5 h-3.5 overflow-hidden rounded-full bg-[#3b2a1a]/15"><span className="block h-full rounded-full bg-[#2f7d5b]" style={{ width: `${(ist / soll) * 100}%` }} /></div>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm font-bold"><span className="flex-1 whitespace-nowrap">{ist} von {soll}</span>Lohn: <span className="inline-flex items-center gap-0.5"><Bild art="gold" gross={18} />{q.gold}</span>{(Object.entries(q.lohn ?? {}) as [Ware, number][]).map(([n, m]) => <span key={n} className="inline-flex items-center gap-0.5"><WarenBild ware={n} gross={18} />{m}</span>)}</div>
-          {text && <button type="button" onClick={() => onZeigen(q)} className={`${KNOPF} mt-2.5 w-full bg-[#24405e] p-3 text-base text-white`}>{text}</button>}
+          {ziel && <button type="button" onClick={() => onZeigen(ziel)} className={`${KNOPF} mt-2.5 w-full bg-[#24405e] p-3 text-base text-white`}>{ziel.text}</button>}
         </section>
       ) : w.epoche === 4 ? <p className="text-base font-semibold">Alle fünf Kapitel sind geschafft! Deine Stadt darf jetzt weiterwachsen, so schön und so groß du willst.</p> : null}
       {rat && <section className="mt-3 flex items-center gap-2.5 rounded-2xl bg-[#24405e]/12 p-2.5"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#24405e] text-lg font-black text-white">!</span><p className="min-w-0 flex-1 text-sm leading-snug font-semibold"><span className="block text-xs font-extrabold opacity-60">Das fehlt gerade am meisten</span>{rat.sagt}</p>{(rat.bau || rat.haus || rat.tafel) && <button type="button" onClick={() => onRat(rat)} className={`${KNOPF} shrink-0 bg-[#24405e] px-3 py-2.5 text-sm text-white`}>Zeigen</button>}</section>}

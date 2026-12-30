@@ -312,6 +312,10 @@ const GOLDHAFEN = 'goldhafen';
 /** Die Stadt in Goldhafen — roh, geprüft wird in `goldhafen/stand.ts`. */
 export const goldhafenLesen = (): unknown => lesen<unknown>(GOLDHAFEN, null);
 export const goldhafenSchreiben = (stand: unknown): void => schreiben(GOLDHAFEN, stand);
+/** Was nur dieses Gerät angeht: Vorspann schon gesehen, Musik an oder aus. */
+export type GoldhafenGeraet = { film: boolean; musik: boolean };
+export function goldhafenGeraetLesen(): GoldhafenGeraet { const q = lesen<Partial<GoldhafenGeraet> | null>('goldhafen-geraet', null); return { film: q?.film === true, musik: q?.musik !== false }; }
+export const goldhafenGeraetSchreiben = (q: GoldhafenGeraet): void => schreiben('goldhafen-geraet', q);
 
 const LEAPCITY = 'leapcity';
 

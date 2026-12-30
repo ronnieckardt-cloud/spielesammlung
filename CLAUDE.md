@@ -3463,38 +3463,38 @@ Drei Arten, je fünf Stufen, je drei Sterne; ein Stern öffnet die nächste Stuf
 
 ## Goldhafen — die Aufbau-Stadt (`src/goldhafen/`)
 
-Ronni: „Kannst du ein Spiel wie Anno 1503 bauen.“ Inseln besiedeln, Warenketten, Handel, Schiffslinien, am Ende der Goldene Leuchtturm. Eigener Name, eigene
-Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen`), **kein** `GameApi`-Spiel, erst beim Antippen geladen.
+Ronni: „Kannst du ein Spiel wie Anno 1503 bauen.“ Inseln besiedeln, Warenketten, Handel, fünf Zeitalter von 1500 bis 2200. Eigener Name, eigene
+Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen`), **kein** `GameApi`-Spiel, erst beim Antippen geladen. Der Spielplan steht in `docs/goldhafen-plan.md`.
 
 | Datei | Zweck |
 |---|---|
 | `karte.ts` | drei Inseln, alles aus einer Funktion `ufer(x, y)` — rein |
-| `waren.ts` | Waren, Gebäude, Bedürfnisse: **alle Zahlen des Spiels** — rein |
-| `logik.ts`, `aufgaben.ts`, `stand.ts`, `bot.ts` | Regeln, 22 Aufgaben, Spielstand, Testspieler — rein, getestet |
+| `waren.ts` | Waren, Gebäude, Bedürfnisse, Wunderwerke: **alle Zahlen des Spiels** — rein |
+| `logik.ts`, `aufgaben.ts`, `bitten.ts`, `rat.ts`, `stand.ts`, `bot.ts` | Regeln, 62 Aufgaben in fünf Kapiteln, Bitten der Leute, Jules Rat, Spielstand, Testspieler — rein, getestet |
 | `sicherung.ts` | Gerät, Tresor und Konto; `besserer` entscheidet, welche Stadt gilt (getestet) |
-| `epochen3d.ts` | alle Gebäude, Wagen, Schiffe und Leute ab 1700 |
-| `natur3d.ts`, `modelle3d.ts`, `gelaende3d.ts`, `szene.ts` | three.js, benutzt `Bauer` und Oberflächen aus Florianville |
+| `modelle3d.ts`, `epochen3d.ts`, `wunder3d.ts`, `schiffe3d.ts`, `natur3d.ts`, `gelaende3d.ts`, `szene.ts` | three.js, benutzt `Bauer` und Oberflächen aus Florianville |
+| `musik.ts` (rein), `klang.ts` | ein Lied, in jedem Zeitalter anders gespielt |
+| `film/`, `werkzeuge/film/goldhafen*` | Vorspann: Schnittplan, Regie, Ton |
 | `Tafeln.tsx`, `Zeichen.tsx`, `GoldhafenSeite.tsx` | Fenster, Bilder, Finger und Schleife |
 
 - **`Welt` wird verändert, nicht kopiert.** Was aus den Gebäuden folgt (`Abgeleitet`: Straßennetz, Umkreise, wem ein Feld gehört), rechnet `ableiten` neu, und nur nach einem Bau.
-- Jeder Betrieb hat **einen eigenen Karren**: Ware hin, Rohstoff zurück. Weite Wege kosten also von selbst Leistung.
-- Jedes Feld gehört nur einem Betrieb. Zwei Schäfereien nebeneinander teilen sich die Wiese; die Prozentzahl beim Bauen sagt es vorher.
-- **Der Testspieler (`bot.ts`) schafft alles in rund zwei Stunden** und hat drei Fallen gefunden: ein Schiff, das Tuch kostete (die Bürger waren immer schneller), Aufgaben, die den
-  Vorrat zählten statt des Hergestellten, und Baustoffe, die 30 Brote auf einmal verlangten. *Merksatz:* Was die Leute verbrauchen, darf nie als ein großer Haufen verlangt werden.
-- Gold geht nie unter null, und ohne Gold und Werkzeug kommt ein Paket vom Festland. Eine Sackgasse gibt es nicht.
-- Finger: einer schiebt, zwei zoomen. Beim Bauen zieht einer das Haus oder malt die Straße. Die Kamera dreht sich nie, gebaut sind nur die Seiten +z und +x schön.
-- Beim Lesen der Aufgabe und im Menü steht die Zeit, bei allen anderen Fenstern nicht.
-- Neue Gebäude: Eintrag in `BAU`, ein Modell in `BAUPLAENE`. Das Bild im Baumenü entsteht von selbst. Kennungen bleiben für immer, sie stehen im Spielstand.
-- **Fünf Zeitalter** (`EPOCHEN` in `waren.ts`: 1500, 1700, 1900, Heute, 2200). Der Sprung kostet einmal und verwandelt die ganze Stadt, ein Ring läuft vom Kontor aus durch
-  die Straßen. `epoche` ist das erreichte, `ansicht` das gezeigte: Zurückreisen ändert nur das Aussehen. `nameVon` gibt jedem Gebäude den Namen seiner Zeit.
-- **Jedes Zeitalter bringt eine Rohstoffkette** (Sand und Glas, Kohle und Stahl, Kupfer und Technik, Kristalle und Energie) und vier eigene Aufgaben (`ZEITAUFGABEN`), die neben dem roten Faden laufen.
-  Die `station` ist je nach Zeit Post, Bahnhof, Flughafen oder Raumhafen und verdoppelt den Handel. Was es noch nicht gab, sieht beim Zurückreisen aus wie in seinem ersten Zeitalter (`epocheFuer`).
-- Neue Gebäude brauchen ein Modell **in beiden** Dateien (Test). Höchstens 17 m hoch, sonst verdecken sie die Reihe dahinter. Was die Häuser alt macht: 1500 überkragende Stockwerke, Streben,
-  steile Giebel zur Straße, kleine Scheiben; 1700 Schweifgiebel, Portale, Sprossen. `natur3d.ts` hat Bäume, Pflanzen, Menschen (zwei Haltungen im Wechsel ergeben den Schritt) und Straßenzierde.
-- Der Testspieler hing hier zweimal fest: Er verkaufte die Technik, auf die er wartete, und stellte wegen eines unbezahlbaren Kraftwerks alles andere zurück. Jetzt 28, 36, 76 und 88 Minuten bis zum nächsten Zeitalter.
-- Wolkenschatten (`uWolken`) und einzeln erleuchtete Zimmer (`uZimmer`) stecken im Werkstoff von Florianville und sind dort aus.
+- Jeder Betrieb hat **einen eigenen Karren**: Ware hin, Rohstoff zurück. Weite Wege kosten also von selbst Leistung. Jedes Feld gehört nur einem Betrieb.
+- **Jedes Zeitalter ist ein Kapitel** (`KAPITEL`) mit eigener Jule, eigenen Aufgaben und einem Wunderwerk am Ende. Erst dann (`reif`) geht es weiter.
+- **Jedes Gebäude hat sein eigenes Zeitalter** (`Bau.zeit`). Es bleibt alt, bis man es aufrüstet; das kostet den Neustoff der Zeit (`NEUSTOFF`), bringt mehr Steuern und schnellere Arbeit.
+- **Strom ab 1900:** Dampfwerk (Kohle, sein Rauch ärgert die Nachbarn), Windrad, Solarpark, Kristallkraftwerk. Zu wenig Strom hält nie etwas an, moderne Betriebe fallen nur auf das alte Tempo zurück (`fleiss`).
+- **Der Testspieler (`bot.ts`) schafft alles in gut zweieinhalb Stunden** und hat jede Sackgasse gefunden: Aufgaben, die den Vorrat zählten statt des Hergestellten, Baustoffe, die die eigene Industrie
+  wegfraß, eine Einwohnerzahl, für die ein Markt nicht reicht. *Merksatz:* Was die Leute verbrauchen, darf nie als ein großer Haufen verlangt werden. `durchlauf.test.ts` spielt zweimal durch und sieht in jeder Minute nach.
+- Gold geht nie unter null, und ohne Gold und Werkzeug kommt ein Paket vom Festland.
+- **Bedienung:** Einer schiebt (mit Schwung), zwei zoomen. Beim Bauen zieht einer das Haus, am Rand wandert die Karte mit, und **die Straße kommt von selbst dazu** (`strassenVorschlag`). Umziehen ist umsonst. Was einem Haus
+  fehlt, ist ein Knopf, der gleich dorthin führt. Wo man baut, schlägt `platzSuchen` vor.
+- Beim Lesen der Aufgabe, im Menü und während des Vorspanns steht die Zeit, bei allen anderen Fenstern nicht.
+- Neue Gebäude: Eintrag in `BAU`, ein Modell in `BAUPLAENE` und in `epochen3d.ts` (Test). Kennungen bleiben für immer, sie stehen im Spielstand. Höchstens 17 m hoch, nur Wunderwerke dürfen höher.
+- Städte von vor den Kapiteln rücken beim Laden dorthin vor, wo sie hingehören (`vorspulen`).
+- Es werden nur Gebäude gezeichnet, die im Bild sein können (`sicht`). Über einer Million Dreiecke je Bild war es vorher.
+- **Der Vorspann** ist mit der Spielszene gedreht (`Blick.frei` stellt die Kamera frei, der Himmel entsteht erst dann). Neu drehen, am besten aus einer Kopie des Projekts: `goldhafen.mjs` je Format (rund 15 Minuten), Ton mit `ton.mjs`, dann
+  `schneiden.mjs`. Er läuft beim ersten Mal, danach steht er im Menü. `shell/Vorspann.tsx` spielt auch den von LEAP CITY.
 - Prüfhaken: `__goldStart = { stand, tafel, blick, tempo }` (mit `stand` wird nichts gespeichert), `__goldStand()`, `__goldTag` (0…1, 0,5 = Nacht), `__goldQualitaet`, `__goldInfo = {}`.
-- **Nicht geprüft:** Bildrate auf einem echten iPad.
+- **Nicht geprüft:** Bildrate auf einem echten iPad, und hören kann ich die Musik nicht.
 
 ## Der Avatar
 
