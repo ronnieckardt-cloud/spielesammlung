@@ -1,18 +1,23 @@
 import { saatAus } from '../core/rng';
 
 /**
- * Das Meer und seine drei Inseln — rein gerechnet, auf jedem Gerät gleich.
+ * Das Meer und seine sieben Inseln — rein gerechnet, auf jedem Gerät gleich. Auf den letzten vieren sitzt Käpt’n Krähe, bis man sie ihm abnimmt (`eroberung.ts`).
+ * Neue Inseln kommen immer ans Ende und weit genug weg: An den alten darf sich kein Feld ändern, sonst stünden Häuser im Wasser (`eroberung.test.ts`).
  *
  * Alles hängt an einer einzigen Zahl: `ufer(x, y)` sagt, wie viele Felder man vom Strand entfernt ist (im Meer negativ).
  * Daraus folgen Höhe, Feldart und Wassertiefe. So können Bild und Regeln nie auseinanderlaufen.
  */
 export const N = 96;
 export type Feld = 'wasser' | 'strand' | 'gras' | 'wald' | 'lehm' | 'berg';
-export type InselArt = { name: string; kurz: string; x: number; y: number; r: number; berge: [number, number, number][]; lehm: [number, number, number][]; wald: number; sued?: boolean; sagt: string };
+export type InselArt = { name: string; kurz: string; x: number; y: number; r: number; berge: [number, number, number][]; lehm: [number, number, number][]; wald: number; sued?: boolean; /** Wie stark Krähes Bande hier ist, 1 bis 4. */ kraehe?: 1 | 2 | 3 | 4; sagt: string };
 export const INSELN: readonly InselArt[] = [
   { name: 'Heimatinsel', kurz: 'Heimat', x: 38, y: 50, r: 25, berge: [[25, 38, 6]], lehm: [[50, 34, 3.2], [23, 58, 2.8]], wald: 0.5, sagt: 'Wald, Wiesen und Lehm' },
   { name: 'Eiseninsel', kurz: 'Eisen', x: 78, y: 22, r: 13.5, berge: [[80, 17, 5.5], [73, 23, 3.4]], lehm: [], wald: 0.62, sagt: 'Eisen in den Bergen' },
   { name: 'Gewürzinsel', kurz: 'Gewürz', x: 80, y: 74, r: 14, berge: [[86, 70, 3.2]], lehm: [], wald: 0.42, sued: true, sagt: 'Nur hier wachsen Gewürze' },
+  { name: 'Muschelinsel', kurz: 'Muschel', x: 13, y: 85, r: 8.6, berge: [], lehm: [], wald: 0.46, kraehe: 1, sagt: 'Reiche Fischgründe' },
+  { name: 'Nebelinsel', kurz: 'Nebel', x: 86.5, y: 48.5, r: 7.6, berge: [], lehm: [], wald: 0.56, kraehe: 2, sagt: 'Hier kommen alle Händler vorbei' },
+  { name: 'Donnerinsel', kurz: 'Donner', x: 56, y: 9.8, r: 8.2, berge: [[52, 7.5, 2.6]], lehm: [], wald: 0.4, kraehe: 3, sagt: 'Harter Fels und gute Bergleute' },
+  { name: 'Kräheninsel', kurz: 'Krähen', x: 15, y: 13, r: 8.8, berge: [[19.5, 9.5, 2.4]], lehm: [], wald: 0.5, kraehe: 4, sagt: 'Käpt’n Krähes Versteck' },
 ];
 
 const streu = (x: number, y: number, k: number) => saatAus(x, y, k) / 4294967296;
@@ -76,5 +81,6 @@ function karteRechnen(): Karte {
   return { feld, insel, tiefe };
 }
 export const KARTE = karteRechnen();
+export const KRAEHENINSELN = INSELN.flatMap((q, i) => (q.kraehe ? [i] : []));
 export const feldAn = (x: number, y: number): Feld => (drin(x, y) ? KARTE.feld[nr(x, y)]! : 'wasser');
 export const inselAn = (x: number, y: number): number => (drin(x, y) ? KARTE.insel[nr(x, y)]! : -1);

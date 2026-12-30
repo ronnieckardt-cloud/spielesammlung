@@ -1,5 +1,5 @@
 import { KARTE, MEER, N, hoehe, inselAn, nr } from './karte';
-import { einlagern, geldWeg, mitte, type Abgeleitet, type Bau, type Welt } from './logik';
+import { einlagern, geldWeg, hatInsel, mitte, type Abgeleitet, type Bau, type Welt } from './logik';
 import { reichweite } from './gefahr';
 import { eimerPause, freuen } from './laune';
 import { BAU, WAREN, gibtGeld, type Lager, type Ware } from './waren';
@@ -66,7 +66,7 @@ export function landungSuchen(w: Welt, a: Abgeleitet): { land: number; boot: { x
   }
   return null;
 }
-export const bandengroesse = (w: Welt) => Math.max(2, Math.min(4 + Math.max(0, w.epoche) * 2, 2 + w.schwere + Math.floor(w.raubNr / 2) + w.epoche));
+export const bandengroesse = (w: Welt) => Math.max(2, Math.ceil(Math.min(4 + Math.max(0, w.epoche) * 2, 2 + w.schwere + Math.floor(w.raubNr / 2) + w.epoche) * (hatInsel(w, 4) ? 0.5 : 1)));
 
 export function ueberfallBeginnen(w: Welt, a: Abgeleitet) {
   const o = landungSuchen(w, a);

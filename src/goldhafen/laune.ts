@@ -1,5 +1,5 @@
 import { einwohner, geldWeg, kosten, saft, wuensche, wunderFertig, type Abgeleitet, type Welt } from './logik';
-import { KARTE, N, drin, nr } from './karte';
+import { INSELN, KARTE, N, drin, nr } from './karte';
 import { BAU, nameVon, type Art, type Epoche, type Lager, type Ware } from './waren';
 
 /**
@@ -70,6 +70,7 @@ export function launeGruende(w: Welt, a: Abgeleitet): Grund[] {
   dazu('Blumen, Brunnen und Parks', teil((b) => ((a.schoen.get(b.id) ?? 0) > 0 ? 1 : 0)) * 10);
   dazu('Erfüllte Extrawünsche', teil((b) => { const q = wuensche(w, a, b); return q.length ? q.filter((k) => k.da).length / q.length : 0; }) * 8);
   dazu('Stolz auf die Wunderwerke', Math.min(20, w.bauten.filter((b) => BAU[b.art].wunder && wunderFertig(b)).length * 4));
+  dazu('Stolz auf die eroberten Inseln', INSELN.filter((q, i) => q.kraehe && w.lager[i]).length * 3);
   if (hatWunder(w, 'gaerten')) dazu('Ein Spaziergang in den Hängenden Gärten', 5);
   dazu('Rauch über den Häusern', -teil((b) => (a.rauch.has(b.id) ? 1 : 0)) * 10);
   dazu(w.fest ? `${FEST.get(w.fest.id)?.name ?? 'Fest'}: Alle feiern` : `Freude: ${w.freudeVon || 'Schönes erlebt'}`, w.freude);

@@ -56,6 +56,8 @@ export function auspacken(roh: unknown): Welt | null {
   w.versorgt = INSELN.map((_, i) => waren(q.versorgt?.[i], 1));
   w.zeit = z(q.zeit, 0, 1e9, 0); w.gold = z(q.gold, 0, 1e9, 500);
   w.meiste = [0, 1, 2, 3].map((i) => z(q.meiste?.[i], 0, 1e5, 0));
+  // Wer mitten in einer Eroberung aufhört, bekommt alles zurück.
+  if (q.unterwegs) { w.gold += z(q.unterwegs.gold, 0, 1e5, 0); for (const [k, m] of Object.entries(waren(q.unterwegs.braucht, 200)) as [Ware, number][]) w.lager[0]![k] += m; }
   w.verkauft = z(q.verkauft, 0, 1e9, 0); w.gemacht = waren(q.gemacht, 1e9);
   // siehe oben: Das Zeitalter wird schon für die Häuser gebraucht.
   w.verkauftJe = waren(q.verkauftJe, 1e9);

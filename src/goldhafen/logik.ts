@@ -38,6 +38,7 @@ export type Welt = {
   /** Jemand aus der Stadt braucht etwas. `bitteNr` zählt, damit alle drankommen. */ bitte: { nr: number; ware: Ware; menge: number; gold: number } | null; bitteZeit: number; bitteNr: number;
   verkauftJe: Partial<Record<Ware, number>>; /** So viel war schon getauscht, bevor es Münzen gab. */ vorMuenzen?: number;
   /** Gemütlich, Normal oder Stürmisch, und was gerade schiefgeht (`gefahr.ts`, `feinde.ts`). */ schwere: Schwere; not: Not | null; notZeit: number; notNr: number; raub: Raubzug | null; raubNr: number;
+  /** Was gerade mit den Schiffen zu Krähes Inseln unterwegs ist (`eroberung.ts`). Geht dabei das Spiel zu, kommt es zurück ins Lager. */ unterwegs: { gold: number; braucht: Lager } | null;
   /** Laune der ganzen Stadt, 0 bis 100, und der Topf mit allem Schönen, was gerade war (`laune.ts`). */ moral: number; freude: number; freudeVon: string; fest: { id: string; rest: number } | null; festZeit: number; /** Zuletzt gefeiert, das Neueste vorn. */ festAlt: string[];
   staunen: Staunen | null; staunZeit: number; staunNr: number; /** Verbündete, die bei einem Überfall helfen (`nachbarn.ts`). */ freunde: string[];
   /** Was der Händler gerade zahlt: 1 ist der übliche Preis. */ markt: Partial<Record<Ware, number>>;
@@ -62,7 +63,7 @@ export const MAX_SCHIFFE = 4;
 export const schiffPreis = (schonDa: number) => ({ gold: 300 + schonDa * 400, braucht: { holz: 20, werkzeug: 6 } as Lager });
 const NAMEN = ['Morgenrot', 'Seestern', 'Windsbraut', 'Silbermöwe'];
 
-const leer = (): Record<Ware, number> => Object.fromEntries(WAREN.map((q) => [q, 0])) as Record<Ware, number>;
+export const leer = (): Record<Ware, number> => Object.fromEntries(WAREN.map((q) => [q, 0])) as Record<Ware, number>;
 export const START_KONTOR = { x: 0, y: 0 };
 {
   // Das erste Kontor steht am Südufer der Heimat, wo ringsum am meisten flaches Land liegt.
@@ -79,12 +80,12 @@ export function neueWelt(stadt = 0, ersetzt: number[] = [], anfang: Epoche = 0):
   const w: Welt = {
     zeit: 0, gold: gibtGeld(anfang) ? 1200 : 0, naechste: 1, bauten: [], wege: new Set(), lager: INSELN.map((_, i) => (i === 0 ? { ...leer(), holz: 36, werkzeug: 16, fisch: 12 } : null)),
     versorgt: INSELN.map(() => ({})), meiste: [0, 0, 0, 0], schiffe: [], regeln: {}, haendler: { zeit: 60, da: false, geschaeft: [] },
-    treibgut: null, treibZeit: 50, schritt: 0, reif: false, hilfeZeit: 0, verkauft: 0, gemacht: {}, fertig: false, einnahmen: 0, ausgaben: 0, takt: 1, angebunden: 0, stadt, ersetzt, epoche: anfang, ansicht: anfang, anfang, tausch: [], haende: { da: 0, will: 0 }, strom: { da: 0, will: 0 }, bitte: null, bitteZeit: 200, bitteNr: 0, verkauftJe: {}, moral: 50, freude: 0, freudeVon: '', fest: null, festZeit: 0, festAlt: [], staunen: null, staunZeit: 200, staunNr: 0, freunde: [], schwere: 1, not: null, notZeit: STUFE[1].erste, notNr: 0, raub: null, raubNr: 0, markt: {}, buch: [], gewusst: [], buchZeit: 90,
+    treibgut: null, treibZeit: 50, schritt: 0, reif: false, hilfeZeit: 0, verkauft: 0, gemacht: {}, fertig: false, einnahmen: 0, ausgaben: 0, takt: 1, angebunden: 0, stadt, ersetzt, epoche: anfang, ansicht: anfang, anfang, tausch: [], haende: { da: 0, will: 0 }, strom: { da: 0, will: 0 }, bitte: null, bitteZeit: 200, bitteNr: 0, verkauftJe: {}, moral: 50, freude: 0, freudeVon: '', fest: null, festZeit: 0, festAlt: [], staunen: null, staunZeit: 200, staunNr: 0, freunde: [], schwere: 1, not: null, notZeit: STUFE[1].erste, notNr: 0, raub: null, raubNr: 0, unterwegs: null, markt: {}, buch: [], gewusst: [], buchZeit: 90,
   };
   setzen(w, 'kontor', START_KONTOR.x, START_KONTOR.y);
   return w;
 }
-function setzen(w: Welt, art: Art, x: number, y: number): Bau {
+export function setzen(w: Welt, art: Art, x: number, y: number): Bau {
   const b: Bau = { id: w.naechste++, art, x, y, insel: inselVon(art, x, y), fertig: 0, vorrat: {}, arbeit: 0, karre: null, pause: false, wartet: 0, stufe: 0, leute: art === 'haus' ? 1 : 0, laune: 0.5, zeit: w.epoche };
   w.bauten.push(b);
   return b;
@@ -93,6 +94,9 @@ function inselVon(art: Art, x: number, y: number): number {
   for (let b = 0; b < BAU[art].t; b++) for (let a = 0; a < BAU[art].b; a++) { const i = inselAn(x + a, y + b); if (i >= 0) return i; }
   return -1;
 }
+const KRAEHES = [0, 1, 2, 3, 4].map((k) => INSELN.findIndex((q) => q.kraehe === k));
+/** Gehört die Insel, auf der Krähe so stark war, schon euch? */
+export const hatInsel = (w: Welt, stark: 1 | 2 | 3 | 4) => !!w.lager[KRAEHES[stark]!];
 export const deckel = (w: Welt, insel: number) => 50 + w.bauten.reduce((n, b) => n + (b.insel === insel ? (b.art === 'speicher' ? 30 : b.art === 'markt' ? 10 : 0) : 0), 0);
 
 /** Nur das Gelände: Ist hier überhaupt Boden dafür? Was schon dort steht, prüft `darfBauen`. */
@@ -136,6 +140,7 @@ export function darfBauen(w: Welt, a: Abgeleitet, art: Art, x: number, y: number
   const insel = inselVon(art, x, y);
   if (art === 'kontor') {
     if (w.lager[insel]) return nein('Hier gibt es schon ein Kontor');
+    if (INSELN[insel]!.kraehe) return nein('Hier herrscht Käpt’n Krähe. Hol dir erst seine Fahne!');
     if (!hafenSuchen(x, y)) return nein('Schiffe kommen hier nicht hin');
     return kosten(w, 0, q.gold, q.braucht);
   }
@@ -145,7 +150,7 @@ export function darfBauen(w: Welt, a: Abgeleitet, art: Art, x: number, y: number
   return kosten(w, insel, q.gold, q.braucht);
 }
 /** Passt es hier auf den Boden? `ausser` übersieht ein Gebäude, das gerade umziehen soll. */
-function darfStehen(w: Welt, a: Abgeleitet, art: Art, x: number, y: number, ausser = 0): Nein {
+export function darfStehen(w: Welt, a: Abgeleitet, art: Art, x: number, y: number, ausser = 0): Nein {
   const q = BAU[art];
   const insel = inselVon(art, x, y);
   if (insel < 0) return nein('Hier ist Wasser');
@@ -414,9 +419,10 @@ export function takt(w: Welt, a: Abgeleitet, dt: number): Ereignis[] {
 /** Wie viel vom nötigen Strom da ist, 0 bis 1. */
 export const saft = (w: Welt) => (w.strom.will > 0 ? Math.min(1, w.strom.da / w.strom.will) : 1);
 /** Aufgerüstete Betriebe sind schneller. Ohne Strom fallen sie auf das Tempo von früher zurück, nie darunter. */
-export const fleiss = (w: Welt, b: Bau) => (1 + ZEIT_ARBEIT * b.zeit * (b.zeit >= 2 && stromBedarf(b.art) ? saft(w) : 1)) * STUFE[w.schwere].tempo * notFaktor(w, b) * launeTempo(w) * packtAn(w) * (FELDFRUCHT.has(b.art) && hatWunder(w, 'steinkreis') ? 1.15 : 1);
+export const fleiss = (w: Welt, b: Bau) => (1 + ZEIT_ARBEIT * b.zeit * (b.zeit >= 2 && stromBedarf(b.art) ? saft(w) : 1)) * STUFE[w.schwere].tempo * notFaktor(w, b) * launeTempo(w) * packtAn(w) * (FELDFRUCHT.has(b.art) && hatWunder(w, 'steinkreis') ? 1.15 : 1) * (b.art === 'fischer' && hatInsel(w, 1) ? 1.33 : GRUBEN.has(b.art) && hatInsel(w, 3) ? 1.25 : 1);
 /** Steinzeit: Reichen die Hände nicht für alle Betriebe, geht jede Arbeit langsamer. Danach arbeitet man für Lohn, dafür steht der Unterhalt. */
 export const packtAn = (w: Welt) => (w.epoche === STEINZEIT && w.haende.will > 0 ? Math.max(0.3, Math.min(1, w.haende.da / w.haende.will)) : 1);
+const GRUBEN = new Set<Art>(['steinbruch', 'lehmgrube', 'sandgrube', 'mine', 'kohlemine', 'kupfermine', 'kristallmine']);
 const FELDFRUCHT = new Set<Art>(['hof', 'plantage', 'kakaogarten', 'olivenhain']);
 /** Läuft dieses Kraftwerk gerade? */
 export function liefert(a: Abgeleitet, b: Bau): boolean {
@@ -683,7 +689,7 @@ function haendlerTakt(w: Welt, dt: number, e: Ereignis[]) {
   h.da = !h.da;
   const post = w.bauten.some((b) => b.art === 'station');
   const traegt = handelMenge(w);
-  h.zeit = h.da ? HANDEL_DA : post ? HANDEL_ALLE * 0.7 : HANDEL_ALLE;
+  h.zeit = h.da ? HANDEL_DA : HANDEL_ALLE * (post ? 0.7 : 1) * (hatInsel(w, 2) ? 0.75 : 1);
   if (!h.da) return;
   h.geschaeft = [];
   for (const k of Object.keys(w.markt) as Ware[]) { w.markt[k] = 1 + (w.markt[k]! - 1) * 0.7; if (Math.abs(w.markt[k]! - 1) < 0.02) delete w.markt[k]; }
