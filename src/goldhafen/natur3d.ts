@@ -27,23 +27,46 @@ function ast(b: Bauer, x0: number, y0: number, z0: number, x1: number, y1: numbe
   const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.clone().normalize()));
   b.rein(new THREE.CylinderGeometry(r1, r0, v.length(), 5, 1, true), f, 'rinde', [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], [e.x, e.y, e.z]);
 }
-export function eiche(b: Bauer) { const s = '#6b4c30'; ast(b, 0, 0, 0, 0.03, 1.2, 0, 0.2, 0.13, s); ast(b, 0, 0.9, 0, 0.62, 1.75, 0.2, 0.09, 0.05, s); ast(b, 0, 0.95, 0, -0.55, 1.8, -0.1, 0.09, 0.05, s); const f = '#5f8c36'; ballen(b, 0.95, f, 0, 2.35, -0.05, 1); ballen(b, 0.68, f, 0.72, 1.9, 0.28, 2); ballen(b, 0.66, f, -0.68, 1.98, 0.12, 3); ballen(b, 0.52, f, 0.1, 1.85, 0.68, 4, 0.85, 0); }
-export function linde(b: Bauer) { const s = '#5d4430'; ast(b, 0, 0, 0, 0, 1.2, 0, 0.16, 0.11, s); const f = '#4e8038'; ballen(b, 0.86, f, 0, 1.75, 0, 5, 0.95); ballen(b, 0.72, f, 0.08, 2.65, 0, 6, 1); ballen(b, 0.42, f, -0.05, 3.35, 0, 7, 1.1, 0); }
-export function birke(b: Bauer) { const s = '#e9e4d8'; ast(b, 0, 0, 0, 0.1, 2.3, 0.03, 0.1, 0.05, s); for (const [y, w] of [[0.5, 0], [0.95, 2], [1.4, 4]] as const) b.kasten(0.05 + Math.cos(w) * 0.07, y, Math.sin(w) * 0.07, 0.09, 0.05, 0.09, '#3f3a34', 'glatt'); const f = '#8fae44'; ballen(b, 0.6, f, 0.08, 2.1, 0, 8, 1.15); ballen(b, 0.5, f, 0.16, 2.95, 0, 9, 1.2); ballen(b, 0.36, f, -0.35, 1.75, 0.15, 10, 1, 0); }
-export function bluetenbaum(b: Bauer, f: string) { const s = '#5d4030'; ast(b, 0, 0, 0, 0, 0.95, 0, 0.13, 0.09, s); ast(b, 0, 0.8, 0, 0.45, 1.4, 0.1, 0.06, 0.04, s); ast(b, 0, 0.8, 0, -0.4, 1.45, 0, 0.06, 0.04, s); ballen(b, 0.72, f, 0, 1.85, 0, 11); ballen(b, 0.52, f, 0.52, 1.55, 0.18, 12, 0.85, 0); ballen(b, 0.5, f, -0.5, 1.6, 0.1, 13, 0.85, 0); }
-export function tanne(b: Bauer) {
-  b.rolle(0.09, 0.15, 0.8, '#5d4029', 'rinde', [0, 0.4, 0], [0, 0, 0], 5);
-  for (let i = 0; i < 5; i++) {
-    const [r, h, y] = [1.02 - i * 0.18, 0.95 - i * 0.06, 0.95 + i * 0.58];
-    const g = new THREE.ConeGeometry(r, h, 11, 1, true);
-    const p = g.attributes['position']!;
-    // Jede zweite Ecke unten kürzer und höher: So hängen Zweige statt eines glatten Kegels.
-    for (let k = 0; k < p.count; k++) if (p.getY(k) < 0) { const w = Math.round(((Math.atan2(p.getX(k), p.getZ(k)) + Math.PI * 2) / (Math.PI * 2)) * 11) % 11; const kurz = w % 2 ? 0.7 : 1.06; p.setXYZ(k, p.getX(k) * kurz, p.getY(k) + (w % 2 ? 0.16 : -0.07), p.getZ(k) * kurz); }
-    g.computeVertexNormals();
-    b.rein(g, ton('#3f7040', 1.05 + i * 0.05), 'laub', [0, y, 0], [0, i * 0.8, 0], [1, 1, 1], '#1f4427');
+/** Einzelne Blattbüschel, die aus dem Laub herausstehen. Ohne sie sieht jede Krone von Weitem wie ein Ball aus. */
+function zweige(b: Bauer, r: number, f: string, x: number, y: number, z: number, n: number, saat: number, flach = 0.85) {
+  for (let i = 0; i < n; i++) {
+    const [w, h] = [i * 2.4 + saat, 1 - ((i + 0.5) / n) * 1.55];
+    const q = Math.sqrt(Math.max(0, 1 - h * h));
+    const g = r * (0.24 + zufall(i, saat) * 0.16);
+    const [ex, ey, ez] = [x + Math.cos(w) * q * r * 1.02, y + h * r * flach, z + Math.sin(w) * q * r * 1.02];
+    const [tx, tz] = [-Math.sin(w) * g, Math.cos(w) * g];
+    const [ax, az] = [Math.cos(w) * g * 0.9, Math.sin(w) * g * 0.9];
+    const k = ton(f, 0.98 + h * 0.3 + (i % 3) * 0.06);
+    b.viereck([ex + tx - ax * 0.4, ey + g * 0.1, ez + tz - az * 0.4], [ex + ax * 1.1, ey - g * 0.2, ez + az * 1.1], [ex - tx - ax * 0.4, ey, ez - tz - az * 0.4], [ex - ax * 0.6, ey + g * 0.55, ez - az * 0.6], k, 'laub');
   }
 }
-export function strauch(b: Bauer) { ballen(b, 0.42, '#5a8a3a', 0, 0.3, 0, 21, 0.8, 0); ballen(b, 0.32, '#668f3c', 0.36, 0.22, 0.14, 22, 0.8, 0); for (let i = 0; i < 5; i++) b.kasten(Math.cos(i * 1.3) * 0.32, 0.42 + (i % 2) * 0.12, Math.sin(i * 1.3) * 0.32 + 0.1, 0.07, 0.07, 0.07, '#d8483a', 'laub'); }
+export function eiche(b: Bauer) { const s = '#6b4c30'; ast(b, 0, 0, 0, 0.03, 1.2, 0, 0.21, 0.13, s); ast(b, 0, 0.9, 0, 0.62, 1.75, 0.2, 0.09, 0.05, s); ast(b, 0, 0.95, 0, -0.55, 1.8, -0.1, 0.09, 0.05, s); for (let i = 0; i < 3; i++) ast(b, Math.cos(i * 2.1) * 0.3, 0, Math.sin(i * 2.1) * 0.3, 0, 0.35, 0, 0.09, 0.05, s); const f = '#5f8c36'; ballen(b, 0.95, f, 0, 2.35, -0.05, 1); ballen(b, 0.68, f, 0.72, 1.9, 0.28, 2); ballen(b, 0.66, f, -0.68, 1.98, 0.12, 3); ballen(b, 0.52, f, 0.1, 1.85, 0.68, 4, 0.85, 0); zweige(b, 0.95, f, 0, 2.35, -0.05, 14, 1); zweige(b, 0.68, f, 0.72, 1.9, 0.28, 9, 2); zweige(b, 0.66, f, -0.68, 1.98, 0.12, 9, 3); }
+export function linde(b: Bauer) { const s = '#5d4430'; ast(b, 0, 0, 0, 0, 1.2, 0, 0.16, 0.11, s); const f = '#4e8038'; ballen(b, 0.86, f, 0, 1.75, 0, 5, 0.95); ballen(b, 0.72, f, 0.08, 2.65, 0, 6, 1); ballen(b, 0.42, f, -0.05, 3.35, 0, 7, 1.1, 0); zweige(b, 0.86, f, 0, 1.75, 0, 12, 5, 0.95); zweige(b, 0.72, f, 0.08, 2.65, 0, 11, 6, 1); }
+/** Rotbuche: hoher grauer Stamm, die Krone sitzt weit oben. */
+export function buche(b: Bauer) { const s = '#8f8676'; ast(b, 0, 0, 0, 0.05, 2.3, 0, 0.15, 0.1, s); ast(b, 0, 1.6, 0, 0.5, 2.5, 0.1, 0.06, 0.03, s); const f = '#6f963a'; ballen(b, 0.9, f, 0.05, 2.95, 0, 41, 0.8); ballen(b, 0.62, f, 0.6, 2.6, 0.15, 42, 0.8, 0); ballen(b, 0.66, f, -0.5, 3.35, 0, 43, 0.85, 0); zweige(b, 0.9, f, 0.05, 2.95, 0, 15, 44, 0.8); zweige(b, 0.64, f, -0.5, 3.35, 0, 8, 45, 0.85); }
+/** Kiefer: roter Stamm, dunkle Schirme in mehreren Etagen. */
+export function kiefer(b: Bauer) { const s = '#a8623a'; ast(b, 0, 0, 0, 0.12, 2.1, 0, 0.14, 0.1, '#7a5038'); ast(b, 0.12, 2, 0, -0.05, 3.7, 0, 0.1, 0.05, s); for (const [x, y, z, r, k] of [[0.62, 2.55, 0.12, 0.5, 1], [-0.62, 3, -0.1, 0.52, 2], [0.35, 3.35, 0.2, 0.44, 3], [-0.05, 3.9, 0, 0.58, 4]] as const) { ast(b, 0.05, y - 0.35, 0, x, y - 0.06, z, 0.05, 0.03, s); ballen(b, r, '#44703a', x, y, z, 50 + k, 0.42, 0); zweige(b, r, '#4c7a40', x, y + 0.02, z, 9, 60 + k, 0.4); } }
+export function birke(b: Bauer) { const s = '#e9e4d8'; ast(b, 0, 0, 0, 0.1, 2.3, 0.03, 0.1, 0.05, s); for (const [y, w] of [[0.5, 0], [0.95, 2], [1.4, 4]] as const) b.kasten(0.05 + Math.cos(w) * 0.07, y, Math.sin(w) * 0.07, 0.09, 0.05, 0.09, '#3f3a34', 'glatt'); const f = '#8fae44'; ballen(b, 0.56, f, 0.08, 2.1, 0, 8, 1.15, 0); ballen(b, 0.48, f, 0.16, 2.95, 0, 9, 1.2, 0); ballen(b, 0.36, f, -0.35, 1.75, 0.15, 10, 1, 0); zweige(b, 0.6, f, 0.08, 2.1, 0, 14, 8, 1.2); zweige(b, 0.5, f, 0.16, 2.95, 0, 11, 9, 1.2); }
+export function bluetenbaum(b: Bauer, f: string) { const s = '#5d4030'; ast(b, 0, 0, 0, 0, 0.95, 0, 0.13, 0.09, s); ast(b, 0, 0.8, 0, 0.45, 1.4, 0.1, 0.06, 0.04, s); ast(b, 0, 0.8, 0, -0.4, 1.45, 0, 0.06, 0.04, s); ballen(b, 0.72, f, 0, 1.85, 0, 11); ballen(b, 0.52, f, 0.52, 1.55, 0.18, 12, 0.85, 0); ballen(b, 0.5, f, -0.5, 1.6, 0.1, 13, 0.85, 0); zweige(b, 0.72, f, 0, 1.85, 0, 12, 11); }
+export function tanne(b: Bauer) {
+  b.rolle(0.08, 0.15, 0.8, '#5d4029', 'rinde', [0, 0.4, 0], [0, 0, 0], 5);
+  for (let i = 0; i < 7; i++) {
+    const [r, h, y] = [1.08 - i * 0.142, 0.82 - i * 0.035, 0.84 + i * 0.46];
+    const n = i < 4 ? 13 : 9;
+    const g = new THREE.ConeGeometry(r, h, n, 1, true);
+    const p = g.attributes['position']!;
+    // Zweige: jede zweite Ecke länger und tiefer, dazu etwas Unregelmäßigkeit, damit kein Baum wie gedrechselt aussieht.
+    for (let k = 0; k < p.count; k++) if (p.getY(k) < 0) { const w = Math.round(((Math.atan2(p.getX(k), p.getZ(k)) + Math.PI * 2) / (Math.PI * 2)) * n) % n; const u = zufall(w, i * 7); const kurz = w % 2 ? 0.62 + u * 0.12 : 0.98 + u * 0.16; p.setXYZ(k, p.getX(k) * kurz, p.getY(k) + (w % 2 ? 0.17 : -0.1 - u * 0.06), p.getZ(k) * kurz); }
+    g.computeVertexNormals();
+    b.rein(g, ton('#3f7040', 1.03 + i * 0.045), 'laub', [0, y, 0], [0, i * 0.9, 0], [1, 1, 1], '#1c3f25');
+  }
+}
+/** Was unter den Bäumen wächst und liegt. */
+export function farn(b: Bauer) { for (let i = 0; i < 8; i++) { const w = i * 0.785 + 0.2; const [c, s] = [Math.cos(w), Math.sin(w)]; const l = 0.5 + (i % 3) * 0.12; for (const [r0, r1, y0, y1, d0, d1] of [[0.03, l * 0.55, 0.05, 0.36, 0.05, 0.13], [l * 0.55, l, 0.36, 0.2, 0.13, 0.01]] as const) b.viereck([c * r0 + s * d0, y0, s * r0 - c * d0], [c * r1 + s * d1, y1, s * r1 - c * d1], [c * r1 - s * d1, y1, s * r1 + c * d1], [c * r0 - s * d0, y0, s * r0 + c * d0], i % 2 ? '#5f8f3a' : '#4f7f34', 'laub'); } }
+export function totholz(b: Bauer) { b.rolle(0.15, 0.2, 2.1, '#6e5338', 'rinde', [0, 0.17, 0], [0.05, 0, H], 8); b.rolle(0.155, 0.155, 0.02, '#cfa873', 'holz', [-1.05, 0.12, 0], [0, 0, H], 8); ast(b, 0.4, 0.2, 0, 0.75, 0.62, 0.2, 0.05, 0.02, '#6e5338'); for (const x of [-0.6, -0.1, 0.35]) b.rein(new THREE.SphereGeometry(0.17, 6, 4), '#7f9f3f', 'laub', [x, 0.28, 0.02], [0, x, 0], [1.3, 0.4, 0.8]); for (const [x, z] of [[-0.35, 0.2], [0.1, 0.22]] as const) b.rolle(0.09, 0.03, 0.05, '#d9843a', 'glatt', [x, 0.2, z], [0.4, 0, 0], 6); }
+/** Reh, das am Waldrand äst: Kopf unten oder oben. */
+export function reh(b: Bauer, schaut: boolean) { const f = '#a8683a'; b.kapsel(0.2, 0.5, f, 'fell', [0, 0.82, 0], [H, 0, 0], [0.9, 1, 1.05]); b.rein(new THREE.SphereGeometry(0.12, 7, 5), '#f3e8d6', 'fell', [0, 0.86, -0.42]); for (const [x, z] of [[-0.11, 0.26], [0.11, 0.26], [-0.11, -0.28], [0.11, -0.28]] as const) b.rolle(0.045, 0.025, 0.66, ton(f, 0.86), 'fell', [x, 0.33, z], [0, 0, 0], 5); const [y, z] = schaut ? [1.38, 0.52] : [0.32, 0.72]; ast(b, 0, 0.92, 0.3, 0, y, z, 0.11, 0.065, f); b.kapsel(0.085, 0.17, f, 'fell', [0, y + 0.02, z + 0.1], [schaut ? H - 0.15 : 0.35, 0, 0]); for (const s of [-1, 1]) { b.viereck([s * 0.05, y + 0.06, z + 0.02], [s * 0.2, y + 0.18, z - 0.02], [s * 0.1, y + 0.2, z - 0.02], [s * 0.04, y + 0.1, z], f, 'fell'); b.viereck([s * 0.04, y + 0.1, z], [s * 0.1, y + 0.2, z - 0.02], [s * 0.2, y + 0.18, z - 0.02], [s * 0.05, y + 0.06, z + 0.02], f, 'fell'); b.rolle(0.012, 0.02, 0.2, '#e6d5b0', 'glatt', [s * 0.05, y + 0.2, z], [-0.2, 0, -s * 0.25], 4); } }
+export function strauch(b: Bauer) { ballen(b, 0.42, '#5a8a3a', 0, 0.3, 0, 21, 0.8, 0); ballen(b, 0.32, '#668f3c', 0.36, 0.22, 0.14, 22, 0.8, 0); zweige(b, 0.42, '#5a8a3a', 0, 0.3, 0, 8, 21); for (let i = 0; i < 5; i++) b.kasten(Math.cos(i * 1.3) * 0.32, 0.42 + (i % 2) * 0.12, Math.sin(i * 1.3) * 0.32 + 0.1, 0.07, 0.07, 0.07, '#d8483a', 'laub'); }
 export function grasbusch(b: Bauer) { for (let i = 0; i < 9; i++) { const w = i * 0.75; const r = 0.08 + (i % 3) * 0.06; const [x, z, h] = [Math.cos(w) * r, Math.sin(w) * r, 0.36 + (i % 4) * 0.12]; b.viereck([x - 0.045, 0, z + 0.02], [x + 0.045, 0, z - 0.02], [x * 2.4, h, z * 2.4], [x * 2.4, h, z * 2.4], '#6f9438', 'gras', '#c3cd6c'); } }
 export function wiesenblume(b: Bauer, f: string) {
   for (let i = 0; i < 6; i++) {
@@ -62,7 +85,7 @@ const HAUT = ['#efbf9a', '#c98f68', '#8d5a3c', '#e2ad86'];
  * Ein Mensch von knapp zwei Metern. `wer`: 0 Mann, 1 Frau, 2 noch ein Mann, 3 Kind. `schritt` sagt, welches Bein vorn ist:
  * Die Szene wechselt zwischen beiden Haltungen, so laufen die Leute wirklich, ohne dass sich ein einziges Netz verformen muss.
  */
-export function mensch(b: Bauer, e: Epoche, wer: 0 | 1 | 2 | 3, schritt: 0 | 1 = 0) {
+export function mensch(b: Bauer, e: Epoche, wer: 0 | 1 | 2 | 3, schritt: 0 | 1 = 0, hut = true) {
   const g = wer === 3 ? 0.7 : 1;
   const frau = wer === 1;
   const haut = HAUT[(wer + e) % 4]!;
@@ -97,6 +120,7 @@ export function mensch(b: Bauer, e: Epoche, wer: 0 | 1 | 2 | 3, schritt: 0 | 1 =
   for (const s of [-1, 1]) k(s * 0.065, 1.68, 0.183, 0.035, 0.05, 0.02, '#2a201b', 'glatt'); k(0, 1.635, 0.2, 0.035, 0.05, 0.04, ton(haut, 0.92), 'glatt');
   const haar = ['#5a3a22', '#a8622f', '#2b221c', '#d9ad5a'][(wer + e * 3) % 4]!;
   ku(0.2, haar, 0, 1.71, -0.045, [0.98, 0.98, 0.95], 'fell', 9);
+  if (!hut) return;
   if (e === 0) { if (frau) { ku(0.21, zier, 0, 1.73, -0.05, [1, 0.95, 1], 'stoff', 9); } else if (wer !== 3) { ro(0.36, 0.38, 0.04, '#d2ae62', 0, 1.79, 0, 12, 'fell'); ro(0.17, 0.2, 0.17, '#c9a55c', 0, 1.88, 0, 9, 'fell'); } }
   if (e === 1) { if (frau) { ku(0.17, '#efe9dc', 0, 1.88, -0.05, [1, 1.2, 1], 'fell', 8); ku(0.21, '#efe9dc', 0, 1.72, -0.06, [1, 1, 0.95], 'fell', 8); } else { ku(0.21, '#efe9dc', 0, 1.7, -0.06, [1.05, 0.95, 0.95], 'fell', 8); b.rein(new THREE.CylinderGeometry(0.38 * g, 0.34 * g, 0.09 * g, 3), '#2b2522', 'stoff', [0, 1.85 * g, 0], [0, Math.PI, 0]); ro(0.17, 0.19, 0.14, '#2b2522', 0, 1.9, 0, 9); } }
   if (e === 2) { if (frau) { ro(0.36, 0.36, 0.04, zier, 0, 1.82, 0.02, 12); ro(0.17, 0.2, 0.12, zier, 0, 1.88, 0, 9); ku(0.08, '#c9402e', 0.16, 1.9, 0.08, [1, 1, 1], 'laub', 5); } else if (wer === 0) { ro(0.27, 0.27, 0.03, '#1f1d1c', 0, 1.81, 0, 12); ro(0.18, 0.17, 0.3, '#1f1d1c', 0, 1.97, 0, 11); ro(0.18, 0.18, 0.05, '#7a2f34', 0, 1.85, 0, 11); } else { ro(0.21, 0.2, 0.09, '#6e5a44', 0, 1.84, -0.01, 9); k(0, 1.81, 0.2, 0.26, 0.03, 0.14, '#5a4836'); } }

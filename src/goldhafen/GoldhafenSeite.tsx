@@ -3,16 +3,23 @@ import { haptik } from '../core/haptik';
 import { sfx } from '../core/sfx';
 import type { Einstellungen } from '../core/types';
 import { kontoJetzt } from '../shell/konto';
-import { fortschrittLesen, fortschrittSchreiben, goldhafenLesen } from '../shell/speicher';
+import { fortschrittLesen, fortschrittSchreiben, goldhafenGeraetLesen, goldhafenGeraetSchreiben, goldhafenLesen } from '../shell/speicher';
+import { Vorspann } from '../shell/Vorspann';
+import { textBei } from './film/schnitt';
+import { musikBauen, type Musik } from './klang';
 import { tresorLesen } from '../shell/tresor';
-import { AUFGABEN, aufgabePruefen, zeitaufgabe } from './aufgaben';
+import { spritzen } from './feinde';
+import { NOT, STUFE, flicken, loeschen, notHelfen, notText, schwereSetzen } from './gefahr';
+import { KAPITEL, aufgabe, aufgabePruefen, type Wohin } from './aufgaben';
+import { bitteAblehnen, bitteErfuellen, bitteTakt, bitteText } from './bitten';
 import { INSELN, N, inselAn, nr } from './karte';
-import { START_KONTOR, abreissen, ableiten, ausbauen, bauen, bereit, darfBauen, einlagern, einwohner, epocheHindernis, epocheStarten, gueteFuer, leeresAbgeleitet, linieSetzen, mitte, neueWelt, rand, schiffKaufen, takt, treibgutHolen, turmLiefern, wegeBauen, type Bau, type Ereignis, type Welt } from './logik';
+import { START_KONTOR, abreissen, ableiten, aufruesten, ausbauen, bauen, bereit, darfBauen, darfVersetzen, einlagern, einwohner, epocheHindernis, epocheStarten, freigeschaltet, gueteFuer, leeresAbgeleitet, linieSetzen, mitte, neueWelt, rand, saft, schiffKaufen, strassenVorschlag, takt, treibgutHolen, turmLiefern, veraltet, versetzen, wegeBauen, wunderFertig, type Bau, type Ereignis, type Welt } from './logik';
 import { auspacken, einpacken, type Gespeichert } from './stand';
 import { sicherungBauen, type Lage } from './sicherung';
 import type { Blick, Geist, Szene } from './szene';
-import { AufgabenTafel, BauInfo, BauTafel, HandelTafel, KNOPF, LagerTafel, Preis, SchiffTafel, Tafel, ZeitTafel } from './Tafeln';
-import { BAU, EPOCHEN, TURMBAU, WARE, WAREN, nameVon, type Art, type Epoche } from './waren';
+import { AufgabenTafel, BauInfo, BauTafel, BitteTafel, HandelTafel, KNOPF, LagerTafel, NotTafel, Preis, SchiffTafel, StufeTafel, Tafel, ZeitTafel } from './Tafeln';
+import type { Rat } from './rat';
+import { BAU, EPOCHEN, WARE, WAREN, nameVon, type Art, type Epoche } from './waren';
 import { Bild, Jule, WarenBild, type Knopfbild } from './Zeichen';
 
 /**
@@ -22,19 +29,26 @@ import { Bild, Jule, WarenBild, type Knopfbild } from './Zeichen';
  */
 const FELD = 3;
 const XP_AUFGABE = 25;
-type Offen = 'bauen' | 'lager' | 'handel' | 'schiffe' | 'aufgabe' | 'menue' | 'info' | 'zeit' | null;
-type Werkzeug = { art: Art; x: number; y: number } | 'abriss' | null;
+/** Beim Platzsuchen zählt nicht, was fehlt. */
+const VIEL = Object.fromEntries(WAREN.map((k) => [k, 999]));
+type Offen = 'bauen' | 'lager' | 'handel' | 'schiffe' | 'aufgabe' | 'menue' | 'info' | 'zeit' | 'bitte' | 'not' | 'stufe' | null;
+/** `zieht` ist ein Gebäude, das gerade umzieht. */
+type Werkzeug = { art: Art; x: number; y: number; zieht?: number } | 'abriss' | null;
 /** Nur für Prüfungen am Rechner, auf einem echten Gerät nie gesetzt. */
 type Haken = { stand?: unknown; tafel?: Offen; blick?: Partial<Blick>; tempo?: number };
 
+/** Dieselbe Uhr wie der Himmel: Ein Tag dauert acht Minuten. */
+const istNacht = (zeit: number) => Math.abs(((zeit / 480 + 0.12) % 1) - 0.5) < 0.14;
+const begrenzen = (b: Blick) => { b.x = Math.max(12 * FELD, Math.min(94 * FELD, b.x)); b.z = Math.max(12 * FELD, Math.min(90 * FELD, b.z)); b.weit = Math.max(26, Math.min(170, b.weit)); };
 const nachZeit = (g: unknown) => ((g as Gespeichert | null)?.welt?.['zeit'] as number | undefined) ?? -1;
 
-/** Höchstens sieben Waren oben: die Baustoffe immer, dazu das Neueste. Alles andere steht im Lager. */
+/** Höchstens sieben Waren oben: was die laufende Aufgabe und das Aufrüsten brauchen, zuerst. Alles andere steht im Lager. */
 function obenWaren(w: Welt, insel: number) {
   const da = (k: (typeof WAREN)[number]) => w.lager[insel]![k] > 0 || (w.gemacht[k] ?? 0) > 0;
-  const neu = (['energie', 'technik', 'stahl', 'glas'] as const).filter(da).slice(0, 3).reverse();
-  const alt = (['fisch', 'tuch', 'brot', 'gewuerz'] as const).filter((k) => k === 'fisch' || da(k));
-  return [...(['holz', 'werkzeug', 'ziegel'] as const), ...(neu.length ? alt.slice(-(4 - neu.length)) : alt), ...neu];
+  const neu = (['energie', 'kristall', 'technik', 'plastik', 'stahl', 'glas', 'schoko'] as const).filter(da).slice(0, 3).reverse();
+  const alt = (['fisch', 'tuch', 'brot'] as const).filter((k) => k === 'fisch' || da(k));
+  const grund = (['holz', 'werkzeug', 'stein', 'ziegel'] as const).filter((k) => k !== 'stein' || da(k));
+  return [...grund, ...alt.slice(-Math.max(0, 7 - grund.length - neu.length)), ...neu].slice(0, 7);
 }
 
 export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Einstellungen; onZurueck: () => void }) {
@@ -47,13 +61,27 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   const blick = useRef<Blick>({ x: (START_KONTOR.x + 2) * FELD, z: (START_KONTOR.y - 1) * FELD, weit: 72, ...haken?.blick });
   const [laedt, setLaedt] = useState(true);
   const [fehler, setFehler] = useState(false);
+  const [geraet, setGeraetRoh] = useState(goldhafenGeraetLesen);
+  const setGeraet = (q: typeof geraet) => { setGeraetRoh(q); goldhafenGeraetSchreiben(q); };
+  /** Der Vorspann läuft beim ersten Mal, während die Stadt aufgebaut wird. Danach gibt es ihn im Menü. */
+  const [film, setFilm] = useState(() => !geraet.film && !haken && !einstellungen.reducedMotion);
+  const filmRef = useRef(film);
+  filmRef.current = film;
+  const musik = useRef<Musik | null>(null);
+  const klingt = einstellungen.sound && geraet.musik && !film;
+  useEffect(() => { if (!klingt) { musik.current?.aus(); return; } musik.current?.an(); }, [klingt]);
+  useEffect(() => () => { musik.current?.weg(); musik.current = null; }, []);
+  /** Der Ton darf erst nach einer Berührung beginnen. */
+  const musikAn = () => { if (!klingt) return; musik.current ??= musikBauen(); musik.current.lage(welt.w.ansicht, istNacht(welt.w.zeit)); musik.current.an(); };
   const [, malen] = useState(0);
   const neu = useCallback(() => malen((n) => n + 1), []);
-  const [offen, setOffenRoh] = useState<Offen>(haken?.tafel ?? (welt.w.zeit < 1 ? 'aufgabe' : null));
+  const [offen, setOffenRoh] = useState<Offen>(haken?.tafel ?? (welt.w.zeit < 1 ? 'stufe' : null));
   const offenRef = useRef(offen);
   const [zeig, setZeig] = useState<Art | undefined>();
   const werkzeug = useRef<Werkzeug>(null);
   const strasse = useRef<number[] | null>(null);
+  const finger = useRef(new Map<number, { x: number; y: number }>());
+  const geste = useRef<{ x0: number; y0: number; bewegt: boolean; art: 'karte' | 'haus' | 'strasse' | 'zwei'; dx: number; dy: number } | null>(null);
   const gewaehlt = useRef<number | null>(null);
   const [bilder, setBilder] = useState<Partial<Record<Art, string>>>({});
   const [zeitbilder, setZeitbilder] = useState<string[]>([]);
@@ -72,14 +100,55 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   const [lage, setLage] = useState<Lage>('offen');
   const halter = useRef<ReturnType<typeof sicherungBauen> | null>(null);
   const sichern = useCallback(() => halter.current?.sichern(), []);
+  useEffect(() => { sichernRef.current = sichern; }, [sichern]);
   const insel = () => { const i = inselAn(Math.floor(blick.current.x / FELD), Math.floor(blick.current.z / FELD)); return i >= 0 && welt.w.lager[i] ? i : 0; };
 
+  const sichernRef = useRef(() => {});
   const ereignis = useCallback((e: Ereignis) => {
     const w = welt.w;
-    if (e.art === 'haendler') { const g = w.haendler.geschaeft; const summe = g.reduce((s, q) => s + q.gold, 0); if (g.length) { melden(summe >= 0 ? `Händler: +${summe} Gold` : `Händler: ${summe} Gold für neue Waren`); ton('gut'); } else if (w.aufgabe === 9) melden('Der Händler ist da. Unter Handel sagst du, was er kaufen soll.'); }
-    else if (e.art === 'frei') { melden(`Neu im Baumenü: ${nameVon(e.text as Art, w.ansicht)}`); ton('gut', 4); }
-    else if (e.art === 'hilfe') melden('Ein Paket vom Festland: Holz, Werkzeug und etwas Gold', true);
+    if (e.art === 'haendler') { const g = w.haendler.geschaeft; const summe = g.reduce((s, q) => s + q.gold, 0); if (g.length) { melden(summe >= 0 ? `Händler: +${summe} Gold` : `Händler: ${summe} Gold für neue Waren`); ton('gut'); } else if (aufgabe(w)?.tafel === 'handel') melden('Der Händler ist da. Unter Handel sagst du, was er kaufen soll.'); }
+    else if (e.art === 'frei') { melden(`Neu im Baumenü: ${nameVon(e.text as Art, w.epoche)}`); ton('gut', 4); }
+    else if (e.art === 'not' && e.not) {
+      const n = e.not;
+      const t = notText(n.not, w.epoche);
+      const beute = Object.entries(n.beute ?? {}).map(([k, m]) => `${m} ${WARE[k as keyof typeof WARE].name}`).join(', ');
+      melden(n.art === 'warnt' ? t.warnt : n.art === 'da' ? t.da : n.not !== 'raub' ? t.vorbei : beute ? `Die Räuber sind weg. Mitgenommen haben sie: ${beute}` : 'Alle verjagt! Ihre Kasse mit Gold haben sie liegen gelassen.', true);
+      ton(n.art === 'vorbei' ? (beute ? 'klick' : 'stufe') : 'schlecht', n.art === 'warnt' ? 4 : 0);
+      if (n.art === 'vorbei' && !beute) haptik('jubel');
+      sichernRef.current();
+    } else if (e.art === 'hilfe') melden('Ein Paket vom Festland: Holz, Werkzeug und etwas Gold', true);
   }, [melden, ton, welt]);
+
+  /** Welche Straße gleich mitgebaut wird. Gerechnet wird nur, wenn sich etwas geändert hat. */
+  const wegMerk = useRef<{ k: string; weg: number[] | null }>({ k: '', weg: null });
+  const [mitWeg, setMitWeg] = useState(true);
+  const mitWegRef = useRef(mitWeg);
+  mitWegRef.current = mitWeg;
+  const wegDazu = useCallback((art: Art, x: number, y: number) => {
+    if (!mitWegRef.current || BAU[art].ohneWeg) return null;
+    const k = `${art}${x},${y},${a.fassung},${welt.w.wege.size}`;
+    if (wegMerk.current.k !== k) wegMerk.current = { k, weg: strassenVorschlag(welt.w, a, art, x, y) };
+    return wegMerk.current.weg;
+  }, [a, welt]);
+  /** Schwung der Karte nach dem Loslassen, Kamerafahrten und das Mitwandern, wenn man ein Haus an den Rand zieht. */
+  const schwung = useRef({ x: 0, z: 0 });
+  const fahrt = useRef<Blick | null>(null);
+  const kante = useRef({ x: 0, y: 0 });
+  const rutschen = useCallback((dt: number, s: Szene) => {
+    const b = blick.current;
+    if (fahrt.current) { const f = fahrt.current; const k = einstellungen.reducedMotion ? 1 : 1 - Math.exp(-dt * 3.2); b.x += (f.x - b.x) * k; b.z += (f.z - b.z) * k; b.weit += (f.weit - b.weit) * k; if (Math.hypot(f.x - b.x, f.z - b.z) + Math.abs(f.weit - b.weit) < 0.4) fahrt.current = null; }
+    const v = schwung.current;
+    if (!finger.current.size && Math.hypot(v.x, v.z) > 0.5) { b.x += v.x * dt; b.z += v.z * dt; const k = Math.exp(-dt * 4.5); v.x *= k; v.z *= k; begrenzen(b); }
+    const q = kante.current;
+    const z = werkzeug.current;
+    if ((q.x || q.y) && z && z !== 'abriss' && geste.current?.bewegt) {
+      const m = b.weit * 0.55 * dt;
+      // Bildschirmrichtung in Kartenrichtung: Die Kamera schaut immer gleich schräg.
+      b.x += (q.x * 0.78 + q.y * 0.62) * m; b.z += (-q.x * 0.62 + q.y * 0.78) * m; begrenzen(b);
+      const p = [...finger.current.values()][0];
+      if (p) { const o = s.boden(p.x, p.y); const f = { x: Math.floor(o.x / FELD), y: Math.floor(o.z / FELD) }; if (geste.current.art === 'haus') { z.x = f.x + geste.current.dx; z.y = f.y + geste.current.dy; } }
+    }
+  }, [einstellungen.reducedMotion]);
 
   // --- Aufbau und Schleife ---
   useEffect(() => {
@@ -97,7 +166,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
           n.wer = kontoJetzt()?.benutzerId;
           welt.w = n; ableiten(n, a);
           gewaehlt.current = null; werkzeug.current = null; strasse.current = null;
-          setOffen(g ? null : 'aufgabe');
+          setOffen(g ? null : 'stufe');
           if (g) melden('Deine Stadt aus dem Konto ist da');
         }, setLage);
         void halter.current.jetzt();
@@ -123,20 +192,28 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         if (weg) return;
         const dt = Math.max(0, Math.min(0.05, (jetzt - letzte) / 1000));
         letzte = jetzt;
+        // Solange der Vorspann läuft, ruht das Spiel dahinter: Beides zugleich ruckelt.
+        if (filmRef.current) { bild = requestAnimationFrame(schritt); return; }
         const w = welt.w;
         // Beim Lesen der Aufgabe und im Menü steht die Zeit. Beim Bauen nicht: Dabei soll man sehen, dass die Stadt lebt.
-        const steht = offenRef.current === 'menue' || offenRef.current === 'aufgabe';
+        const steht = offenRef.current === 'menue' || offenRef.current === 'aufgabe' || offenRef.current === 'stufe';
         if (!steht) {
           for (let i = 0; i < tempo.current; i++) for (const e of takt(w, a, dt)) ereignis(e);
-          const q = aufgabePruefen(w, (k, m) => einlagern(w, 0, k, m));
+          if (bitteTakt(w, dt * tempo.current)) { melden(`${bitteText(w)!.wer} braucht deine Hilfe`); ton('gut', 5); }
+          const q = aufgabePruefen(w, a, (k, m) => einlagern(w, 0, k, m));
           if (q) {
             const p = fortschrittLesen();
-            fortschrittSchreiben({ ...p, xp: p.xp + XP_AUFGABE * (q.letzte ? 10 : 1) });
-            ton('stufe'); haptik('jubel');
-            const naechste = q.art === 'zeit' ? zeitaufgabe(w)?.q : AUFGABEN[w.aufgabe];
-            if (q.letzte && q.art === 'zeit') { s.feuerwerk(); melden('Goldhafen reist zu den Sternen! Du hast alle Zeitalter gemeistert.', true); }
-            else if (q.letzte) { s.feuerwerk(); const t = w.bauten.find((b) => b.art === 'leuchtturm'); if (t) { const m = mitte(t); blick.current = { x: m.x * FELD, z: m.y * FELD, weit: 95 }; } melden('Der Goldene Leuchtturm leuchtet! Ganz Goldhafen feiert dich.', true); }
-            else melden(`Geschafft! +${q.q.gold} Gold.${naechste ? ` Als Nächstes: ${naechste.titel}` : ''}`, true);
+            fortschrittSchreiben({ ...p, xp: p.xp + XP_AUFGABE * (q.ende ? 6 : 1) });
+            ton('stufe', q.ende ? 5 : 0); haptik('jubel');
+            const naechste = aufgabe(w);
+            if (q.ende) {
+              // Das Wunderwerk steht: Kamera hin, Feuerwerk, danach das nächste Kapitel anbieten.
+              s.feuerwerk(); setOffen(null); werkzeug.current = null;
+              const t = w.bauten.filter((b) => wunderFertig(b)).pop();
+              if (t) { const m = mitte(t); fahrt.current = { x: m.x * FELD, z: m.y * FELD, weit: 78 }; }
+              melden(KAPITEL[w.epoche]!.ende, true);
+              window.setTimeout(() => { if (!offenRef.current && !werkzeug.current) setOffen(w.epoche < 4 ? 'zeit' : 'aufgabe'); }, 6500);
+            } else melden(`Geschafft! +${q.q.gold} Gold.${naechste ? ` Als Nächstes: ${naechste.titel}` : ''}`, true);
             sichern();
           }
         }
@@ -144,27 +221,26 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         let geist: Geist = null;
         if (z === 'abriss') geist = null;
         else if (z?.art === 'weg') geist = { art: 'weg', x: z.x, y: z.y, ok: true, felder: strasse.current ?? [], start: w.angebunden ? undefined : rand(w.bauten[0]!).filter((i) => !darfBauen(w, a, 'weg', i % N, Math.floor(i / N))) };
-        else if (z) geist = { ...z, ok: !darfBauen(w, a, z.art, z.x, z.y) };
+        else if (z) { const wie = z.zieht ? a.finde.get(z.zieht) : undefined; const ok = !(wie ? darfVersetzen(w, a, wie, z.x, z.y) : darfBauen(w, a, z.art, z.x, z.y)); geist = { art: z.art, x: z.x, y: z.y, ok, wie, felder: ok ? wegDazu(z.art, z.x, z.y) ?? undefined : undefined }; }
+        rutschen(dt, s);
         const b = gewaehlt.current ? a.finde.get(gewaehlt.current) ?? null : null;
         s.zeichnen(w, a, blick.current, geist, b, dt, w.zeit);
         anzeige += dt; gesichert += dt;
-        if (anzeige > 0.3) { anzeige = 0; neu(); }
+        if (anzeige > 0.3) { anzeige = 0; neu(); musik.current?.lage(w.ansicht, istNacht(w.zeit)); }
         if (gesichert > 12) { gesichert = 0; sichern(); }
         bild = requestAnimationFrame(schritt);
       };
-      bild = requestAnimationFrame((j) => { letzte = j; schritt(j); setLaedt(false); });
+      bild = requestAnimationFrame((j) => { letzte = j; const an = filmRef.current; filmRef.current = false; schritt(j); filmRef.current = an; setLaedt(false); });
     };
     void los();
     const haken2 = globalThis as { __goldStand?: () => unknown };
     if (haken) haken2.__goldStand = () => ({ w: welt.w, a, blick: blick.current, werkzeug: werkzeug.current });
     return () => { weg = true; cancelAnimationFrame(bild); abmelden(); halter.current?.ende(); halter.current = null; szene.current?.aufraeumen(); szene.current = null; };
-  }, [a, einstellungen.reducedMotion, ereignis, fotografieren, haken, melden, neu, setOffen, sichern, ton, welt]);
+  }, [a, einstellungen.reducedMotion, ereignis, fotografieren, haken, melden, neu, rutschen, setOffen, sichern, ton, wegDazu, welt]);
 
   // --- Finger ---
-  const finger = useRef(new Map<number, { x: number; y: number }>());
-  const geste = useRef<{ x0: number; y0: number; bewegt: boolean; art: 'karte' | 'haus' | 'strasse' | 'zwei'; dx: number; dy: number } | null>(null);
   const ort = (e: Zeiger) => { const k = buehne.current!.getBoundingClientRect(); return { x: e.clientX - k.left, y: e.clientY - k.top }; };
-  const halten = () => { const b = blick.current; b.x = Math.max(12 * FELD, Math.min(94 * FELD, b.x)); b.z = Math.max(12 * FELD, Math.min(90 * FELD, b.z)); b.weit = Math.max(26, Math.min(170, b.weit)); };
+  const halten = () => begrenzen(blick.current);
   const feldBei = (p: { x: number; y: number }) => { const q = szene.current!.boden(p.x, p.y); return { x: Math.floor(q.x / FELD), y: Math.floor(q.z / FELD) }; };
   /** Straße über eine Ecke, damit man sie mit einem Strich legen kann. */
   const strich = (p: { x: number; y: number }, q: { x: number; y: number }) => {
@@ -182,6 +258,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
     const p = ort(e);
     // Der erste Finger auf dem Glas löscht alles Frühere: Finger, die sich nie abgemeldet haben, hingen sonst für immer.
     if (e.isPrimary) finger.current.clear();
+    schwung.current = { x: 0, z: 0 }; kante.current = { x: 0, y: 0 }; fahrt.current = null;
     finger.current.set(e.pointerId, p);
     if (finger.current.size > 1) { geste.current = { x0: 0, y0: 0, bewegt: true, art: 'zwei', dx: 0, dy: 0 }; strasse.current = null; return; }
     const z = werkzeug.current;
@@ -213,18 +290,23 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         const z = werkzeug.current;
         if (g.art === 'strasse') strasse.current = strich(anfang.current, feldBei(p));
         else if (g.art === 'haus' && z && z !== 'abriss') { const f = feldBei(p); z.x = f.x + g.dx; z.y = f.y + g.dy; }
-        else if (g.art === 'karte') { const [u, v] = [s.boden(alt.x, alt.y), s.boden(p.x, p.y)]; blick.current.x += u.x - v.x; blick.current.z += u.z - v.z; halten(); }
+        else if (g.art === 'karte') { const [u, v] = [s.boden(alt.x, alt.y), s.boden(p.x, p.y)]; blick.current.x += u.x - v.x; blick.current.z += u.z - v.z; halten(); const t = Math.max(0.008, (e.timeStamp - zuletzt.current) / 1000); const k = Math.min(1, t * 14); const w = schwung.current; w.x += ((u.x - v.x) / t - w.x) * k; w.z += ((u.z - v.z) / t - w.z) * k; }
       }
     }
+    zuletzt.current = e.timeStamp;
+    if (g.art === 'haus') { const k = buehne.current!.getBoundingClientRect(); const rand = Math.min(64, k.width * 0.13); kante.current = { x: p.x < rand ? -1 : p.x > k.width - rand ? 1 : 0, y: p.y < rand * 1.6 ? -1 : p.y > k.height - rand * 2.4 ? 1 : 0 }; }
     finger.current.set(e.pointerId, p);
   };
+  const zuletzt = useRef(0);
   const hoch = (e: Zeiger, abgebrochen = false) => {
     const p = finger.current.get(e.pointerId);
     finger.current.delete(e.pointerId);
     const g = geste.current;
     if (!p || !g) return;
     if (finger.current.size) return;
-    geste.current = null;
+    geste.current = null; kante.current = { x: 0, y: 0 };
+    // Wer vor dem Loslassen kurz stillhält, will genau dort bleiben.
+    if (abgebrochen || g.art !== 'karte' || e.timeStamp - zuletzt.current > 70 || einstellungen.reducedMotion) schwung.current = { x: 0, z: 0 };
     if (abgebrochen || g.art === 'zwei') { strasse.current = null; return; }
     if (g.art === 'strasse') {
       const felder = strasse.current ?? [];
@@ -245,6 +327,11 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
       return;
     }
     if (z) { z.x = Math.floor(t.x) - Math.floor((BAU[z.art].b - 1) / 2); z.y = Math.floor(t.y) - Math.floor((BAU[z.art].t - 1) / 2); ton('klick'); return; }
+    // Räuber und Feuer gehen vor: Wer dort tippt, will löschen und nicht ein Haus ansehen.
+    const nass = spritzen(w, t.x, t.y);
+    if (nass) { ton(nass === 'verjagt' ? 'gut' : 'klick', nass === 'verjagt' ? 6 : 3); haptik('gut'); return; }
+    const feuer = t.bau && loeschen(w, t.bau.id);
+    if (feuer) { ton(feuer === 'aus' ? 'gut' : 'klick', feuer === 'aus' ? 4 : 2); haptik('gut'); return; }
     if (t.treibgut) { const was = treibgutHolen(w); if (was) { melden(`Treibgut geborgen: ${was}`); ton('gut', 3); haptik('gut'); } return; }
     if (t.bau) zeigeBau(t.bau); else setOffen(null);
   }
@@ -255,12 +342,14 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   /** Der nächste freie Platz, möglichst an einer Straße und mit gutem Boden. */
   const platzSuchen = (art: Art, mx: number, my: number): { x: number; y: number } => {
     let best = { x: Math.round(mx), y: Math.round(my), s: 1e9 };
-    const w = { ...welt.w, gold: 1e9, lager: welt.w.lager.map((l) => l && { ...l, holz: 999, werkzeug: 999, ziegel: 999 }) };
+    const w = { ...welt.w, gold: 1e9, lager: welt.w.lager.map((l) => l && { ...l, ...VIEL }) };
     for (let y = Math.floor(my) - 14; y < my + 14; y++) for (let x = Math.floor(mx) - 14; x < mx + 14; x++) {
       const d = Math.hypot(x + BAU[art].b / 2 - mx, y + BAU[art].t / 2 - my);
       if (d > 14 || d > best.s || x < 0 || y < 0 || x >= N || y >= N || darfBauen(w, a, art, x, y)) continue;
       const am = BAU[art].ohneWeg || Array.from({ length: BAU[art].b + 2 }, (_, i) => i - 1).some((i) => Array.from({ length: BAU[art].t + 2 }, (_, j) => j - 1).some((j) => a.weit[nr(x + i, y + j)]! >= 0));
-      const s = d + (am ? 0 : 5) + (BAU[art].gebiet ? (1 - gueteFuer(a, art, x, y)) * 16 : 0);
+      // Hinter einem Haus sieht man das neue nicht: lieber davor oder daneben.
+      const verdeckt = art === 'haus' || BAU[art].umkreis ? [[1, 1], [2, 2], [1, 2], [2, 1]].some(([i, j]) => { const q = a.belegt[nr(x + BAU[art].b - 1 + i!, y + BAU[art].t - 1 + j!)]; return !!q && a.finde.get(q)?.art !== 'haus'; }) : false;
+      const s = d + (am ? 0 : 5) + (verdeckt ? 6 : 0) + (BAU[art].gebiet ? (1 - gueteFuer(a, art, x, y)) * 16 : 0);
       if (s < best.s) best = { x, y, s };
     }
     return { x: best.x, y: best.y };
@@ -274,13 +363,36 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   const bestaetigen = () => {
     const z = werkzeug.current;
     if (!z || z === 'abriss') return;
-    const n = bauen(welt.w, a, z.art, z.x, z.y);
+    const alt = z.zieht ? a.finde.get(z.zieht) : undefined;
+    const weg = wegDazu(z.art, z.x, z.y);
+    const n = alt ? versetzen(welt.w, a, alt, z.x, z.y) : bauen(welt.w, a, z.art, z.x, z.y);
+    if (!n && weg?.length && wegeBauen(welt.w, a, weg) < weg.length) melden('Für die ganze Straße fehlt Gold');
     if (n) { melden(n.grund); ton('schlecht'); haptik('fehler'); return; }
     ton('gut', z.art === 'haus' ? 2 : 0); haptik('gut'); sichern();
-    if (z.art === 'haus') Object.assign(z, platzSuchen('haus', z.x + 1, z.y + 1)); else werkzeug.current = null;
+    if (z.art === 'haus' && !alt) Object.assign(z, platzSuchen('haus', z.x + 1, z.y + 1)); else werkzeug.current = null;
     neu();
   };
   const hin = (i: number) => { const k = welt.w.bauten.find((b) => b.art === 'kontor' && b.insel === i); const m = k ? mitte(k) : { x: INSELN[i]!.x, y: INSELN[i]!.y }; blick.current = { x: m.x * FELD, z: m.y * FELD, weit: k ? 72 : 105 }; if (!k) melden(`${INSELN[i]!.name}: ${INSELN[i]!.sagt}`); neu(); };
+
+  const fliege = (b: Bau, weit = 60) => { const m = mitte(b); fahrt.current = { x: m.x * FELD, z: m.y * FELD, weit }; };
+  /** Bringt einen zu dem, was man bauen soll: gleich mit dem richtigen Platz auf der richtigen Insel. */
+  const gleichBauen = (art: Art) => {
+    if (art === 'weg') { waehlen('weg'); return; }
+    let wo = BAU[art].nurInsel ?? 0;
+    if (art === 'kontor') wo = welt.w.lager[1] ? 2 : 1;
+    if (!freigeschaltet(welt.w, art) || (art !== 'kontor' && !welt.w.lager[wo])) { setOffen('bauen'); setZeig(art); return; }
+    if (inselAn(Math.floor(blick.current.x / FELD), Math.floor(blick.current.z / FELD)) !== wo || art === 'kontor') { const k = art === 'kontor' ? undefined : welt.w.bauten.find((b) => b.art === 'kontor' && b.insel === wo); const m = k ? mitte(k) : INSELN[wo]!; blick.current = { x: m.x * FELD, z: m.y * FELD, weit: 80 }; }
+    waehlen(art);
+  };
+  const zeigen = (q: Wohin) => {
+    if (q.alle && q.zeig) {
+      szene.current?.hervorheben(new Set(q.alle.map((b) => b.id))); setOffen(null); fliege(q.zeig, 66);
+      if (q.alle.length > 1) melden('Tippe auf ein Gebäude mit blauem Pfeil'); else zeigeBau(q.zeig);
+    } else if (q.zeig) { fliege(q.zeig, BAU[q.zeig.art].wunder ? 80 : 56); zeigeBau(q.zeig); }
+    else if (q.bau) gleichBauen(q.bau);
+    else setOffen(q.tafel ?? null);
+  };
+  const raten = (r: Rat) => { if (r.bau) gleichBauen(r.bau); else if (r.haus) { fliege(r.haus); zeigeBau(r.haus); } else setOffen(r.tafel ?? null); };
 
   /** In ein anderes Zeitalter: Fenster zu, Kamera zum Kontor, damit man den Wandel sieht. */
   const reisen = (e: Epoche) => {
@@ -291,6 +403,17 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
     window.setTimeout(() => { if (welt.w.ansicht === e) fotografieren(szene.current, e); }, einstellungen.reducedMotion ? 300 : 7500);
     sichern();
   };
+  /** Zu den Räubern oder zum Feuer. */
+  const zurNot = () => {
+    const q = welt.w.not;
+    setOffen(null);
+    if (!q) return;
+    const id = Object.keys(q.brennt)[0];
+    const b = id ? a.finde.get(+id) : undefined;
+    if (b) { fliege(b, 52); return; }
+    const z = welt.w.raub;
+    if (z) { const r = z.leute.find((k) => !k.weg_ && k.schritt >= 0); fahrt.current = { x: (q.kommt > 0 || !r ? (z.land % N) : r.x) * FELD, z: (q.kommt > 0 || !r ? Math.floor(z.land / N) : r.y) * FELD, weit: 62 }; }
+  };
   const springen = () => {
     const n = epocheStarten(welt.w, a);
     if (n) { melden(n.grund); ton('schlecht'); return; }
@@ -299,25 +422,40 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
     fortschrittSchreiben({ ...p, xp: p.xp + XP_AUFGABE * 2 });
     reisen(welt.w.epoche);
     szene.current?.feuerwerk(); ton('stufe', 5); haptik('jubel');
-    melden(`${q.jahr}! Die ${q.name} beginnt.`, true);
+    melden(`${q.jahr}: ${q.name}`, true);
+    window.setTimeout(() => { if (!offenRef.current && !werkzeug.current) setOffen('aufgabe'); }, einstellungen.reducedMotion ? 800 : 4200);
   };
 
   const w = welt.w;
   const z = werkzeug.current;
   const hier = insel();
   const plus = Math.round(w.einnahmen - w.ausgaben);
-  const auf = zeitaufgabe(w)?.q ?? AUFGABEN[w.aufgabe];
-  const [ist, soll] = auf?.stand(w) ?? [1, 1];
-  const nein = z && z !== 'abriss' && z.art !== 'weg' ? darfBauen(w, a, z.art, z.x, z.y) : null;
-  const gut = z && z !== 'abriss' && BAU[z.art].gebiet ? gueteFuer(a, z.art, z.x, z.y) : null;
+  const auf = aufgabe(w);
+  const [ist, soll] = auf?.stand(w, a) ?? [1, 1];
+  const ziehtUm = z && z !== 'abriss' && z.zieht ? a.finde.get(z.zieht) : undefined;
+  const nein = z && z !== 'abriss' && z.art !== 'weg' ? (ziehtUm ? darfVersetzen(w, a, ziehtUm, z.x, z.y) : darfBauen(w, a, z.art, z.x, z.y)) : null;
+  const weglang = z && z !== 'abriss' && z.art !== 'weg' && !nein ? wegDazu(z.art, z.x, z.y)?.length ?? 0 : 0;
+  const bitte = bitteText(w);
+  const gut = z && z !== 'abriss' && BAU[z.art].gebiet ? gueteFuer(a, z.art, z.x, z.y, ziehtUm?.id) : null;
   const b = gewaehlt.current ? a.finde.get(gewaehlt.current) : undefined;
   const fertigeHaeuser = w.bauten.filter((q) => bereit(w, a, q));
   const alleAusbauen = (stufe: number) => { let n = 0; let grund = ''; for (const q of fertigeHaeuser) if (q.stufe === stufe) { const r = ausbauen(w, a, q); if (r) { grund = r.grund; break; } n++; } if (n) { ton('stufe'); haptik('jubel'); sichern(); } melden(n ? `${n} ${n === 1 ? 'Haus' : 'Häuser'} ausgebaut${grund ? `. ${grund}` : ''}` : grund); neu(); };
+  const modern = (alle: boolean) => {
+    const eins = a.finde.get(gewaehlt.current ?? -1);
+    if (!eins) return;
+    const l = alle ? [eins, ...w.bauten.filter((q) => q !== eins && veraltet(w, q) && (q.art === 'haus') === (eins.art === 'haus'))] : [eins];
+    let [n, grund] = [0, ''];
+    for (const q of l) { const r = aufruesten(w, a, q); if (r) { grund = r.grund; break; } n++; }
+    if (n) { ton('stufe', 2); haptik('jubel'); sichern(); }
+    if (!n || alle) melden(n ? `${n} Gebäude aufgerüstet${grund ? `. ${grund}` : ''}` : grund);
+    szene.current?.hervorheben(new Set());
+    neu();
+  };
   const leiste: [Offen, string, Knopfbild][] = [['bauen', 'Bauen', 'hammer'], ['lager', 'Lager', 'lager'], ['handel', 'Handel', 'handel'], ['schiffe', 'Schiffe', 'schiff'], ['aufgabe', 'Aufgabe', 'liste']];
   const GLAS = 'rounded-2xl border border-white/20 bg-[#12283a]/80 text-white shadow-lg';
 
   return (
-    <div ref={buehne} className="relative min-h-0 flex-1 overflow-hidden select-none" style={{ background: '#6fa9b8' }}>
+    <div ref={buehne} onPointerUpCapture={musikAn} className="relative min-h-0 flex-1 overflow-hidden select-none" style={{ background: '#6fa9b8' }}>
       <canvas ref={leinwand} className="absolute inset-0 size-full" aria-label="Goldhafen von oben" role="img" />
       <div className="absolute inset-0 touch-none" onPointerDown={runter} onPointerMove={ziehen} onPointerUp={(e) => hoch(e)} onPointerCancel={(e) => hoch(e, true)} onWheel={rad} />
 
@@ -333,21 +471,25 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
           <button type="button" aria-label="Menü" onClick={() => setOffen('menue')} className={`${GLAS} pointer-events-auto grid size-11 shrink-0 touch-none place-items-center`}><Bild art="zahnrad" gross={21} /></button>
         </div>
         <div className={`${GLAS} flex items-center justify-around gap-1 px-1.5 py-1 text-sm font-bold tabular-nums`}>
-          {obenWaren(w, hier).map((k) => <span key={k} className="flex items-center gap-0.5" aria-label={WARE[k].name}><WarenBild ware={k} gross={19} />{Math.floor(w.lager[hier]![k])}</span>)}
+          {obenWaren(w, hier).slice(0, w.strom.will ? 6 : 7).map((k) => <span key={k} className="flex items-center gap-0.5" aria-label={WARE[k].name}><WarenBild ware={k} gross={19} />{Math.floor(w.lager[hier]![k])}</span>)}
+          {(w.strom.will > 0 || w.strom.da > 0) && <span className="flex items-center gap-0.5" aria-label={`Strom: ${Math.round(w.strom.da)} von ${w.strom.will}`} style={{ color: saft(w) < 0.95 ? '#ff9d86' : '#ffe08a' }}><Bild art="strom" gross={16} />{Math.round(w.strom.da)}/{w.strom.will}</span>}
         </div>
         <div className="flex items-start gap-1.5">
-          {auf && !z && (
-            <button type="button" onClick={() => setOffen('aufgabe')} className={`${GLAS} pointer-events-auto flex min-w-0 flex-1 touch-none items-center gap-2 p-1.5 text-left sm:max-w-sm`}>
-              <Jule gross={36} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-extrabold">{auf.titel}</span><span className="mt-0.5 flex items-center gap-2"><span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/25"><span className="block h-full rounded-full bg-[#ffd35c]" style={{ width: `${(ist / soll) * 100}%` }} /></span><span className="text-[11px] font-bold tabular-nums">{ist}/{soll}</span></span></span>
+          {!z && <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:max-w-sm">{(auf || epocheHindernis(w)) && (
+            <button type="button" onClick={() => setOffen(auf ? 'aufgabe' : 'zeit')} className={`${GLAS} pointer-events-auto flex w-full min-w-0 touch-none items-center gap-2 p-1.5 text-left`}>
+              <Jule gross={36} e={w.epoche} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-extrabold">{auf?.titel ?? (w.epoche < 4 ? `Spare fürs Kapitel ${w.epoche + 2}` : 'Alles geschafft')}</span><span className="mt-0.5 flex items-center gap-2"><span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/25"><span className="block h-full rounded-full bg-[#ffd35c]" style={{ width: `${(ist / soll) * 100}%` }} /></span><span className="text-[11px] font-bold tabular-nums">{ist}/{soll}</span></span></span>
             </button>
           )}
-          {!z && <div className="ml-auto flex flex-col gap-1"><button type="button" onClick={() => setOffen('zeit')} aria-label={`Zeitalter, gerade ${EPOCHEN[w.ansicht]!.jahr}`} className={`${GLAS} pointer-events-auto flex h-11 touch-none items-center gap-1 px-2.5 text-sm font-extrabold`}><Bild art="zeit" gross={18} />{EPOCHEN[w.ansicht]!.jahr}</button>{w.meiste[2]! > 0 && INSELN.map((q, i) => <button key={q.name} type="button" onClick={() => hin(i)} className={`${GLAS} pointer-events-auto touch-none px-2.5 py-2 text-xs font-extrabold`} style={{ opacity: w.lager[i] ? 1 : 0.75 }}>{q.kurz}</button>)}</div>}
+            {w.not && <button type="button" onClick={() => setOffen('not')} className={`${GLAS} pointer-events-auto flex max-w-full touch-none items-center gap-1.5 px-2.5 py-2.5 text-sm font-extrabold`} style={{ background: w.not.kommt > 0 ? 'rgba(181,122,22,.95)' : 'rgba(168,52,31,.95)' }}><Bild art={w.not.art === 'feuer' ? 'feuer' : w.not.art === 'sturm' ? 'tropfen' : 'achtung'} gross={18} /><span className="truncate">{notText(w.not.art, w.epoche).name}{w.not.kommt > 0 ? ` in ${Math.ceil(w.not.kommt)} s` : w.not.art === 'raub' && w.raub ? `: noch ${w.raub.leute.filter((r) => !r.weg_ && r.mut > 0).length}` : ` ${Math.ceil(w.not.rest)} s`}</span></button>}
+            {bitte && w.bitte && <button type="button" onClick={() => setOffen('bitte')} className={`${GLAS} pointer-events-auto flex max-w-full touch-none items-center gap-1.5 px-2.5 py-2 text-xs font-extrabold`} style={{ background: 'rgba(168,71,44,.92)' }}><Bild art="herz" gross={15} /><span className="truncate">{bitte.wer}</span><WarenBild ware={w.bitte.ware} gross={18} />{w.bitte.menge}</button>}
+          </div>}
+          {!z && <div className="ml-auto flex flex-col gap-1"><button type="button" onClick={() => setOffen('zeit')} aria-label={`Zeitalter, gerade ${EPOCHEN[w.ansicht]!.jahr}`} className={`${GLAS} pointer-events-auto flex h-11 touch-none items-center gap-1 px-2.5 text-sm font-extrabold`}><Bild art="zeit" gross={18} />{EPOCHEN[w.ansicht]!.jahr}</button>{(w.epoche > 0 || w.lager[1] || w.lager[2]) && INSELN.map((q, i) => <button key={q.name} type="button" onClick={() => hin(i)} className={`${GLAS} pointer-events-auto touch-none px-2.5 py-2 text-xs font-extrabold`} style={{ opacity: w.lager[i] ? 1 : 0.75 }}>{q.kurz}</button>)}</div>}
         </div>
       </div>
 
       {/* Meldungen */}
       <div aria-live="polite" className="pointer-events-none absolute inset-x-0 top-[34%] flex justify-center px-4">
-        {meldung && <p key={meldung.nr} className="rein-von-unten flex max-w-md items-center gap-2 rounded-2xl border-2 border-[#e2ad3b] bg-[#fbf3df] px-3 py-2 text-[15px] leading-snug font-extrabold text-[#3b2a1a] shadow-xl">{meldung.jule && <Jule gross={40} />}{meldung.text}</p>}
+        {meldung && <p key={meldung.nr} className="rein-von-unten flex max-w-md items-center gap-2 rounded-2xl border-2 border-[#e2ad3b] bg-[#fbf3df] px-3 py-2 text-[15px] leading-snug font-extrabold text-[#3b2a1a] shadow-xl">{meldung.jule && <Jule gross={40} e={w.epoche} />}{meldung.text}</p>}
       </div>
 
       {/* Unten: Leiste oder die Knöpfe des Werkzeugs */}
@@ -355,17 +497,18 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-3 pb-[max(.75rem,env(safe-area-inset-bottom))]">
           <div className={`${GLAS} flex max-w-full items-center gap-2 px-3 py-2 text-sm font-bold`}>
             {z === 'abriss' ? 'Tippe auf eine Straße oder ein Gebäude' : z.art === 'weg' ? <><Bild art="weg" gross={20} />Zieh mit dem Finger. Karte schieben: zwei Finger</>
-              : <span>{nein ? <span className="text-[#ffb3a0]">{nein.grund}</span> : <>{nameVon(z.art, w.ansicht)} · zieh es an seinen Platz</>}{gut !== null && <span className="ml-2 rounded-lg px-1.5 py-0.5 font-black" style={{ background: gut > 0.75 ? '#2f7d5b' : gut > 0.4 ? '#b57a16' : '#a8341f' }}>{BAU[z.art].gebiet!.wort} {Math.round(gut * 100)} %</span>}</span>}
+              : <span>{nein ? <span className="text-[#ffb3a0]">{nein.grund}</span> : <>{nameVon(z.art, ziehtUm?.zeit ?? w.epoche)} · zieh es an seinen Platz</>}{gut !== null && <span className="ml-2 rounded-lg px-1.5 py-0.5 font-black" style={{ background: gut > 0.75 ? '#2f7d5b' : gut > 0.4 ? '#b57a16' : '#a8341f' }}>{BAU[z.art].gebiet!.wort} {Math.round(gut * 100)} %</span>}</span>}
           </div>
+          {z !== 'abriss' && !BAU[z.art].ohneWeg && <button type="button" aria-pressed={mitWeg} onClick={() => { setMitWeg(!mitWeg); ton('klick'); }} className={`${GLAS} flex h-11 touch-none items-center gap-1.5 px-3 text-xs font-extrabold`} style={mitWeg ? { background: 'rgba(47,125,91,.92)' } : undefined}><Bild art={mitWeg ? 'haken' : 'weg'} gross={16} />{mitWeg ? (weglang ? `Straße kommt dazu: ${weglang} ${weglang === 1 ? 'Feld' : 'Felder'}` : nein ? 'Straße kommt dazu' : 'Liegt schon an der Straße') : 'Straße dazu bauen'}</button>}
           <div className="flex w-full max-w-md gap-2">
             <button type="button" onClick={() => { werkzeug.current = null; strasse.current = null; neu(); }} className={`${KNOPF} flex h-14 flex-1 items-center justify-center gap-2 bg-[#fbf3df] text-base text-[#3b2a1a] shadow-lg`}>{z === 'abriss' || z.art === 'weg' ? <><Bild art="haken" gross={20} />Fertig</> : <><Bild art="kreuz" gross={18} />Weg</>}</button>
             {z !== 'abriss' && z.art === 'weg' && <button type="button" onClick={() => { werkzeug.current = 'abriss'; neu(); }} className={`${KNOPF} flex h-14 flex-1 items-center justify-center gap-2 bg-[#12283a] text-base text-white shadow-lg`}><Bild art="abriss" gross={20} />Entfernen</button>}
-            {z !== 'abriss' && z.art !== 'weg' && <button type="button" onClick={bestaetigen} className={`${KNOPF} flex h-14 flex-[1.700] items-center justify-center gap-2 text-base shadow-lg`} style={{ background: nein ? '#9aa5a8' : '#e2ad3b', color: '#3b2a1a' }}><Bild art="haken" gross={22} />Bauen <Preis w={w} insel={z.art === 'kontor' ? 0 : inselAn(z.x, z.y) >= 0 ? inselAn(z.x, z.y) : 0} gold={BAU[z.art].gold} braucht={BAU[z.art].braucht} klein /></button>}
+            {z !== 'abriss' && z.art !== 'weg' && <button type="button" onClick={bestaetigen} className={`${KNOPF} flex h-14 flex-[1.700] items-center justify-center gap-2 text-base shadow-lg`} style={{ background: nein ? '#9aa5a8' : '#e2ad3b', color: '#3b2a1a' }}><Bild art="haken" gross={22} />{ziehtUm ? 'Hierhin' : <>Bauen <Preis w={w} insel={z.art === 'kontor' ? 0 : inselAn(z.x, z.y) >= 0 ? inselAn(z.x, z.y) : 0} gold={BAU[z.art].gold + weglang * BAU.weg.gold} braucht={BAU[z.art].braucht} klein /></>}</button>}
           </div>
         </div>
       ) : (
         <nav aria-label="Goldhafen" className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))]">
-          {!epocheHindernis(w) && <button type="button" onClick={() => setOffen('zeit')} className={`${KNOPF} flex items-center gap-1.5 border-2 border-white bg-[#e2ad3b] px-4 py-2.5 text-sm text-[#3b2a1a] shadow-lg`}><Bild art="zeit" gross={19} />Neues Zeitalter: {EPOCHEN[w.epoche + 1]!.jahr}</button>}
+          {!epocheHindernis(w) && <button type="button" onClick={() => setOffen('zeit')} className={`${KNOPF} flex items-center gap-1.5 border-2 border-white bg-[#e2ad3b] px-4 py-2.5 text-sm text-[#3b2a1a] shadow-lg`}><Bild art="zeit" gross={19} />Kapitel {w.epoche + 2} beginnen: {EPOCHEN[w.epoche + 1]!.jahr}</button>}
           {fertigeHaeuser.length > 0 && w.meiste[0]! >= 24 && <button type="button" onClick={() => zeigeBau(fertigeHaeuser[0]!)} className={`${KNOPF} flex items-center gap-1.5 bg-[#ffd35c] px-4 py-2 text-sm text-[#3b2a1a] shadow-lg`}><Bild art="hoch" gross={18} />{fertigeHaeuser.length} {fertigeHaeuser.length === 1 ? 'Haus will' : 'Häuser wollen'} höher</button>}
           <div className="grid w-full max-w-lg grid-cols-5 gap-1.5">
             {leiste.map(([k, name, bild]) => <button key={name} type="button" onClick={() => setOffen(k)} className={`${KNOPF} flex h-16 flex-col items-center justify-center gap-0.5 text-xs shadow-lg`} style={k === 'bauen' ? { background: '#e2ad3b', color: '#3b2a1a' } : { background: '#12283a', color: '#fff' }}><Bild art={bild} gross={25} />{name}</button>)}
@@ -374,23 +517,38 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
       ))}
 
       {offen === 'bauen' && <BauTafel w={w} insel={hier} bilder={bilder} zeig={zeig} onWahl={waehlen} onZu={() => setOffen(null)} />}
-      {offen === 'lager' && <LagerTafel w={w} insel={w.lager[lager] ? lager : 0} onInsel={setLager} onZu={() => setOffen(null)} />}
+      {offen === 'lager' && <LagerTafel w={w} a={a} insel={w.lager[lager] ? lager : 0} onInsel={setLager} onZu={() => setOffen(null)} />}
       {offen === 'handel' && <HandelTafel w={w} onRegel={(k, r) => { if (r) w.regeln[k] = r; else delete w.regeln[k]; ton('klick'); neu(); }} onZu={() => setOffen(null)} />}
       {offen === 'schiffe' && <SchiffTafel w={w} onKaufen={() => { const n = schiffKaufen(w); if (n) melden(n.grund); else { ton('stufe'); sichern(); } neu(); }} onLinie={(s, q) => { linieSetzen(w, s, q); ton('klick'); neu(); }} onZu={() => setOffen(null)} />}
-      {offen === 'aufgabe' && <AufgabenTafel w={w} onZu={() => setOffen(null)} onZeigen={(q) => { if (q.bau === 'weg') waehlen('weg'); else if (q.bau) { setOffen('bauen'); setZeig(q.bau); } else setOffen(q.tafel ?? null); }} />}
-      {offen === 'info' && b && <BauInfo key={b.id} w={w} a={a} b={b} bild={bilder[b.art]} onZu={() => setOffen(null)}
-        onAusbauen={() => { const n = ausbauen(w, a, b); if (n) { melden(n.grund); ton('schlecht'); } else { ton('stufe'); haptik('gut'); sichern(); } neu(); }} onAlle={() => alleAusbauen(b.stufe)}
-        onPause={() => { b.pause = !b.pause; neu(); }} onAbriss={() => { abreissen(w, a, b.x, b.y); ton('klick', -5); setOffen(null); sichern(); }}
-        onTurm={() => { const vor = b.stufe; const n = turmLiefern(w, a, b); if (n) { melden(n.grund); ton('schlecht'); } else { ton(b.stufe > vor ? 'stufe' : 'gut'); if (b.stufe > vor && TURMBAU[b.stufe]) melden('Der Leuchtturm wächst!'); sichern(); } neu(); }} />}
+      {offen === 'aufgabe' && <AufgabenTafel w={w} a={a} onZu={() => setOffen(null)} onZeigen={zeigen} onRat={raten} />}
+      {offen === 'bitte' && <BitteTafel w={w} onZu={() => setOffen(null)} onNein={() => { bitteAblehnen(w); setOffen(null); }} onGeben={() => { const t = bitteText(w); const g = w.bitte?.gold; if (bitteErfuellen(w)) { melden(`${t?.dank} +${g} Gold`, true); ton('stufe', 1); haptik('jubel'); sichern(); } setOffen(null); }} />}
+      {offen === 'not' && w.not && <NotTafel w={w} onZu={() => setOffen(null)} onHin={zurNot} onTurm={() => gleichBauen('wachturm')} onHelfen={() => { const n = notHelfen(w); if (n) { melden(n.grund); ton('schlecht'); } else { ton('stufe'); haptik('jubel'); if (NOT[w.not!.art].hilfe?.bringt) melden('Ein Schiff voller Korn ist da', true); sichern(); setOffen(null); } neu(); }} />}
+      {offen === 'stufe' && <StufeTafel w={w} onZu={w.zeit < 1 ? undefined : () => setOffen(null)} onWahl={(s) => { const neueStadt = w.zeit < 1; schwereSetzen(w, s); ton('gut'); sichern(); setOffen(neueStadt ? 'aufgabe' : null); if (!neueStadt) melden(`Ab jetzt: ${STUFE[s].name}`); }} />}
+      {offen === 'info' && b && <BauInfo key={b.id} w={w} a={a} b={b} bild={bilder[b.art]} onZu={() => setOffen(null)} tun={{
+        ausbauen: () => { const n = ausbauen(w, a, b); if (n) { melden(n.grund); ton('schlecht'); } else { ton('stufe'); haptik('gut'); sichern(); } neu(); },
+        alle: () => alleAusbauen(b.stufe),
+        pause: () => { b.pause = !b.pause; neu(); },
+        flicken: () => { const n = flicken(w, b); if (n) { melden(n.grund); ton('schlecht'); } else { ton('gut'); haptik('gut'); sichern(); } neu(); },
+        abriss: () => { abreissen(w, a, b.x, b.y); ton('klick', -5); setOffen(null); sichern(); },
+        liefern: () => { const vor = b.stufe; const n = turmLiefern(w, a, b); if (n) { melden(n.grund); ton('schlecht'); } else { ton(b.stufe > vor ? 'stufe' : 'gut'); if (b.stufe > vor && !wunderFertig(b)) melden('Es wächst! Der nächste Bauabschnitt beginnt.'); sichern(); } neu(); },
+        aufruesten: modern,
+        versetzen: () => { werkzeug.current = { art: b.art, x: b.x, y: b.y, zieht: b.id }; setOffen(null); ton('klick'); },
+        strasse: () => { const l = strassenVorschlag(w, a, b.art, b.x, b.y); const n = l ? wegeBauen(w, a, l) : 0; if (n) { ton('gut'); haptik('gut'); sichern(); } else { melden('Von hier gibt es keinen freien Weg'); ton('schlecht'); } neu(); },
+        bauen: gleichBauen,
+        oeffnen: (t) => setOffen(t),
+      }} />}
       {offen === 'zeit' && <ZeitTafel w={w} bilder={zeitbilder} onStart={springen} onAnsicht={reisen} onZu={() => setOffen(null)} />}
       {offen === 'menue' && (
         <Tafel titel="Goldhafen" onZu={() => setOffen(null)}>
-          <ul className="flex flex-col gap-1.5 text-sm font-semibold"><li>Ein Finger schiebt die Karte, zwei Finger zoomen.</li><li>Tippe ein Haus an, dann siehst du, was den Leuten fehlt.</li><li>Rotes Ausrufezeichen: Hier fehlt eine Straße. Goldener Pfeil: Dieses Haus kannst du ausbauen.</li><li>Eine Kiste im Meer kannst du antippen und behalten.</li><li>Deine Stadt wird von selbst gespeichert, {lage === 'gesichert' ? 'auch in deinem Konto.' : lage === 'laeuft' ? 'gerade geht sie ins Konto.' : 'ins Konto kommt sie, sobald Netz da ist.'}</li></ul>
-          <button type="button" onClick={() => { if (!nochmal) { setNochmal(true); return; } halter.current?.neuanfang(); welt.w = neueWelt(Date.now(), [w.stadt, ...w.ersetzt].slice(0, 20)); welt.w.wer = w.wer; ableiten(welt.w, a); sichern(); void halter.current?.jetzt(); hin(0); setOffen('aufgabe'); }} className={`${KNOPF} mt-4 w-full p-3 text-base`} style={nochmal ? { background: '#c9402e', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{nochmal ? 'Ja, die Stadt aufgeben und neu anfangen' : 'Neue Stadt anfangen'}</button>
+          <div className="grid grid-cols-2 gap-2"><button type="button" aria-pressed={geraet.musik} disabled={!einstellungen.sound} onClick={() => setGeraet({ ...geraet, musik: !geraet.musik })} className={`${KNOPF} p-3 text-base`} style={geraet.musik && einstellungen.sound ? { background: '#2f7d5b', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{einstellungen.sound ? (geraet.musik ? 'Musik ist an' : 'Musik ist aus') : 'Ton ist aus'}</button><button type="button" onClick={() => { setOffen(null); setFilm(true); }} className={`${KNOPF} bg-[#24405e] p-3 text-base text-white`}>Vorspann ansehen</button></div>
+          <button type="button" onClick={() => setOffen('stufe')} className={`${KNOPF} mt-2 w-full bg-[#3b2a1a]/10 p-3 text-base`}>Schwierigkeit: {STUFE[w.schwere].name}</button>
+          <button type="button" onClick={() => { if (!nochmal) { setNochmal(true); return; } halter.current?.neuanfang(); welt.w = neueWelt(Date.now(), [w.stadt, ...w.ersetzt].slice(0, 20)); welt.w.wer = w.wer; szene.current?.hervorheben(new Set()); ableiten(welt.w, a); sichern(); void halter.current?.jetzt(); hin(0); setOffen('stufe'); }} className={`${KNOPF} mt-2 w-full p-3 text-base`} style={nochmal ? { background: '#c9402e', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{nochmal ? 'Ja, die Stadt aufgeben und neu anfangen' : 'Neue Stadt anfangen'}</button>
+          <ul className="mt-4 flex flex-col gap-1.5 text-sm font-semibold"><li>Ein Finger schiebt die Karte, zwei Finger zoomen.</li><li>Beim Bauen kommt die Straße von selbst dazu. Umziehen kostet nichts.</li><li>Tippe ein Haus an, dann siehst du, was den Leuten fehlt.</li><li>Rotes Ausrufezeichen: Hier fehlt eine Straße. Goldener Pfeil: Dieses Haus kannst du ausbauen. Blauer Pfeil: Dieses Gebäude kannst du in die neue Zeit holen.</li><li>Eine Kiste im Meer kannst du antippen und behalten.</li><li>Deine Stadt wird von selbst gespeichert, {lage === 'gesichert' ? 'auch in deinem Konto.' : lage === 'laeuft' ? 'gerade geht sie ins Konto.' : 'ins Konto kommt sie, sobald Netz da ist.'}</li></ul>
         </Tafel>
       )}
 
-      {laedt && !fehler && <div className="absolute inset-0 z-30 grid place-items-center" style={{ background: 'linear-gradient(180deg,#2c6f8a,#7fb9bd 60%,#e6d2a0)' }}><div className="text-center text-white"><p className="text-5xl font-black drop-shadow-[0_3px_8px_rgba(0,0,0,.4)]">Goldhafen</p><p className="mt-2 text-lg font-bold">Die Segel werden gesetzt …</p></div></div>}
+      {laedt && !fehler && !film && <div className="absolute inset-0 z-30 grid place-items-start justify-center bg-cover bg-center pt-[16%]" style={{ background: `url(/film/goldhafen-${window.innerHeight >= window.innerWidth ? 'hoch' : 'quer'}.jpg) center/cover, linear-gradient(180deg,#2c6f8a,#7fb9bd 60%,#e6d2a0)` }}><div className="text-center text-white [text-shadow:0_2px_14px_rgba(10,30,45,.7)]"><p className="text-5xl font-black drop-shadow-[0_3px_8px_rgba(0,0,0,.4)]">Goldhafen</p><p className="mt-2 text-lg font-bold">Die Segel werden gesetzt …</p></div></div>}
+      {film && !fehler && <div className="absolute inset-0 z-30"><Vorspann datei="goldhafen" beschreibung="Vorspann: Ein Schiff erreicht eine Insel, und aus einem Fischerdorf wächst über fünf Zeitalter eine Stadt" textBei={textBei} titel={<span style={{ fontSize: '.8em' }}>GOLD<span style={{ color: '#ffcf5c' }}>HAFEN</span></span>} farbe="#ffcf5c" baut="Die Segel werden gesetzt" los="Stadt gründen" fertig={!laedt} ton={einstellungen.sound} onEnde={(geschafft) => { setFilm(false); if (geschafft && !geraet.film) setGeraet({ ...geraet, film: true }); }} /></div>}
       {fehler && <div className="absolute inset-0 z-30 grid place-items-center bg-[#12283a] p-6 text-center text-white"><div><p className="text-lg font-bold">Die 3-D-Ansicht lässt sich hier nicht starten.</p><button type="button" onClick={onZurueck} className="spielknopf mt-4">← Zurück</button></div></div>}
       <span className="sr-only">{WAREN.length} Waren, {INSELN.length} Inseln</span>
     </div>

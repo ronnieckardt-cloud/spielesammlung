@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Ware } from './waren';
+import type { Epoche, Ware } from './waren';
 
 /** Kleine Bilder für Waren und Knöpfe. Jede Ware hat ihre eigene Form, nicht nur ihre Farbe. */
 const W: Record<Ware, ReactNode> = {
@@ -22,6 +22,11 @@ const W: Record<Ware, ReactNode> = {
   technik: <><rect x="6" y="6" width="12" height="12" rx="1.500" fill="#2f5f8a" /><rect x="9" y="9" width="6" height="6" rx="1" fill="#8ff0ea" /><path d="M9 6V3M15 6V3M9 21v-3M15 21v-3M6 9H3M6 15H3M21 9h-3M21 15h-3" stroke="#8d979c" strokeWidth="1.800" strokeLinecap="round" /></>,
   kristall: <><path d="M12 2l4 6-4 14-4-14z" fill="#b48af0" /><path d="M12 2l4 6h-8z" fill="#dcc6ff" /><path d="M5 9l3 4-1 7-4-6zM19 9l-3 4 1 7 4-6z" fill="#8a5fd0" /></>,
   energie: <><circle cx="12" cy="12" r="9" fill="#ffe08a" opacity=".55" /><path d="M12 3l2.200 6.200L21 12l-6.800 2.600L12 21l-2.200-6.400L3 12l6.800-2.800z" fill="#ffb52e" /><circle cx="12" cy="12" r="2.600" fill="#fff8dc" /></>,
+  stein: <><path d="M3 13l5-3 6 2v6l-6 2-5-2z" fill="#a89f90" /><path d="M3 13l5-3 6 2-5 2.500z" fill="#d3cbbb" /><path d="M12 8l5-3 5 2v6l-5 3-3-1v-3l-2-1z" fill="#928978" /><path d="M12 8l5-3 5 2-5 2.500z" fill="#c6bdab" /></>,
+  kakao: <><path d="M6 19q-4-6 2-12 5-5 10-4 1 6-4 11-4 5-8 5z" fill="#c9702f" /><path d="M7 18q-1-6 4-10 3-3 6-4M8.500 18q1-5 5-8.500 3-2.500 4-5" stroke="#8a4420" strokeWidth="1.300" fill="none" /><ellipse cx="17" cy="18.500" rx="2.600" ry="1.800" fill="#6b3a20" /><ellipse cx="12.500" cy="20.500" rx="2.400" ry="1.600" fill="#7d4627" /></>,
+  schoko: <><path d="M4 7l12-4 4 11-12 5z" fill="#6b3a20" /><path d="M8 5.700l4 11.700M12 4.300l4 11.300M5.500 11l12-4.200M7 15l12-4.500" stroke="#9c6038" strokeWidth="1.200" /><path d="M3 12l3 9 13-4.500-1.500-4z" fill="#d9423c" /><path d="M3.500 13.500l14.300-4.800" stroke="#ffd35c" strokeWidth="1.500" /></>,
+  oel: <><path d="M12 2q7 8.500 7 13a7 7 0 01-14 0q0-4.500 7-13z" fill="#2b2630" /><path d="M8.500 14q0 4 3.500 4.500" stroke="#8d7fb0" strokeWidth="1.800" fill="none" strokeLinecap="round" /></>,
+  plastik: <><path d="M4 9h7v7H4z" fill="#e2453c" /><path d="M13 9h7v7h-7z" fill="#f2c83c" /><path d="M8.500 2h7v6h-7z" fill="#2f8fc0" /><path d="M5 7.500h2V9H5zM8.500 7.500h1.500V9H8.500zM14.200 7.500h2V9h-2zM17.500 7.500h1.700V9h-1.700z" fill="#fff" opacity=".7" /><path d="M4 16h16v4H4z" fill="#4fae6a" /></>,
 };
 export const WarenBild = ({ ware, gross = 22 }: { ware: Ware; gross?: number }) => <svg viewBox="0 0 24 24" width={gross} height={gross} aria-hidden="true" className="shrink-0">{W[ware]}</svg>;
 
@@ -40,24 +45,38 @@ const K = {
   kreuz: <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" strokeWidth="3.600" fill="none" strokeLinecap="round" />,
   schloss: <path d="M7 10V7a5 5 0 0110 0v3h2v11H5V10zM9.500 10h5V7a2.500 2.500 0 00-5 0z" fill="currentColor" fillRule="evenodd" />,
   zeit: <><circle cx="12" cy="12" r="8.500" stroke="currentColor" strokeWidth="2.600" fill="none" /><path d="M12 7v5.500l3.500 2" stroke="currentColor" strokeWidth="2.600" fill="none" strokeLinecap="round" strokeLinejoin="round" /></>,
+  strom: <path d="M13.500 1.500L4 14h6.500L9 22.500 20 9.500h-7z" fill="currentColor" />,
+  neu: <><path d="M12 2l7 7h-4v4H9V9H5z" fill="currentColor" /><path d="M6 16h12M6 20h12" stroke="currentColor" strokeWidth="2.600" strokeLinecap="round" /></>,
+  ziehen: <path d="M12 1l4 4.500h-2.500v5h5V8L23 12l-4.500 4v-2.500h-5v5H16L12 23l-4-4.500h2.500v-5h-5V16L1 12l4.500-4v2.500h5v-5H8z" fill="currentColor" />,
+  feuer: <><path d="M12 2q1 5 4 7.500t3 6.500a7 7 0 01-14 0q0-4 3-6 0 3 2 3.500 2-3 2-11.500z" fill="#ff8a3c" /><path d="M12 12q3 3 3 5.500a3 3 0 01-6 0Q9 15 12 12z" fill="#ffe07a" /></>,
+  tropfen: <><path d="M12 2.500q7 8 7 12.500a7 7 0 01-14 0q0-4.500 7-12.500z" fill="#6fd0f2" /><path d="M8.500 14.500a3.500 3.500 0 003 3.500" stroke="#fff" strokeWidth="1.800" strokeLinecap="round" fill="none" /></>,
+  achtung: <><path d="M12 2.500L22.500 21h-21z" fill="#ffd35c" stroke="#3b2a1a" strokeWidth="1.500" strokeLinejoin="round" /><path d="M12 9v5.500M12 17.300v.6" stroke="#3b2a1a" strokeWidth="2.200" strokeLinecap="round" /></>,
+  herz: <path d="M12 21q-10-7-10-13a5 5 0 0110-2 5 5 0 0110 2q0 6-10 13z" fill="currentColor" />,
   hoch: <path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor" />,
 };
 export type Knopfbild = keyof typeof K;
 export const Bild = ({ art, gross = 24 }: { art: Knopfbild; gross?: number }) => <svg viewBox="0 0 24 24" width={gross} height={gross} aria-hidden="true" className="shrink-0">{K[art]}</svg>;
 
-/** Kapitänin Jule sagt die Aufgaben an. */
-export const Jule = ({ gross = 52 }: { gross?: number }) => (
+/** Jule begleitet durch alle Zeitalter, jedes Mal eine andere Jule mit einem anderen Hut. */
+const HUT: Record<0 | 1 | 2 | 3 | 4, { grund: string; kleid: string; kragen: ReactNode; hut: ReactNode }> = {
+  0: { grund: '#8fc6d6', kleid: '#24405e', kragen: <path d="M24 48l8 12 8-12" stroke="#e2ad3b" strokeWidth="2" fill="none" />, hut: <><path d="M13 22q19 6 38 0-1-6-6-8 0-8-13-8t-13 8q-5 2-6 8z" fill="#24405e" /><path d="M13 22q19 6 38 0l-.500-3q-18.500 5-37 0z" fill="#e2ad3b" /><circle cx="32" cy="14" r="3" fill="#e2ad3b" /></> },
+  1: { grund: '#cfd9a8', kleid: '#a83a34', kragen: <><path d="M25 48h14l-3 6h-8z" fill="#fff" /><path d="M32 50v14" stroke="#e2ad3b" strokeWidth="2" strokeDasharray="1.500 3" /></>, hut: <><path d="M9 20l10-10 13-4 13 4 10 10q-12-3-23-3T9 20z" fill="#2f2a2c" /><path d="M9 20l10-10 13-4 13 4 10 10" stroke="#e2ad3b" strokeWidth="1.800" fill="none" /><path d="M43 12q8-10 12-8-1 8-9 11z" fill="#f6efdc" /></> },
+  2: { grund: '#d8b98e', kleid: '#4a5a4a', kragen: <path d="M26 47l6 8 6-8v10l-6-2-6 2z" fill="#c9402e" />, hut: <><path d="M14 20q0-13 18-13t18 13q-18-5-36 0z" fill="#6b4a30" /><path d="M14 20q18-5 36 0l1 3q-19-5-38 0z" fill="#4a3222" /><circle cx="25" cy="14.500" r="5" fill="#7fc0d4" stroke="#e2ad3b" strokeWidth="2.200" /><circle cx="39" cy="14.500" r="5" fill="#7fc0d4" stroke="#e2ad3b" strokeWidth="2.200" /><path d="M30 14.500h4" stroke="#e2ad3b" strokeWidth="2" /></> },
+  3: { grund: '#9fd0ee', kleid: '#22344a', kragen: <><path d="M25 47l7 7 7-7 2 5-9 6-9-6z" fill="#fff" /><path d="M10 56h9M10 59h9M45 56h9M45 59h9" stroke="#e2ad3b" strokeWidth="1.600" /></>, hut: <><path d="M13 18q2-11 19-11t19 11l-5 3H18z" fill="#22344a" /><path d="M17 20h30l3 4q-18 3-36 0z" fill="#0f1a26" /><path d="M25 13l7 3 7-3-7-3z" fill="#e2ad3b" /></> },
+  4: { grund: '#1f2f5a', kleid: '#f2f5f6', kragen: <><rect x="22" y="46" width="20" height="6" rx="3" fill="#5fe6e0" /><circle cx="32" cy="59" r="2.500" fill="#ffd27a" /></>, hut: <><circle cx="10" cy="10" r="1.300" fill="#fff" /><circle cx="54" cy="14" r="1.500" fill="#fff" /><circle cx="50" cy="40" r="1" fill="#fff" /><ellipse cx="32" cy="30" rx="23" ry="23.500" fill="#bff2f4" opacity=".28" /><ellipse cx="32" cy="30" rx="23" ry="23.500" fill="none" stroke="#f2f5f6" strokeWidth="3.500" /><path d="M16 20q5-9 13-10" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" opacity=".8" /></> },
+};
+export const Jule = ({ gross = 52, e = 0 }: { gross?: number; e?: Epoche }) => (
   <svg viewBox="0 0 64 64" width={gross} height={gross} aria-hidden="true" className="shrink-0">
     <defs><clipPath id="jule"><circle cx="32" cy="32" r="31" /></clipPath></defs>
     <g clipPath="url(#jule)">
-      <rect width="64" height="64" fill="#8fc6d6" /><path d="M0 44q8-4 16 0t16 0 16 0 16 0v20H0z" fill="#3f8aa0" />
+      <rect width="64" height="64" fill={HUT[e].grund} />{e < 4 && <path d="M0 44q8-4 16 0t16 0 16 0 16 0v20H0z" fill="#3f8aa0" />}
       <path d="M15 24q-5 18 1 26h32q6-8 1-26z" fill="#b5522c" />
-      <path d="M8 66q2-18 24-18t24 18z" fill="#24405e" /><path d="M26 47h12l-6 11z" fill="#f6efdc" /><path d="M24 48l8 12 8-12" stroke="#e2ad3b" strokeWidth="2" fill="none" />
-      <rect x="27" y="40" width="10" height="10" fill="#d99b74" /><ellipse cx="32" cy="32" rx="12.500" ry="14" fill="#eeb58f" />
-      <path d="M19 30q1-9 13-9t13 9q-3-5-13-5t-13 5z" fill="#b5522c" />
-      <path d="M13 22q19 6 38 0-1-6-6-8 0-8-13-8t-13 8q-5 2-6 8z" fill="#24405e" /><path d="M13 22q19 6 38 0l-.500-3q-18.500 5-37 0z" fill="#e2ad3b" /><circle cx="32" cy="14" r="3" fill="#e2ad3b" />
+      <path d="M8 66q2-18 24-18t24 18z" fill={HUT[e].kleid} />{e < 4 && <path d="M26 47h12l-6 11z" fill="#f6efdc" />}{HUT[e].kragen}
+      <rect x="27" y="40" width="10" height="8" fill="#d99b74" /><ellipse cx="32" cy="32" rx="12.500" ry="14" fill="#eeb58f" />
+      <path d="M19 30q1-9 13-9t13 9q-3-5-13-5t-13 5z" fill="#b5522c" />{e === 4 && <path d="M18 27q1-13 14-13t14 13q-6-7-14-7t-14 7z" fill="#b5522c" />}
       <circle cx="27" cy="32" r="1.900" fill="#2a2320" /><circle cx="37" cy="32" r="1.900" fill="#2a2320" /><path d="M24.500 28.500q2.500-1.500 5 0M34.500 28.500q2.500-1.500 5 0" stroke="#8d3c1d" strokeWidth="1.300" fill="none" strokeLinecap="round" />
       <path d="M27 38.500q5 4.500 10 0z" fill="#fff" stroke="#a8543c" strokeWidth="1.200" strokeLinejoin="round" /><circle cx="24" cy="37" r="2" fill="#e08a72" opacity=".6" /><circle cx="40" cy="37" r="2" fill="#e08a72" opacity=".6" />
+      {HUT[e].hut}
     </g>
   </svg>
 );
