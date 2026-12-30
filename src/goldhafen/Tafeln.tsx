@@ -1,10 +1,11 @@
+import { LOHN, SEITE, SEITEN, gemischt, type Seite } from './wissen';
 import { FLICKEN, NOT, STUFE, notText, type Schwere } from './gefahr';
 import { useState, type ReactNode } from 'react';
 import { INSELN } from './karte';
 import { KAPITEL, aufgabe, wohin, type Wohin } from './aufgaben';
 import { bitteText } from './bitten';
 import { bilanz, herstellerVon, ratschlag, type Rat } from './rat';
-import { MAX_SCHIFFE, aufruestPreis, beduerfnisse, bereit, beweglich, deckel, epocheHindernis, epocheReif, fleiss, freigeschaltet, kaufPreis, kosten, laderaum, liefert, saft, schiffPreis, verkaufPreis, veraltet, wuensche, type Abgeleitet, type Bau, type Regel, type Schiff, type Welt } from './logik';
+import { MAX_SCHIFFE, aufruestPreis, beduerfnisse, bereit, beweglich, deckel, epocheHindernis, epocheReif, fleiss, kurs, freigeschaltet, kaufPreis, kosten, laderaum, liefert, saft, schiffPreis, verkaufPreis, veraltet, wuensche, type Abgeleitet, type Bau, type Regel, type Schiff, type Welt } from './logik';
 import { BAU, EPOCHEN, STUFEN, WARE, WUNDER, bekannteWaren, nameVon, type Art, type Epoche, type Lager, type Ware } from './waren';
 import { Bild, Jule, WarenBild } from './Zeichen';
 
@@ -84,15 +85,15 @@ export function LagerTafel({ w, a, insel, onInsel, onZu }: { w: Welt; a: Abgelei
 export function HandelTafel({ w, onRegel, onZu }: { w: Welt; onRegel: (k: Ware, r: Regel | undefined) => void; onZu: () => void }) {
   return (
     <Tafel titel="Handel" onZu={onZu} kopf={<span className="text-xs font-bold opacity-75">{w.haendler.da ? 'Der Händler ist da!' : `Händler in ${Math.ceil(w.haendler.zeit)} s`}</span>}>
-      <p className="mb-2 text-xs font-semibold opacity-80">Sag einmal, was der Händler tun soll. Er macht es bei jedem Besuch, höchstens {w.bauten.some((b) => b.art === 'station') ? 40 : 20} Stück je Ware.</p>
+      <p className="mb-2 text-xs font-semibold opacity-80">Sag einmal, was der Händler tun soll. Er macht es bei jedem Besuch, höchstens {w.bauten.some((b) => b.art === 'station') ? 40 : 20} Stück je Ware. Wer oft dasselbe verkauft, bekommt weniger dafür.</p>
       <ul className="flex flex-col gap-1.5">
         {bekannteWaren(w.epoche).reverse().map((k) => {
           const r = w.regeln[k];
           const knopf = (art: Regel['art'], text: string, farbe: string) => <button type="button" aria-pressed={r?.art === art} onClick={() => onRegel(k, r?.art === art ? undefined : { art, grenze: r?.grenze ?? 20 })} className="touch-none rounded-xl bg-[#3b2a1a]/10 px-2 py-1.5 text-xs font-extrabold" style={r?.art === art ? { background: farbe, color: '#fff' } : undefined}>{text}</button>;
           return (
             <li key={k} className="rounded-2xl bg-white/55 px-2 py-1.5">
-              <div className="flex items-center gap-2"><WarenBild ware={k} gross={26} /><span className="min-w-0 flex-1 truncate text-sm font-bold">{WARE[k].name} <span className="opacity-60">({Math.floor(w.lager[0]![k])})</span></span>
-                {knopf('verkauf', `Verkauf +${verkaufPreis(k)}`, '#2f7d5b')}{knopf('kauf', `Kauf −${kaufPreis(k)}`, '#a8472c')}</div>
+              <div className="flex items-center gap-2"><WarenBild ware={k} gross={26} /><span className="min-w-0 flex-1 truncate text-sm font-bold">{WARE[k].name} <span className="opacity-60">({Math.floor(w.lager[0]![k])})</span></span>{Math.abs(kurs(w, k) - 1) > 0.07 && <span className="shrink-0 text-xs font-black" style={{ color: kurs(w, k) > 1 ? '#2f7d5b' : '#b8341f' }}>{kurs(w, k) > 1 ? '▲ teuer' : '▼ billig'}</span>}
+                {knopf('verkauf', `Verkauf +${verkaufPreis(w, k)}`, '#2f7d5b')}{knopf('kauf', `Kauf −${kaufPreis(w, k)}`, '#a8472c')}</div>
               {r && <div className="mt-1.5 flex items-center justify-end gap-2 text-sm font-bold"><span>{r.art === 'verkauf' ? 'Behalte mindestens' : 'Kaufe, bis ich habe'}</span>
                 <button type="button" aria-label="weniger" onClick={() => onRegel(k, { ...r, grenze: Math.max(0, r.grenze - 5) })} className="size-10 touch-none rounded-xl bg-[#3b2a1a]/10 text-xl font-black">−</button><span className="w-8 text-center text-lg font-black tabular-nums">{r.grenze}</span>
                 <button type="button" aria-label="mehr" onClick={() => onRegel(k, { ...r, grenze: Math.min(200, r.grenze + 5) })} className="size-10 touch-none rounded-xl bg-[#3b2a1a]/10 text-xl font-black">+</button></div>}
@@ -202,6 +203,34 @@ export function StufeTafel({ w, onWahl, onZu }: { w: Welt; onWahl: (s: Schwere) 
           {neu && <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm font-extrabold"><span className="flex items-center gap-1"><Bild art="gold" gross={17} />{q.gold}</span>{(['holz', 'werkzeug', 'stein', 'ziegel'] as const).filter((k) => q.lager[k]).map((k) => <span key={k} className="flex items-center gap-0.5"><WarenBild ware={k} gross={19} />{q.lager[k]}</span>)}</span>}
         </button>); })}</div>
       <p className="mt-2 text-center text-sm font-semibold opacity-80">{neu ? 'Umstellen geht jederzeit im Menü.' : 'Deine Stadt bleibt, wie sie ist.'}</p>
+    </Tafel>
+  );
+}
+
+/** Jules Buch: aufgeschlagene Seiten, dazu je eine Frage. Was noch zu ist, steht nur als Zahl da. */
+export function BuchTafel({ w, seite, onSeite, onAntwort, onZu }: { w: Welt; seite: string | null; onSeite: (id: string | null) => void; onAntwort: (id: string, text: string) => boolean; onZu: () => void }) {
+  const [falsch, setFalsch] = useState<string[]>([]);
+  const q = seite ? SEITE.get(seite) : undefined;
+  if (q) {
+    const gewusst = w.gewusst.includes(q.id);
+    return (
+      <Tafel titel={q.titel} onZu={onZu} kopf={<span className="rounded-xl bg-[#24405e] px-2 py-1 text-xs font-extrabold text-white">{q.e === null ? 'Wirtschaft' : EPOCHEN[q.e]!.jahr}</span>}>
+        <div className="flex items-start gap-3"><Jule gross={56} e={q.e ?? w.epoche} /><p className="min-w-0 flex-1 rounded-2xl rounded-tl-none bg-white/75 p-3 text-base leading-snug font-semibold">{q.text}</p></div>
+        <p className="mt-3 text-base leading-snug font-extrabold">{q.frage}</p>
+        <div className="mt-2 flex flex-col gap-1.5">{gemischt(q).map((t) => { const gut = gewusst && t === q.antworten[0]; const daneben = falsch.includes(t); return <button key={t} type="button" disabled={gewusst || daneben} onClick={() => { if (!onAntwort(q.id, t)) setFalsch([...falsch, t]); }} className={`druckbar flex min-h-12 touch-none items-center gap-2 rounded-2xl px-3 py-2 text-left text-[15px] leading-snug font-bold`} style={gut ? { background: '#2f7d5b', color: '#fff' } : daneben ? { background: 'rgba(184,52,31,.16)' } : { background: 'rgba(59,42,26,.1)', opacity: gewusst ? 0.55 : 1 }}>{(gut || daneben) && <Bild art={gut ? 'haken' : 'kreuz'} gross={16} />}<span className="min-w-0 flex-1">{t}</span></button>; })}</div>
+        <button type="button" onClick={() => { setFalsch([]); onSeite(null); }} className={`${KNOPF} mt-3 w-full bg-[#24405e] p-3 text-base text-white`}>Zum ganzen Buch</button>
+      </Tafel>
+    );
+  }
+  const teil = (name: string, l: readonly Seite[]) => { const auf = l.filter((s) => w.buch.includes(s.id)); return l.length ? (
+    <section key={name} className="mt-3 first:mt-0"><h3 className="flex items-baseline justify-between text-sm font-extrabold">{name}<span className="text-xs opacity-70 tabular-nums">{auf.length} von {l.length}</span></h3>
+      <ul className="mt-1 flex flex-col gap-1">{auf.map((s) => <li key={s.id}><button type="button" onClick={() => onSeite(s.id)} className="druckbar flex min-h-11 w-full touch-none items-center gap-2 rounded-xl bg-white/65 px-3 py-2 text-left text-[15px] font-bold"><span className="min-w-0 flex-1">{s.titel}</span>{w.gewusst.includes(s.id) ? <span className="flex items-center gap-1 text-xs font-extrabold text-[#2f7d5b]"><Bild art="haken" gross={14} />gewusst</span> : <span className="flex items-center gap-1 text-xs font-extrabold"><Bild art="gold" gross={14} />+{LOHN}</span>}</button></li>)}</ul></section>
+  ) : null; };
+  return (
+    <Tafel titel="Jules Buch" onZu={onZu} kopf={<span className="text-xs font-extrabold opacity-75 tabular-nums">{w.buch.length} von {SEITEN.length} Seiten</span>}>
+      {!w.buch.length && <p className="rounded-2xl bg-white/70 p-3 text-base font-semibold">Noch leer. Bau weiter, dann schlagen sich die Seiten von selbst auf.</p>}
+      {teil('So funktioniert Wirtschaft', SEITEN.filter((s) => s.e === null))}
+      {EPOCHEN.slice(0, w.epoche + 1).map((z, i) => teil(`${z.jahr}: ${z.name}`, SEITEN.filter((s) => s.e === i)))}
     </Tafel>
   );
 }

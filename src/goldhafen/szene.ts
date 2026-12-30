@@ -5,6 +5,10 @@ import { saatAus } from '../core/rng';
 import { KARTE, MEER, N, feldAn, hoehe, inselAn, nr } from './karte';
 import { bereit, gebietFelder, mitte, routeFuer, saft, type Abgeleitet, type Bau, type Welt } from './logik';
 import { istDa, reichweite } from './gefahr';
+import { blattstoff } from './blatt';
+import { gehstoff } from './gelenk3d';
+import type { GruenModell } from './gruen3d';
+import { rauchBauen } from './rauch3d';
 import { FELD, epocheFuer, modellBauen, modellFuer, rauchVon, wandelbar, type Modell } from './modelle3d';
 import { gelaendeBauen, meerBauen, strassenBauen } from './gelaende3d';
 import { NABE } from './epochen3d';
@@ -37,15 +41,23 @@ const WEISS = new THREE.Color(1, 1, 1);
 class Schwarm {
   netz: THREE.InstancedMesh;
   private zahl = 0;
-  constructor(private szene: THREE.Object3D, private geo: THREE.BufferGeometry, private stoff: THREE.Material, private schatten = true, platz = 16, private stueck = false) { this.netz = this.neu(platz); }
+  /** `gruen`: Was am Gebäude wächst, braucht seinen eigenen Werkstoff und fährt als zweiter Schwarm mit. */
+  private bei?: Schwarm;
+  /** Wie weit jede Figur schon gelaufen ist. Daraus rechnet die Grafikkarte Schritte und Räder (`gelenk3d.ts`). */
+  private gang?: Float32Array;
+  private gangAttr?: THREE.InstancedBufferAttribute;
+  constructor(private szene: THREE.Object3D, private geo: THREE.BufferGeometry, private stoff: THREE.Material, private schatten = true, platz = 16, private stueck = false, gruen?: THREE.Material) { this.netz = this.neu(platz); const g = geo.userData['gruen'] as THREE.BufferGeometry | undefined; if (gruen && g) this.bei = new Schwarm(szene, g, gruen, schatten, platz, stueck); }
   private neu(platz: number) {
     const n = new THREE.InstancedMesh(this.geo, this.stoff, platz);
+    if (this.geo.userData['geht']) { const alt = this.gang; this.gang = new Float32Array(platz); if (alt) this.gang.set(alt); this.gangAttr = new THREE.InstancedBufferAttribute(this.gang, 1); this.geo.setAttribute('aWeg', this.gangAttr); }
     n.count = 0; n.frustumCulled = this.stueck; n.castShadow = this.schatten; n.receiveShadow = true;
     this.szene.add(n);
     return n;
   }
-  leeren() { this.zahl = 0; }
-  dazu(m: THREE.Matrix4, farbe?: THREE.Color) {
+  leeren() { this.zahl = 0; this.bei?.leeren(); }
+  ablegen() { this.netz.dispose(); this.bei?.ablegen(); }
+  dazu(m: THREE.Matrix4, farbe?: THREE.Color, weg = 0) {
+    this.bei?.dazu(m, farbe);
     if (this.zahl >= this.netz.instanceMatrix.count) {
       const alt = this.netz;
       this.netz = this.neu(alt.instanceMatrix.count * 2);
@@ -54,11 +66,18 @@ class Schwarm {
       this.szene.remove(alt); alt.dispose();
     }
     if (farbe || this.netz.instanceColor) this.netz.setColorAt(this.zahl, farbe ?? WEISS);
+    if (this.gang) this.gang[this.zahl] = weg < 0 && weg !== -1 && weg !== -2 ? (weg % 5000) + 5000 : weg % 5000;
     this.netz.setMatrixAt(this.zahl++, m);
   }
-  fertig() { this.netz.count = this.zahl; this.netz.visible = this.zahl > 0; this.netz.instanceMatrix.needsUpdate = true; if (this.netz.instanceColor) this.netz.instanceColor.needsUpdate = true; if (this.stueck && this.zahl) this.netz.computeBoundingSphere(); }
+  fertig() { this.bei?.fertig(); this.netz.count = this.zahl; this.netz.visible = this.zahl > 0; this.netz.instanceMatrix.needsUpdate = true; if (this.gangAttr) this.gangAttr.needsUpdate = true; if (this.netz.instanceColor) this.netz.instanceColor.needsUpdate = true; if (this.stueck && this.zahl) this.netz.computeBoundingSphere(); }
 }
 
+/** Kleidung und Lack in den Farben der Zeit. Jede Figur behält ihre. */
+const KLEIDER = ['#7a3f34', '#3f6178', '#5f7a3f', '#b8862f', '#6a4a6e', '#2f6a62', '#a85a3a', '#45507a', '#8a6a48', '#a34a5a', '#4a6f8f', '#c2a25a'].map((f) => new THREE.Color(f));
+const LACKE = ['#a8322a', '#2f6a9a', '#e6e4dc', '#2b2f36', '#d99a2a', '#3f7a5a', '#8d979c', '#7a2f4a', '#e8742f'].map((f) => new THREE.Color(f));
+const kleid = (i: number) => KLEIDER[(i * 7 + (i >> 2)) % KLEIDER.length]!;
+const lack = (i: number) => LACKE[(i * 5 + (i >> 3)) % LACKE.length]!;
+const KARREN_GR = 1;
 const streu = (a: number, b: number, k = 0) => saatAus(a, b, k) / 4294967296;
 /** Blick von vorn rechts oben, immer aus derselben Richtung. */
 const RICHTUNG = new THREE.Vector3(0.62, 1.02, 0.78).normalize();
@@ -69,6 +88,9 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   renderer.info.autoReset = false;
   const szene = new THREE.Scene();
   const w3 = werkstoffeBauen();
+  const gruenstoff = blattstoff(w3.uni);
+  const lebt = gehstoff(w3.ding);
+  const stoffVon = (g: THREE.BufferGeometry) => (g.userData['blatt'] ? gruenstoff : g.userData['geht'] ? lebt : w3.ding);
   {
     // Helle und warme Flecken auf dem Boden, damit die Wiese nicht wie ein Teppich aussieht.
     const K = 128;
@@ -93,12 +115,11 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
 
   /** Modelle entstehen erst, wenn ihr Zeitalter dran ist. Alle fünf auf einmal kosteten beim Laden nur Zeit und Speicher. */
   const koerper = new Map<string, THREE.BufferGeometry>();
-  const name = (m: Modell, e: Epoche) => (epocheFuer(m, e) && wandelbar(m) ? `${m}@${epocheFuer(m, e)}` : m);
-  const geo = (m: Modell, e: Epoche = 0) => { const k = name(m, e); let g = koerper.get(k); if (!g) { koerper.set(k, (g = modellBauen(m, wandelbar(m) ? epocheFuer(m, e) : 0))); g.computeBoundingBox(); } return g; };
+  const name = (m: Modell, e: Epoche, fern = false) => `${m}${fern ? '~' : ''}${epocheFuer(m, e) && wandelbar(m) ? `@${epocheFuer(m, e)}` : ''}`;
+  const geo = (m: Modell, e: Epoche = 0, fern = false) => { const k = name(m, e, fern); let g = koerper.get(k); if (!g) { koerper.set(k, (g = modellBauen(m, wandelbar(m) ? epocheFuer(m, e) : 0, fern))); g.computeBoundingBox(); } return g; };
   const hochVon = (art: Art, stufe: number, id: number, e: Epoche) => geo(modellFuer(art, stufe, id), e).boundingBox!.max.y;
-  const laub = new Set<Modell>(['kornfeld', 'gewuerzfeld', 'kakaofeld']);
   const schwarm = new Map<string, Schwarm>();
-  const S = (m: Modell, e: Epoche = 0) => { const k = name(m, e); let s = schwarm.get(k); if (!s) schwarm.set(k, (s = new Schwarm(szene, geo(m, e), laub.has(m) ? w3.gras : m === 'faellbaum' ? w3.laub : w3.ding, m !== 'pfeil' && m !== 'ruf'))); return s; };
+  const S = (m: Modell, e: Epoche = 0, fern = false) => { const k = name(m, e, fern); let s = schwarm.get(k); if (!s) schwarm.set(k, (s = new Schwarm(szene, geo(m, e, fern), stoffVon(geo(m, e, fern)), m !== 'pfeil' && m !== 'ruf', 16, false, gruenstoff))); return s; };
 
   const land = new THREE.Mesh(gelaendeBauen(), w3.ding);
   land.receiveShadow = true;
@@ -126,8 +147,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
 
   // --- Rauch und Feuerwerk ---
   const kugel = new THREE.IcosahedronGeometry(1, 1);
-  const rauch = new THREE.InstancedMesh(kugel, new THREE.MeshLambertMaterial({ color: 0xf2efe8, transparent: true, opacity: 0.5, depthWrite: false }), 160);
-  rauch.frustumCulled = false; rauch.renderOrder = 3;
+  const rauch = rauchBauen(700);
   const funken = new THREE.InstancedMesh(kugel, new THREE.MeshBasicMaterial({ toneMapped: false }), 420);
   funken.frustumCulled = false; funken.visible = false;
   /** Wasser: Strahlen der Wachtürme, Eimer, Spritzer. Und die Flammen, die davon ausgehen. */
@@ -137,7 +157,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   for (const q of [tropfen, flammen, regen]) { q.frustumCulled = false; q.count = 0; }
   regen.renderOrder = 7;
   let grau = 0;
-  szene.add(rauch, funken, tropfen, flammen, regen);
+  szene.add(rauch.netz, funken, tropfen, flammen, regen);
   let feuer = -1;
   /** Himmel mit Wolken, Sonne und Sternen. Im Spiel schaut man immer nach unten, gebaut wird er deshalb erst für den Vorspann. */
   let himmel: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> | null = null;
@@ -176,7 +196,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   const KLEIN = new Set<Modell>(['grasbusch', 'blume0', 'blume1', 'blume2', 'schilf', 'brocken', 'strauch', 'lavendel', 'pilz', 'farn']);
   /** Wald in Stücken von zwölf Feldern: Was nicht im Bild ist, wird gar nicht erst gezeichnet. */
   const wald = new Map<string, Schwarm>();
-  const waldstueck = (m: Modell, x: number, y: number) => { const k = `${m}${Math.floor(x / 12)},${Math.floor(y / 12)}`; let q = wald.get(k); if (!q) wald.set(k, (q = new Schwarm(szene, geo(m), m === 'brocken' || m === 'totholz' ? w3.ding : w3.laub, !KLEIN.has(m), 32, true))); return q; };
+  const waldstueck = (m: Modell, x: number, y: number) => { const k = `${m}${Math.floor(x / 12)},${Math.floor(y / 12)}`; let q = wald.get(k); if (!q) wald.set(k, (q = new Schwarm(szene, geo(m), stoffVon(geo(m)), !KLEIN.has(m), 32, true))); return q; };
   const [M, Q, P, G] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()];
   const HOCH = new THREE.Vector3(0, 1, 0);
   const stell = (x: number, y: number, z: number, dreh = 0, gr = 1, hoch = gr) => M.compose(P.set(x, y, z), Q.setFromAxisAngle(HOCH, dreh), G.set(gr, hoch, gr));
@@ -193,7 +213,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       const licht = f === 'gras' || (feldAn(x + 1, y) === 'gras' || feldAn(x, y + 1) === 'gras');
       const m: Modell = sued ? (c > 0.3 ? 'palme' : 'baum1') : f === 'berg' || inselAn(x, y) === 1 ? (c > 0.42 ? 'tanne' : c > 0.18 ? 'kiefer' : 'baum2') : licht && c < 0.16 ? (a > 0.5 ? 'baum3' : 'baum4') : licht && c < 0.36 ? 'baum2' : ART[(Math.floor(streu(x >> 2, y >> 2, 17) * 3) + (c > 0.72 ? 1 : 0) + (c > 0.9 ? 1 : 0)) % 5]!;
       const [px, pz] = [x + 0.25 + a * 0.5 + (n > 1 ? (k - 1) * 0.3 : 0), y + (n > 1 ? ((k * 0.37 + b * 0.62) % 1) * 0.92 + 0.04 : 0.2 + b * 0.6)];
-      baeume.push({ feld: i, in: waldstueck(m, x, y), farbe: gruen(x, y, k), mat: stell(px * FELD, hoehe(px, pz) - 0.05, pz * FELD, a * 6, (k === 2 && n > 1 ? 0.5 : 0.85) + b * 0.45, (k === 2 && n > 1 ? 0.45 : 0.82) + streu(x, y, 55 + k) * 0.5).clone() });
+      baeume.push({ feld: i, in: waldstueck(m, x, y), farbe: m === 'baum3' || m === 'baum4' ? undefined : gruen(x, y, k), mat: stell(px * FELD, hoehe(px, pz) - 0.05, pz * FELD, a * 6, (k === 2 && n > 1 ? 0.5 : 0.85) + b * 0.45, (k === 2 && n > 1 ? 0.45 : 0.82) + streu(x, y, 55 + k) * 0.5).clone() });
     }
   }
 
@@ -214,7 +234,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       const m: Modell | null = f === 'gras' ? (bunt > 0.35 && k ? (['blume0', 'blume1', 'blume2', 'lavendel'] as const)[Math.floor(streu(x >> 2, y >> 2, 9) * 4)]! : c > 0.95 ? 'brocken' : c > 0.87 ? 'strauch' : c > 0.3 ? 'grasbusch' : null) : f === 'wald' ? (inselAn(x, y) === 2 ? (c > 0.6 ? 'farn' : null) : c > 0.86 ? 'grasbusch' : c > 0.5 ? 'farn' : c > 0.4 ? 'strauch' : c < 0.035 ? 'totholz' : c < 0.09 ? 'pilz' : null) : nass ? (c > 0.86 ? 'brocken' : null) : c > 0.93 ? 'brocken' : c < 0.13 && KARTE.tiefe[i]! < 0.7 ? 'schilf' : null;
       if (!m) continue;
       const [px, pz] = [x + a, y + b];
-      baeume.push({ feld: i, in: waldstueck(m, x, y), farbe: m === 'brocken' || m === 'totholz' ? undefined : gruen(x, y, 5 + k), mat: stell(px * FELD, hoehe(px, pz) - 0.03, pz * FELD, c * 40, (m === 'brocken' ? 0.7 + a * 1.1 : 1.15 + b * 0.7)).clone() });
+      baeume.push({ feld: i, in: waldstueck(m, x, y), farbe: m === 'brocken' || m === 'totholz' || m.startsWith('blume') || m === 'lavendel' ? undefined : gruen(x, y, 5 + k), mat: stell(px * FELD, hoehe(px, pz) - 0.03, pz * FELD, c * 40, (m === 'brocken' ? 0.7 + a * 1.1 : 1.15 + b * 0.7)).clone() });
     }
   }
   // Weicher dunkler Saum, wo Häuser und Bäume den Boden berühren. Ohne ihn stehen sie wie ausgeschnitten auf der Wiese.
@@ -244,8 +264,12 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   let waechst = 0;
   let ersteRunde = true;
   let hausWege: number[][] = [];
-  const beweglich = new Set<Modell>(['raeuber0a', 'raeuber0b', 'raeuber1a', 'raeuber1b', 'raubboot', 'beutesack', 'fluegel', 'mensch0a', 'mensch0b', 'mensch1a', 'mensch1b', 'mensch2a', 'mensch2b', 'mensch3a', 'mensch3b', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'schaf', 'reh0', 'reh1', 'pkw0', 'pkw1', 'flieger', 'moewe', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt0', 'axt1', 'hacke0', 'hacke1', 'faellbaum', 'stumpf', 'zeitpfeil']);
-  const istBewegt = (k: string) => beweglich.has(k.split('@')[0] as Modell);
+  const furche = new Map<number, { von: number; n: number; quer: boolean }>();
+  const beweglich = new Set<Modell>(['raeuber0', 'raeuber1', 'pflug', 'raubboot', 'beutesack', 'fluegel', 'mensch0', 'mensch1', 'mensch2', 'mensch3', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'schaf', 'reh0', 'reh1', 'pkw0', 'pkw1', 'flieger', 'moewe', 'taube', 'taubeWeiss', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt', 'hacke', 'faellbaum', 'stumpf', 'zeitpfeil']);
+  /** Weit herausgezoomt laufen einfachere Figuren herum. Bei rund sechzig Metern sieht man keinen Unterschied mehr. */
+  let fern = false;
+  const L = (m: Modell, e: Epoche = 0) => S(m, e, fern);
+  const istBewegt = (k: string) => beweglich.has(k.split(/[@~]/)[0] as Modell);
 
   function waldBauen(w: Welt, a: Abgeleitet) {
     for (const q of wald.values()) q.leeren();
@@ -255,8 +279,16 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   /** Häuser, Felder und Laternen stehen nur im Speicher der Grafikkarte, wenn sie im Bild sein können. Wer die Kamera schiebt, bekommt alle paar Meter eine neue Auswahl. */
   let sicht = { x: 0, z: 0, r: 0 };
   const sichtbar = (x: number, z: number, rand = 0) => Math.hypot(x - sicht.x, z - sicht.z) < sicht.r + rand;
+  /** Wie weit der Wind eine Wolke schon getragen hat. Alle treiben gemeinsam, jede schlingert ein wenig für sich. */
+  const wind = (t: number, k: number, uhr: number) => t * t * 3.4 + t * 1.5 + Math.sin(t * 6 + uhr * 0.5 + k * 0.8) * 0.3 * t;
+  /** Fünf Felder Rand: Schatten und schnelle Wagen sollen nicht am Bildrand aufspringen. */
+  const imBild = (i: number) => sichtbar(((i % N) + 0.5) * FELD, (Math.floor(i / N) + 0.5) * FELD, 5);
   const [RUINE, DUERR] = [new THREE.Color(0.42, 0.38, 0.36), new THREE.Color(0.74, 0.58, 0.44)];
   let schaden = '';
+  /** Das Korn wächst: Saat, grüne Halme, lange reif, dann ein Stoppelfeld. Jeder Hof ist woanders im Jahr. */
+  const KORN = [0, 1, 1, 2, 2, 2, 2, 3];
+  const ZAUN = [[0, -1, 0], [0, 1, 0], [-1, 0, Math.PI / 2], [1, 0, Math.PI / 2]] as const;
+  let ernte = 0;
   function aufbauen(w: Welt, a: Abgeleitet) {
     const duerr = istDa(w, 'ernte') ? DUERR : undefined;
     for (const [k, q] of schwarm) if (!istBewegt(k)) q.leeren();
@@ -274,14 +306,25 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       const m = mitte(b);
       if (!sichtbar(m.x * FELD, m.y * FELD, WUNDER[b.art] ? 25 : 0)) continue;
       if (dunkel < 900 && b.art !== 'garten') saum.setMatrixAt(dunkel++, M.compose(P.set(m.x * FELD + 0.25, 0.035, m.y * FELD - 0.15), Q.identity(), G.set(BAU[b.art].b * FELD + 2.3, 1, BAU[b.art].t * FELD + 2.3)));
-      if (b.kaputt) { Q.setFromEuler(new THREE.Euler(0.035, 0, b.id % 2 ? 0.05 : -0.05)); S(modellFuer(b.art, b.stufe, b.id), e).dazu(M.compose(P.set(m.x * FELD, -0.05, m.y * FELD), Q, G.set(1, 0.95, 1)), RUINE); continue; }
-      S(modellFuer(b.art, b.stufe, b.id), e).dazu(stell(m.x * FELD, 0, m.y * FELD, 0, 0.7 + 0.3 * Math.min(1, s), Math.max(0.02, s)));
+      if (b.kaputt) { Q.setFromEuler(new THREE.Euler(0.035, 0, b.id % 2 ? 0.05 : -0.05)); S(modellFuer(b.art, b.stufe, b.id), e).dazu(M.compose(P.set(m.x * FELD, -0.05, m.y * FELD), Q, G.set(1, 0.95, 1)), RUINE, -2); continue; }
+      S(modellFuer(b.art, b.stufe, b.id), e).dazu(stell(m.x * FELD, 0, m.y * FELD, 0, 0.7 + 0.3 * Math.min(1, s), Math.max(0.02, s)), undefined, b.pause || !a.tuer.has(b.id) ? -2 : -1);
     }
     for (const k of geboren.keys()) if (!da.has(k)) geboren.delete(k);
+    const erstes = new Map<number, number>();
+    a.gebiet.forEach((id, i) => { if (id && !erstes.has(id) && streu(i, id, 2) > 0.6) erstes.set(id, i); });
     a.gebiet.forEach((id, i) => {
       const b = id ? a.finde.get(id) : undefined;
       if (!b || !sichtbar((i % N) * FELD, Math.floor(i / N) * FELD)) return;
-      if (b?.art === 'hof' || b?.art === 'plantage' || b?.art === 'kakaogarten') S(b.art === 'hof' ? 'kornfeld' : b.art === 'plantage' ? 'gewuerzfeld' : 'kakaofeld').dazu(stell(((i % N) + 0.5) * FELD, 0, (Math.floor(i / N) + 0.5) * FELD, b.art === 'hof' && b.id % 2 ? Math.PI / 2 : 0, 1, duerr ? 0.62 : 1), duerr);
+      if (b.art !== 'hof' && b.art !== 'plantage' && b.art !== 'kakaogarten') return;
+      const [x, y] = [i % N, Math.floor(i / N)];
+      const [px, pz] = [(x + 0.5) * FELD, (y + 0.5) * FELD];
+      const stand = b.art === 'hof' ? KORN[(ernte + b.id * 3) % KORN.length]! : 0;
+      S(b.art === 'hof' ? (`korn${stand}` as GruenModell) : b.art === 'plantage' ? 'gewuerzfeld' : 'kakaofeld').dazu(stell(px, 0, pz, b.art === 'hof' && b.id % 2 ? Math.PI / 2 : 0, 1, duerr ? 0.62 : 0.92 + streu(x, y, 7) * 0.2), duerr);
+      const e = epocheVon(b);
+      // Ein Zaun rings um das ganze Feld, nicht um jedes Stück davon.
+      for (const [dx, dy, w] of ZAUN) { const j = nr(x + dx, y + dy); if (a.gebiet[j] !== id && !a.belegt[j]) S('feldzaun', e).dazu(stell(px + dx * 1.44, 0, pz + dy * 1.44, w, 1)); }
+      if (b.art === 'hof' && stand === 3 && streu(x, y, 3) > 0.35) S('erntehaufen', e).dazu(stell(px + (streu(x, y, 4) - 0.5) * 1.4, 0.05, pz + (streu(x, y, 5) - 0.5) * 1.4, i, 1));
+      if (i === erstes.get(id) && b.art !== 'kakaogarten' && e < 4) S('vogelscheuche').dazu(stell(px + 0.3, 0.05, pz - 0.2, 0.5 + (id % 3) * 0.2, 1.1));
     });
     // Laternen am Straßenrand, immer an einer freien Kante.
     let lampen = 0;
@@ -304,6 +347,15 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   function wegeAufbauen(w: Welt, a: Abgeleitet) {
     eigene.clear();
     a.gebiet.forEach((id, i) => { if (id) { const q = eigene.get(id); if (q) q.push(i); else eigene.set(id, [i]); } });
+    // Auf der längsten Reihe jedes Ackers fährt der Pflug hin und her.
+    furche.clear();
+    for (const [id, f] of eigene) {
+      if (a.finde.get(id)?.art !== 'hof') continue;
+      const da = new Set(f);
+      let beste: { von: number; n: number; quer: boolean } | undefined;
+      for (const i of f) for (const [d, quer] of [[1, false], [N, true]] as const) { if (da.has(i - d)) continue; let n = 1; while (da.has(i + d * n)) n++; if (n > 1 && n > (beste?.n ?? 0)) beste = { von: i, n, quer }; }
+      if (beste) furche.set(id, beste);
+    }
     strasse.geometry.dispose();
     strasse.geometry = strassenBauen(w.wege, zeitalter);
     hausWege = w.bauten.flatMap((b) => {
@@ -356,7 +408,6 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   gischt.frustumCulled = false; gischt.count = 0; gischt.renderOrder = 2; szene.add(gischt);
   /** `lang` ist die Länge des Schiffs, das V beginnt am Bug und läuft weit nach hinten. */
   const kielwasser = (x: number, y: number, dreh: number, lang: number, breit: number) => { if (wellen >= 40) return; const z = lang * 1.7; gischt.setMatrixAt(wellen++, M.compose(P.set(x * FELD + Math.sin(dreh) * (lang * 0.5 - z / 2), MEER + 0.09, y * FELD + Math.cos(dreh) * (lang * 0.5 - z / 2)), Q.setFromAxisAngle(HOCH, dreh), G.set(breit * (1 + (ruhig ? 0 : Math.sin(zeit * 2.3 + x) * 0.05)), 1, z))); };
-  const RUSS = new THREE.Color();
   const AXT = new THREE.Euler();
   /** Wo gearbeitet wird, sieht man es: Holzfäller fällen, im Bruch wird gehackt, auf dem Feld gejätet, Räder drehen sich. */
   function arbeiten(w: Welt, b: Bau, m: { x: number; y: number }, laeuft: boolean) {
@@ -373,8 +424,8 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       return;
     }
     if (b.art === 'sternenlift' && b.stufe > 2) { for (let i = 0; i < 2; i++) { const u = (t * 0.05 + i * 0.5) % 1; const k = u < 0.5 ? u * 2 : 2 - u * 2; teil('kabine', [0, 10.8 + k * k * 48, 0], 0, t * 0.3, 0); } return; }
-    if (!laeuft) return;
-    const schlag = ruhig ? 0 : Math.floor(t * 2.2 + b.id * 0.37) % 2;
+    if (!laeuft || !sichtbar(x, z, 12)) return;
+    const takt = ruhig ? 1.5 : t * 5.2 + b.id * 1.7;
     if (b.art === 'holz') {
       const f = eigene.get(b.id);
       if (!f?.length) return;
@@ -389,14 +440,35 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       S('stumpf').dazu(stell(fx, y, fz, 0, 1));
       S('faellbaum').dazu(M.compose(P.set(fx, y + 0.25, fz), Q.setFromEuler(ohneZeichen ? AXT.set(0, 0.5, kipp, 'ZYX') : AXT.set(kipp, 0.5, 0, 'XYZ')), G.setScalar((0.3 + wuchs * 0.8) * (u > 0.97 ? (1 - u) / 0.03 : 1))));
       const dran = u > 0.2 && u < 0.86;
-      S(`axt${dran && schlag ? 1 : 0}`, e).dazu(stell(fx + 1.05, y, fz + 0.3, -1.85, 1.05));
+      L('axt', e).dazu(stell(fx + 1.05, y, fz + 0.3, -1.85, 1.05), kleid(b.id), dran ? takt : 1.5);
       return;
     }
-    if (GRAEBT.has(b.art)) { S(`hacke${schlag}` as Modell, e).dazu(stell(x + (b.id % 2 ? 0.4 : -0.5), 0.07, z + BAU[b.art].t * 1.5 - 0.9, 2.6 + (b.id % 3) * 0.3, 1)); return; }
+    if (GRAEBT.has(b.art)) { L('hacke', e).dazu(stell(x + (b.id % 2 ? 0.4 : -0.5), 0.07, z + BAU[b.art].t * 1.5 - 0.9, 2.6 + (b.id % 3) * 0.3, 1), kleid(b.id), takt); return; }
     if (b.art === 'hof' || b.art === 'plantage' || b.art === 'kakaogarten') {
       const f = eigene.get(b.id);
       if (!f?.length) return;
-      for (let k = 0; k < 2; k++) { const i = f[(Math.floor(t / 9 + k * 5) + b.id * 3) % f.length]!; S(`hacke${(schlag + k) % 2}` as Modell, e).dazu(stell(((i % N) + 0.3 + k * 0.4) * FELD, 0.05, (Math.floor(i / N) + 0.5) * FELD, k * 2.4 + b.id, 1)); }
+      const q = furche.get(b.id);
+      const reif = KORN[(ernte + b.id * 3) % KORN.length]!;
+      // Gepflügt wird nach der Ernte und vor der Saat. Ab 1900 holt die Maschine auch das reife Korn.
+      if (b.art === 'hof' && q && (reif === 3 || reif === 0 || (e > 1 && reif === 2))) {
+        const lang = Math.max(0.6, q.n - 1.1) * FELD;
+        const tempo = e < 2 ? 1 : 1.7;
+        const wende = 1.6;
+        const runde = lang / tempo + wende;
+        const u = ruhig ? 1 : t + b.id * 3;
+        const hin = Math.floor(u / runde) % 2 === 0;
+        const v = u % runde;
+        const s = Math.min(1, (v * tempo) / lang);
+        const dreh = Math.max(0, (v - lang / tempo) / wende);
+        const spur = (((Math.floor(u / runde) * 0.31) % 1) - 0.5) * 1.3;
+        const [ax, az] = [((q.von % N) + 0.55) * FELD, (Math.floor(q.von / N) + 0.55) * FELD];
+        const lage = (hin ? s : 1 - s) * lang;
+        const w = (q.quer ? 0 : Math.PI / 2) + (hin ? 0 : Math.PI) + dreh * Math.PI;
+        const weg = (Math.floor(u / runde) * lang + s * lang + dreh * 2) / 0.95;
+        L('pflug', e).dazu(stell(ax + (q.quer ? spur + 1.2 : lage), 0.06 + (e === 4 ? 0.5 + Math.sin(u * 2) * 0.06 : 0), az + (q.quer ? lage : spur + 1.2), w, 0.95), kleid(b.id), weg);
+        if (e > 1) return;
+      }
+      for (let k = 0; k < 2; k++) { const i = f[(Math.floor(t / 9 + k * 5) + b.id * 3) % f.length]!; L('hacke', e).dazu(stell(((i % N) + 0.3 + k * 0.4) * FELD, 0.05, (Math.floor(i / N) + 0.5) * FELD, k * 2.4 + b.id, 1), kleid(b.id * 3 + k), takt + k * 2); }
     }
   }
   const GRAEBT = new Set<Art>(['steinbruch', 'lehmgrube', 'mine', 'kohlemine', 'kupfermine', 'kristallmine', 'sandgrube']);
@@ -425,13 +497,13 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
         const [p, q] = [r.weg[s]!, r.weg[s + 1] ?? r.weg[s]!];
         const rueck = r.heim ? -1 : 1;
         const dreh = Math.atan2(((q % N) - (p % N)) * rueck, (Math.floor(q / N) - Math.floor(p / N)) * rueck);
-        const tritt = t * (r.mut <= 0 ? 9 : 5) + i;
+        const tritt = t * (r.mut <= 0 ? 2.6 : 1.5) + i;
         const seit = ((i % 3) - 1) * 0.22;
         const [x, y] = [r.x + seit * Math.cos(dreh), r.y - seit * Math.sin(dreh)];
-        const h = Math.max(-0.4, Math.min(0, hoehe(x, y))) + 0.06 + Math.abs(Math.sin(tritt * Math.PI)) * 0.1;
+        const h = Math.max(-0.4, Math.min(0, hoehe(x, y))) + 0.06 + Math.abs(Math.cos(tritt * 4.2)) * 0.05;
         // Etwas größer als die Leute der Stadt, damit der Finger sie trifft. Wer nass wird, schüttelt sich.
         const m = stell(x * FELD, h, y * FELD, dreh + (r.nass > 0 && !ruhig ? Math.sin(zeit * 26) * 0.35 : 0), 1.55);
-        S(`raeuber${i ? 0 : 1}${Math.floor(tritt) % 2 ? 'b' : 'a'}` as Modell, zeitalter).dazu(m);
+        S(i ? 'raeuber0' : 'raeuber1', zeitalter).dazu(m, kleid(i), tritt);
         if (r.ware) S('beutesack').dazu(m);
         if (r.nass > 0) platsch(x * FELD, 1.6, y * FELD, 1 - r.nass / 0.5, i, 7);
       });
@@ -465,17 +537,26 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   function bewegtes(w: Welt, a: Abgeleitet, dt: number, lauf: number) {
     for (const [k, q] of schwarm) if (istBewegt(k)) q.leeren();
     const ze = zeitalter;
-    let puff = 0;
-    wellen = 0;
+    wellen = 0; rauch.beginne();
     gefahr(w, a, dt);
     for (const b of w.bauten) {
       const m = mitte(b);
       const laeuft = !b.pause && !b.kaputt && a.tuer.has(b.id);
-      if (w.not?.brennt[b.id] && w.not.kommt <= 0 && !ruhig) for (let k = 0; k < 7 && puff < 160; k++) { const t = (zeit * 0.3 + k / 7) % 1; rauch.setMatrixAt(puff++, stell(m.x * FELD + t * 3 + Math.sin(k * 5) * 0.5, 3.5 + t * 8, m.y * FELD, 0, (0.4 + t * 1.5) * Math.min(1, (1 - t) * 2.5))); rauch.setColorAt(puff - 1, RUSS.setScalar(0.16 + t * 0.3)); }
+const [bx, bz] = [m.x * FELD, m.y * FELD];
+      const nah = !ruhig && sichtbar(bx, bz, 14);
+      if (nah && w.not?.brennt[b.id] && w.not.kommt <= 0) for (let k = 0; k < 16; k++) { const t = (zeit * 0.2 + k / 16) % 1; const [wx, wz] = [Math.sin(k * 5.1) * 0.7, Math.cos(k * 3.7) * 0.5]; rauch.wolke(bx + wx + wind(t, k, zeit), 3 + t * 11, bz + wz, (0.8 + t * 3) * Math.min(1, t * 9), t, k * 1.9 + t * (k % 2 ? 1.4 : -1.4), k, 0.2 + t * 0.42, 0.95); }
       if (b.art === 'muehle') { Q.setFromEuler(new THREE.Euler(0, 0, ruhig ? 0.4 : (laeuft ? zeit * 0.7 : 0.4) + b.id)); const e = epocheVon(b); const q = NABE[e]; S('fluegel', e).dazu(M.compose(P.set(m.x * FELD + q[0], q[1], m.y * FELD + q[2]), Q, G.set(1, 1, 1))); }
-      if (b.karre) { S('karren', ze).dazu(aufWeg(b.karre.weg, Math.max(0, b.karre.weit), b.karre.heim, 0.14, ze ? 0.95 : 1.15)); if (b.karre.ladung > 0 || Object.values(b.karre.rein).some((n) => n! > 0)) S('ladung', ze).dazu(M); }
-      const r = rauchVon(b.art, epocheVon(b));
-      if (r && laeuft && !ruhig) for (let k = 0; k < 4 && puff < 160; k++) { const t = (zeit * 0.22 + k / 4 + b.id * 0.37) % 1; rauch.setMatrixAt(puff++, stell(m.x * FELD + r[0] + t * 1.6, r[1] + t * 3.2, m.y * FELD + r[2], 0, (0.22 + t * 0.75) * Math.min(1, (1 - t) * 2.5))); rauch.setColorAt(puff - 1, RUSS.setScalar(b.art === 'dampfwerk' ? 0.34 + t * 0.3 : b.art === 'stahlwerk' ? 0.6 + t * 0.3 : 1)); }
+      if (b.karre && imBild(b.karre.weg[Math.max(0, Math.min(b.karre.weg.length - 1, Math.floor(b.karre.weit)))]!)) { L('karren', ze).dazu(aufWeg(b.karre.weg, Math.max(0, b.karre.weit), b.karre.heim, 0.14, KARREN_GR), ze > 1 ? lack(b.id) : kleid(b.id), ((b.karre.heim ? -1 : 1) * b.karre.weit * FELD) / KARREN_GR); if (b.karre.ladung > 0 || Object.values(b.karre.rein).some((n) => n! > 0)) S('ladung', ze).dazu(M); }
+      if (nah && laeuft) {
+        const r = rauchVon(b.art, epocheVon(b));
+        const wohnt = b.art === 'haus';
+        // In jedem zweiten Haus brennt gerade der Ofen.
+        if (r || (wohnt && Math.sin(b.id * 2.7 + zeit * 0.02) > 0)) {
+          const schlote = (geo(modellFuer(b.art, b.stufe, b.id), epocheVon(b)).userData['schlote'] as [number, number, number][] | undefined)?.slice(0, wohnt ? 1 : 2) ?? (r ? [r] : []);
+          const [grau, dick, wie] = b.art === 'dampfwerk' ? [0.34, 1.5, 11] : b.art === 'stahlwerk' ? [0.5, 1.4, 11] : b.art === 'kohlemine' || b.art === 'ziegelei' || b.art === 'schmiede' ? [0.66, 1, 9] : wohnt ? [0.95, 0.62, 10] : [0.9, 0.9, 8];
+          schlote.forEach((q, nr) => { for (let k = 0; k < wie; k++) { const v = k + b.id * 3 + nr * 7; const t = (zeit * (0.13 + (b.id % 3) * 0.012) + k / wie + b.id * 0.37) % 1; rauch.wolke(bx + q[0] + wind(t, v, zeit) * 0.6 * dick, q[1] + (1 - (1 - t) * (1 - t)) * 4.6 * dick, bz + q[2] + Math.sin(t * 5 + v) * 0.14 * t, (0.26 + t * 1.1) * dick * Math.min(1, t * 12 + 0.6), t, v * 1.9 + t * (v % 2 ? 1.6 : -1.6), v, grau + t * (1 - grau) * 0.8, (wohnt ? 0.7 : 0.88) * Math.min(1, t * 30 + 0.2)); } });
+        }
+      }
       arbeiten(w, b, m, laeuft);
       const h = Math.min(24, hochVon(b.art, b.stufe, b.id, epocheVon(b))) + 1.3;
       const auf = ruhig ? 0 : Math.sin(zeit * 3 + b.id) * 0.22;
@@ -494,10 +575,10 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       if (n > 6 || i % 3) return;
       schafe.set(id, n + 1);
       const t = ruhig ? 0 : zeit * 0.08 + i;
-      S('schaf').dazu(stell(((i % N) + 0.5 + Math.sin(t) * 0.32) * FELD, 0, (Math.floor(i / N) + 0.5 + Math.cos(t * 1.3) * 0.32) * FELD, t + 1.6));
+      if (imBild(i)) S('schaf').dazu(stell(((i % N) + 0.5 + Math.sin(t) * 0.32) * FELD, 0, (Math.floor(i / N) + 0.5 + Math.cos(t * 1.3) * 0.32) * FELD, t + 1.6));
     });
     // Rehe äsen, schauen kurz auf und gehen erst weg, wenn dort gebaut wird.
-    for (const i of rehe) if (!a.belegt[i] && !w.wege.has(i) && ![1, -1, N, -N].some((d) => w.wege.has(i + d) || a.belegt[i + d])) for (let k = 0; k < 1 + (i % 2); k++) { const t = (ruhig ? 0 : zeit * 0.11) + i * 0.7 + k * 2.3; S(Math.sin(t * 5) > 0.35 ? 'reh1' : 'reh0').dazu(stell(((i % N) + 0.5 + Math.sin(t * 0.5) * 0.25 + k * 0.35) * FELD, 0, (Math.floor(i / N) + 0.5 + Math.cos(t * 0.4) * 0.25) * FELD, i + k * 2 + Math.sin(t * 0.5) * 0.6, k ? 0.8 : 1)); }
+    for (const i of rehe) if (imBild(i) && !a.belegt[i] && !w.wege.has(i) && ![1, -1, N, -N].some((d) => w.wege.has(i + d) || a.belegt[i + d])) for (let k = 0; k < 1 + (i % 2); k++) { const t = (ruhig ? 0 : zeit * 0.11) + i * 0.7 + k * 2.3; S(Math.sin(t * 5) > 0.35 ? 'reh1' : 'reh0').dazu(stell(((i % N) + 0.5 + Math.sin(t * 0.5) * 0.25 + k * 0.35) * FELD, 0, (Math.floor(i / N) + 0.5 + Math.cos(t * 0.4) * 0.25) * FELD, i + k * 2 + Math.sin(t * 0.5) * 0.6, k ? 0.8 : 1)); }
     // Leute: aus dem Haus zum Markt und wieder heim.
     // Bei Sturm, Schnupfen und wenn Räuber da sind, bleiben die meisten daheim.
     const leute = Math.floor(Math.min(70, Math.floor(hausWege.length * 1.6)) * (w.not && w.not.kommt <= 0 && w.not.art !== 'ernte' && w.not.art !== 'strom' ? 0.35 : 1));
@@ -506,12 +587,14 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       const lang = weg.length - 1;
       const t = (lauf * (0.42 + (i % 5) * 0.05) + i * 7.3) % (lang * 2 + 5);
       if (t > lang * 2) continue;
-      // Zwei Haltungen im Wechsel und ein kleines Auf und Ab: So läuft jemand, statt zu gleiten.
       const wer = [0, 1, 2, 1, 3, 0, 1][i % 7]!;
-      const tritt = ruhig ? 0 : t * (wer === 3 ? 9 : 7) + i;
-      aufWeg(weg, t < lang ? t : lang * 2 - t, t >= lang, 0.24 + (i % 3) * 0.03);
-      M.elements[13]! += ruhig ? 0 : Math.abs(Math.sin(tritt * Math.PI)) * 0.07;
-      S(`mensch${wer}${Math.floor(tritt) % 2 ? 'b' : 'a'}` as Modell, ze).dazu(M);
+      if (!imBild(weg[Math.floor(t < lang ? t : lang * 2 - t)]!)) continue;
+      const gr = 1.12 + (i % 4) * 0.03;
+      const tritt = ruhig ? 0 : (t * FELD) / gr;
+      aufWeg(weg, t < lang ? t : lang * 2 - t, t >= lang, 0.24 + (i % 3) * 0.03, gr);
+      // Bei jedem Schritt hebt sich der Körper ein wenig.
+      M.elements[13]! += ruhig ? 0 : Math.abs(Math.cos((tritt * 4.2) / (wer === 3 ? 0.68 : 1))) * 0.035;
+      L(`mensch${wer}` as Modell, ze).dazu(M, kleid(i), tritt);
     }
     for (const s of w.schiffe) {
       const p = s.nach > 0 ? routeFuer(a, s.von, s.nach) : [];
@@ -537,7 +620,8 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       const lang = weg.length - 1;
       const t = (lauf * (0.9 + ze * 0.22 + (i % 3) * 0.1) + i * 11.7) % (lang * 2 + 9);
       if (t > lang * 2) continue;
-      S(i % 2 ? 'pkw1' : 'pkw0', ze).dazu(aufWeg(weg, t < lang ? t : lang * 2 - t, t >= lang, 0.15, 0.95));
+      if (!imBild(weg[Math.floor(t < lang ? t : lang * 2 - t)]!)) continue;
+      L(i % 2 ? 'pkw1' : 'pkw0', ze).dazu(aufWeg(weg, t < lang ? t : lang * 2 - t, t >= lang, 0.15, 0.95), lack(i * 7 + 3), (t * FELD) / 0.95);
     }
     // Hoch oben: Möwen am Hafen, ab 1700 ein Fluggerät der Zeit.
     if (a.hafen[0] != null) {
@@ -545,11 +629,17 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       const platz = w.bauten.find((q) => q.art === 'station');
       const [fx, fy] = platz ? [mitte(platz).x * FELD, mitte(platz).y * FELD] : [hx, hy - 48];
       const t = ruhig ? 0 : zeit;
-      for (let i = 0; i < 9; i++) { const u = t * (0.16 + (i % 4) * 0.03) + i * 2.4; const r = 14 + (i % 5) * 7; Q.setFromEuler(new THREE.Euler(0, -u, Math.sin(t * 5 + i) * 0.12 - 0.25, 'YXZ')); S('moewe').dazu(M.compose(P.set(hx + Math.cos(u) * r, 9 + (i % 3) * 3 + Math.sin(u * 2) * 1.2, hy + 6 + Math.sin(u) * r * 0.7), Q, G.set(1.5, 1.5 * (1 + (ruhig ? 0 : Math.sin(t * 7 + i * 2)) * 0.5), 1.5))); }
+      // Ein paar Schläge, dann gleiten sie wieder. In der Kurve legen sie sich hinein.
+      const schlag = (i: number, je: number, dauer: number, ruht: number) => { const q = (t + i * 1.7) / dauer; return 0.55 + 2 * Math.PI * je * (Math.floor(q) + THREE.MathUtils.smootherstep(q % 1, 0, 1 - ruht)); };
+      const vogel = (m: Modell, i: number, u: number, mx: number, mz: number, r: number, hoch: number, gr: number, phase: number, neigt: number) => { const [x, z] = [mx + Math.cos(u) * r, mz + Math.sin(u) * r * 0.7]; if (!sichtbar(x, z, 20)) return; Q.setFromEuler(AXT.set(Math.sin(t * 0.7 + i) * 0.08, Math.atan2(-Math.sin(u), Math.cos(u) * 0.7), neigt, 'YXZ')); S(m).dazu(M.compose(P.set(x, hoch, z), Q, G.setScalar(gr)), undefined, phase); };
+      for (let i = 0; i < 11; i++) vogel('moewe', i, t * (0.13 + (i % 4) * 0.025) + i * 2.4, hx, hy + 6, 13 + (i % 5) * 6.5, 9 + (i % 4) * 2.6 + Math.sin(t * 0.4 + i * 2) * 1.6, 1.35, schlag(i, 5 + (i % 3), 6 + (i % 4), 0.55), 0.32);
+      // Ein Schwarm Tauben kreist dicht beieinander über dem Markt und legt sich gemeinsam in die Kurve.
+      const markt = w.bauten.find((q) => q.art === 'markt');
+      if (markt) { const c = mitte(markt); const u0 = t * 0.34; for (let i = 0; i < 16; i++) vogel(i % 5 === 2 ? 'taubeWeiss' : 'taube', i, u0 - (i % 6) * 0.055 - Math.sin(i * 7.3) * 0.02, c.x * FELD, c.y * FELD, 15 + (i % 4) * 0.95 + Math.sin(t * 0.8 + i) * 0.4, 14.5 + Math.sin(u0 * 1.7) * 1.8 + ((i * 5) % 7) * 0.22, 1.05, schlag(i * 0.3, 14, 3.4, 0.22), 0.42 + Math.sin(u0 * 2) * 0.12); }
       if (ze) for (let i = 0; i < [0, 2, 1, 1, 6][ze]!; i++) { const u = t * [0, 0.018, 0.035, 0.11, 0.1][ze]! * (1 + i * 0.13) + i * 2.1 + 0.6; const r = [0, 62, 70, 85, 40][ze]! + i * 9; const hoch = [0, 24, 26, 27, 19][ze]! + (i % 3) * 2.5; Q.setFromEuler(new THREE.Euler(0, ze === 1 ? 0.6 : Math.atan2(-Math.sin(u), Math.cos(u) * 0.7), ze === 3 ? 0.22 : 0, 'YXZ')); S('flieger', ze).dazu(M.compose(P.set(fx + Math.cos(u) * r, hoch + Math.sin(t * 0.5 + i) * 0.7, fy + Math.sin(u) * r * 0.7), Q, G.setScalar(ze === 4 ? 1.05 : 1.3))); }
     }
     for (const [k, q] of schwarm) if (istBewegt(k)) q.fertig();
-    rauch.count = puff; rauch.instanceMatrix.needsUpdate = true; if (rauch.instanceColor) rauch.instanceColor.needsUpdate = true;
+    rauch.fertig(sonne, grund);
     gischt.count = wellen; gischt.instanceMatrix.needsUpdate = true;
   }
 
@@ -602,7 +692,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
     const [wolken, nachts] = [w3.uni.uWolken.value, w3.uni.uNacht.value];
     w3.uni.uWolken.value = 0; w3.uni.uNacht.value = 0;
     renderer.setRenderTarget(null); renderer.setPixelRatio(1); renderer.setSize(bw, bh, false); renderer.setClearColor(0, 0);
-    tu(auge, (q) => { gruppe.clear(); for (const [g, x, y, z] of q) { const n = new THREE.Mesh(g, w3.ding); n.position.set(x, y, z); gruppe.add(n); } }, () => { renderer.render(studio, auge); stift.clearRect(0, 0, bw, bh); stift.drawImage(renderer.domElement, 0, 0); return blatt.toDataURL('image/png'); });
+    tu(auge, (q) => { gruppe.clear(); for (const [g, x, y, z] of q) for (const k of [g, g.userData['gruen'] as THREE.BufferGeometry | undefined]) if (k) { const n = new THREE.Mesh(k, k !== g ? gruenstoff : stoffVon(k)); n.position.set(x, y, z); gruppe.add(n); } }, () => { renderer.render(studio, auge); stift.clearRect(0, 0, bw, bh); stift.drawImage(renderer.domElement, 0, 0); return blatt.toDataURL('image/png'); });
     w3.uni.uWolken.value = wolken; w3.uni.uNacht.value = nachts;
     // Die Nachbearbeitung merkt sich die alte Größe und täte sonst nichts: Das Spiel bliebe so grob wie die kleinen Fotos.
     if (breite > 1) { nach.groesse(breite, hoeheB - 1); nach.groesse(breite, hoeheB); }
@@ -610,7 +700,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
 
   return {
     zeichnen(w, a, b, geist, gewaehlt, dt, lauf) {
-      zeit += dt; ohneZeichen = !!b.frei;
+      zeit += dt; ohneZeichen = !!b.frei; fern = !b.frei && b.weit > 62;
       w3.uni.uZeit.value = ruhig ? 0 : zeit;
       // Ein Tag dauert acht Minuten, die Nacht ist kurz und nie wirklich dunkel. Fenster und Leuchtturm leuchten dann.
       const uhr = ruhig ? 0.2 : (((globalThis as { __goldTag?: number }).__goldTag ?? lauf / 480 + 0.12) % 1);
@@ -638,7 +728,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       const r0 = b.frei ? 260 : b.weit * 0.72 + 34;
       const versetzt = Math.hypot(b.x - sicht.x, b.z - sicht.z) > 12 || Math.abs(r0 - sicht.r) > 9;
       if (versetzt) sicht = { x: b.x, z: b.z, r: r0 };
-      const merk = w.bauten.reduce((s, q) => (q.kaputt ? `${s}${q.id},` : s), istDa(w, 'ernte') ? 'e' : '');
+      const merk = w.bauten.reduce((s, q) => (q.kaputt || q.pause ? `${s}${q.id}${q.kaputt ? 'k' : 'p'},` : s), `${istDa(w, 'ernte') ? 'e' : ''}${(ernte = ruhig ? 1 : Math.floor(lauf / 45))}`);
       const neuerSchaden = merk !== schaden; schaden = merk;
       if (a.fassung !== fassung) { fassung = a.fassung; wegeAufbauen(w, a); waldBauen(w, a); aufbauen(w, a); } else if (waechst || versetzt || neuerSchaden) aufbauen(w, a);
       bewegtes(w, a, dt, lauf);
@@ -721,7 +811,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       atelier(480, 200, (auge, netze, knips) => {
         for (let i = 0; i < EPOCHEN.length; i++) {
           const e = i as Epoche;
-          netze([[geo('haus3a', e), -6.4, 0, 0], [geo('haus2b', e), 0, 0, -1], [geo('muehle', e), 6.6, 0, -1.5], [geo('fluegel', e), 6.6 + NABE[e][0], NABE[e][1], -1.5 + NABE[e][2]], [geo('karren', e), 3.2, 0, 3.2], [geo('mensch0a', e), -2.6, 0, 3.6], [geo('mensch1b', e), -1.7, 0, 3.8], [geo('mensch3a', e), -1, 0, 3.9], [geo('haus1b', e), -12.6, 0, -1], [geo('haus0a', e), 12.8, 0, -1], [geo('baum0'), 10, 0, 2.5], [geo('baum1'), -9.6, 0, 2.6]]);
+          netze([[geo('haus3a', e), -6.4, 0, 0], [geo('haus2b', e), 0, 0, -1], [geo('muehle', e), 6.6, 0, -1.5], [geo('fluegel', e), 6.6 + NABE[e][0], NABE[e][1], -1.5 + NABE[e][2]], [geo('karren', e), 3.2, 0, 3.2], [geo('mensch0', e), -2.6, 0, 3.6], [geo('mensch1', e), -1.7, 0, 3.8], [geo('mensch3', e), -1, 0, 3.9], [geo('haus1b', e), -12.6, 0, -1], [geo('haus0a', e), 12.8, 0, -1], [geo('baum0'), 10, 0, 2.5], [geo('baum1'), -9.6, 0, 2.6]]);
           auge.position.set(7, 9.5, 27); auge.lookAt(0, 3.7, 0);
           r.push(knips());
         }
@@ -731,11 +821,12 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
     feuerwerk() { feuer = 0; },
     hervorheben(ids) { hervor = ids; },
     aufraeumen() {
-      nach.aufraeumen(); meer.aufraeumen(); w3.aufraeumen();
-      for (const g of koerper.values()) g.dispose();
+      nach.aufraeumen(); meer.aufraeumen(); w3.aufraeumen(); rauch.weg();
+      for (const g of koerper.values()) { (g.userData['gruen'] as THREE.BufferGeometry | undefined)?.dispose(); g.dispose(); }
       saumBild.dispose(); gischtBild.dispose(); gischt.dispose(); scheinBild.dispose(); saum.dispose(); schein.dispose(); scheinStoff.dispose();
-      for (const s of [...schwarm.values(), ...wald.values()]) s.netz.dispose();
-      for (const s of [w3.haus, w3.ding, w3.laub, w3.gras]) s.dispose();
+      for (const s of [...schwarm.values(), ...wald.values()]) s.ablegen();
+      for (const s of [w3.haus, w3.ding, w3.laub, w3.gras, gruenstoff, lebt]) s.dispose();
+      gruenstoff.map?.dispose();
       himmel?.geometry.dispose(); himmel?.material.dispose();
       land.geometry.dispose(); strasse.geometry.dispose(); kugel.dispose(); flammen.geometry.dispose(); regen.geometry.dispose(); sonne.shadow.map?.dispose();
       renderer.dispose(); renderer.forceContextLoss();

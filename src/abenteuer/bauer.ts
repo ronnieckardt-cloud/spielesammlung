@@ -35,6 +35,9 @@ export class Bauer {
     return e;
   }
 
+  /** Wie viele Ecken schon gebaut sind. */
+  get zahl(): number { let n = 0; for (const e of this.eimer.values()) n += e.a.length; return n; }
+
   /** Ein Viereck gegen den Uhrzeigersinn, von außen gesehen. */
   viereck(a: P, b: P, c: P, d: P, f: string, art: Art, oben?: string): this {
     const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -97,6 +100,16 @@ export class Bauer {
         e.a.push(NUMMER[art]);
       }
     }
+    g.dispose();
+    return this;
+  }
+  /** Setzt ein schon gebautes Netz samt Farben und Mustern an eine Stelle. `eigen` ersetzt reines Weiß. */
+  aufnehmen(g: THREE.BufferGeometry, x: number, y: number, z: number, gr = 1, dreh = 0, eigen?: string): this {
+    g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), dreh), new THREE.Vector3(gr, gr, gr)));
+    const e = this.fuer(x, z);
+    const von = e.c.length;
+    for (const [name, ziel] of [['position', e.p], ['normal', e.n], ['color', e.c], ['aUv', e.u], ['aArt', e.a]] as const) { const q = g.attributes[name]!.array; for (let i = 0; i < q.length; i++) ziel.push(q[i]!); }
+    if (eigen) { const f = farbe(eigen); for (let i = von; i < e.c.length; i += 3) if (Math.min(e.c[i]!, e.c[i + 1]!, e.c[i + 2]!) > 0.995) { e.c[i] = f.r; e.c[i + 1] = f.g; e.c[i + 2] = f.b; } }
     g.dispose();
     return this;
   }

@@ -7,5 +7,6 @@ it('lässt sich auch auf Stürmisch ganz durchspielen', () => {
   expect(wieWeit(w)).toContain('fertig');
   zeiten.forEach((z, i) => expect(z.minute - (zeiten[i - 1]?.minute ?? 0), z.titel).toBeLessThan(35));
   expect(w.raubNr).toBeGreaterThan(8);
-  expect(pleite).toBeLessThan(15);
+  // Sekunden ohne Gold im ganzen Spiel. Seit die Preise schwanken, sind es gut zwanzig statt zehn: spürbar, aber nie das Ende.
+  expect(pleite).toBeLessThan(60);
 });

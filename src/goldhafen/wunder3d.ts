@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { Bauer, ton } from '../abenteuer/bauer';
 import type { Art as Stoff } from '../abenteuer/oberflaechen';
 import { auto, block, fenster, hecke, kugel, kuppel, mansarde, platz, reif, schlot, stumpf, tuer } from './epochen3d';
-import { bluetenbaum, eiche, mensch } from './natur3d';
+import { fels, felsberg, haufen } from './fels3d';
+import { pflanzen } from './gruen3d';
+import { mensch } from './leute3d';
 import { flaeche, strich } from './schiffe3d';
 import { wachturm } from './feinde3d';
 import type { Art, Epoche } from './waren';
@@ -24,15 +26,8 @@ function geruest(b: Bauer, w: number, t: number, h: number, metall = false) {
 }
 function stapel(b: Bauer, x: number, z: number, f: string, art: Stoff) { for (let j = 0; j < 3; j++) for (let i = 0; i < 3 - (j > 1 ? 1 : 0); i++) b.kasten(x + (i - 1) * 0.52, 0.32 + j * 0.27, z, 0.48, 0.25, 0.7, ton(f, [1, 0.92, 1.05][(i + j) % 3]!), art); }
 /** Ein anderes Netz an eine Stelle setzen. */
-function dazu(b: Bauer, x: number, y: number, z: number, g: number, bau: (b: Bauer) => void, art: Stoff = 'laub', dreh = 0) {
-  const m = new Bauer(0, true); bau(m);
-  const q = m.eins(); const c = q.attributes['color']!; const n = c.count;
-  const topf = new Map<string, number[]>();
-  for (let i = 0; i < n; i += 3) { const k = `#${new THREE.Color(c.getX(i), c.getY(i), c.getZ(i)).getHexString()}`; const t = topf.get(k); if (t) t.push(i, i + 1, i + 2); else topf.set(k, [i, i + 1, i + 2]); }
-  for (const [k, t] of topf) { const h = new THREE.BufferGeometry(); for (const a of ['position', 'normal']) { const v = q.attributes[a]!; h.setAttribute(a, new THREE.Float32BufferAttribute(t.flatMap((i) => [v.getX(i), v.getY(i), v.getZ(i)]), 3)); } b.rein(h, k, art, [x, y, z], [0, dreh, 0], [g, g, g]); }
-  q.dispose();
-}
-const leute = (b: Bauer, e: Epoche, x: number, z: number, wer: 0 | 1 | 2 | 3, dreh = 0, y = 0.06, g = 0.8) => dazu(b, x, y, z, g, (m) => mensch(m, e, wer), 'stoff', dreh);
+function dazu(b: Bauer, x: number, y: number, z: number, g: number, bau: (b: Bauer) => void, dreh = 0) { const m = new Bauer(0, true); bau(m); b.aufnehmen(m.eins(), x, y, z, g, dreh); }
+const leute = (b: Bauer, e: Epoche, x: number, z: number, wer: 0 | 1 | 2 | 3, dreh = 0, y = 0.06, g = 0.8) => dazu(b, x, y, z, g, (m) => mensch(m, e, wer, x * 3 + z), dreh);
 
 function huette(b: Bauer, e: Epoche, x: number, z: number, w: number, t: number, f = '#c9a878') {
   if (e > 0) { block(b, e, { x, z, w, t, stock: 1, dach: true, f: e === 1 ? '#f0cf9a' : undefined }); return; }
@@ -45,8 +40,8 @@ export const NEUBAU: Record<Extract<Art, 'steinbruch' | 'kakaogarten' | 'schokoh
   /** Abgestufte Felswand, Kran, behauene Blöcke. */
   steinbruch(b, e) {
     platz(b, 2, 2, '#a89c86', 'sand');
-    const fels = ['#a39a89', '#8f8676', '#b0a694'];
-    for (const [x, y, z, w, h, t, i] of [[-1.2, 0.9, -2, 3, 2, 1.7, 0], [-1.9, 2.1, -2.2, 1.8, 1.6, 1.2, 1], [0.6, 0.65, -2.2, 1.6, 1.4, 1.2, 2], [-2.3, 0.6, -0.6, 1, 1.2, 1.5, 1], [-0.2, 1.7, -2.5, 1.4, 1.3, 0.7, 2]] as const) { b.kasten(x, y, z, w, h, t, fels[i]!, 'stein', 0.05 * i); b.kasten(x + 0.1, y + h / 2 + 0.05, z, w * 0.9, 0.12, t * 0.9, '#7f9a4c', 'gras', 0.05 * i); for (let k = 0; k < 3; k++) b.kasten(x - w * 0.3 + k * w * 0.28, y - 0.1, z + t / 2 + 0.02, 0.05, h * 0.7, 0.05, ton(fels[i]!, 0.6), 'stein'); }
+    // Drei Bänke übereinander, frisch gebrochen und deshalb heller als der Rest.
+    felsberg(b, -1.2, -1.7, 1.7, 2.7, '#b3a894', 51); fels(b, 0.7, 0, -2, [1.1, 1.5, 0.85], 54, { farbe: '#bdb3a0', baenke: 3, moos: 0.3 }); fels(b, -2.3, 0, -0.4, [0.6, 1.05, 0.8], 55, { farbe: '#a89d8a', baenke: 2.6, moos: 0.4 });
     for (const [x, z, g, d] of [[0.2, -0.5, 0.75, 0.2], [1.1, -0.2, 0.6, 0.6], [0.5, 0.4, 0.5, 1.1], [-1, 0.5, 0.62, 0.35]] as const) b.kasten(x, g * 0.4, z, g * 1.3, g * 0.8, g, '#cfc6b2', 'platten', d);
     stapel(b, 1.7, 1.9, '#cfc6b2', 'platten');
     if (e < 2) { strich(b, [2.1, 0, -1.2], [2.1, 3.2, -1.2], 0.1, '#7a5234', 'holz', 6); strich(b, [2.4, 2.6, -1.4], [0.5, 3.9, -0.6], 0.08, '#7a5234', 'holz', 6); strich(b, [0.5, 3.85, -0.6], [0.5, 1.7, -0.6], 0.02, '#d8c8a0', 'stoff', 3); b.kasten(0.5, 1.4, -0.6, 0.7, 0.5, 0.5, '#cfc6b2', 'platten', 0.4); b.rolle(0.5, 0.5, 0.12, '#8a5a34', 'holz', [2.1, 0.9, -1], [H, 0, 0], 12); }
@@ -78,7 +73,7 @@ export const NEUBAU: Record<Extract<Art, 'steinbruch' | 'kakaogarten' | 'schokoh
     block(b, 2, { x: -1.3, z: -0.8, w: 5, t: 3.2, stock: 2, f: modern ? '#9fa8ac' : '#a5553d', dach: false });
     for (let i = 0; i < 4; i++) stumpf(b, -3.1 + i * 1.22, 3.9, -0.8, 1.2, 3.4, 0.15, 3.4, 0.9, '#5a6468', 'schiefer');
     for (const x of [2.1, 3.6]) { schlot(b, x, -1.7, 8.4, 0.62, modern ? '#d9dcdc' : '#8f4636'); if (modern) for (const y of [7.6, 6.4]) b.rolle(0.5, 0.52, 0.5, '#c9402e', 'lack', [x, y, -1.7], [0, 0, 0], 14); }
-    b.rein(new THREE.ConeGeometry(1.35, 1.1, 9), '#22201f', 'stein', [2.7, 0.55, 1.2]); b.rein(new THREE.ConeGeometry(0.9, 0.7, 8), '#2b2826', 'stein', [3.7, 0.35, 1.9]);
+    haufen(b, 2.7, 1.2, 1.3, 1.05, '#262422', 70); haufen(b, 3.6, 1.9, 0.8, 0.6, '#2b2826', 90);
     strich(b, [2.3, 0.7, 0.9], [0.9, 2.6, -0.1], 0.18, '#6e5a44', 'holz', 4);
     b.rolle(0.55, 0.55, 2.2, '#c9b48a', 'lack', [-2.6, 0.9, 1.5], [0, 0, H], 16); for (const x of [-3.4, -2.6, -1.8]) reif(b, 0.57, 0.05, EISEN, 'lack', x, 0.9, 1.5, [0, H, 0]);
     strommast(b, 0.4, 1.9, 4.6); leute(b, e, 1.5, 2.1, 2, 1.8); leute(b, e, -0.7, 2, 0, 0.4);
@@ -100,11 +95,11 @@ export const NEUBAU: Record<Extract<Art, 'steinbruch' | 'kakaogarten' | 'schokoh
     kugel(b, 0.9, '#eef0ee', 'lack', -2.6, 1.35, 1.2, [1, 1, 1], 20); for (let i = 0; i < 5; i++) strich(b, [-2.6 + Math.cos(i * 1.257) * 0.8, 0, 1.2 + Math.sin(i * 1.257) * 0.8], [-2.6 + Math.cos(i * 1.257) * 0.75, 1.2, 1.2 + Math.sin(i * 1.257) * 0.75], 0.05, '#8d979c', 'lack', 5);
     block(b, 3, { x: 0.2, z: 1.5, w: 2.2, t: 1.6, stock: 1 }); for (let i = 0; i < 6; i++) b.kasten(2.6 + (i % 3) * 0.55, 0.3 + Math.floor(i / 3) * 0.44, 2, 0.5, 0.42, 0.6, ['#e2453c', '#f2c83c', '#2f8f7e', '#e0608a', '#5f8fe0', '#e2a03b'][i]!, 'lack'); leute(b, 3, 1.8, 2.1, 2, 0.8); leute(b, 3, -1.2, 1.9, 0, 5);
   },
-  windrad(b, e) { b.rolle(0.55, 0.65, 0.16, '#b9bdbb', 'platten', [0, 0.06, 0], [0, 0, 0], 16); b.rolle(0.15, 0.32, 10.4, e === 4 ? '#ffffff' : '#f2f4f3', 'lack', [0, 5.2, 0], [0, 0, 0], 14); b.kapsel(0.32, 0.85, '#f2f4f3', 'lack', [0, 10.5, -0.1], [H, 0, 0], [1, 1, 0.95]); if (e === 4) reif(b, 0.34, 0.04, LICHT, 'leuchte', 0, 3, 0); b.kasten(0.3, 0.6, 0.25, 0.08, 0.7, 0.36, '#8d979c', 'glatt'); for (let i = 0; i < 5; i++) kugel(b, 0.09, ['#fbf6ea', '#e2503c', '#f2c83c'][i % 3]!, 'laub', Math.cos(i * 2.2) * 0.95, 0.2, Math.sin(i * 2.2) * 0.95, [1, 1, 1], 5); },
+  windrad(b, e) { b.rolle(0.55, 0.65, 0.16, '#b9bdbb', 'platten', [0, 0.06, 0], [0, 0, 0], 16); b.rolle(0.15, 0.32, 10.4, e === 4 ? '#ffffff' : '#f2f4f3', 'lack', [0, 5.2, 0], [0, 0, 0], 14); b.kapsel(0.32, 0.85, '#f2f4f3', 'lack', [0, 10.5, -0.1], [H, 0, 0], [1, 1, 0.95]); if (e === 4) reif(b, 0.34, 0.04, LICHT, 'leuchte', 0, 3, 0); b.kasten(0.3, 0.6, 0.25, 0.08, 0.7, 0.36, '#8d979c', 'glatt'); for (let i = 0; i < 5; i++) pflanzen(b, (['blume0', 'blume1', 'grasbusch'] as const)[i % 3]!, Math.cos(i * 2.2) * 0.95, 0, Math.sin(i * 2.2) * 0.95, 0.9, 0.9, i); },
   solarpark(b, e) {
     platz(b, 3, 2, '#7fa04c', 'gras');
     for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) { const [x, z] = [-3.3 + i * 1.62, -1.9 + j * 1.9]; if (i === 4 && j === 2) continue; b.kasten(x, 0.75, z, 1.5, 0.06, 1.15, e === 4 ? '#2f4f9f' : '#1f3566', 'lack', 0, 0.55); for (let k = 0; k < 3; k++) b.kasten(x - 0.5 + k * 0.5, 0.79, z, 0.025, 0.03, 1.1, '#9fb8d8', 'lack', 0, 0.55); b.kasten(x, 0.785, z, 1.46, 0.03, 0.025, '#9fb8d8', 'lack', 0, 0.55); b.kasten(x, 0.75, z, 1.58, 0.045, 1.22, '#d5dbdc', 'lack', 0, 0.55); for (const s of [-0.6, 0.6]) b.kasten(x + s, 0.35, z - 0.2, 0.07, 0.8, 0.07, '#8d979c', 'glatt'); }
-    b.kasten(3.5, 0.75, 2, 1, 1.4, 0.8, '#d5dbdc', 'glatt'); b.kasten(3.5, 0.9, 2.42, 0.5, 0.6, 0.04, '#e2a03b', 'lack'); for (const [x, z] of [[-4.1, 0.9], [2.4, 2.4], [4, -0.9]] as const) dazu(b, x, 0.02, z, 0.9, schaefchen, 'fell', x);
+    b.kasten(3.5, 0.75, 2, 1, 1.4, 0.8, '#d5dbdc', 'glatt'); b.kasten(3.5, 0.9, 2.42, 0.5, 0.6, 0.04, '#e2a03b', 'lack'); for (const [x, z] of [[-4.1, 0.9], [2.4, 2.4], [4, -0.9]] as const) dazu(b, x, 0.02, z, 0.9, schaefchen, x);
   },
   sportpark(b, e) {
     platz(b, 3, 3, '#b5553a', 'glatt'); b.kasten(0, 0.1, 0.5, 7.4, 0.06, 5.2, '#5f9a3c', 'gras'); for (let i = 0; i < 6; i++) if (i % 2) b.kasten(-3.1 + i * 1.24, 0.135, 0.5, 1.24, 0.02, 5.2, '#6fab45', 'gras');
@@ -146,7 +141,7 @@ function schloss(b: Bauer, stufe: number) {
   kuppel(b, 1.2, GOLD, 'lack', 0, hs + 3.15, -2, 1.05, 22); for (let i = 0; i < 6; i++) b.rolle(0.05, 0.05, 0.8, WEISS, 'glatt', [Math.cos(i * 1.047) * 0.3, hs + 4.7, -2 + Math.sin(i * 1.047) * 0.3], [0, 0, 0], 6); kuppel(b, 0.42, GOLD, 'lack', 0, hs + 5.05, -2, 1, 14); strich(b, [0, hs + 5.4, -2], [0, hs + 7, -2], 0.04, GOLD, 'lack', 5); flaeche(b, (u, v) => [0.03 + u * 1.1, hs + 6.4 + v * 0.55 + Math.sin(u * 6) * 0.06, -2 + Math.sin(u * 6) * 0.1], 8, 2, () => '#c9402e', 'stoff');
   for (const x of [-4.9, -1.95, 1.95, 4.9]) { b.rolle(0.05, 0.07, 0.6, GOLD, 'lack', [x, 6.6, -2.2], [0, 0, 0], 6); kugel(b, 0.14, GOLD, 'lack', x, 6.95, -2.2, [1, 1, 1], 9); }
   // Schlossgarten: Rasen, Buchs, Rosen, Springbrunnen
-  for (const s of [-1, 1]) { b.kasten(s * 3.6, 0.1, 2.6, 3.8, 0.1, 3, '#6f9c3f', 'gras'); hecke(b, s * 3.6, 1.15, 3.8, 0.28); hecke(b, s * 3.6, 4.05, 3.8, 0.28); hecke(b, s * 5.4, 2.6, 0.28, 2.8); for (const [x, z] of [[2.1, 1.5], [2.1, 3.7], [5.1, 1.5], [5.1, 3.7]] as const) { b.rein(new THREE.ConeGeometry(0.34, 1.5, 9), '#4a7a35', 'laub', [s * x, 0.9, z]); } for (let i = 0; i < 20; i++) kugel(b, 0.1, ['#e0608a', '#c9402e', '#fbf6ea', '#e2ad3b'][i % 4]!, 'laub', s * 3.6 + Math.cos(i * 0.314) * 0.95, 0.24, 2.6 + Math.sin(i * 0.314) * 0.75, [1, 1, 1], 5); kugel(b, 0.4, '#5b8a3a', 'laub', s * 3.6, 0.35, 2.6, [1, 1, 1], 9); }
+  for (const s of [-1, 1]) { b.kasten(s * 3.6, 0.1, 2.6, 3.8, 0.1, 3, '#6f9c3f', 'gras'); hecke(b, s * 3.6, 1.15, 3.8, 0.28); hecke(b, s * 3.6, 4.05, 3.8, 0.28); hecke(b, s * 5.4, 2.6, 0.28, 2.8); for (const [x, z] of [[2.1, 1.5], [2.1, 3.7], [5.1, 1.5], [5.1, 3.7]] as const) { pflanzen(b, 'tanne', s * x, 0.1, z, 0.4, 0.42, x); } for (let i = 0; i < 10; i++) pflanzen(b, (['blume1', 'lavendel', 'blume0'] as const)[i % 3]!, s * 3.6 + Math.cos(i * 0.628) * 0.95, 0.12, 2.6 + Math.sin(i * 0.628) * 0.75, 0.9, 0.85, i); pflanzen(b, 'strauch', s * 3.6, 0.1, 2.6, 0.8, 1); }
   b.rolle(1.15, 1.25, 0.4, '#e6dcc4', 'platten', [0, 0.22, 2.8], [0, 0, 0], 24); b.rolle(1, 1, 0.06, '#7fc0d4', 'glas', [0, 0.42, 2.8], [0, 0, 0], 24); b.rolle(0.12, 0.2, 0.9, '#e6dcc4', 'stein', [0, 0.8, 2.8], [0, 0, 0], 10); b.rolle(0.5, 0.2, 0.18, '#e6dcc4', 'stein', [0, 1.28, 2.8], [0, 0, 0], 16); kugel(b, 0.17, GOLD, 'lack', 0, 1.52, 2.8); leute(b, 1, 1.4, 1.7, 1, 0.6); leute(b, 1, 1.85, 1.75, 0, 0.3); leute(b, 1, -1.5, 3.6, 3, 2);
 }
 /** Das Rad selbst dreht sich in der Szene, `rad3d`. Hier stehen Bock, Bahnhof und Buden. */
@@ -180,14 +175,14 @@ function fernsehturm(b: Bauer, stufe: number) {
     b.rolle(2.9, 0.9, 1.4, '#d5dbdc', 'lack', [0, y1 + 0.5, 0], [0, 0, 0], 32); b.rolle(3.05, 3.05, 0.75, '#22343d', 'glas', [0, y1 + 1.55, 0], [0, 0, 0], 32); b.rolle(3.2, 3.2, 0.14, '#f4f6f6', 'lack', [0, y1 + 1.98, 0], [0, 0, 0], 32); b.rolle(2.7, 2.7, 0.7, '#ffe9b8', 'fensterlicht', [0, y1 + 2.4, 0], [0, 0, 0], 32); b.rolle(2.4, 2.95, 0.3, '#c2452f', 'lack', [0, y1 + 2.9, 0], [0, 0, 0], 32); b.rolle(1.2, 2.3, 0.7, '#d5dbdc', 'lack', [0, y1 + 3.4, 0], [0, 0, 0], 28); for (let i = 0; i < 24; i++) b.kasten(Math.cos(i * 0.2618) * 3.07, y1 + 1.55, Math.sin(i * 0.2618) * 3.07, 0.09, 0.75, 0.09, '#f4f6f6', 'lack', -i * 0.2618);
   }
   if (stufe > 2) { for (let i = 0; i < 6; i++) b.rolle(0.34 - i * 0.05, 0.4 - i * 0.05, 1.25, i % 2 ? '#f4f6f6' : '#c2452f', 'lack', [0, y1 + 4.3 + i * 1.25, 0], [0, 0, 0], 10); kugel(b, 0.16, '#ff5a3c', 'leuchte', 0, y1 + 11.4, 0); for (const y of [4.5, 5.6]) for (const s of [-1, 1]) { b.rolle(0.38, 0.38, 0.14, '#f4f6f6', 'lack', [s * 0.55, y1 + y, 0.3], [H, s * 0.5, 0], 14); }
-    b.kasten(0, 1.35, 2.9, 3.4, 1.7, 1.5, '#dfe5e6', 'lack'); b.kasten(0, 1.35, 3.67, 3.1, 1.3, 0.06, '#57788a', 'fensterlicht'); b.kasten(0, 2.3, 3, 3.9, 0.14, 2.1, '#c2452f', 'lack'); for (const [x, z] of [[-3.7, -3], [3.7, -3], [-3.7, 3.3], [3.7, 3.3], [-3.9, 0], [3.9, 0]] as const) dazu(b, x, 0.08, z, 0.7, (m) => bluetenbaum(m, '#f0b8c8')); leute(b, 3, 1.4, 4.1, 1, 0.8); leute(b, 3, -1.2, 4, 3, 3); leute(b, 3, -1.7, 4.1, 0, 2.4); auto(b, 2.9, 1.5, '#f2c83c', 1.1); }
+    b.kasten(0, 1.35, 2.9, 3.4, 1.7, 1.5, '#dfe5e6', 'lack'); b.kasten(0, 1.35, 3.67, 3.1, 1.3, 0.06, '#57788a', 'fensterlicht'); b.kasten(0, 2.3, 3, 3.9, 0.14, 2.1, '#c2452f', 'lack'); for (const [x, z] of [[-3.7, -3], [3.7, -3], [-3.7, 3.3], [3.7, 3.3], [-3.9, 0], [3.9, 0]] as const) pflanzen(b, 'baum3', x, 0.08, z, 0.75, 0.75, x + z); leute(b, 3, 1.4, 4.1, 1, 0.8); leute(b, 3, -1.2, 4, 3, 3); leute(b, 3, -1.7, 4.1, 0, 2.4); auto(b, 2.9, 1.5, '#f2c83c', 1.1); }
   else { geruest(b, 5.4, 5.4, [4, 9.5, 15.2][stufe]!, true); b.kasten(3.6, 6, -3.4, 0.4, 12, 0.4, '#e2a03b', 'lack'); b.kasten(1.2, 12, -3.4, 7, 0.34, 0.34, '#e2a03b', 'lack'); strich(b, [-1.6, 11.9, -3.4], [-1.6, 8, -3.4], 0.02, EISEN, 'glatt', 3); b.kasten(4.1, 11.4, -3.4, 0.9, 0.9, 0.7, '#b9bdbb', 'platten'); stapel(b, -3.2, 3.4, '#8d979c', 'lack'); leute(b, 3, 2.4, 3.8, 0, 1); leute(b, 3, -1, 3.9, 2, 4); }
 }
 /** Hier hört die Welt oben nicht auf: Das Seil läuft aus dem Bild, die Kabine fährt daran (eigenes Netz). */
 function sternenlift(b: Bauer, stufe: number) {
   platz(b, 3, 3, '#dfe7e8', 'platten'); b.rolle(4, 4.2, 0.4, '#f4f6f5', 'lack', [0, 0.25, 0], [0, 0, 0], 32); reif(b, 3.8, 0.09, LICHT, 'leuchte', 0, 0.46, 0);
   if (stufe > 0) for (let i = 0; i < 3; i++) { const w = i * 2.094 + 0.52; flaeche(b, (u, v) => { const r = 3.5 - 2.7 * Math.pow(u, 0.55); const q = w + (v - 0.5) * 0.75 * (1 - u * 0.5); return [Math.cos(q) * r, 0.4 + u * 8.6, Math.sin(q) * r]; }, 12, 4, (_, j) => (j === 0 || j === 3 ? '#c9d6da' : '#f6f8f8'), 'lack'); strich(b, [Math.cos(w) * 3.55, 0.6, Math.sin(w) * 3.55], [Math.cos(w) * 1, 8.2, Math.sin(w) * 1], 0.06, LICHT, 'leuchte', 5); }
-  if (stufe > 1) { b.rolle(1.9, 1.1, 0.7, '#f6f8f8', 'lack', [0, 9.2, 0], [0, 0, 0], 28); b.rolle(1.95, 1.95, 0.22, LICHT, 'leuchte', [0, 9.6, 0], [0, 0, 0], 28); b.rolle(1.3, 1.85, 0.5, '#e6ecee', 'lack', [0, 9.95, 0], [0, 0, 0], 28); for (let i = 0; i < 6; i++) dazu(b, Math.cos(i * 1.047) * 2.9, 0.4, Math.sin(i * 1.047) * 2.9, 0.55, i % 2 ? eiche : (m) => bluetenbaum(m, '#cfc4ec')); }
+  if (stufe > 1) { b.rolle(1.9, 1.1, 0.7, '#f6f8f8', 'lack', [0, 9.2, 0], [0, 0, 0], 28); b.rolle(1.95, 1.95, 0.22, LICHT, 'leuchte', [0, 9.6, 0], [0, 0, 0], 28); b.rolle(1.3, 1.85, 0.5, '#e6ecee', 'lack', [0, 9.95, 0], [0, 0, 0], 28); for (let i = 0; i < 6; i++) pflanzen(b, i % 2 ? 'baum1' : 'baum4', Math.cos(i * 1.047) * 2.9, 0.4, Math.sin(i * 1.047) * 2.9, 0.58, 0.58, i); }
   if (stufe > 2) { b.rolle(0.09, 0.09, 60, '#bff6f4', 'leuchte', [0, 40, 0], [0, 0, 0], 8); for (let i = 0; i < 9; i++) reif(b, 0.75 - i * 0.04, 0.05, i % 2 ? '#f6f8f8' : LICHT, i % 2 ? 'lack' : 'leuchte', 0, 11.2 + i * 1.7, 0); for (const s of [-1, 1]) { b.kapsel(0.5, 1, '#f6f8f8', 'lack', [s * 2.9, 0.9, 2.2], [0, 0, H]); b.kasten(s * 2.9, 1, 2.7, 1.1, 0.3, 0.06, '#2f5f74', 'glas'); } leute(b, 4, 0.6, 3.4, 0, 2.6); leute(b, 4, -0.6, 3.5, 1, 3.4); leute(b, 4, 1.4, 3.6, 3, 2.9); kugel(b, 0.3, '#ffd27a', 'leuchte', 0, 0.8, 3.1); }
   else { geruest(b, 6, 6, [3.4, 9.4, 11.4][stufe]!, true); leute(b, 4, 2.6, 3.8, 0, 1); leute(b, 4, -2, 3.9, 2, 4); }
 }
@@ -199,9 +194,3 @@ export function pumpe(b: Bauer) { b.kasten(0, 0, 0, 3.3, 0.26, 0.22, '#e2a03b', 
 export const PUMPE: [number, number, number] = [-0.4, 2.6, 0];
 
 export const WUNDERBAU = { schloss, riesenrad, fernsehturm, sternenlift } as const;
-/** Was sich im Steinbruch, im Wald und auf dem Feld bewegt: ein Arbeiter mit Werkzeug, zwei Haltungen im Wechsel. */
-export function arbeiter(b: Bauer, e: Epoche, was: 'axt' | 'hacke' | 'netz', schlag: 0 | 1) {
-  mensch(b, e, was === 'hacke' ? 2 : 0, schlag);
-  const [p, q]: [[number, number, number], [number, number, number]] = schlag ? [[0.28, 1, 0.25], [0.2, 0.7, 1]] : [[0.28, 1.25, 0.1], [0.22, 2.1, -0.35]];
-  strich(b, p, q, 0.035, HOLZ, 'holz', 5); b.kasten(q[0], q[1], q[2], 0.07, was === 'axt' ? 0.3 : 0.1, was === 'axt' ? 0.2 : 0.5, '#aab4b8', 'lack');
-}

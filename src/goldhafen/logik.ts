@@ -34,6 +34,8 @@ export type Welt = {
   /** Jemand aus der Stadt braucht etwas. `bitteNr` zählt, damit alle drankommen. */ bitte: { nr: number; ware: Ware; menge: number; gold: number } | null; bitteZeit: number; bitteNr: number;
   verkauftJe: Partial<Record<Ware, number>>;
   /** Gemütlich, Normal oder Stürmisch, und was gerade schiefgeht (`gefahr.ts`, `feinde.ts`). */ schwere: Schwere; not: Not | null; notZeit: number; notNr: number; raub: Raubzug | null; raubNr: number;
+  /** Was der Händler gerade zahlt: 1 ist der übliche Preis. */ markt: Partial<Record<Ware, number>>;
+  /** Jules Buch: aufgeschlagene Seiten und richtig beantwortete Fragen (`wissen.ts`). */ buch: string[]; gewusst: string[]; buchZeit: number;
 };
 export type Abgeleitet = {
   belegt: Int32Array; /** Schritte bis zum nächsten Lager, -1 = nicht angeschlossen. */ weit: Int32Array; naechstes: Int32Array;
@@ -69,7 +71,7 @@ export function neueWelt(stadt = 0, ersetzt: number[] = []): Welt {
   const w: Welt = {
     zeit: 0, gold: 1200, naechste: 1, bauten: [], wege: new Set(), lager: INSELN.map((_, i) => (i === 0 ? { ...leer(), holz: 36, werkzeug: 16, fisch: 12 } : null)),
     versorgt: INSELN.map(() => ({})), meiste: [0, 0, 0, 0], schiffe: [], regeln: {}, haendler: { zeit: 60, da: false, geschaeft: [] },
-    treibgut: null, treibZeit: 50, schritt: 0, reif: false, hilfeZeit: 0, verkauft: 0, gemacht: {}, fertig: false, einnahmen: 0, ausgaben: 0, takt: 1, angebunden: 0, stadt, ersetzt, epoche: 0, ansicht: 0, strom: { da: 0, will: 0 }, bitte: null, bitteZeit: 200, bitteNr: 0, verkauftJe: {}, schwere: 1, not: null, notZeit: STUFE[1].erste, notNr: 0, raub: null, raubNr: 0,
+    treibgut: null, treibZeit: 50, schritt: 0, reif: false, hilfeZeit: 0, verkauft: 0, gemacht: {}, fertig: false, einnahmen: 0, ausgaben: 0, takt: 1, angebunden: 0, stadt, ersetzt, epoche: 0, ansicht: 0, strom: { da: 0, will: 0 }, bitte: null, bitteZeit: 200, bitteNr: 0, verkauftJe: {}, schwere: 1, not: null, notZeit: STUFE[1].erste, notNr: 0, raub: null, raubNr: 0, markt: {}, buch: [], gewusst: [], buchZeit: 90,
   };
   setzen(w, 'kontor', START_KONTOR.x, START_KONTOR.y);
   return w;
@@ -633,8 +635,15 @@ function schiffTakt(w: Welt, a: Abgeleitet, s: Schiff, dt: number) {
 }
 
 // --- Handel ---
-export const kaufPreis = (k: Ware) => WARE[k].preis;
-export const verkaufPreis = (k: Ware) => Math.round(WARE[k].preis * 0.6);
+/**
+ * Angebot und Nachfrage: Wer dem Händler immer dasselbe verkauft, bekommt jedes Mal weniger, und was man leerkauft, wird teurer. Zwischen zwei Besuchen beruhigt sich der Preis wieder.
+ * Bei einer Missernte ist alles Essbare knapp und teuer. Verkaufen bringt immer weniger, als Kaufen kostet, sonst ließe sich im Kreis Gold drucken.
+ */
+const KNAPP = new Set<Ware>(['korn', 'brot', 'fisch']);
+export const kurs = (w: Welt, k: Ware) => (w.markt[k] ?? 1) * (KNAPP.has(k) && istDa(w, 'ernte') ? 1.5 : 1);
+export const kaufPreis = (w: Welt, k: Ware) => Math.round(WARE[k].preis * kurs(w, k));
+export const verkaufPreis = (w: Welt, k: Ware) => Math.max(1, Math.round(WARE[k].preis * 0.6 * kurs(w, k)));
+const kursAendern = (w: Welt, k: Ware, m: number) => { w.markt[k] = Math.max(0.6, Math.min(1.5, (w.markt[k] ?? 1) + m * 0.006)); };
 function haendlerTakt(w: Welt, dt: number, e: Ereignis[]) {
   const h = w.haendler;
   h.zeit -= dt;
@@ -645,14 +654,16 @@ function haendlerTakt(w: Welt, dt: number, e: Ereignis[]) {
   h.zeit = h.da ? HANDEL_DA : post ? HANDEL_ALLE * 0.7 : HANDEL_ALLE;
   if (!h.da) return;
   h.geschaeft = [];
+  for (const k of Object.keys(w.markt) as Ware[]) { w.markt[k] = 1 + (w.markt[k]! - 1) * 0.7; if (Math.abs(w.markt[k]! - 1) < 0.02) delete w.markt[k]; }
   const l = w.lager[0]!;
   // Erst verkaufen, dann einkaufen: So reicht das Gold.
   for (const art of ['verkauf', 'kauf'] as const) for (const k of WAREN) {
     const r = w.regeln[k];
     if (r?.art !== art) continue;
-    const m = art === 'verkauf' ? Math.min(traegt, Math.floor(l[k] - r.grenze)) : Math.min(traegt, Math.ceil(Math.min(r.grenze, deckel(w, 0)) - l[k]), Math.floor(w.gold / kaufPreis(k)));
+    const m = art === 'verkauf' ? Math.min(traegt, Math.floor(l[k] - r.grenze)) : Math.min(traegt, Math.ceil(Math.min(r.grenze, deckel(w, 0)) - l[k]), Math.floor(w.gold / kaufPreis(w, k)));
     if (m <= 0) continue;
-    const gold = m * (art === 'verkauf' ? verkaufPreis(k) : -kaufPreis(k));
+    const gold = m * (art === 'verkauf' ? verkaufPreis(w, k) : -kaufPreis(w, k));
+    kursAendern(w, k, art === 'verkauf' ? -m : m);
     if (art === 'verkauf') l[k] -= m;
     else l[k] += m;
     w.gold += gold;
