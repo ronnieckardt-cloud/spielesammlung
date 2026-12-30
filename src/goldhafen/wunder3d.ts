@@ -3,10 +3,11 @@ import { Bauer, ton } from '../abenteuer/bauer';
 import type { Art as Stoff } from '../abenteuer/oberflaechen';
 import { auto, block, fenster, hecke, kugel, kuppel, mansarde, platz, reif, schlot, stumpf, tuer } from './epochen3d';
 import { fels, felsberg, haufen } from './fels3d';
+import { schafSteht } from './tiere3d';
 import { pflanzen } from './gruen3d';
 import { mensch } from './leute3d';
 import { flaeche, strich } from './schiffe3d';
-import { wachturm } from './feinde3d';
+import { wachturm } from './wehr3d';
 import type { Art, Epoche } from './waren';
 
 /** Steinbruch, Kakao, Strom, Öl, Sport und die Wunderwerke. Was sich dreht oder bewegt (Rad, Rotor, Pumpe, Kabine), ist ein eigenes Netz. */
@@ -99,7 +100,7 @@ export const NEUBAU: Record<Extract<Art, 'steinbruch' | 'kakaogarten' | 'schokoh
   solarpark(b, e) {
     platz(b, 3, 2, '#7fa04c', 'gras');
     for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) { const [x, z] = [-3.3 + i * 1.62, -1.9 + j * 1.9]; if (i === 4 && j === 2) continue; b.kasten(x, 0.75, z, 1.5, 0.06, 1.15, e === 4 ? '#2f4f9f' : '#1f3566', 'lack', 0, 0.55); for (let k = 0; k < 3; k++) b.kasten(x - 0.5 + k * 0.5, 0.79, z, 0.025, 0.03, 1.1, '#9fb8d8', 'lack', 0, 0.55); b.kasten(x, 0.785, z, 1.46, 0.03, 0.025, '#9fb8d8', 'lack', 0, 0.55); b.kasten(x, 0.75, z, 1.58, 0.045, 1.22, '#d5dbdc', 'lack', 0, 0.55); for (const s of [-0.6, 0.6]) b.kasten(x + s, 0.35, z - 0.2, 0.07, 0.8, 0.07, '#8d979c', 'glatt'); }
-    b.kasten(3.5, 0.75, 2, 1, 1.4, 0.8, '#d5dbdc', 'glatt'); b.kasten(3.5, 0.9, 2.42, 0.5, 0.6, 0.04, '#e2a03b', 'lack'); for (const [x, z] of [[-4.1, 0.9], [2.4, 2.4], [4, -0.9]] as const) dazu(b, x, 0.02, z, 0.9, schaefchen, x);
+    b.kasten(3.5, 0.75, 2, 1, 1.4, 0.8, '#d5dbdc', 'glatt'); b.kasten(3.5, 0.9, 2.42, 0.5, 0.6, 0.04, '#e2a03b', 'lack'); for (const [x, z] of [[-4.1, 0.9], [2.4, 2.4], [4, -0.9]] as const) dazu(b, x, 0.02, z, 0.85, schafSteht, x);
   },
   sportpark(b, e) {
     platz(b, 3, 3, '#b5553a', 'glatt'); b.kasten(0, 0.1, 0.5, 7.4, 0.06, 5.2, '#5f9a3c', 'gras'); for (let i = 0; i < 6; i++) if (i % 2) b.kasten(-3.1 + i * 1.24, 0.135, 0.5, 1.24, 0.02, 5.2, '#6fab45', 'gras');
@@ -113,7 +114,6 @@ export const NEUBAU: Record<Extract<Art, 'steinbruch' | 'kakaogarten' | 'schokoh
     for (const [x, z, d, w] of [[-1.6, 0.2, 1, 0], [-0.5, 1.4, 2.4, 2], [1.4, -0.4, 4.6, 0], [2.2, 1.3, 5, 3], [-2.9, 0.6, 1.5, 2]] as const) leute(b, 3, x, z, w, d, 0.14, 0.62); kugel(b, 0.1, '#ffffff', 'lack', -0.75, 0.25, 0.8, [1, 1, 1], 8);
   },
 };
-function schaefchen(b: Bauer) { b.kugel(0.32, '#f3efe4', 'fell', [0, 0.46, 0], [1.25, 0.9, 0.9]); b.kugel(0.14, '#3b342e', 'fell', [0.45, 0.56, 0], [1.2, 1, 0.8]); for (const [x, z] of [[-0.2, 0.13], [0.2, 0.13], [-0.2, -0.13], [0.2, -0.13]] as const) b.rolle(0.035, 0.035, 0.3, '#3b342e', 'glatt', [x, 0.15, z], [0, 0, 0], 5); }
 export function strommast(b: Bauer, x: number, z: number, h: number) { for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) strich(b, [x + u * 0.4, 0, z + v * 0.4], [x + u * 0.1, h, z + v * 0.1], 0.045, '#7f888c', 'lack', 4); for (let i = 0; i < 4; i++) { const [y0, y1] = [(h * i) / 4, (h * (i + 1)) / 4]; const w = (y: number) => 0.4 - (0.3 * y) / h; for (const v of [-1, 1]) { strich(b, [x - w(y0), y0, z + v * w(y0)], [x + w(y1), y1, z + v * w(y1)], 0.025, '#7f888c', 'lack', 3); strich(b, [x + v * w(y0), y0, z - w(y0)], [x + v * w(y1), y1, z + w(y1)], 0.025, '#7f888c', 'lack', 3); } } for (const [y, w] of [[h * 0.82, 1.1], [h * 0.98, 0.8]] as const) { b.kasten(x, y, z, w * 2, 0.07, 0.07, '#7f888c', 'lack'); for (const s of [-1, 1]) for (let k = 0; k < 3; k++) b.rolle(0.06, 0.06, 0.05, '#8a5a3a', 'lack', [x + s * w * 0.95, y - 0.1 - k * 0.09, z], [0, 0, 0], 7); } }
 
 // --- Wunderwerke: 0 ist das Fundament, 3 ist fertig ---

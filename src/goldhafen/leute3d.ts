@@ -9,7 +9,7 @@ import type { Epoche } from './waren';
  * `ph = null` baut die laufende Fassung (die Grafikkarte bewegt Arme und Beine), eine Zahl friert den Schritt an dieser Stelle ein.
  */
 export type Wer = 0 | 1 | 2 | 3;
-type Extra = { hut?: boolean; ringel?: readonly [string, string]; arme?: readonly [links: Gelenk, rechts: Gelenk]; steht?: boolean; z?: number };
+type Extra = { hut?: boolean; ringel?: readonly [string, string]; arme?: readonly [links: Gelenk, rechts: Gelenk]; steht?: boolean; z?: number; /** Zweite Garderobe, mit etwas in der Hand. */ zwei?: boolean };
 const H = Math.PI / 2;
 const HAUTTON = ['#efbf9a', '#c98f68', '#8d5a3c', '#e2ad86'];
 const HAARTON = ['#4a3020', '#8f5a2c', '#2b221c', '#c9a05a'];
@@ -22,13 +22,27 @@ const KLEID: readonly (readonly (readonly [string, string, string])[])[] = [
   [['#eef2f3', '#c3d0d4', '#5fe6e0'], [EIGEN, '#d9d2ea', '#ff9ac8'], ['#33424b', '#dbe4e6', '#ffd27a'], [EIGEN, '#e6ecee', '#5fe6e0']],
 ];
 
+const KLEID2: typeof KLEID = [
+  [['#8c6a42', '#4f4336', EIGEN], ['#8a4a38', EIGEN, '#e9d9b0'], ['#e6dcc2', '#5a4a38', EIGEN], ['#d9c49a', EIGEN, '#8c3b2c']],
+  [['#33425c', '#d9cdb0', '#e2ad3b'], ['#f1e2cf', EIGEN, '#d98aa0'], ['#e9dfc8', '#6b5a44', EIGEN], [EIGEN, '#4a5a7a', '#f7efe0']],
+  [['#7a5f42', '#5a4a3c', '#8c3b2c'], ['#f1e9da', EIGEN, '#33425c'], ['#33425c', '#33425c', '#e2ad3b'], ['#f4ecd9', '#6e5a44', EIGEN]],
+  [['#4a5560', '#2b2f36', EIGEN], ['#f1efe9', EIGEN, '#c98a3f'], ['#f28a2c', '#33424b', '#f4f6f6'], [EIGEN, '#8a7a5a', '#2f7fa5']],
+  [[EIGEN, '#33424b', '#ffd27a'], ['#f4f6f6', EIGEN, '#8ff5b0'], ['#e8eef0', '#5a6a72', '#ff9a5a'], ['#ffd27a', EIGEN, '#ff9ac8']],
+];
+/** Arm, der etwas hält: Der Unterarm zeigt nach vorn und schwingt nicht mit. */
+const HAELT: Gelenk = { y: 1.4, knie: 1.14, weite: 0, beugt: -1.45, takt: 1, versatz: 0 };
+const klein = (g: Gelenk, k: number): Gelenk => ({ ...g, y: g.y * k, knie: g.knie === undefined ? undefined : g.knie * k });
+
+/** Wer seine rechte Hand ruhig hält, weil er darin etwas trägt, das nicht schwingen darf. */
+const GREIFT = [[1, 1, 0, 0], [1, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0], [0, 0, 0, 1]];
+
 export function mensch(b: Bauer, e: Epoche, wer: Wer, ph: Phase, x: Extra = {}) {
   const g = wer === 3 ? 0.68 : 1;
   const frau = wer === 1;
   const dz = x.z ?? 0;
   const lauf = ph === null;
   const echt = (f: string) => (lauf ? f : f === EIGEN ? ['#4f7f9f', '#b5563f', '#6f8a4a', '#d49a2f', '#7a4f7a'][(wer + e * 2) % 5]! : f === HAUT ? HAUTTON[(wer + e) % 4]! : f === HAAR ? HAARTON[(wer + e * 3) % 4]! : f);
-  const [ober, unter, akzent] = KLEID[e]![wer]!.map(echt) as [string, string, string];
+  const [ober, unter, akzent] = (x.zwei ? KLEID2 : KLEID)[e]![wer]!.map(echt) as [string, string, string];
   const [hf, haar] = [echt(HAUT), echt(HAAR)];
   // Dunkler Saum nur bei festen Farben: Eigene Farben kommen erst beim Zeichnen dazu.
   const t = (geo: THREE.BufferGeometry, f: string, art: Stoff = 'stoff', gel?: Gelenk, p: readonly [number, number, number] = [0, 0, 0], dreh: readonly [number, number, number] = [0, 0, 0], s: readonly [number, number, number] = [1, 1, 1]) => { geo.scale(g, g, g); teil(b, ph, gel && dz ? { ...gel, z: dz } : gel, geo, f, art, [p[0] * g, p[1] * g, p[2] * g + dz], dreh, s); };
@@ -55,7 +69,7 @@ export function mensch(b: Bauer, e: Epoche, wer: Wer, ph: Phase, x: Extra = {}) 
     if (e === 1 && !frau) t(new THREE.BoxGeometry(0.045, 0.03, 0.015), '#e2ad3b', 'lack', bein, [o, 0.088, 0.105]);
 
     // --- Arm ---
-    const arm: Gelenk = x.arme ? x.arme[s < 0 ? 0 : 1] : x.steht ? { y: 1.4 * g } : { y: 1.4 * g, knie: 1.14 * g, weite: 0.42, beugt: -0.38, takt, versatz: s > 0 ? Math.PI : 0 };
+    const arm: Gelenk = x.arme ? x.arme[s < 0 ? 0 : 1] : x.zwei && s > 0 && GREIFT[e]![wer] ? klein(HAELT, g) : x.steht ? { y: 1.4 * g } : { y: 1.4 * g, knie: 1.14 * g, weite: 0.42, beugt: -0.38, takt, versatz: s > 0 ? Math.PI : 0 };
     const gel: Gelenk = { ...arm };
     const kurz = (e === 3 && wer !== 0) || (e === 0 && wer === 2);
     const [sx, puff] = [s * 0.2, e === 1 && frau ? 1.25 : e === 2 && frau ? 1.5 : 1];
@@ -88,7 +102,7 @@ export function mensch(b: Bauer, e: Epoche, wer: Wer, ph: Phase, x: Extra = {}) 
     else { h([[1.49, 0.075, 0.07], [1.42, 0.17, 0.115, 0, -0.01], [1.3, 0.16, 0.03, 0, -0.12]], akzent, 'stoff', undefined, 12); kugel(0.03, '#c9402e', 0, 1.36, 0.12, [1.6, 1, 0.6], 'stoff', undefined, 6); h([[1, 0.155, 0.12], [0.84, 0.18, 0.148]], unter, 'stoff', undefined, 14, 0.08); }
   } else if (e === 3) {
     if (wer === 0) { h([[1.06, 0.158, 0.114], [0.86, 0.168, 0.128]], ober, 'stoff', undefined, 12); vorn('#f4f6f6', 0.92, 1.45, 0.035, 'stoff', 0.008); h([[1.5, 0.085, 0.09, 0, -0.012], [1.42, 0.11, 0.095, 0, -0.02]], ober, 'stoff', undefined, 10); t(new THREE.BoxGeometry(0.28, 0.2, 0.08), '#5a4030', 'fell', undefined, [-0.2, 0.86, -0.02], [0, 0.3, 0]); }
-    else { h([[1, frau ? 0.14 : 0.155, 0.112], [0.84, frau ? 0.172 : 0.165, 0.13]], ober, 'stoff', undefined, 12); if (wer !== 1) vorn(akzent, 1.2, 1.32, 0.07, 'glatt', 0.008); t(haut([[0.98, 0.115, 0.055, 0, -0.17], [1.12, 0.13, 0.075, 0, -0.18], [1.32, 0.12, 0.066, 0, -0.17], [1.42, 0.07, 0.035, 0, -0.145]], 10, 'y', 3), wer === 3 ? '#d8402f' : frau ? '#c98a3f' : '#3d464c', 'stoff'); for (const s of [-1, 1]) h([[1.02, 0.016, 0.012, s * 0.11, 0.118], [1.3, 0.018, 0.012, s * 0.1, 0.126], [1.44, 0.02, 0.05, s * 0.095, 0.03]], '#2b3236', 'stoff', undefined, 5); }
+    else { h([[1, frau ? 0.14 : 0.155, 0.112], [0.88, frau ? 0.172 : 0.168, 0.142]], ober, 'stoff', undefined, 12); if (wer !== 1) vorn(akzent, 1.2, 1.32, 0.07, 'glatt', 0.008); t(haut([[0.98, 0.115, 0.055, 0, -0.17], [1.12, 0.13, 0.075, 0, -0.18], [1.32, 0.12, 0.066, 0, -0.17], [1.42, 0.07, 0.035, 0, -0.145]], 10, 'y', 3), wer === 3 ? '#d8402f' : frau ? '#c98a3f' : '#3d464c', 'stoff'); for (const s of [-1, 1]) h([[1.02, 0.016, 0.012, s * 0.11, 0.118], [1.3, 0.018, 0.012, s * 0.1, 0.126], [1.44, 0.02, 0.05, s * 0.095, 0.03]], '#2b3236', 'stoff', undefined, 5); }
     if (frau) h([[0.96, 0.166, 0.128], [0.91, 0.168, 0.13]], '#7a4f2e', 'fell', undefined, 12);
   } else {
     h([[0.98, 0.16, 0.124], [0.84, 0.17, 0.134]], ober, 'stoff', undefined, 12); vorn(akzent, 0.9, 1.42, 0.012, lampe, 0.01); h([[1.51, 0.075, 0.07], [1.45, 0.1, 0.085]], ober === EIGEN ? '#eef2f3' : ober, 'lack', undefined, 12); h([[1.452, 0.106, 0.09], [1.435, 0.12, 0.098]], akzent, lampe, undefined, 12); h([[0.98, 0.166, 0.13], [0.945, 0.168, 0.132]], akzent, lampe, undefined, 12);
@@ -108,6 +122,46 @@ export function mensch(b: Bauer, e: Epoche, wer: Wer, ph: Phase, x: Extra = {}) 
   if (maennlich && (e === 2 || e === 0) && wer === 0) { h([[1.6, 0.093, 0.05, 0, 0.062], [1.545, 0.07, 0.055, 0, 0.05], [1.48, 0.03, 0.03, 0, 0.07]], haar, 'fell', undefined, 10); t(new THREE.BoxGeometry(0.06, 0.013, 0.02), haar, 'fell', undefined, [0, 1.612, 0.112]); }
   if (frau && e === 3) { h([[1.76, 0.032, 0.036, 0, -0.13], [1.68, 0.042, 0.042, 0, -0.17], [1.5, 0.03, 0.03, 0, -0.175], [1.42, 0.01, 0.01, 0, -0.16]], haar, 'fell', undefined, 8); }
   if (frau && e === 4) kugel(0.062, haar, 0, 1.86, -0.05, [1, 0.9, 1], 'fell', undefined, 9);
+
+  if (x.zwei) {
+    const schwingt: Gelenk = { y: 1.4 * g, knie: 1.14 * g, weite: 0.42, beugt: -0.38, takt, versatz: 0 };
+    // Beide Hände: die linke schwingt mit, die rechte hält still. Dort liegt sie bei (0,25 | 1,13 | 0,33).
+    const links = (geo: THREE.BufferGeometry, f: string, art: Stoff, p: readonly [number, number, number], d: readonly [number, number, number] = [0, 0, 0]) => t(geo, f, art, schwingt, p, d);
+    const fest = (geo: THREE.BufferGeometry, f: string, art: Stoff, p: readonly [number, number, number], d: readonly [number, number, number] = [0, 0, 0], sk: readonly [number, number, number] = [1, 1, 1]) => t(geo, f, art, undefined, p, d, sk);
+    const [K, Z, T] = [(w: number, ho: number, ti: number) => new THREE.BoxGeometry(w, ho, ti), (r: number, r2: number, ho: number, n = 8) => new THREE.CylinderGeometry(r, r2, ho, n), (r: number, d: number, n = 14, bogen = Math.PI * 2) => new THREE.TorusGeometry(r, d, 5, n, bogen)];
+    const schirm = (f: string, f2: string, y: number, r: number) => { fest(Z(0.012, 0.012, 1.15, 5), '#6e4a2c', 'holz', [0.25, y - 0.45, 0.3], [0, 0, 0.12]); for (let i = 0; i < 8; i++) { const w = i * 0.785; const [a, c] = [w, w + 0.785]; const o: [number, number, number] = [0.18, y + 0.22, 0.3]; const q = (u: number, h2: number, rr: number): [number, number, number] => [o[0] + Math.sin(u) * rr, o[1] + h2, o[2] + Math.cos(u) * rr]; const geo = new THREE.BufferGeometry(); const [p1, p2, p3, p4] = [q(a, -0.24, r), q(c, -0.24, r), q(a, -0.06, r * 0.6), q(c, -0.06, r * 0.6)]; geo.setAttribute('position', new THREE.Float32BufferAttribute([...p1, ...p2, ...p4, ...p1, ...p4, ...p3, ...p3, ...p4, ...o, ...p2, ...p1, ...p4, ...p4, ...p1, ...p3, ...p4, ...p3, ...o], 3)); geo.computeVertexNormals(); fest(geo, i % 2 ? f2 : f, 'stoff', [0, 0, 0]); } };
+    const stock = (f: string, knauf: string) => { fest(Z(0.014, 0.012, 1.1, 5), f, 'holz', [0.26, 0.58, 0.37], [-0.08, 0, 0]); fest(new THREE.SphereGeometry(0.03, 7, 5), knauf, 'lack', [0.26, 1.14, 0.33]); };
+    const korb = (f: string, py: number, voll: readonly string[]) => { links(haut([[py - 0.02, 0.1, 0.13, -0.27], [py + 0.14, 0.14, 0.18, -0.27], [py + 0.16, 0.13, 0.17, -0.27]], 10), f, 'fell', [0, 0, 0]); links(T(0.13, 0.012, 10, Math.PI), f, 'fell', [-0.27, py + 0.15, 0], [0, H, 0]); voll.forEach((k, i) => links(new THREE.SphereGeometry(0.055, 7, 5), k, 'glatt', [-0.31 + (i % 2) * 0.08, py + 0.18, -0.08 + Math.floor(i / 2) * 0.09])); };
+    if (e === 0) {
+      if (wer === 0) { // Hausierer mit Kiepe und Wanderstab
+        t(haut([[0.86, 0.13, 0.09, 0, -0.22], [1.35, 0.19, 0.13, 0, -0.26], [1.5, 0.2, 0.14, 0, -0.27]], 12, 'y', 3), '#b58a4c', 'fell'); for (let i = 0; i < 4; i++) kugel(0.075, ['#d8c79f', '#c9402e', '#e2ad3b', '#7a9a4a'][i]!, -0.11 + i * 0.075, 1.54, -0.27 + (i % 2) * 0.05, [1, 1, 1], 'stoff'); fest(Z(0.018, 0.022, 1.75, 6), '#7a5a38', 'rinde', [0.27, 0.88, 0.36], [-0.05, 0, 0]);
+      } else if (wer === 1) { korb('#b58a4c', 0.62, ['#c98f4a', '#d9a45a', '#c98f4a', '#7a9a4a']); fest(haut([[0, 0.05, 0.05], [0.05, 0.11, 0.11], [0.2, 0.1, 0.1], [0.27, 0.05, 0.05], [0.31, 0.06, 0.06]], 10), '#a5654a', 'glatt', [0.24, 1.08, 0.36]); }
+      else if (wer === 2) { t(haut([[-0.3, 0.13, 0.12], [0, 0.19, 0.16], [0.28, 0.15, 0.13], [0.36, 0.05, 0.05], [0.42, 0.08, 0.07]], 12, 'z'), '#d3c098', 'stoff', undefined, [-0.17, 1.56, -0.12], [0.35, 0, 0]); }
+      else { links(T(0.36, 0.022, 20), '#a87b4f', 'holz', [-0.42, 0.62, 0.1], [0, H, 0]); }
+    } else if (e === 1) {
+      if (wer === 0) { stock('#2b2019', '#e2ad3b'); links(K(0.03, 0.26, 0.36), '#7a4a2a', 'fell', [-0.27, 0.62, 0]); }
+      else if (wer === 1) { schirm('#f7e2e6', '#e9a8b8', 2.2, 0.62); links(Z(0.075, 0.055, 0.14, 9), '#c98a9a', 'stoff', [-0.27, 0.66, 0]); }
+      else if (wer === 2) { fest(K(0.5, 0.03, 0.4), '#a87b4f', 'holz', [0.12, 1.12, 0.46]); for (let i = 0; i < 6; i++) fest(new THREE.SphereGeometry(0.075, 8, 6), ['#d9a45a', '#c98f4a'][i % 2]!, 'stoff', [-0.04 + (i % 3) * 0.16, 1.18, 0.37 + Math.floor(i / 3) * 0.17], [0, i, 0], [1.25, 0.7, 0.9]); h([[1, 0.16, 0.13], [0.84, 0.18, 0.155], [0.58, 0.19, 0.17]], '#f7f2e4', 'stoff', undefined, 14, 0.06); }
+      else { fest(Z(0.018, 0.018, 1.25, 6), '#a87b4f', 'holz', [0.12, 0.72, 0.25], [0.75, 0, 0]); fest(haut([[-0.1, 0.05, 0.09], [0.08, 0.055, 0.08], [0.24, 0.035, 0.045]], 8, 'z'), '#8a5a34', 'fell', [0.12, 1.24, 0.66], [0.7, 0, 0]); fest(haut([[-0.1, 0.02, 0.05], [0.14, 0.02, 0.09], [0.24, 0.01, 0.03]], 6), '#f3ead4', 'fell', [0.12, 1.24, 0.56], [-0.5, 0, 0]); }
+    } else if (e === 2) {
+      if (wer === 0) { stock('#3a2418', '#c9d0d3'); links(haut([[0.52, 0.055, 0.17, -0.27], [0.56, 0.075, 0.19, -0.27], [0.72, 0.055, 0.18, -0.27], [0.76, 0.015, 0.14, -0.27]], 10, 'y', 4), '#5a2f1e', 'fell', [0, 0, 0]); links(T(0.05, 0.012, 8, Math.PI), '#3a2418', 'fell', [-0.27, 0.76, 0], [0, H, 0]); }
+      else if (wer === 1) { schirm('#33425c', '#f4ecd9', 2.24, 0.56); links(K(0.2, 0.17, 0.26), '#d9b48a', 'glatt', [-0.28, 0.62, 0]); links(K(0.21, 0.175, 0.03), '#c9402e', 'stoff', [-0.28, 0.62, 0]); links(K(0.03, 0.175, 0.265), '#c9402e', 'stoff', [-0.28, 0.62, 0]); }
+      else if (wer === 2) { // Laternenanzünder in Uniform
+        fest(Z(0.014, 0.018, 2.5, 6), '#6e4a2c', 'holz', [0.27, 1.45, 0.34], [0.04, 0, 0]); fest(new THREE.SphereGeometry(0.05, 7, 6), '#ffd98a', 'leuchte', [0.27, 2.72, 0.39], [0, 0, 0], [0.8, 1.4, 0.8]); fest(T(0.05, 0.01, 8, Math.PI), '#e2ad3b', 'lack', [0.27, 2.6, 0.38]); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) kugel(0.014, '#e2ad3b', s * 0.06, 1 + i * 0.12, 0.134, [1, 1, 0.6], 'lack', undefined, 5); }
+      else { links(K(0.06, 0.24, 0.3), '#f3ead4', 'glatt', [-0.27, 0.68, 0.02]); links(K(0.065, 0.03, 0.22), '#2b2522', 'glatt', [-0.27, 0.74, 0.02]); t(haut([[0.84, 0.13, 0.05, 0.2, -0.02], [1.02, 0.15, 0.07, 0.2, -0.02]], 10, 'y', 4), '#8a6a42', 'stoff'); t(K(0.035, 0.72, 0.012), '#8a6a42', 'stoff', undefined, [0.02, 1.2, 0.135], [0, 0, 0.55]); }
+    } else if (e === 3) {
+      if (wer === 0) { fest(K(0.075, 0.15, 0.012), '#17191c', 'lack', [0.25, 1.2, 0.36], [-0.7, 0, 0]); fest(K(0.063, 0.13, 0.006), '#8fd4f0', 'leuchte', [0.25, 1.205, 0.352], [-0.7, 0, 0]); links(haut([[0.5, 0.05, 0.19, -0.27], [0.74, 0.045, 0.18, -0.27]], 10, 'y', 5), '#2b2f36', 'fell', [0, 0, 0]); links(T(0.05, 0.012, 8, Math.PI), '#17191c', 'glatt', [-0.27, 0.75, 0], [0, H, 0]); h([[1.5, 0.075, 0.075], [1.46, 0.1, 0.085]], akzent, 'stoff', undefined, 12); vorn(akzent, 1.05, 1.42, 0.028, 'stoff', 0.016); }
+      else if (wer === 1) { for (const [q, f] of [[0, '#e2ad3b'], [1, '#d8536a']] as const) { links(K(0.09, 0.28, 0.24), f, 'glatt', [-0.25 - q * 0.11, 0.55, q * 0.05]); links(T(0.05, 0.008, 8, Math.PI), '#f4f6f6', 'glatt', [-0.25 - q * 0.11, 0.69, q * 0.05], [0, H, 0]); } h([[1.68, 0.115, 0.122, 0, -0.01], [1.72, 0.115, 0.124, 0, -0.01]], '#2b2f36', 'glatt', undefined, 14); }
+      else if (wer === 2) { for (const y of [1.02, 1.24]) h([[y, 0.176, 0.13], [y + 0.055, 0.184, 0.132]], '#f1f3c8', 'leuchte', undefined, 14); links(K(0.16, 0.18, 0.36), '#d8402f', 'lack', [-0.28, 0.62, 0]); links(K(0.03, 0.05, 0.2), '#2b2f36', 'glatt', [-0.28, 0.75, 0]); }
+      else { links(haut([[-0.38, 0.015, 0.05], [-0.3, 0.015, 0.1], [0.3, 0.015, 0.1], [0.38, 0.015, 0.05]], 8, 'z', 3), '#2f7fa5', 'lack', [-0.3, 0.74, 0.02]); for (const u of [-0.24, 0.24]) for (const v of [-0.06, 0.06]) links(Z(0.03, 0.03, 0.03, 7), '#f2c83c', 'glatt', [-0.34, 0.74 + v, 0.02 + u], [0, 0, H]); }
+    } else {
+      if (wer === 0) { // Drohne als Begleiterin
+        kugel(0.09, '#f4f6f5', -0.42, 2.02, 0.05, [1, 0.6, 1], 'lack'); kugel(0.032, akzent, -0.42, 2, 0.135, [1, 1, 0.6], lampe); for (const s of [-1, 1]) { t(T(0.06, 0.012, 9), '#33424b', 'lack', undefined, [-0.42 + s * 0.14, 2.04, 0.05], [H, 0, 0]); t(Z(0.05, 0.05, 0.005, 8), '#7fe9ec', 'glas', undefined, [-0.42 + s * 0.14, 2.04, 0.05]); } h([[1.3, 0.2, 0.05, 0, -0.1], [0.9, 0.2, 0.06, 0, -0.15], [0.55, 0.23, 0.05, 0, -0.17]], ober, 'stoff', undefined, 12, 0.06); }
+      else if (wer === 1) { t(haut([[0.22, 0.13, 0.2], [0.28, 0.16, 0.23], [0.62, 0.16, 0.23], [0.66, 0.13, 0.2]], 12, 'y', 4), '#f4f6f5', 'lack', undefined, [-0.42, 0, -0.35]); t(K(0.3, 0.02, 0.44), akzent, lampe, undefined, [-0.42, 0.2, -0.35]); t(K(0.33, 0.02, 0.47), akzent, lampe, undefined, [-0.42, 0.45, -0.35]); h([[1, 0.15, 0.125], [0.8, 0.21, 0.18], [0.56, 0.27, 0.24]], unter, 'stoff', undefined, 16, 0.06); }
+      else if (wer === 2) { h([[1.42, 0.2, 0.13], [1.28, 0.2, 0.135], [1.16, 0.17, 0.128]], '#ff9a5a', 'lack', undefined, 14); links(haut([[0.5, 0.07, 0.17, -0.28], [0.68, 0.07, 0.17, -0.28]], 10, 'y', 4), '#33424b', 'lack', [0, 0, 0]); links(K(0.15, 0.02, 0.3), akzent, lampe, [-0.28, 0.6, 0]); }
+      else { fest(Z(0.006, 0.006, 1.1, 4), '#dfe7e8', 'glatt', [0.25, 1.65, 0.34]); fest(haut([[0, 0.02, 0.02], [0.1, 0.13, 0.13], [0.26, 0.2, 0.2], [0.42, 0.15, 0.15], [0.48, 0.03, 0.03]], 14), '#ff9ac8', 'glas', [0.25, 2.18, 0.34]); fest(T(0.21, 0.014, 16), '#ffd27a', lampe, [0.25, 2.44, 0.34], [H + 0.2, 0, 0]); }
+    }
+  }
 
   if (x.hut === false) return;
   const krempe = (r: number, y: number, f: string, kipp = 0, dick = 0.012) => t(new THREE.CylinderGeometry(r, r * 1.02, dick, 18), f, 'stoff', undefined, [0, y, -0.005], [kipp, 0, 0]);

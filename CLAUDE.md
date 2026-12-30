@@ -3475,6 +3475,8 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 | `sicherung.ts` | Gerät, Tresor und Konto; `besserer` entscheidet, welche Stadt gilt (getestet) |
 | `modelle3d.ts`, `epochen3d.ts`, `wunder3d.ts`, `schiffe3d.ts`, `natur3d.ts`, `gelaende3d.ts`, `szene.ts` | three.js, benutzt `Bauer` und Oberflächen aus Florianville |
 | `blatt.ts`, `gruen3d.ts`, `feld3d.ts` | alle Blätter und Halme (eine gemalte Tafel, im Wind), Bäume, Blumen, Getreide in vier Reifestufen, Zäune |
+| `feinheiten3d.ts`, `wehr3d.ts`, `tiere3d.ts` | Kleinkram je Zeitalter (Fallrohre, Blumenkästen, Straßenrand), Wachtürme mit Mannschaft, Schafe und Rehe |
+| `verkehr.ts` | wer hinter wem bremst — rein, getestet |
 | `gelenk3d.ts`, `leute3d.ts`, `fahrzeuge3d.ts`, `maschinen3d.ts` | alles, was sich bewegt: Menschen und Fahrzeuge je Zeitalter, Fahnen, Sägen, Kräne, Räder |
 | `fels3d.ts`, `rauch3d.ts`, `voegel3d.ts` | geschichtete Felsen mit Moos, Rauch, Möwen und Tauben |
 | `wissen.ts` | Jules Buch: Geschichte und Wirtschaft zum Nachlesen, je Seite eine Frage — rein, getestet |
@@ -3499,7 +3501,7 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 - Fahnen wehen alle nach +x und brauchen dort 1,4 m, ein Kran dreht sich ganz herum. Nichts darf über das eigene Grundstück hinausragen (Test).
 - **Rauch** sind flache Bilder, die ihre eigene Wölbung kennen: Nur so fällt Licht darauf. Jeder Schornstein meldet sich beim Bauen selbst (`schlotMerken`), eine Liste mit Koordinaten braucht es nicht mehr.
 - Im Bild-Prüfstand sind Bodenplatten schwarz, weil dort `uBoden` fehlt. In der Stadt stimmt es.
-- Ab `weit` 62 gibt es einfachere Figuren (`inGrob`), und Bewegtes wird nur gebaut, wenn es im Bild ist. Rund 0,8 bis 1,9 Millionen Dreiecke auf Stufe 2.
+- Ab `weit` 62 gibt es einfachere Figuren (`inGrob`), und Bewegtes wird nur gebaut, wenn es im Bild ist. Rund 0,9 bis 2,3 Millionen Dreiecke auf Stufe 3.
 - **Preise folgen dem Markt** (`kurs`): Wer viel von einer Ware verkauft, drückt ihren Preis, mit der Zeit erholt er sich. Genau das erklärt Jules Buch.
 - Städte von vor den Kapiteln rücken beim Laden dorthin vor, wo sie hingehören (`vorspulen`).
 - **Drei Schwierigkeiten** (`STUFE`): Gemütlich kennt keine Nöte, Normal und Stürmisch schon. Alte Städte stehen auf Gemütlich. Alles, was schiefgeht, hängt an **einer** Uhr (`gefahrTakt`), kündigt sich 30 s vorher an und
@@ -3508,6 +3510,10 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
   weniger als ein Drittel (Test).
 - **Was ein Wunderwerk gerade braucht, verbrauchen die Leute nicht als Extrawunsch** (`fuersWunder`). Sonst äßen sie die Schokolade fürs Riesenrad schneller auf, als sie entsteht: Der Testspieler hing dort 48 Minuten fest.
 - Es werden nur Gebäude gezeichnet, die im Bild sein können (`sicht`).
+- **Details gehören in die gemeinsamen Bausteine** (`block`, `kuppel`, `halle`, `silo`, `dach`), dann hat sie jedes Gebäude der Zeit. Um 1500 baut `modelle3d.ts`, ab 1700 `epochen3d.ts`.
+- Auf Stufe 1 und 0 lässt `Bauer.mindest` an Gebäuden alles Dünne weg (`schlicht` in der Szene): aus 2,2 Millionen Dreiecken wird eine.
+- Ecken und Traufen verdunkelt der `TiefenPass` aus LEAP CITY, nur auf Stufe 2 und 3.
+- `mensch4…7` sind dieselben vier Leute in anderer Kleidung und mit etwas in der Hand. `pkw2` ist der Omnibus jeder Zeit, `pkw3` einer allein (Reiter, Radfahrer, Schwebebrett).
 - **Der Vorspann** ist mit der Spielszene gedreht (`Blick.frei` stellt die Kamera frei, der Himmel entsteht erst dann). Neu drehen, am besten aus einer Kopie des Projekts: `goldhafen.mjs` je Format (rund 15 Minuten), Ton mit `ton.mjs`, dann
   `schneiden.mjs … goldhafen`. Er läuft beim ersten Mal, danach steht er im Menü. `shell/Vorspann.tsx` spielt auch den von LEAP CITY.
 - Prüfhaken: `__goldStart = { stand, tafel, blick, tempo }` (mit `stand` wird nichts gespeichert), `__goldStand()`, `__goldTag` (0…1, 0,5 = Nacht), `__goldQualitaet`, `__goldInfo = {}`.

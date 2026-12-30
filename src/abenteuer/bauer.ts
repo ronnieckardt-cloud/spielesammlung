@@ -35,6 +35,8 @@ export class Bauer {
     return e;
   }
 
+  /** Teile, die in zwei Richtungen dünner sind als das hier (Meter), werden gar nicht erst gebaut. */
+  mindest = 0;
   /** Wie viele Ecken schon gebaut sind. */
   get zahl(): number { let n = 0; for (const e of this.eimer.values()) n += e.a.length; return n; }
 
@@ -61,6 +63,7 @@ export class Bauer {
 
   /** Quader, `y` ist die Mitte. `dreh` um die Hochachse, `kipp` um x davor. */
   kasten(x: number, y: number, z: number, b: number, h: number, t: number, f: string, art: Art = 'glatt', dreh = 0, kipp = 0): this {
+    if (this.mindest && [b, h, t].sort((p, q) => p - q)[1]! < this.mindest) return this;
     const [cd, sd, ck, sk] = [Math.cos(dreh), Math.sin(dreh), Math.cos(kipp), Math.sin(kipp)];
     const q = (a: number, c: number, d: number): P => {
       const [px, y0, z0] = [(a * b) / 2, (c * h) / 2, (d * t) / 2];
@@ -84,6 +87,7 @@ export class Bauer {
     const [pos, nor] = [g.attributes['position']!, g.attributes['normal']!];
     g.computeBoundingBox();
     const [y0, y1] = [g.boundingBox!.min.y, g.boundingBox!.max.y];
+    if (this.mindest) { const k = g.boundingBox!; if ([k.max.x - k.min.x, y1 - y0, k.max.z - k.min.z].sort((q, r) => q - r)[1]! < this.mindest * 1.6) { g.dispose(); return this; } }
     const e = this.fuer(p[0], p[2]);
     const [co, cu] = [farbe(f), farbe(unten ?? f)];
     for (let i = 0; i < pos.count; i += 3) {
