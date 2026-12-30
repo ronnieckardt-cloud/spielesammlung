@@ -31,15 +31,46 @@ export const AUFGABEN: readonly Aufgabe[] = [
   { titel: 'Leg den Grundstein', sagt: 'Mit 60 Kaufleuten darfst du ihn bauen: den Goldenen Leuchtturm. Den sieht man auf dem ganzen Meer.', stand: bau('leuchtturm'), gold: 500, lohn: { ziegel: 10 }, bau: 'leuchtturm' },
   { titel: 'Vollende den Goldenen Leuchtturm', sagt: 'Vier Bauabschnitte noch. Tippe den Turm an, dort steht, was er braucht.', stand: (w) => [w.bauten.find((b) => b.art === 'leuchtturm')?.stufe ?? 0, 4], gold: 3000 },
 ];
-/** Prüft die laufende Aufgabe und zahlt den Lohn aus. Gibt die geschaffte zurück. */
-export function aufgabePruefen(w: Welt, einlagern: (k: Ware, m: number) => void): Aufgabe | null {
+const verkauft = (k: Ware, n: number) => (w: Welt): [number, number] => [Math.min(n, Math.floor(w.verkauftJe[k] ?? 0)), n];
+/** Je Zeitalter eine eigene kleine Reihe: Rohstoff abbauen, daraus etwas Neues machen, es verkaufen, dazu etwas, das man sieht. */
+export const ZEITAUFGABEN: readonly (readonly Aufgabe[])[] = [
+  [],
+  [
+    { titel: 'Grab Sand am Strand', sagt: 'Alle reden von Fenstern aus Glas! Dafür brauchen wir Sand. Bau eine Sandgrube ans Ufer.', stand: bau('sandgrube'), gold: 200, lohn: { werkzeug: 4 }, bau: 'sandgrube' },
+    { titel: 'Schmilz Glas', sagt: 'Die Glashütte macht aus zwei Sand und etwas Holz ein Glas.', stand: gemacht('glas', 5), gold: 300, lohn: { ziegel: 5 }, bau: 'glashuette' },
+    { titel: 'Bau eine Poststation', sagt: 'Mit Kutschen reist jede Nachricht schneller. Dann kommt der Händler öfter und nimmt doppelt so viel mit.', stand: bau('station'), gold: 400, lohn: { holz: 15 }, bau: 'station' },
+    { titel: 'Verkauf 10 Glas', sagt: 'Glas ist kostbar. Stell im Handel ein, dass der Händler es kaufen darf.', stand: verkauft('glas', 10), gold: 500, lohn: { werkzeug: 6 }, tafel: 'handel' },
+  ],
+  [
+    { titel: 'Hol Kohle aus dem Berg', sagt: 'Dampfmaschinen haben Hunger. Am Berg auf deiner Heimatinsel liegt Kohle.', stand: bau('kohlemine'), gold: 400, lohn: { holz: 15 }, bau: 'kohlemine' },
+    { titel: 'Koch Stahl', sagt: 'Kohle und Eisenerz, sehr heiß gemacht, das gibt Stahl. Das Erz bringt dein Schiff von der Eiseninsel.', stand: gemacht('stahl', 5), gold: 600, lohn: { ziegel: 10 }, bau: 'stahlwerk' },
+    { titel: 'Drei Dampfer auf See', sagt: 'Mit drei Schiffen kommt von allem genug an.', stand: (w) => [Math.min(3, w.schiffe.length), 3], gold: 700, lohn: { werkzeug: 8 }, tafel: 'schiffe' },
+    { titel: 'Verkauf 10 Stahl', sagt: 'Auf dem Festland bauen sie Brücken. Die zahlen gut für deinen Stahl!', stand: verkauft('stahl', 10), gold: 800, lohn: { glas: 6 }, tafel: 'handel' },
+  ],
+  [
+    { titel: 'Hol Kupfer', sagt: 'In jedem Kabel steckt Kupfer. Es liegt am Berg der Eiseninsel. Sag deinem Schiff, dass es Kupfer mitbringen soll.', stand: bau('kupfermine', 1, 1), gold: 700, lohn: { ziegel: 10 }, bau: 'kupfermine' },
+    { titel: 'Bau Technik', sagt: 'Kupfer und Glas werden im Technikwerk zu Computern und Robotern.', stand: gemacht('technik', 5), gold: 1000, lohn: { stahl: 6 }, bau: 'technikwerk' },
+    { titel: 'Eine grüne Stadt', sagt: 'Zwischen so vielen Autos braucht man Bäume. Leg drei Parks an.', stand: bau('garten', 3), gold: 800, lohn: { glas: 6 }, bau: 'garten' },
+    { titel: 'Verkauf 8 Technik', sagt: 'Die Flugzeuge warten schon. Deine Computer fliegen um die ganze Welt.', stand: verkauft('technik', 8), gold: 1200, lohn: { stahl: 8 }, tafel: 'handel' },
+  ],
+  [
+    { titel: 'Finde die Kristalle', sagt: 'Der Berg auf der Gewürzinsel leuchtet nachts. Bau dort eine Kristallmine und lass sie vom Schiff abholen.', stand: bau('kristallmine', 1, 2), gold: 1200, lohn: { technik: 5 }, bau: 'kristallmine' },
+    { titel: 'Fang Sternenenergie ein', sagt: 'Das Sternenkraftwerk braucht Kristalle und Technik. Dann leuchtet die ganze Stadt.', stand: gemacht('energie', 5), gold: 1500, lohn: { stahl: 8 }, bau: 'kraftwerk' },
+    { titel: '350 Einwohner', sagt: 'In den neuen Türmen ist viel Platz. Bau Häuser und bau sie aus!', stand: (w) => [Math.min(350, einwohner(w)), 350], gold: 2000, lohn: { technik: 8 }, bau: 'haus' },
+    { titel: 'Energie für die Sterne', sagt: 'Der Raumhafen wartet. Verkauf 10 Sternenenergie, dann startet die Reise zu anderen Welten.', stand: verkauft('energie', 10), gold: 5000, tafel: 'handel' },
+  ],
+];
+/** Die laufende Aufgabe des ältesten Zeitalters, in dem noch etwas offen ist. */
+export function zeitaufgabe(w: Welt): { q: Aufgabe; e: number } | null {
+  for (let e = 1; e <= w.epoche; e++) { const q = ZEITAUFGABEN[e]![w.zeitaufgaben[e]!]; if (q) return { q, e }; }
+  return null;
+}
+/** Prüft, was gerade läuft, und zahlt den Lohn aus. `letzte` heißt: Damit ist eine der beiden Reihen ganz geschafft. */
+export function aufgabePruefen(w: Welt, einlagern: (k: Ware, m: number) => void): { q: Aufgabe; art: 'haupt' | 'zeit'; letzte: boolean } | null {
+  const geschafft = (q: Aufgabe) => { const [ist, soll] = q.stand(w); if (ist < soll) return false; w.gold += q.gold; for (const [k, m] of Object.entries(q.lohn ?? {}) as [Ware, number][]) einlagern(k, m); return true; };
   const q = AUFGABEN[w.aufgabe];
-  if (!q) return null;
-  const [ist, soll] = q.stand(w);
-  if (ist < soll) return null;
-  w.aufgabe++;
-  w.gold += q.gold;
-  for (const [k, m] of Object.entries(q.lohn ?? {}) as [Ware, number][]) einlagern(k, m);
-  if (w.aufgabe === AUFGABEN.length) w.fertig = true;
-  return q;
+  if (q && geschafft(q)) { w.aufgabe++; if (w.aufgabe === AUFGABEN.length) w.fertig = true; return { q, art: 'haupt', letzte: w.fertig }; }
+  const z = zeitaufgabe(w);
+  if (z && geschafft(z.q)) { w.zeitaufgaben[z.e]!++; return { q: z.q, art: 'zeit', letzte: z.e === 4 && w.zeitaufgaben[4] === ZEITAUFGABEN[4]!.length }; }
+  return null;
 }

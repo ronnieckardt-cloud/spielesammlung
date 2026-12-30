@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { INSELN, KARTE, N, feldAn, hoehe, inselAn, nr } from './karte';
 import { START_KONTOR, ableiten, abreissen, ausbauen, bauen, darfBauen, deckel, einwohner, gueteFuer, leeresAbgeleitet, neueWelt, rand, seeweg, hafenSuchen, takt, turmLiefern, wegeBauen, type Welt } from './logik';
-import { AUFGABEN } from './aufgaben';
+import { ZEITAUFGABEN, AUFGABEN } from './aufgaben';
 import { ARTEN, BAU, STUFEN, TURMBAU, WAREN, type Ware } from './waren';
 import { auspacken, einpacken } from './stand';
+import { EPOCHEN, BAU as BAUTEN, type Epoche as Zeitalter } from './waren';
+import { epocheHindernis, epocheStarten } from './logik';
+import { modellBauen, modellFuer, wandelbar } from './modelle3d';
 import { besserer } from './sicherung';
 import { botSpielt, wieWeit } from './bot';
 
@@ -44,6 +47,7 @@ describe('Bauen', () => {
   it('findet für jedes Gebäude einen Platz', () => {
     for (const art of ARTEN) {
       const { w, a } = reich();
+      w.epoche = 4;
       const insel = BAU[art].nurInsel ?? (art === 'kontor' ? 1 : 0);
       if (insel && art !== 'kontor') { w.lager[insel] = { ...w.lager[0]! }; }
       expect(erster(w, a, art, insel), art).not.toBeNull();
@@ -97,9 +101,10 @@ describe('Bauen', () => {
 
 describe('Lauf', () => {
   it('spielt sich mit dem Testspieler ganz durch', () => {
-    const { w, zeiten, pleite } = botSpielt(170);
+    const { w, zeiten, pleite } = botSpielt(200);
     expect(wieWeit(w)).toBe('fertig');
-    expect(zeiten).toHaveLength(AUFGABEN.length);
+    expect(w.epoche).toBe(4);
+    expect(zeiten).toHaveLength(AUFGABEN.length + ZEITAUFGABEN.flat().length);
     // Die ersten Schritte gehen schnell, das Ganze trägt über mehrere Abende.
     expect(zeiten[4]!).toBeLessThan(6);
     expect(w.zeit / 60).toBeGreaterThan(60);
@@ -176,5 +181,45 @@ describe('Welche Stadt gilt', () => {
     expect(besserer(gross, klein)).toBe(gross);
     expect(besserer(gross, gewollt)).toBe(gewollt);
     expect(besserer(gewollt, gross)).toBe(gewollt);
+  });
+});
+
+describe('Zeitalter', () => {
+  it('verlangt Leute und Baustoffe, zahlt genau einmal und geht nie über die Zukunft hinaus', () => {
+    const w = neueWelt(); const a = ableiten(w, leeresAbgeleitet());
+    expect(epocheStarten(w, a)).not.toBeNull();
+    for (let i = 1; i < EPOCHEN.length; i++) {
+      w.meiste = [999, 999, 999, 999]; w.gold = EPOCHEN[i]!.gold;
+      for (const [k, m] of Object.entries(EPOCHEN[i]!.braucht)) w.lager[0]![k as 'holz'] = m!;
+      expect(epocheHindernis(w)).toBeNull();
+      expect(epocheStarten(w, a)).toBeNull();
+      expect([w.epoche, w.ansicht, w.gold]).toEqual([i, i, 0]);
+    }
+    expect(epocheStarten(w, a)).not.toBeNull();
+  });
+  it('kostet nie mehr, als ein Lager fassen kann', () => {
+    for (const q of EPOCHEN) for (const m of Object.values(q.braucht)) expect(m).toBeLessThanOrEqual(50);
+  });
+  it('übersteht Speichern und Laden, und niemand reist weiter, als er gekommen ist', () => {
+    const w = neueWelt(); w.epoche = 3; w.ansicht = 1;
+    expect(auspacken(einpacken(w, 1))).toMatchObject({ epoche: 3, ansicht: 1 });
+    w.epoche = 1; w.ansicht = 4;
+    expect(auspacken(einpacken(w, 1))).toMatchObject({ epoche: 1, ansicht: 1 });
+  });
+  it('hat jedes Gebäude in jedem Zeitalter, auf seinem Platz und nicht zu hoch', () => {
+    for (const art of Object.keys(BAUTEN) as (keyof typeof BAUTEN)[]) if (art !== 'weg' && art !== 'leuchtturm') for (let stufe = 0; stufe < (art === 'haus' ? 4 : 1); stufe++) for (const id of [0, 1]) {
+      const m = modellFuer(art, stufe, id);
+      expect(wandelbar(m)).toBe(true);
+      for (const e of [0, 1, 2, 3, 4] as Zeitalter[]) {
+        const g = modellBauen(m, e); g.computeBoundingBox();
+        const k = g.boundingBox!;
+        const wo = `${m} ${EPOCHEN[e]!.jahr}`;
+        expect(g.attributes['position']!.array.every(Number.isFinite), wo).toBe(true);
+        expect(g.attributes['normal']!.array.every(Number.isFinite), wo).toBe(true);
+        expect(k.max.y, wo).toBeLessThan(17.5);
+        if (e && art !== 'kontor') { const [b, t] = [BAUTEN[art].b * 1.5 + 0.5, BAUTEN[art].t * 1.5 + 0.5]; expect(Math.max(-k.min.x / b, k.max.x / b, -k.min.z / t, k.max.z / t), wo).toBeLessThan(1); }
+        expect(g.attributes['position']!.count / 3, wo).toBeLessThan(12500);
+      }
+    }
   });
 });

@@ -3472,7 +3472,8 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 | `waren.ts` | Waren, Gebäude, Bedürfnisse: **alle Zahlen des Spiels** — rein |
 | `logik.ts`, `aufgaben.ts`, `stand.ts`, `bot.ts` | Regeln, 22 Aufgaben, Spielstand, Testspieler — rein, getestet |
 | `sicherung.ts` | Gerät, Tresor und Konto; `besserer` entscheidet, welche Stadt gilt (getestet) |
-| `modelle3d.ts`, `gelaende3d.ts`, `szene.ts` | three.js, benutzt `Bauer` und Oberflächen aus Florianville |
+| `epochen3d.ts` | alle Gebäude, Wagen, Schiffe und Leute ab 1700 |
+| `natur3d.ts`, `modelle3d.ts`, `gelaende3d.ts`, `szene.ts` | three.js, benutzt `Bauer` und Oberflächen aus Florianville |
 | `Tafeln.tsx`, `Zeichen.tsx`, `GoldhafenSeite.tsx` | Fenster, Bilder, Finger und Schleife |
 
 - **`Welt` wird verändert, nicht kopiert.** Was aus den Gebäuden folgt (`Abgeleitet`: Straßennetz, Umkreise, wem ein Feld gehört), rechnet `ableiten` neu, und nur nach einem Bau.
@@ -3484,6 +3485,14 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 - Finger: einer schiebt, zwei zoomen. Beim Bauen zieht einer das Haus oder malt die Straße. Die Kamera dreht sich nie, gebaut sind nur die Seiten +z und +x schön.
 - Beim Lesen der Aufgabe und im Menü steht die Zeit, bei allen anderen Fenstern nicht.
 - Neue Gebäude: Eintrag in `BAU`, ein Modell in `BAUPLAENE`. Das Bild im Baumenü entsteht von selbst. Kennungen bleiben für immer, sie stehen im Spielstand.
+- **Fünf Zeitalter** (`EPOCHEN` in `waren.ts`: 1500, 1700, 1900, Heute, 2200). Der Sprung kostet einmal und verwandelt die ganze Stadt, ein Ring läuft vom Kontor aus durch
+  die Straßen. `epoche` ist das erreichte, `ansicht` das gezeigte: Zurückreisen ändert nur das Aussehen. `nameVon` gibt jedem Gebäude den Namen seiner Zeit.
+- **Jedes Zeitalter bringt eine Rohstoffkette** (Sand und Glas, Kohle und Stahl, Kupfer und Technik, Kristalle und Energie) und vier eigene Aufgaben (`ZEITAUFGABEN`), die neben dem roten Faden laufen.
+  Die `station` ist je nach Zeit Post, Bahnhof, Flughafen oder Raumhafen und verdoppelt den Handel. Was es noch nicht gab, sieht beim Zurückreisen aus wie in seinem ersten Zeitalter (`epocheFuer`).
+- Neue Gebäude brauchen ein Modell **in beiden** Dateien (Test). Höchstens 17 m hoch, sonst verdecken sie die Reihe dahinter. Was die Häuser alt macht: 1500 überkragende Stockwerke, Streben,
+  steile Giebel zur Straße, kleine Scheiben; 1700 Schweifgiebel, Portale, Sprossen. `natur3d.ts` hat Bäume, Pflanzen, Menschen (zwei Haltungen im Wechsel ergeben den Schritt) und Straßenzierde.
+- Der Testspieler hing hier zweimal fest: Er verkaufte die Technik, auf die er wartete, und stellte wegen eines unbezahlbaren Kraftwerks alles andere zurück. Jetzt 28, 36, 76 und 88 Minuten bis zum nächsten Zeitalter.
+- Wolkenschatten (`uWolken`) und einzeln erleuchtete Zimmer (`uZimmer`) stecken im Werkstoff von Florianville und sind dort aus.
 - Prüfhaken: `__goldStart = { stand, tafel, blick, tempo }` (mit `stand` wird nichts gespeichert), `__goldStand()`, `__goldTag` (0…1, 0,5 = Nacht), `__goldQualitaet`, `__goldInfo = {}`.
 - **Nicht geprüft:** Bildrate auf einem echten iPad.
 

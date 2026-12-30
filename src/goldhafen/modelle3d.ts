@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { Bauer, ton } from '../abenteuer/bauer';
+import * as E from './epochen3d';
+import * as Na from './natur3d';
+import { BAU, type Epoche } from './waren';
 import type { Art as Stoff } from '../abenteuer/oberflaechen';
 import type { Art } from './waren';
 
@@ -83,59 +86,92 @@ function platz(b: Bauer, w: number, t: number, f: string, art: Stoff) { b.kasten
 function perle(b: Bauer, r: number, f: string, art: Stoff, x: number, y: number, z: number, unten?: string, fein = 5) { b.rein(new THREE.SphereGeometry(r, fein + 1, fein - 1), f, art, [x, y, z], [0, x, 0], [1, 1, 1], unten); }
 function busch(b: Bauer, x: number, z: number, r = 0.4, f = '#5f8a3c') { perle(b, r, ton(f, 1.12), 'laub', x, r * 0.7, z, ton(f, 0.62), 7); }
 
-const FARBEN = ['#efe3c8', '#e8cfa6', '#dfe0d2', '#ecd0bd'];
+/** Schräge Strebe in der Wandebene: Erst die Kreuze und Streben machen Fachwerk zu Fachwerk. */
+function strebe(b: Bauer, x: number, y: number, z: number, seite: 'x' | 'z', lang: number, win: number, f = BALKEN) { b.rein(new THREE.BoxGeometry(0.12, lang, 0.09), f, 'holz', [x, y, z], seite === 'z' ? [0, 0, win] : [0, H, win]); }
+/** Kleine bleiverglaste Fenster dicht nebeneinander, in dunklem Holz: So sahen Fenster um 1500 aus. */
+function butzen(b: Bauer, x: number, y: number, z: number, seite: 'x' | 'z', n: number, h = 0.62) {
+  const v = seite === 'z'; const w = n * 0.36;
+  b.kasten(x, y, z, v ? w + 0.14 : 0.12, h + 0.14, v ? 0.12 : w + 0.14, '#4a3020', 'holz');
+  for (let i = 0; i < n; i++) { const d = (i - (n - 1) / 2) * 0.36; b.kasten(x + (v ? d : 0.05), y, z + (v ? 0.05 : d), v ? 0.28 : 0.1, h, v ? 0.1 : 0.28, '#8d9a78', 'fensterlicht'); b.kasten(x + (v ? d : 0.09), y, z + (v ? 0.09 : d), v ? 0.28 : 0.04, 0.035, v ? 0.04 : 0.28, '#4a3020', 'glatt'); }
+}
+/** Ein Stockwerk mit Balken, Streben und Fensterreihe auf beiden sichtbaren Seiten. */
+function stockwerk(b: Bauer, y: number, z: number, w: number, h: number, t: number, putz: string, balken: string, nz: number, nx: number) {
+  b.kasten(0, y + h / 2, z, w, h, t, putz, 'putz');
+  const [fz, fx, d] = [z + t / 2 + 0.03, w / 2 + 0.03, 0.15];
+  for (const c of [d / 2, h - d / 2]) { b.kasten(0, y + c, fz, w + 0.14, d, 0.13, balken, 'holz'); b.kasten(fx, y + c, z, 0.13, d, t + 0.14, balken, 'holz'); }
+  b.kasten(0, y + h * 0.36, fz, w, 0.1, 0.1, balken, 'holz'); b.kasten(fx, y + h * 0.36, z, 0.1, 0.1, t, balken, 'holz');
+  for (let i = 0; i <= nz; i++) b.kasten(-w / 2 + (w * i) / nz, y + h / 2, fz, d, h, 0.12, balken, 'holz');
+  for (let i = 0; i <= nx; i++) b.kasten(fx, y + h / 2, z - t / 2 + (t * i) / nx, 0.12, h, d, balken, 'holz');
+  for (let i = 0; i < nz; i++) { const m = -w / 2 + (w * (i + 0.5)) / nz; if (i === 0 || i === nz - 1) strebe(b, m, y + h / 2, fz, 'z', h * 1.08, i ? -0.5 : 0.5, balken); else butzen(b, m, y + h * 0.62, fz, 'z', Math.max(2, Math.floor((w / nz - 0.2) / 0.36))); }
+  for (let i = 0; i < nx; i++) { const m = z - t / 2 + (t * (i + 0.5)) / nx; if (i === 0) strebe(b, fx, y + h / 2, m, 'x', h * 1.08, 0.45, balken); else butzen(b, fx, y + h * 0.62, m, 'x', Math.max(2, Math.floor((t / nx - 0.2) / 0.36))); }
+  // Balkenköpfe unter dem Überhang
+  for (let i = 0; i <= nz * 2; i++) b.kasten(-w / 2 + (w * i) / (nz * 2), y - 0.08, fz - 0.06, 0.13, 0.16, 0.24, ton(balken, 0.85), 'holz');
+}
+/** Fachwerk im Giebeldreieck nach vorn: Kehlbalken, Pfosten, Streben und eine Luke. */
+function giebelwerk(b: Bauer, y: number, z: number, w: number, h: number, balken: string) {
+  for (const k of [0.02, 0.36, 0.68]) b.kasten(0, y + h * k + 0.07, z, w * (1 - k) - 0.1, 0.13, 0.1, balken, 'holz');
+  b.kasten(0, y + h * 0.8, z, 0.14, h * 0.32, 0.1, balken, 'holz');
+  for (const s of [-1, 1]) { b.kasten(s * w * 0.17, y + h * 0.33, z, 0.13, h * 0.62, 0.1, balken, 'holz'); strebe(b, s * w * 0.32, y + h * 0.19, z, 'z', h * 0.4, s * 0.55, balken); }
+  butzen(b, 0, y + h * 0.2, z + 0.02, 'z', 2, h * 0.2); butzen(b, 0, y + h * 0.52, z + 0.02, 'z', 2, h * 0.17);
+}
 function siedler(b: Bauer, v: number) {
   platz(b, 2, 2, '#a98e62', 'sand');
-  wand(b, 0, 0, -0.3, 3.5, 1.7, 2.8, v ? '#b08558' : HOLZ, 'holz');
-  dach(b, 0, 1.7, -0.3, 3.5, 2.8, 1.5, v ? '#c39d56' : STROH, 'fell', ton(HOLZ, 0.9), 'holz', v === 1, 0.42);
-  tuer(b, v ? 0 : -0.7, 1.1, 'z'); fenster(b, v ? 1.1 : 0.8, 1, 1.1, 'z', 0.5, 0.5, '#7a5533'); fenster(b, 1.75, 1, -0.3, 'x', 0.5, 0.5, '#7a5533');
-  schornstein(b, -1, 2.1, -0.9, 1.2, '#9a8f7d');
-  if (v) { staemme(b, -1.9, 1.9, 1.3, 2); fass(b, 2.1, 1.3); } else { zaun(b, -2.5, 2.5, 0.2, 2.5); busch(b, 2.1, 1.9, 0.36); busch(b, -2, 1.9, 0.3, '#7b9a44'); }
+  // Lehmwände zwischen dunklen Balken, darüber ein hohes Strohdach, das fast bis zur Tür reicht.
+  const lehm = v ? '#dcc79c' : '#e6d6b2';
+  wand(b, 0, 0, -0.3, 3.6, 1.6, 2.9, lehm, 'putz'); fachwerk(b, 0, 0, -0.3, 3.6, 1.6, 2.9, '#54371f'); for (const s of [-1, 1]) strebe(b, s * 1.45, 0.8, 1.2, 'z', 1.6, s * 0.4, '#54371f');
+  dach(b, 0, 1.55, -0.3, v ? 2.9 : 3.6, v ? 3.6 : 2.9, 2.5, v ? '#b8944c' : '#c4a158', 'fell', lehm, 'putz', v === 1, 0.55);
+  b.kasten(0, 4.15, -0.3, v ? 0.5 : 4.3, 0.2, v ? 3.7 : 0.5, '#94763c', 'fell');
+  if (v) giebelwerk(b, 1.55, 1.2, 3.4, 2.3, '#54371f');
+  tuer(b, v ? 0 : -0.75, 1.2, 'z', '#5d3a20', 0.8, 1.35); butzen(b, v ? 1.2 : 0.75, 0.95, 1.22, 'z', 2, 0.5); butzen(b, 1.84, 0.95, -0.3, 'x', 2, 0.5);
+  b.kasten(-0.9, 3.7, -0.7, 0.5, 1.7, 0.5, '#9a8f7d', 'stein'); b.kasten(-0.9, 4.6, -0.7, 0.62, 0.12, 0.62, '#7d7466', 'stein');
+  if (v) { staemme(b, -1.9, 2.1, 1.3, 2); fass(b, 2.2, 1.7); } else { zaun(b, -2.5, 2.5, 0.2, 2.5); zaun(b, 1.3, 2.5, 2.5, 2.5); b.kasten(1.9, 0.12, 1.9, 1.1, 0.16, 0.7, '#6f4f34', 'sand'); for (let i = 0; i < 6; i++) perle(b, 0.13, i % 2 ? '#7fae48' : '#5f8f3a', 'laub', 1.5 + (i % 3) * 0.38, 0.24, 1.7 + Math.floor(i / 3) * 0.36, undefined, 4); }
 }
 function buerger(b: Bauer, v: number) {
   platz(b, 2, 2, '#b7a27a', 'pflaster');
-  const f = FARBEN[v ? 3 : 0]!;
-  wand(b, 0, 0, -0.2, 3.9, 1.8, 3.3, STEIN, 'stein');
-  b.kasten(0, 2.75, -0.2, 4.1, 1.9, 3.5, f, 'putz'); fachwerk(b, 0, 1.8, -0.2, 4.1, 1.9, 3.5, v ? '#7a3f2a' : BALKEN);
-  dach(b, 0, 3.7, -0.2, v ? 3.5 : 4.1, v ? 4.1 : 3.5, 1.9, v ? '#a8472c' : PFANNEN, 'dach', f, 'putz', v === 1);
-  tuer(b, -0.9, 1.45, 'z', v ? '#3f6a55' : '#7b3f2a'); fenster(b, 0.75, 1, 1.45, 'z', 0.7, 0.7); fenster(b, 1.95, 1, -0.2, 'x', 0.7, 0.7);
-  for (const x of [-1.35, 0, 1.35]) fenster(b, x, 2.8, 1.55, 'z', 0.5, 0.7);
-  for (const z of [-1.2, 0.8]) fenster(b, 2.05, 2.8, z, 'x', 0.5, 0.7);
-  if (v) fenster(b, 0, 4.4, 1.55, 'z', 0.45, 0.6);
-  schornstein(b, -1.1, 4.5, -1, 1.3); b.kasten(0.75, 0.5, 1.6, 0.9, 0.16, 0.24, '#8a5a34', 'holz'); for (const x of [0.5, 0.75, 1]) b.kugel(0.11, ['#d8503c', '#e8b83c', '#d86a94'][Math.round(x * 4) % 3]!, 'laub', [x, 0.64, 1.62]);
-  busch(b, 2.3, 2.1, 0.35);
+  const [putz, balken, pf] = v ? ['#ecd0a8', '#6e2f22', '#96402a'] : ['#f0e6cc', '#4a2f1d', '#a84a2e'];
+  // Unten schmaler Stein, oben ragt das Fachwerk über die Straße: Grund kostete Steuern, Luft nicht.
+  wand(b, 0, 0, -0.3, 3.7, 1.75, 3.2, '#b5aa94', 'stein');
+  stockwerk(b, 1.8, -0.15, 4.2, 1.75, 3.7, putz, balken, 4, 3);
+  dach(b, 0, 3.55, -0.15, 3.7, 4.2, 3.1, pf, 'dach', putz, 'putz', true, 0.34); giebelwerk(b, 3.55, 1.74, 4, 2.9, balken);
+  tuer(b, -0.95, 1.3, 'z', '#5d3a20', 0.85, 1.45); butzen(b, 0.7, 1, 1.32, 'z', 4, 0.6); butzen(b, 1.87, 1, -0.3, 'x', 3, 0.6);
+  schornstein(b, 1.1, 4.6, -1.1, 1.7, '#9a8f7d');
+  b.kasten(-0.05, 2.1, 1.95, 0.06, 0.06, 0.7, '#2b2522', 'glatt'); b.kasten(-0.05, 1.75, 2.2, 0.06, 0.5, 0.5, v ? '#3f6a55' : '#c9902f', 'holz');
+  if (v) { fass(b, 1.8, 2); fass(b, 2.2, 1.7); } else { kiste(b, 1.9, 2, 0.5); sack(b, 2.3, 1.7); } busch(b, -2.3, 2.1, 0.3);
 }
 function haendler(b: Bauer, v: number) {
   platz(b, 2, 2, '#b3aa98', 'pflaster');
-  const f = v ? '#c98a5e' : '#b56a4c';
-  wand(b, 0, 0, -0.1, 4.4, 2.1, 3.9, '#d9cdb2', 'platten');
-  b.kasten(0, 3.75, -0.1, 4.3, 3.3, 3.8, f, 'ziegel');
-  for (const y of [2.1, 3.75, 5.4]) b.kasten(0, y, -0.1, 4.55, 0.16, 4.05, '#e9dfc6', 'glatt');
-  dach(b, 0, 5.45, -0.1, v ? 3.8 : 4.3, v ? 4.3 : 3.8, 2.2, v ? '#8f3f2c' : '#a6492d', 'dach', f, 'ziegel', v === 1);
-  tuer(b, 0, 1.85, 'z', '#2f5560', 0.9, 1.6);
-  for (const x of [-1.45, 1.45]) { fenster(b, x, 1.15, 1.85, 'z', 0.75, 0.9); }
-  for (const y of [2.95, 4.55]) { for (const x of [-1.4, 0, 1.4]) fenster(b, x, y, 1.8, 'z', 0.55, 0.95, '#f4ecd9', y < 4 ? '#4f7a5f' : undefined); for (const z of [-1.3, 0, 1.2]) fenster(b, 2.15, y, z, 'x', 0.55, 0.95); }
-  fenster(b, 2.2, 1.15, 0.4, 'x', 0.75, 0.9);
-  if (!v) { b.kasten(0, 6, 1.35, 1.1, 1.2, 1, '#e9dfc6', 'putz'); dach(b, 0, 6.6, 1.1, 1.5, 1.1, 0.6, '#a6492d', 'dach', '#e9dfc6', 'putz', true, 0.14); fenster(b, 0, 6.05, 1.86, 'z', 0.45, 0.65); } else fenster(b, 0, 6.2, 1.8, 'z', 0.6, 0.8);
-  schornstein(b, -1.5, 6.2, -1, 1.4); schornstein(b, 1.5, 6.2, -1.1, 1.3);
+  const [putz, balken, pf] = v ? ['#f0dcb4', '#3f2a1c', '#8a3b28'] : ['#e6c9a4', '#74301f', '#9c452c'];
+  wand(b, 0, 0, -0.35, 3.9, 2, 3.4, '#c4b698', 'platten');
+  for (const [x, w] of [[-1.05, 1.1], [1.05, 1.1]] as const) { b.kasten(x, 0.9, 1.37, w, 1.5, 0.1, '#3a261a', 'holz'); b.kasten(x, 1.7, 1.37, w + 0.2, 0.2, 0.16, '#d8ccb0', 'platten'); }
+  b.kasten(1.05, 0.75, 1.75, 1.3, 0.12, 0.7, HOLZ, 'holz'); for (let i = 0; i < 4; i++) perle(b, 0.13, ['#c2452f', '#e3b448', '#7fae48', '#8c4a86'][i]!, 'stoff', 0.6 + i * 0.3, 0.92, 1.75);
+  b.kasten(1.05, 1.95, 1.85, 1.5, 0.08, 1.05, v ? '#3f7fa5' : '#c2452f', 'stoff', 0, 0.32);
+  stockwerk(b, 2.05, -0.2, 4.3, 1.75, 3.8, putz, balken, 5, 3); stockwerk(b, 3.85, -0.1, 4.65, 1.65, 4.1, putz, balken, 5, 3);
+  dach(b, 0, 5.5, -0.1, 4.1, 4.65, 3.6, pf, 'dach', putz, 'putz', true, 0.34); giebelwerk(b, 5.5, 2, 4.4, 3.4, balken);
+  b.kasten(0, 8, 2.35, 0.16, 0.16, 0.9, BALKEN, 'holz'); b.rolle(0.02, 0.02, 1.2, '#3a332b', 'glatt', [0, 7.4, 2.7], [0, 0, 0], 4);
+  schornstein(b, -1.3, 6.8, -1.2, 1.9, '#a5654a'); fass(b, -2.2, 2); kiste(b, -1.6, 2.2, 0.5);
 }
 function kaufmann(b: Bauer, v: number) {
   platz(b, 2, 2, '#c5bda9', 'platten');
-  const [f, d] = v ? ['#e6d2a8', '#50708a'] : ['#ded8c8', SCHIEFER];
-  wand(b, 0, 0, -0.1, 4.8, 2.4, 4.3, '#cbbf9f', 'platten');
-  b.kasten(0, 4.7, -0.1, 4.6, 4.6, 4.1, f, 'putz');
-  for (const [y, k] of [[2.4, 4.95], [4.65, 4.8], [7, 5]] as const) b.kasten(0, y, -0.1, k, 0.2, k - 0.5, '#f6efdc', 'glatt');
-  for (const x of [-2.25, 2.25]) b.kasten(x, 4.7, 1.98, 0.28, 4.5, 0.12, '#f6efdc', 'glatt');
-  b.kasten(2.32, 4.7, 1.85, 0.12, 4.5, 0.28, '#f6efdc', 'glatt');
-  spitz(b, 0, 7.1, -0.1, 4.6, 4.1, 2.3, d, 'schiefer', 0.3);
-  tuer(b, 0, 2.05, 'z', '#7a2f34', 1, 1.75);
-  for (const x of [-0.75, 0.75]) b.rolle(0.11, 0.13, 2.1, '#f6efdc', 'glatt', [x, 1.05, 2.5], [0, 0, 0], 10);
-  b.kasten(0, 2.2, 2.4, 2, 0.2, 0.75, '#f6efdc', 'glatt'); for (let i = 0; i < 7; i++) b.kasten(-0.9 + i * 0.3, 2.55, 2.72, 0.06, 0.5, 0.06, '#3a3a3d', 'glatt'); b.kasten(0, 2.8, 2.72, 1.95, 0.07, 0.08, '#3a3a3d', 'glatt');
-  for (const x of [-1.6, 1.6]) fenster(b, x, 1.3, 2.05, 'z', 0.8, 1.1);
-  for (const y of [3.55, 5.8]) { for (const x of [-1.45, 0, 1.45]) fenster(b, x, y, 1.95, 'z', 0.62, 1.25); for (const z of [-1.4, 0, 1.3]) fenster(b, 2.3, y, z, 'x', 0.62, 1.25); }
-  fenster(b, 2.4, 1.3, 0.2, 'x', 0.8, 1.1);
-  b.kasten(0, 7.7, 1.55, 1.1, 1.1, 0.9, f, 'putz'); dach(b, 0, 8.2, 1.3, 1.2, 1.1, 0.6, d, 'schiefer', f, 'putz', true, 0.12); fenster(b, 0, 7.75, 2, 'z', 0.5, 0.7);
-  schornstein(b, -1.4, 7.6, -0.9, 1.5, '#c9bda2'); b.kugel(0.17, GOLD, 'lack', [0, 9.5, -0.1]);
+  if (v) {
+    // Patrizierhaus: Sandstein unten, drei auskragende Geschosse, dazu ein Erkerturm an der Ecke.
+    wand(b, -0.1, 0, -0.35, 4.2, 2.1, 3.7, '#cdbb94', 'platten'); tuer(b, -0.6, 1.5, 'z', '#5a2c22', 1, 1.65); butzen(b, 0.7, 1.15, 1.52, 'z', 3, 0.8); butzen(b, 2.02, 1.15, -0.6, 'x', 4, 0.8);
+    stockwerk(b, 2.15, -0.25, 4.5, 1.7, 4, '#f3e8cf', '#3f2a1c', 5, 3); stockwerk(b, 3.9, -0.2, 4.75, 1.6, 4.2, '#f3e8cf', '#3f2a1c', 5, 3);
+    dach(b, 0, 5.5, -0.2, 4.75, 4.2, 3.3, '#8a3b28', 'dach', '#f3e8cf', 'putz', false, 0.32);
+    for (const x of [-1.2, 0.5]) { b.kasten(x, 6.35, 1.25, 0.95, 1, 0.9, '#f3e8cf', 'putz'); butzen(b, x, 6.35, 1.72, 'z', 2, 0.55); dach(b, x, 6.85, 1.15, 1.1, 0.95, 0.9, '#8a3b28', 'dach', '#f3e8cf', 'putz', true, 0.14); }
+    b.rolle(0.2, 0.85, 0.7, '#cdbb94', 'platten', [2.15, 2, 1.7], [0, 0, 0], 8); b.rolle(0.85, 0.85, 4.1, '#f3e8cf', 'putz', [2.15, 4.35, 1.7], [0, 0, 0], 8); for (const y of [2.4, 4.1, 6.35]) b.rolle(0.92, 0.92, 0.16, '#3f2a1c', 'holz', [2.15, y, 1.7], [0, 0, 0], 8); for (const y of [3.3, 5.2]) { butzen(b, 2.15, y, 2.5, 'z', 2, 0.8); butzen(b, 2.95, y, 1.7, 'x', 2, 0.8); }
+    b.rein(new THREE.ConeGeometry(1.12, 2.7, 8), '#4a5f6e', 'schiefer', [2.15, 7.75, 1.7]); b.kugel(0.14, GOLD, 'lack', [2.15, 9.15, 1.7]); schornstein(b, -1.6, 7, -1, 1.9, '#a5654a');
+    return;
+  }
+  // Backsteingotik: ein Treppengiebel mit hohen spitzen Blenden.
+  const [f, hell] = ['#a4492f', '#eadfc6'];
+  wand(b, 0, 0, -0.2, 4.5, 6, 4, f, 'ziegel'); for (const y of [2.15, 4.1, 6]) b.kasten(0, y, -0.2, 4.62, 0.16, 4.12, '#7d3423', 'ziegel');
+  dach(b, 0, 6, -0.45, 3.7, 4.5, 3.4, '#8c3f2a', 'dach', f, 'ziegel', true, 0.2);
+  for (let i = 0; i < 6; i++) { const w = 4.7 - i * 0.78; b.kasten(0, 6 + i * 0.68 + 0.34, 1.62, w, 0.68, 0.42, f, 'ziegel'); for (const s of [-1, 1]) b.kasten(s * (w / 2 - 0.2), 6.75 + i * 0.68, 1.62, 0.46, 0.13, 0.54, hell, 'platten'); }
+  const spitzbogen = (x: number, y: number, w: number, h: number, fuell: string, art: Stoff) => { b.kasten(x, y, 1.84, w, h, 0.06, fuell, art); b.viereck([x - w / 2, y + h / 2, 1.87], [x + w / 2, y + h / 2, 1.87], [x, y + h / 2 + w * 0.8, 1.87], [x, y + h / 2 + w * 0.8, 1.87], fuell, art); };
+  for (const x of [-0.95, 0, 0.95]) { spitzbogen(x, 7.1, 0.5, 1, hell, 'putz'); b.kasten(x, 6.95, 1.89, 0.24, 0.6, 0.05, '#4d5a4a', 'fensterlicht'); } spitzbogen(0, 8.75, 0.42, 0.6, hell, 'putz');
+  for (const y of [3, 5]) { for (const x of [-1.5, -0.5, 0.5, 1.5]) { spitzbogen(x, y, 0.66, 0.95, hell, 'putz'); b.kasten(x, y - 0.05, 1.89, 0.44, 0.8, 0.05, '#6d7a62', 'fensterlicht'); b.kasten(x, y - 0.05, 1.92, 0.05, 0.8, 0.04, '#4a3020', 'glatt'); } for (const z of [-1.4, -0.2, 1]) butzen(b, 2.28, y, z, 'x', 2, 0.9); }
+  spitzbogen(0, 1.05, 1.5, 1.7, hell, 'platten'); b.kasten(0, 0.95, 1.92, 1.1, 1.8, 0.1, '#5a2c22', 'holz'); for (const x of [-1.6, 1.6]) butzen(b, x, 1.2, 1.82, 'z', 2, 0.8); butzen(b, 2.28, 1.2, 0, 'x', 3, 0.8);
+  schornstein(b, -1.2, 7.4, -1.4, 1.8, '#8c3f2a'); b.kasten(0, 10.5, 1.62, 0.05, 0.8, 0.05, '#2b2522', 'glatt'); b.kasten(0.28, 10.75, 1.62, 0.5, 0.28, 0.04, GOLD, 'lack');
 }
 
 function kontor(b: Bauer) {
@@ -143,13 +179,13 @@ function kontor(b: Bauer) {
   b.kasten(0, -1.35, 0, 8.9, 2.7, 8.9, '#a89c86', 'stein'); b.kasten(0, 0.02, 0, 8.7, 0.12, 8.7, '#bcae92', 'pflaster');
   wand(b, -1.2, 0, -1.6, 5.4, 2.3, 4.2, STEIN, 'stein');
   b.kasten(-1.2, 3.4, -1.6, 5.6, 2.2, 4.4, PUTZ, 'putz'); fachwerk(b, -1.2, 2.3, -1.6, 5.6, 2.2, 4.4);
-  dach(b, -1.2, 4.5, -1.6, 5.6, 4.4, 2.3, PFANNEN, 'dach', PUTZ, 'putz');
+  dach(b, -1.2, 4.5, -1.6, 5.6, 4.4, 3.1, '#a3462c', 'dach', PUTZ, 'putz');
   b.kasten(-1.2, 1, 0.55, 1.7, 2, 0.14, '#6e4427', 'holz'); for (const x of [-3, 0.7]) fenster(b, x, 1.3, 0.52, 'z', 0.7, 0.7);
   for (const x of [-3.2, -1.85, -0.5, 0.85]) fenster(b, x, 3.45, 0.62, 'z', 0.5, 0.75, '#f4ecd9', '#8c3b2c');
   for (const z of [-2.8, -0.6]) fenster(b, 1.62, 3.45, z, 'x', 0.5, 0.75);
-  b.kasten(2.6, 3.4, -2.9, 1.9, 6.8, 1.9, '#d8cbb0', 'platten'); b.kasten(2.6, 6.9, -2.9, 2.2, 0.25, 2.2, '#efe6cf', 'glatt'); spitz(b, 2.6, 7, -2.9, 1.9, 1.9, 2.4, SCHIEFER, 'schiefer');
+  b.kasten(2.6, 3.4, -2.9, 1.9, 6.8, 1.9, '#d8cbb0', 'platten'); b.kasten(2.6, 6.9, -2.9, 2.2, 0.25, 2.2, '#efe6cf', 'glatt'); spitz(b, 2.6, 7, -2.9, 1.9, 1.9, 3.6, SCHIEFER, 'schiefer');
   fenster(b, 2.6, 5.8, -1.95, 'z', 0.6, 0.9); fenster(b, 3.55, 5.8, -2.9, 'x', 0.6, 0.9);
-  b.rolle(0.04, 0.04, 1.8, '#d9d2c0', 'glatt', [2.6, 10, -2.9], [0, 0, 0], 6); b.kasten(3.15, 10.5, -2.9, 1.1, 0.6, 0.04, '#c9402e', 'stoff');
+  b.rolle(0.04, 0.04, 1.8, '#d9d2c0', 'glatt', [2.6, 11.1, -2.9], [0, 0, 0], 6); b.kasten(3.15, 11.6, -2.9, 1.1, 0.6, 0.04, '#c9402e', 'stoff');
   // Kran und Waren
   b.rolle(0.2, 0.28, 3.4, BALKEN, 'holz', [2.7, 1.7, 2.2], [0, 0, 0], 8); b.kasten(3.6, 3.5, 2.6, 3.4, 0.2, 0.2, BALKEN, 'holz', -0.4); b.rolle(0.03, 0.03, 1.6, '#3a332b', 'glatt', [5, 2.7, 3.2], [0, 0, 0], 5); kiste(b, 5, 3.2, 0.7, 1.4);
   for (const [x, z, g] of [[-3.4, 2.4, 0.8], [-2.5, 2.7, 0.6], [-3.1, 3.4, 0.6]] as const) kiste(b, x, z, g); kiste(b, -3.3, 2.5, 0.55, 0.8);
@@ -195,7 +231,7 @@ function schaefer(b: Bauer) {
 }
 function weberei(b: Bauer) {
   platz(b, 2, 2, '#b7a27a', 'pflaster');
-  wand(b, -0.2, 0, -0.5, 4.2, 2.2, 3.4, '#e4cfa9', 'putz'); fachwerk(b, -0.2, 0, -0.5, 4.2, 2.2, 3.4); dach(b, -0.2, 2.2, -0.5, 4.2, 3.4, 1.9, '#5c7f6c', 'schiefer', '#e4cfa9', 'putz');
+  wand(b, -0.2, 0, -0.5, 4.2, 2.2, 3.4, '#e4cfa9', 'putz'); fachwerk(b, -0.2, 0, -0.5, 4.2, 2.2, 3.4); dach(b, -0.2, 2.2, -0.5, 4.2, 3.4, 2.7, '#5c7f6c', 'schiefer', '#e4cfa9', 'putz');
   tuer(b, -1.2, 1.2, 'z', '#8c4a86'); for (const x of [0, 1.2]) fenster(b, x, 1.2, 1.2, 'z', 0.8, 0.9); fenster(b, 1.9, 1.2, -0.5, 'x', 0.8, 0.9);
   // Stoffbahnen auf der Leine
   for (const x of [-2.2, 2.4]) b.kasten(x, 1, 2.2, 0.1, 2, 0.1, BALKEN, 'holz');
@@ -204,9 +240,9 @@ function weberei(b: Bauer) {
 }
 function kapelle(b: Bauer) {
   platz(b, 2, 3, '#a5aa76', 'gras');
-  wand(b, 0, 0, -0.9, 3.6, 3, 5.4, '#ece4d0', 'putz'); dach(b, 0, 3, -0.9, 5.4, 3.6, 2.3, PFANNEN, 'dach', '#ece4d0', 'putz', true);
-  b.kasten(0, 3.3, 2.4, 2, 6.6, 2, '#ddd2b8', 'platten'); b.kasten(0, 6.65, 2.4, 2.3, 0.22, 2.3, '#f3ead4', 'glatt'); spitz(b, 0, 6.75, 2.4, 2, 2, 3.4, SCHIEFER, 'schiefer');
-  b.kugel(0.16, GOLD, 'lack', [0, 10.25, 2.4]); b.kasten(0, 10.6, 2.4, 0.08, 0.6, 0.08, GOLD, 'lack');
+  wand(b, 0, 0, -0.9, 3.4, 3.2, 5.4, '#cbbf9f', 'platten'); dach(b, 0, 3.2, -0.9, 5.4, 3.4, 3.2, '#8c4530', 'dach', '#cbbf9f', 'platten', true, 0.24);
+  b.kasten(0, 3.3, 2.4, 2, 6.6, 2, '#ddd2b8', 'platten'); b.kasten(0, 6.65, 2.4, 2.3, 0.22, 2.3, '#f3ead4', 'glatt'); spitz(b, 0, 6.75, 2.4, 1.9, 1.9, 5.2, SCHIEFER, 'schiefer', 0.12);
+  b.kugel(0.16, GOLD, 'lack', [0, 12, 2.4]); b.kasten(0, 12.35, 2.4, 0.08, 0.6, 0.08, GOLD, 'lack');
   tuer(b, 0, 3.4, 'z', '#6e3a26', 0.95, 1.8); b.rolle(0.42, 0.42, 0.12, '#f3ead4', 'glatt', [0, 4.1, 3.42], [H, 0, 0], 18); b.rolle(0.34, 0.34, 0.14, '#3d4c66', 'fensterlicht', [0, 4.1, 3.44], [H, 0, 0], 18);
   fenster(b, 0, 5.7, 3.38, 'z', 0.55, 0.95); fenster(b, 1, 5.7, 2.4, 'x', 0.55, 0.95);
   for (const z of [-2.9, -1.3, 0.3]) { fenster(b, 1.8, 1.7, z, 'x', 0.5, 1.5); b.kasten(1.95, 1.2, z + 0.8, 0.4, 2.4, 0.3, '#ddd2b8', 'platten'); }
@@ -254,12 +290,11 @@ function fluegel(b: Bauer) {
 }
 function schule(b: Bauer) {
   platz(b, 3, 2, '#c2b594', 'pflaster');
-  wand(b, 0, 0, -0.6, 7.2, 3.2, 3.8, '#e8d3a2', 'putz'); for (const y of [0.4, 3.2]) b.kasten(0, y, -0.6, 7.4, 0.18, 4, '#f6efdc', 'glatt');
-  dach(b, 0, 3.25, -0.6, 7.2, 3.8, 1.9, '#a6492d', 'dach', '#e8d3a2', 'putz');
-  b.kasten(0, 2.5, 1.4, 2.3, 5, 0.5, '#f0e2bd', 'putz'); dach(b, 0, 5, 1.1, 1.6, 2.3, 1, '#a6492d', 'dach', '#f0e2bd', 'putz', true, 0.15);
-  tuer(b, 0, 1.68, 'z', '#2f5560', 1.1, 1.9); b.rolle(0.36, 0.36, 0.1, '#fbf6e8', 'glatt', [0, 4.2, 1.7], [H, 0, 0], 18); b.kasten(0, 4.3, 1.78, 0.05, 0.24, 0.04, '#2b2b2b', 'glatt'); b.kasten(0.08, 4.2, 1.78, 0.18, 0.05, 0.04, '#2b2b2b', 'glatt');
-  for (const x of [-2.9, -1.8, 1.8, 2.9]) fenster(b, x, 1.8, 1.32, 'z', 0.7, 1.5); for (const z of [-1.5, 0.2]) fenster(b, 3.62, 1.8, z, 'x', 0.7, 1.5);
-  b.kasten(0, 6.2, -0.6, 0.9, 1.2, 0.9, '#f6efdc', 'glatt'); spitz(b, 0, 6.8, -0.6, 0.9, 0.9, 1, SCHIEFER, 'schiefer', 0.15); b.kugel(0.24, GOLD, 'lack', [0, 6.2, -0.1]);
+  wand(b, 0, 0, -0.6, 7, 2, 3.4, '#bfb397', 'stein'); stockwerk(b, 2.05, -0.5, 7.4, 1.8, 3.7, '#efe2c0', '#4a2f1d', 7, 3);
+  dach(b, 0, 3.85, -0.5, 7.4, 3.7, 3, '#96432b', 'dach', '#efe2c0', 'putz', false, 0.34);
+  for (const x of [-2.4, 2.4]) { b.kasten(x, 4.8, 0.95, 1.1, 1.1, 0.9, '#efe2c0', 'putz'); butzen(b, x, 4.8, 1.42, 'z', 2, 0.6); dach(b, x, 5.35, 0.85, 1.1, 1.1, 0.95, '#96432b', 'dach', '#efe2c0', 'putz', true, 0.14); }
+  tuer(b, 0, 1.12, 'z', '#2f5560', 1.2, 1.6); for (const x of [-2.6, -1.3, 1.3, 2.6]) butzen(b, x, 1.15, 1.12, 'z', 2, 0.85); for (const z of [-1.4, 0]) butzen(b, 3.52, 1.15, z, 'x', 3, 0.7);
+  for (const [x, z] of [[-0.4, -0.9], [0.4, -0.9], [-0.4, -0.1], [0.4, -0.1]] as const) b.kasten(x, 7.3, z, 0.12, 1.2, 0.12, BALKEN, 'holz'); spitz(b, 0, 7.9, -0.5, 1, 1, 1.7, SCHIEFER, 'schiefer', 0.18); b.kugel(0.26, GOLD, 'lack', [0, 7.35, -0.5]);
   busch(b, -3.8, 2.2, 0.4); busch(b, 3.8, 2.2, 0.4); b.kasten(-2.4, 0.4, 2.3, 1.4, 0.1, 0.4, HOLZ, 'holz');
 }
 function mine(b: Bauer) {
@@ -288,14 +323,17 @@ function plantage(b: Bauer) {
   sack(b, 1.2, 1.7, '#c6783a'); sack(b, 1.75, 1.9, '#b8431f'); sack(b, 2.4, 1.6, '#d9a13a'); kiste(b, 3.4, 1.8);
 }
 function theater(b: Bauer) {
-  platz(b, 3, 3, '#cfc6b0', 'platten');
-  wand(b, 0, 0, -1, 7.4, 5, 5.8, '#e2c9a0', 'putz'); b.kasten(0, 5.05, -1, 7.8, 0.3, 6.2, '#f6efdc', 'glatt'); b.kasten(0, 6, -1.8, 5.4, 1.8, 3.8, '#d6bb8f', 'putz'); spitz(b, 0, 6.9, -1.8, 5.4, 3.8, 1.5, '#5f8f7c', 'schiefer', 0.3);
-  for (let i = 0; i < 6; i++) b.rolle(0.24, 0.28, 3.7, '#f6efdc', 'glatt', [-2.75 + i * 1.1, 2.35, 3], [0, 0, 0], 12);
-  for (let i = 0; i < 4; i++) b.kasten(0, 0.12 + i * 0.13, 3.7 - i * 0.22, 7, 0.14, 0.9, '#ddd3bb', 'platten');
-  b.kasten(0, 4.35, 2.7, 6.6, 0.4, 1.7, '#f6efdc', 'glatt'); dach(b, 0, 4.55, 2.5, 1.9, 6.6, 1.4, '#5f8f7c', 'schiefer', '#efe2c2', 'putz', true, 0.12); b.kugel(0.32, GOLD, 'lack', [0, 5, 3.5], [1, 1, 0.4]);
-  for (const x of [-1.65, 0, 1.65]) { b.kasten(x, 1.5, 1.92, 0.95, 2, 0.12, '#8a2f2c', 'holz'); } for (const x of [-2.2, 2.2]) b.kasten(x, 3, 1.95, 0.7, 1.9, 0.06, '#b8322c', 'stoff');
-  for (const z of [-3, -1.4, 0.2]) { fenster(b, 3.72, 1.7, z, 'x', 0.8, 1.5); fenster(b, 3.72, 3.9, z, 'x', 0.8, 1); }
-  for (const s of [-1, 1]) { busch(b, s * 3.9, 3.8, 0.45); b.rolle(0.05, 0.06, 1.8, '#33373a', 'glatt', [s * 3.3, 0.9, 4.1], [0, 0, 0], 7); b.kugel(0.2, '#ffe2a0', 'leuchte', [s * 3.3, 1.9, 4.1]); }
+  // Ein hölzernes Rundtheater, wie es sie um 1600 gab: drei Ränge im Kreis, in der Mitte der offene Himmel über der Bühne.
+  platz(b, 3, 3, '#bba77c', 'sand');
+  const [n, r] = [14, 3.9];
+  b.rein(new THREE.CylinderGeometry(r, r, 5.4, n, 1, true), '#efe2c0', 'putz', [0, 2.7, 0]); b.rein(new THREE.CylinderGeometry(r + 0.1, r + 0.1, 0.7, n, 1, true), '#a08f74', 'stein', [0, 0.35, 0]);
+  const innen = new THREE.CylinderGeometry(2.5, 2.5, 5, n, 1, true); innen.scale(-1, 1, 1); innen.computeVertexNormals(); b.rein(innen, '#6a4a30', 'holz', [0, 2.9, 0]);
+  for (let i = 0; i < n; i++) { const w = (i / n) * PI * 2; const m = w + PI / n; const [c, s] = [Math.sin(w), Math.cos(w)]; b.kasten(c * r, 2.7, s * r, 0.2, 5.4, 0.2, '#4a2f1d', 'holz', w); for (const y of [2, 3.75, 5.3]) b.kasten(Math.sin(m) * r * 0.978, y, Math.cos(m) * r * 0.978, 1.74, 0.16, 0.14, '#4a2f1d', 'holz', m); for (const y of [2.9, 4.6]) if (Math.cos(m) > -0.3 || Math.sin(m) > 0.4) { b.kasten(Math.sin(m) * r * 0.985, y, Math.cos(m) * r * 0.985, 0.7, 0.62, 0.1, '#4a3020', 'holz', m); b.kasten(Math.sin(m) * r * 0.997, y, Math.cos(m) * r * 0.997, 0.56, 0.5, 0.1, '#8d9a78', 'fensterlicht', m); } }
+  // Strohdach als Ring
+  b.rein(new THREE.CylinderGeometry(3.1, 4.4, 1.5, n * 2, 1, true), '#c4a158', 'fell', [0, 6.1, 0]); const ab = new THREE.CylinderGeometry(3.1, 2.3, 1.2, n * 2, 1, true); ab.scale(-1, 1, 1); ab.computeVertexNormals(); b.rein(ab, '#a5854a', 'fell', [0, 6.25, 0]);
+  // Bühne im Hof mit eigenem Dach und Fahne
+  b.kasten(0, 1.3, -0.9, 3.4, 0.3, 2, '#a8733f', 'holz'); b.kasten(0, 4.9, -1.5, 2.6, 2.6, 1.6, '#efe2c0', 'putz'); dach(b, 0, 6.2, -1.5, 1.7, 2.7, 1.7, '#96432b', 'dach', '#efe2c0', 'putz', true, 0.2); b.rolle(0.04, 0.05, 2.2, BALKEN, 'holz', [0, 8.8, -1.4], [0, 0, 0], 5); b.kasten(0.55, 9.5, -1.4, 1.1, 0.65, 0.04, '#c9402e', 'stoff');
+  b.kasten(0, 1.2, 3.95, 1.7, 2.3, 0.3, '#d8c9a4', 'platten'); b.kasten(0, 1.05, 4.05, 1.2, 1.95, 0.26, '#5a2c22', 'holz'); for (const s of [-1, 1]) { b.kasten(s * 1.3, 2.4, 4, 0.5, 2, 0.05, s > 0 ? '#c9402e' : '#2f6a78', 'stoff'); fass(b, s * 3.6, 3.7); }
 }
 function speicher(b: Bauer) {
   platz(b, 2, 2, '#a99b80', 'pflaster');
@@ -335,13 +373,6 @@ function leuchtturm(b: Bauer, stufe: number) {
 }
 
 // --- Natur ---
-function laubbaum(b: Bauer, v: number) {
-  const f = ['#5f8f36', '#4f8038', '#7a9a3a'][v]!;
-  b.rolle(0.1, 0.17, 1.3, '#6b4c30', 'rinde', [0, 0.65, 0], [0, 0, 0], 6);
-  const g = (r: number, x: number, y: number, z: number) => b.rein(new THREE.SphereGeometry(r, 7, 5), ton(f, 1.18), 'laub', [x, y, z], [v, y, 0], [1, 0.9, 1], ton(f, 0.55));
-  g(1, 0, 2, 0); g(0.68, 0.55, 1.75, 0.3); g(0.62, -0.42, 2.45, 0.05);
-}
-function tanne(b: Bauer) { b.rolle(0.1, 0.16, 0.9, '#5d4029', 'rinde', [0, 0.45, 0], [0, 0, 0], 6); for (const [r, y, h] of [[1, 1.25, 1.5], [0.78, 2.1, 1.3], [0.52, 2.95, 1.2]] as const) b.rein(new THREE.ConeGeometry(r, h, 8), '#41703f', 'laub', [0, y, 0], [0, y, 0], [1, 1, 1], '#274a2c'); }
 function palme(b: Bauer) {
   for (let i = 0; i < 5; i++) b.rolle(0.13 - i * 0.01, 0.16 - i * 0.01, 0.75, '#9a7a52', 'rinde', [i * i * 0.03, 0.35 + i * 0.68, 0], [0, 0, -0.06 * i], 7);
   for (let i = 0; i < 8; i++) { const w = (i / 8) * PI * 2; const g = new THREE.PlaneGeometry(1.9, 0.5, 5, 1); const p = g.attributes['position']!; for (let k = 0; k < p.count; k++) { const x = p.getX(k) + 0.95; p.setZ(k, 0.32 * Math.sin((x / 1.9) * PI * 0.62) - (x * x) * 0.3); p.setY(k, p.getY(k) * (1 - Math.abs(x / 1.9 - 0.35) * 1.2)); p.setX(k, x); } g.rotateX(-H); g.computeVertexNormals(); b.rein(g, '#6f9f3c', 'laub', [0.48, 3.45, 0], [0, w, 0]); }
@@ -352,13 +383,8 @@ function gewuerzfeld(b: Bauer) { b.kasten(0, 0.02, 0, 2.95, 0.1, 2.95, '#8a5a38'
 function schaf(b: Bauer) { b.kugel(0.42, '#f3efe4', 'fell', [0, 0.62, 0], [1.25, 0.9, 0.9]); b.kugel(0.19, '#3b342e', 'fell', [0.6, 0.76, 0], [1.2, 1, 0.8]); for (const [x, z] of [[-0.28, -0.18], [-0.28, 0.18], [0.28, -0.18], [0.28, 0.18]] as const) b.kasten(x, 0.18, z, 0.09, 0.38, 0.09, '#3b342e', 'glatt'); }
 
 // --- Leute und Karren. Etwas zu groß gezeichnet, sonst sieht man sie aus der Höhe nicht. ---
-function mensch(b: Bauer, f: string, hose: string, rock: boolean) {
-  b.rolle(rock ? 0.17 : 0.18, rock ? 0.34 : 0.2, 0.75, rock ? f : hose, 'stoff', [0, 0.4, 0], [0, 0, 0], 9); b.kapsel(0.22, 0.38, f, 'stoff', [0, 1.05, 0], [0, 0, 0], [1, 1, 0.8]);
-  for (const s of [-1, 1]) b.kapsel(0.075, 0.42, f, 'stoff', [s * 0.28, 1.02, 0.05], [0.25, 0, s * 0.16]);
-  b.kugel(0.19, '#e2ad86', 'glatt', [0, 1.58, 0]); if (rock) { b.kugel(0.2, '#7a4a2c', 'fell', [0, 1.64, -0.07], [1.05, 1, 0.95]); b.kugel(0.09, '#7a4a2c', 'fell', [0, 1.8, -0.14]); b.kasten(0, 0.5, 0.27, 0.3, 0.62, 0.05, '#f4ecd9', 'stoff', 0, -0.2); } else { b.rolle(0.32, 0.34, 0.06, '#c9a55c', 'fell', [0, 1.68, 0], [0, 0, 0], 12); b.rolle(0.16, 0.2, 0.2, '#c9a55c', 'fell', [0, 1.78, 0], [0, 0, 0], 10); }
-}
 function karren(b: Bauer) {
-  mensch(b, '#a8452f', '#4a4038', false);
+  Na.mensch(b, 0, 2);
   b.kasten(0, 0.72, 1.5, 1.05, 0.12, 1.6, HOLZ, 'holz'); for (const s of [-1, 1]) { b.kasten(s * 0.52, 0.92, 1.5, 0.07, 0.36, 1.6, HOLZ, 'holz'); b.rolle(0.42, 0.42, 0.1, '#6b4a30', 'holz', [s * 0.64, 0.42, 1.6], [0, 0, H], 14); b.kasten(s * 0.36, 0.86, 0.45, 0.06, 0.06, 0.9, BALKEN, 'holz'); }
 }
 function ladung(b: Bauer) { kiste(b, -0.22, 1.2, 0.46, 0.78); kiste(b, 0.24, 1.25, 0.4, 0.78, '#c79a62'); sack(b, 0, 1.85, '#d8c79f', 0.76); sack(b, 0.28, 1.8, '#cdb88c', 0.76); }
@@ -391,7 +417,7 @@ function schiff(b: Bauer, f: string, streif: string, tuch: string, zeichen: stri
   b.kasten(0, 9.2, -1.95, 0.04, 0.5, 0.9, zeichen, 'stoff'); kiste(b, 0.5, 0.1, 0.6, 1.1); kiste(b, -0.5, -0.2, 0.6, 1.1); fass(b, 0.4, 3, 1.15);
 }
 function treibgut(b: Bauer) { b.kasten(0, 0.15, 0, 1.1, 0.8, 0.8, '#a8733f', 'holz', 0.3, 0.12); for (const x of [-0.35, 0.35]) b.kasten(x, 0.17, 0, 0.1, 0.86, 0.86, GOLD, 'lack', 0.3, 0.12); b.kapsel(0.12, 0.9, '#8a5a34', 'holz', [0.8, 0, 0.7], [H, 0.6, 0]); }
-function boot(b: Bauer) { rumpf(b, 3.6, 1.3, 0.6, '#3f7fa5', '#f0e6cf'); mensch(b, '#d49a2f', '#4a4038', false); b.rolle(0.04, 0.06, 3, BALKEN, 'holz', [0, 1.9, 0.7], [0, 0, 0], 6); segel(b, 0, 2.5, 0.75, 1.5, 1.3, '#f0e6cf'); }
+function boot(b: Bauer) { rumpf(b, 3.6, 1.3, 0.6, '#3f7fa5', '#f0e6cf'); Na.mensch(b, 0, 0); b.rolle(0.04, 0.06, 3, BALKEN, 'holz', [0, 1.9, 0.7], [0, 0, 0], 6); segel(b, 0, 2.5, 0.75, 1.5, 1.3, '#f0e6cf'); }
 function pfeil(b: Bauer) { b.kasten(0, -0.35, 0, 0.5, 0.9, 0.3, '#ffc93c', 'leuchte'); b.viereck([-0.8, 0.05, 0.15], [0.8, 0.05, 0.15], [0, 1, 0.15], [0, 1, 0.15], '#ffd75e', 'leuchte'); b.viereck([0.8, 0.05, -0.15], [-0.8, 0.05, -0.15], [0, 1, -0.15], [0, 1, -0.15], '#e8a92c', 'leuchte'); b.viereck([0.8, 0.05, 0.15], [0.8, 0.05, -0.15], [0, 1, -0.15], [0, 1, 0.15], '#e8a92c', 'leuchte'); }
 function ruf(b: Bauer) { b.rolle(0.3, 0.16, 0.95, '#e8482f', 'leuchte', [0, 0.45, 0], [0, 0, 0], 12); b.kugel(0.21, '#e8482f', 'leuchte', [0, -0.35, 0]); }
 
@@ -400,19 +426,43 @@ const BAUPLAENE = {
   haus2a: (b: Bauer) => haendler(b, 0), haus2b: (b: Bauer) => haendler(b, 1), haus3a: (b: Bauer) => kaufmann(b, 0), haus3b: (b: Bauer) => kaufmann(b, 1),
   kontor, markt, holz: holzfaeller, fischer, schaefer, weberei, kapelle, lehmgrube, ziegelei, hof, muehle, schule, mine, schmiede, plantage, theater, speicher, brunnen, garten,
   leuchtturm0: (b: Bauer) => leuchtturm(b, 0), leuchtturm1: (b: Bauer) => leuchtturm(b, 1), leuchtturm2: (b: Bauer) => leuchtturm(b, 2), leuchtturm3: (b: Bauer) => leuchtturm(b, 3), leuchtturm4: (b: Bauer) => leuchtturm(b, 4),
-  fluegel, baum0: (b: Bauer) => laubbaum(b, 0), baum1: (b: Bauer) => laubbaum(b, 1), baum2: (b: Bauer) => laubbaum(b, 2), tanne, palme, kornfeld, gewuerzfeld, schaf,
-  mann: (b: Bauer) => mensch(b, '#4f7f9f', '#4a4038', false), frau: (b: Bauer) => mensch(b, '#b5563f', '#4a4038', true), karren, ladung,
+  fluegel, baum0: Na.eiche, baum1: Na.linde, baum2: Na.birke, baum3: (b: Bauer) => Na.bluetenbaum(b, '#f0b8c8'), baum4: (b: Bauer) => Na.bluetenbaum(b, '#f6efe2'), tanne: Na.tanne, strauch: Na.strauch, palme, kornfeld, gewuerzfeld, schaf,
+  mensch0a: (b: Bauer) => Na.mensch(b, 0, 0, 0), mensch0b: (b: Bauer) => Na.mensch(b, 0, 0, 1), mensch1a: (b: Bauer) => Na.mensch(b, 0, 1, 0), mensch1b: (b: Bauer) => Na.mensch(b, 0, 1, 1), mensch2a: (b: Bauer) => Na.mensch(b, 0, 2, 0), mensch2b: (b: Bauer) => Na.mensch(b, 0, 2, 1), mensch3a: (b: Bauer) => Na.mensch(b, 0, 3, 0), mensch3b: (b: Bauer) => Na.mensch(b, 0, 3, 1),
+  zier0: (b: Bauer) => Na.zier(b, 0, 0), zier1: (b: Bauer) => Na.zier(b, 0, 1), karren, ladung,
   schiff: (b: Bauer) => schiff(b, '#8a5a34', '#2f6a78', '#f4ecd9', '#c9402e'), haendlerschiff: (b: Bauer) => schiff(b, '#6e3f2c', '#d9a13a', '#e9c06a', '#7a2f34'), boot, treibgut, pfeil, ruf,
+  laterne: (b: Bauer) => E.laterne(b, 0), pkw0: (b: Bauer) => E.gefaehrt(b, 0, 0), pkw1: (b: Bauer) => E.gefaehrt(b, 0, 1), flieger: (b: Bauer) => E.flieger(b, 0),
+  grasbusch: Na.grasbusch, blume0: (b: Bauer) => Na.wiesenblume(b, '#fbf6ea'), blume1: (b: Bauer) => Na.wiesenblume(b, '#e2503c'), blume2: (b: Bauer) => Na.wiesenblume(b, '#5f86d8'), lavendel: Na.lavendel, pilz: Na.pilz, brocken: (b: Bauer) => Na.brocken(b),
+  sandgrube: (b: Bauer) => E.gebaeudeAb1700(b, 'sandgrube', 1, 0, 0), glashuette: (b: Bauer) => E.gebaeudeAb1700(b, 'glashuette', 1, 0, 0), station: (b: Bauer) => E.gebaeudeAb1700(b, 'station', 1, 0, 0), kohlemine: (b: Bauer) => E.gebaeudeAb1700(b, 'kohlemine', 2, 0, 0), stahlwerk: (b: Bauer) => E.gebaeudeAb1700(b, 'stahlwerk', 2, 0, 0), kupfermine: (b: Bauer) => E.gebaeudeAb1700(b, 'kupfermine', 3, 0, 0), technikwerk: (b: Bauer) => E.gebaeudeAb1700(b, 'technikwerk', 3, 0, 0), kristallmine: (b: Bauer) => E.gebaeudeAb1700(b, 'kristallmine', 4, 0, 0), kraftwerk: (b: Bauer) => E.gebaeudeAb1700(b, 'kraftwerk', 4, 0, 0), schilf: E.schilf, moewe: E.moewe,
 } satisfies Record<string, (b: Bauer) => void>;
 export type Modell = keyof typeof BAUPLAENE;
 export const MODELLE = Object.keys(BAUPLAENE) as Modell[];
 /** Was sich dreht oder fährt, braucht alle Seiten. Häuser stehen immer gleich zur Kamera, ihre Rückwand sieht nie jemand. */
-const RUNDUM = new Set<Modell>(['fluegel', 'schaf', 'mann', 'frau', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'baum0', 'baum1', 'baum2', 'tanne', 'palme']);
-export function modellBauen(m: Modell): THREE.BufferGeometry { const b = new Bauer(0, RUNDUM.has(m)); BAUPLAENE[m](b); return b.eins(); }
+const RUNDUM = new Set<Modell>(['fluegel', 'schaf', 'mensch0a', 'mensch0b', 'mensch1a', 'mensch1b', 'mensch2a', 'mensch2b', 'mensch3a', 'mensch3b', 'zier0', 'zier1', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'baum0', 'baum1', 'baum2', 'baum3', 'baum4', 'strauch', 'lavendel', 'pilz', 'tanne', 'palme', 'pkw0', 'pkw1', 'flieger', 'grasbusch', 'blume0', 'blume1', 'blume2', 'brocken', 'schilf', 'moewe', 'laterne']);
+/** Ab 1700 sieht dasselbe Ding anders aus. Was hier fehlt (Bäume, Felder, Schafe, der Leuchtturm), bleibt in jeder Zeit gleich. */
+const SPAETER: Partial<Record<Modell, (b: Bauer, e: Epoche) => void>> = {
+  karren: E.wagen, zier0: (b, e) => Na.zier(b, e, 0), zier1: (b, e) => Na.zier(b, e, 1), fluegel: E.fluegelAb1700, laterne: E.laterne, flieger: E.flieger,
+  pkw0: (b, e) => E.gefaehrt(b, e, 0), pkw1: (b, e) => E.gefaehrt(b, e, 1), ladung: (b, e) => { if (e < 3) { kiste(b, 0, 0.05, 0.6, e === 1 ? 0.88 : 0.75); kiste(b, 0.1, -0.65, 0.5, e === 1 ? 0.88 : 0.75, '#c79a62'); } else b.kasten(0, 0.6, 0, 0.1, 0.1, 0.1, '#f4f6f6', 'lack'); },
+  schiff: (b, e) => (e === 1 ? schiff(b, '#5d3c30', '#e2ad3b', '#f7f2e4', '#2f6a78') : E.dampfer(b, e, false, rumpf)), haendlerschiff: (b, e) => (e === 1 ? schiff(b, '#23323c', '#c9402e', '#f3dca6', '#c9402e') : E.dampfer(b, e, true, rumpf)),
+  boot: (b, e) => (e === 1 ? boot(b) : E.kutter(b, e, rumpf)),
+};
+const GEBAEUDE = new Set<string>(['kontor', 'markt', 'holz', 'fischer', 'schaefer', 'weberei', 'kapelle', 'lehmgrube', 'ziegelei', 'hof', 'muehle', 'schule', 'mine', 'schmiede', 'plantage', 'theater', 'speicher', 'brunnen', 'garten', 'sandgrube', 'glashuette', 'station', 'kohlemine', 'stahlwerk', 'kupfermine', 'technikwerk', 'kristallmine', 'kraftwerk'] satisfies Art[]);
+/** Was es noch gar nicht gab, sieht auch beim Zurückreisen aus wie in seinem ersten Zeitalter. */
+export const epocheFuer = (m: Modell, e: Epoche): Epoche => (GEBAEUDE.has(m) ? (Math.max(e, BAU[m as Art].epoche ?? 0) as Epoche) : e);
+const person = (m: Modell) => /^mensch(\d)([ab])$/.exec(m);
+const haus = (m: Modell) => /^haus(\d)([ab])$/.exec(m);
+export const wandelbar = (m: Modell) => GEBAEUDE.has(m) || !!haus(m) || !!person(m) || !!SPAETER[m];
+export function modellBauen(m: Modell, e: Epoche = 0): THREE.BufferGeometry {
+  const b = new Bauer(0, RUNDUM.has(m));
+  const h = haus(m);
+  const p = person(m);
+  if (e === 0) BAUPLAENE[m](b); else if (p) Na.mensch(b, e, Number(p[1]) as 0 | 1 | 2 | 3, p[2] === 'b' ? 1 : 0); else if (h) E.gebaeudeAb1700(b, 'haus', e, Number(h[1]), h[2] === 'b' ? 1 : 0); else if (GEBAEUDE.has(m)) E.gebaeudeAb1700(b, m as Art, e, 0, 0); else (SPAETER[m] ?? BAUPLAENE[m])(b, e);
+  return b.eins();
+}
 export function modellFuer(art: Art, stufe = 0, id = 0): Modell {
   if (art === 'haus') return `haus${stufe as 0 | 1 | 2 | 3}${id % 2 ? 'b' : 'a'}`;
   if (art === 'leuchtturm') return `leuchtturm${stufe as 0 | 1 | 2 | 3 | 4}`;
   return art === 'weg' ? 'brunnen' : art;
 }
 /** Woher es raucht, für Betriebe mit Schornstein. Meter vom Mittelpunkt. */
-export const RAUCH: Partial<Record<Art, [number, number, number]>> = { ziegelei: [1.9, 5.9, -1.7], schmiede: [-1.8, 5.9, -1.6], weberei: [-1.5, 4.2, -1.2], holz: [-1.8, 3.4, -1.4], fischer: [-1.5, 3.5, -1.3] };
+export const rauchVon = (art: Art, e: Epoche) => (e ? E.RAUCH_AB1700[e] : RAUCH)[art];
+const RAUCH: Partial<Record<Art, [number, number, number]>> = { ziegelei: [1.9, 5.9, -1.7], schmiede: [-1.8, 5.9, -1.6], weberei: [-1.5, 4.2, -1.2], holz: [-1.8, 3.4, -1.4], fischer: [-1.5, 3.5, -1.3] };

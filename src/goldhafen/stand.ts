@@ -1,7 +1,7 @@
 import { INSELN, N } from './karte';
 import { neueWelt, type Bau, type Welt } from './logik';
-import { AUFGABEN } from './aufgaben';
-import { BAU, WAREN, type Art, type Lager, type Ware } from './waren';
+import { AUFGABEN, ZEITAUFGABEN } from './aufgaben';
+import { BAU, EPOCHEN, WAREN, type Art, type Epoche, type Lager, type Ware } from './waren';
 
 /** Vom gespeicherten Stand zur Welt und zurück. Der Speicher ist nicht vertrauenswürdig: Was nicht passt, fliegt einzeln heraus, nie der ganze Stand. */
 type Kurz = [art: Art, x: number, y: number, stufe: number, leute: number, laune: number, fertig: number, pause: 0 | 1, vorrat: Lager];
@@ -49,6 +49,9 @@ export function auspacken(roh: unknown): Welt | null {
   w.meiste = [0, 1, 2, 3].map((i) => z(q.meiste?.[i], 0, 1e5, 0));
   w.aufgabe = Math.floor(z(q.aufgabe, 0, AUFGABEN.length, 0));
   w.verkauft = z(q.verkauft, 0, 1e9, 0); w.gemacht = waren(q.gemacht, 1e9);
+  w.epoche = Math.floor(z(q.epoche, 0, EPOCHEN.length - 1, 0)) as Epoche; w.ansicht = Math.floor(z(q.ansicht, 0, w.epoche, w.epoche)) as Epoche;
+  w.zeitaufgaben = [0, 1, 2, 3, 4].map((i) => Math.floor(z(q.zeitaufgaben?.[i], 0, ZEITAUFGABEN[i]!.length, 0)));
+  w.verkauftJe = waren(q.verkauftJe, 1e9);
   w.fertig = q.fertig === true; w.hilfeZeit = z(q.hilfeZeit, 0, 300, 0); w.treibZeit = z(q.treibZeit, 1, 80, 50);
   w.haendler = { zeit: z(q.haendler?.zeit, 1, 90, 40), da: false, geschaeft: [] };
   for (const k of WAREN) { const r = q.regeln?.[k]; if (r && (r.art === 'kauf' || r.art === 'verkauf')) w.regeln[k] = { art: r.art, grenze: z(r.grenze, 0, 500, 20) }; }
