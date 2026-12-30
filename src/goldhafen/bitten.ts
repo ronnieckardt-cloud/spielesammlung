@@ -1,10 +1,24 @@
 import { freuen } from './laune';
-import { type Welt } from './logik';
-import { WARE, type Epoche, type Ware } from './waren';
+import { einlagern, type Welt } from './logik';
+import { WARE, gibtGeld, type Epoche, type Ware } from './waren';
 
 /** Jemand aus der Stadt braucht etwas, passend zur Zeit. Geben bringt mehr als der Händler zahlt, ablehnen kostet nichts. */
 export type Bitte = { wer: string; sagt: string; ware: Ware; menge: number; dank: string };
 export const BITTEN: Record<Epoche, readonly Bitte[]> = {
+  [-2]: [
+    { wer: 'Großmutter Ama', sagt: 'Die Nächte werden kalt, und mein altes Fell hat mehr Löcher als Haare.', ware: 'fell', menge: 4, dank: 'Sie schläft jetzt warm.' },
+    { wer: 'Fährtenleser Oru', sagt: 'Mein Beil ist gesprungen, genau in der Mitte. Hast du ein neues?', ware: 'werkzeug', menge: 3, dank: 'Er schnitzt dir dafür eine Pfeife.' },
+    { wer: 'Bootsbauer Tamo', sagt: 'Aus einem dicken Stamm wird mein nächstes Boot. Mir fehlt nur der Stamm.', ware: 'holz', menge: 10, dank: 'Das Boot schwimmt, und niemand wird nass.' },
+    { wer: 'Der kleine Bo', sagt: 'Mein Bauch knurrt lauter als ein Bär!', ware: 'fisch', menge: 6, dank: 'Jetzt knurrt nur noch der Bär.' },
+    { wer: 'Malerin Suna', sagt: 'Ich male alle Tiere an die Höhlenwand. Für die Farben brauche ich flache Steine.', ware: 'stein', menge: 6, dank: 'Du bist auch auf dem Bild.' },
+  ],
+  [-1]: [
+    { wer: 'Köchin Livia', sagt: 'Heute kommen zwanzig Gäste, und mein letzter Krug ist zerbrochen.', ware: 'krug', menge: 5, dank: 'Es war genug für alle da.' },
+    { wer: 'Läufer Philon', sagt: 'Bei den Wettspielen bekommt der Sieger einen Olivenkranz. Uns fehlen die Oliven!', ware: 'oliven', menge: 6, dank: 'Er hat gewonnen und lässt dich grüßen.' },
+    { wer: 'Baumeister Titus', sagt: 'Meine Straße hört mitten auf der Wiese auf. Mit Steinen geht sie weiter.', ware: 'stein', menge: 10, dank: 'Jetzt führt sie sogar irgendwohin.' },
+    { wer: 'Schauspielerin Thea', sagt: 'Morgen ist Theater, und der Held hat nichts anzuziehen.', ware: 'tuch', menge: 4, dank: 'Alle haben geklatscht.' },
+    { wer: 'Steuermann Niko', sagt: 'Mein Schiff hat ein Loch, ungefähr so groß wie ich.', ware: 'holz', menge: 12, dank: 'Es schwimmt wieder.' },
+  ],
   0: [
     { wer: 'Müller Kurt', sagt: 'Der Sturm hat mir einen Flügel zerbrochen. Hast du Holz für einen neuen?', ware: 'holz', menge: 10, dank: 'Die Mühle dreht sich wieder!' },
     { wer: 'Schwester Agathe', sagt: 'Im Armenhaus friert es. Mit Tuch nähen wir warme Decken.', ware: 'tuch', menge: 5, dank: 'Heute Nacht friert niemand.' },
@@ -46,7 +60,7 @@ export const bitteText = (w: Welt): Bitte | null => (w.bitte ? BITTEN[w.epoche][
 
 /** Kommt jemand? Gefragt wird nur nach Dingen, die es in dieser Stadt schon gegeben hat. */
 export function bitteTakt(w: Welt, dt: number): boolean {
-  if (w.bitte || w.schritt < 6 && w.epoche === 0) return false;
+  if (w.bitte || w.schritt < 6 && w.epoche === w.anfang) return false;
   w.bitteZeit -= dt;
   if (w.bitteZeit > 0) return false;
   w.bitteZeit = BITTE_PAUSE;
@@ -61,11 +75,13 @@ export function bitteTakt(w: Welt, dt: number): boolean {
   }
   return false;
 }
+/** In der Steinzeit bedankt man sich mit Bernstein. */
+export const bittePerlen = (w: Welt) => Math.max(2, Math.round((w.bitte?.gold ?? 0) / 55));
 export function bitteErfuellen(w: Welt): boolean {
   const q = w.bitte;
   const l = w.lager[0]!;
   if (!q || l[q.ware] < q.menge) return false;
-  l[q.ware] -= q.menge; w.gold += q.gold; freuen(w, 5, 'Du hast geholfen'); w.bitte = null; w.bitteZeit = BITTE_PAUSE;
+  l[q.ware] -= q.menge; if (gibtGeld(w.epoche)) w.gold += q.gold; else einlagern(w, 0, 'bernstein', bittePerlen(w)); freuen(w, 5, 'Du hast geholfen'); w.bitte = null; w.bitteZeit = BITTE_PAUSE;
   return true;
 }
 export function bitteAblehnen(w: Welt) { w.bitte = null; w.bitteZeit = BITTE_PAUSE; }

@@ -4,13 +4,15 @@ import { allesGeschafft, aufgabe, aufgabePruefen } from './aufgaben';
 import { bitteErfuellen, bitteTakt } from './bitten';
 import { flicken, loeschen, notHelfen, schwereSetzen, type Schwere } from './gefahr';
 import { festFeiern, festOffen, staunen } from './laune';
-import { BAU, NEUSTOFF, STUFEN, WUNDER, type Art, type Stufe, type Ware } from './waren';
+import { BAU, NEUSTOFF, STEINZEIT, STUFEN, WUNDER, gibtGeld, type Art, type Stufe, type Ware } from './waren';
 
 /**
- * Ein Testspieler: baut vernünftig, aber nicht klug. Er beweist, dass man alle fünf Kapitel ohne Sackgasse schafft, und misst, wie lange es dauert.
+ * Ein Testspieler: baut vernünftig, aber nicht klug. Er beweist, dass man alle Kapitel ohne Sackgasse schafft, und misst, wie lange es dauert.
  */
 const zahl = (w: Welt, art: Art, insel = 0) => w.bauten.reduce((n, b) => n + (b.art === art && b.insel === insel ? 1 : 0), 0);
 
+/** Ohne Geld ist alles bezahlbar, solange die Baustoffe reichen. */
+const kasse = (w: Welt) => (gibtGeld(w.epoche) ? w.gold : 1e6);
 export type Bauauftrag = { art: Art; x: number; y: number; weg: number[] };
 /** Guter Platz für ein Gebäude: Betriebe an den Rand, Öffentliches dahin, wo es die meisten Häuser erreicht. */
 export function platzFuer(w: Welt, a: Abgeleitet, art: Art, insel: number): Bauauftrag | null {
@@ -40,7 +42,7 @@ export function platzFuer(w: Welt, a: Abgeleitet, art: Art, insel: number): Baua
   return best;
 }
 function hinstellen(w: Welt, a: Abgeleitet, art: Art, insel: number): boolean {
-  if (!freigeschaltet(w, art) || w.gold < BAU[art].gold + 30) return false;
+  if (!freigeschaltet(w, art) || kasse(w) < BAU[art].gold + 30) return false;
   const p = platzFuer(w, a, art, insel);
   if (!p || bauen(w, a, art, p.x, p.y)) return false;
   wegeBauen(w, a, p.weg);
@@ -63,7 +65,7 @@ export function botSpielt(minuten: number, vorher?: Welt, merken?: (w: Welt) => 
     const e = w.epoche;
     const q = aufgabePruefen(w, a, (k, m) => einlagern(w, 0, k, m));
     if (q) zeiten.push({ minute: w.zeit / 60, titel: q.q.titel, epoche: e });
-    if (w.gold < 1) pleite += dt;
+    if (kasse(w) < 1) pleite += dt;
     if ((denken += dt) < 2.5) continue;
     denken = 0;
     zug(w, a);
@@ -76,26 +78,30 @@ function zug(w: Welt, a: Abgeleitet) {
   const l = w.lager[0]!;
   const e = w.epoche;
   const haeuser = w.bauten.filter((b) => b.art === 'haus');
-  const plus = w.einnahmen - w.ausgaben;
+  const gold = kasse(w);
+  // In der Steinzeit zählen freie Hände statt Münzen.
+  const plus = e === STEINZEIT ? (w.haende.da - w.haende.will - 2) * 10 : w.einnahmen - w.ausgaben;
   const jetzt = aufgabe(w);
   const regel = (k: Ware, art: 'kauf' | 'verkauf', grenze: number) => { w.regeln[k] = { art, grenze }; };
   regel('werkzeug', zahl(w, 'schmiede') && l.werkzeug > 30 ? 'verkauf' : 'kauf', zahl(w, 'schmiede') && l.werkzeug > 30 ? 36 : 14);
+  if (e === STEINZEIT) w.tausch = [{ gibt: l.fell > 16 ? 'fell' : 'fisch', nimmt: l.stein < 12 ? 'stein' : 'holz' }, { gibt: 'korn', nimmt: 'holz' }];
   regel('fisch', 'verkauf', 30);
+  if (e < 0) { regel('fell', 'verkauf', 14); regel('krug', 'verkauf', jetzt?.titel === 'Verkauf 8 Krüge' ? 2 : 22); regel('oliven', 'verkauf', 22); regel('korn', 'verkauf', 20); regel('bernstein', 'verkauf', 0); }
   if (w.meiste[0]! > 30) { regel('tuch', 'verkauf', 14); regel('holz', 'verkauf', 48); }
   if (w.gold > 1500 && l.holz < 25) regel('holz', 'kauf', 30);
   if (zahl(w, 'steinbruch')) regel('stein', 'verkauf', 40);
   if (zahl(w, 'ziegelei')) { if (w.gold > 2500 && l.ziegel < 45) regel('ziegel', 'kauf', 45); else regel('ziegel', 'verkauf', 48); }
-  if (zahl(w, 'muehle')) regel('brot', 'verkauf', 34);
+  if (zahl(w, 'muehle')) regel('brot', 'verkauf', jetzt?.titel === 'Verkauf 8 Brot' ? 4 : 34);
   const knappes = w.gold > 6000;
   for (const [k, n] of [['glas', 25], ['stahl', 25], ['schoko', 25], ['gewuerz', 32], ['plastik', 30], ['technik', 25], ['kristall', 40], ['energie', 30]] as [Ware, number][]) if ((w.gemacht[k] ?? 0) > 0) regel(k, 'verkauf', jetzt?.tafel === 'handel' ? 2 : n);
   if (knappes && jetzt?.tafel !== 'handel') for (const k of ['glas', 'stahl'] as Ware[]) if (l[k] < 15 && (w.gemacht[k] ?? 0) > 0) regel(k, 'kauf', 20);
   if (w.bitte && l[w.bitte.ware] > w.bitte.menge + 6) bitteErfuellen(w);
 
   // Gefeiert wird, wenn genug übrig ist, und nie zweimal dasselbe hintereinander.
-  if (w.gold > 900 && w.festZeit <= 0 && !w.reif) { const f = festOffen(w).filter((q) => w.festAlt[0] !== q.id && q.gold < w.gold / 4 && (Object.entries(q.braucht) as [Ware, number][]).every(([k, m]) => l[k] > m + 14)).pop(); if (f) festFeiern(w, f.id); }
+  if (gold > 900 && w.festZeit <= 0 && !w.reif) { const f = festOffen(w).filter((q) => w.festAlt[0] !== q.id && q.gold < gold / 4 && (Object.entries(q.braucht) as [Ware, number][]).every(([k, m]) => l[k] > m + 14)).pop(); if (f) festFeiern(w, f.id); }
   if (w.staunen) staunen(w);
   // Löschen, flicken, Suppe kochen: ein Handgriff je Zug, wie ein Kind, das nebenher noch baut.
-  if (w.not && w.not.kommt <= 0) { const id = Object.keys(w.not.brennt)[0]; if (id) loeschen(w, +id); else if (w.not.art !== 'raub' && w.gold > 900) notHelfen(w); }
+  if (w.not && w.not.kommt <= 0) { const id = Object.keys(w.not.brennt)[0]; if (id) loeschen(w, +id); else if (w.not.art !== 'raub' && gold > 900) notHelfen(w); }
   const kaputt = w.bauten.find((b) => b.kaputt); if (kaputt && l.holz > 12) flicken(w, kaputt);
   const leute = haeuser.reduce((s, b) => s + b.leute, 0);
   const ab = (s: Stufe) => haeuser.reduce((n, b) => n + (b.stufe >= s ? STUFEN[b.stufe]!.platz : 0), 0);
@@ -107,6 +113,8 @@ function zug(w: Welt, a: Abgeleitet) {
   if (haeuser.length < 4) muss('haus', 4);
   muss('holz', 1); muss('fischer', 1); muss('markt', 1);
   if (haeuser.length < 10) muss('haus', 10);
+  if (e < 0) { muss('jaeger', 1); muss('steinbruch', 1); muss('werkbank', 1); if (haeuser.length < 14) muss('haus', e === STEINZEIT ? 11 : 14); muss('hof', 1); muss('jaeger', 2); if (jetzt?.tafel || jetzt?.wunder) muss('steinbruch', 2); }
+  if (e === -1) { if (w.gemacht.tuch) { muss('lehmgrube', 1); muss('toepferei', 1); muss('olivenhain', 1); } if (w.meiste[1]! > 20) { muss('lehmgrube', 2); muss('olivenhain', 2); } }
   muss('holz', e >= 1 ? 6 : w.meiste[1]! > 30 ? 4 : 2);
   muss('fischer', Math.ceil((ab(0) * 0.1) / 5.4));
   muss('schaefer', 2); muss('weberei', 1);
@@ -155,14 +163,14 @@ function zug(w: Welt, a: Abgeleitet) {
   });
 
   // Aufs nächste Kapitel wird gespart, sobald das alte zu Ende ist.
-  if (w.reif && w.gold > 100) epocheStarten(w, a);
+  if (w.reif && gold > 100) epocheStarten(w, a);
   const spart = w.reif;
   // Aufrüsten: zuerst das, was die Aufgabe will, danach alles, solange genug übrig bleibt.
   const alt = w.bauten.filter((b) => veraltet(w, b));
   const will = (b: (typeof alt)[number]) => (jetzt?.alt === 'station' ? b.art === 'station' : jetzt?.alt === 'haus' ? b.art === 'haus' : jetzt?.alt === 'betrieb' ? !!BAU[b.art].arbeit && (BAU[b.art].epoche ?? 0) < e : false);
   for (const b of [...alt.filter(will), ...alt.filter((q) => !will(q))].slice(0, 6)) {
     const p = aufruestPreis(w, b);
-    if (!will(b) && (spart || w.gold < p.gold + 700 || l[NEUSTOFF[e]!] < 14)) continue;
+    if (!will(b) && (spart || gold < p.gold + (e < 0 ? 300 : 700) || l[NEUSTOFF[e]!] < 14)) continue;
     if (!kosten(w, 0, p.gold + 40, p.braucht)) aufruesten(w, a, b);
   }
   for (const b of w.bauten) if (WUNDER[b.art] && !wunderFertig(b) && !spart) turmLiefern(w, a, b);
@@ -178,7 +186,7 @@ function zug(w: Welt, a: Abgeleitet) {
     if (Object.keys(q.ausbau!).some((k) => vorn.includes(k as Ware)) || (b.stufe > 0 && jetzt?.titel.startsWith('Vollende') && l.ziegel < 20)) continue;
     if (!ausbauen(w, a, b)) break;
   }
-  if (naechster && !spart && (plus > 0 || BAU[naechster[0]].unterhalt < 13 || w.gold > 600)) hinstellen(w, a, ...naechster);
+  if (naechster && !spart && (plus > 0 || BAU[naechster[0]].unterhalt < 13 || gold > 600)) hinstellen(w, a, ...naechster);
   if (w.strom.will && saft(w) < 0.5 && e >= 3) for (const b of w.bauten) if (b.art === 'dampfwerk' && jetzt?.titel !== 'Saubere Luft') b.pause = false;
 }
 export const wieWeit = (w: Welt) => `${w.epoche}.${w.schritt} ${aufgabe(w)?.titel ?? 'fertig'}`;

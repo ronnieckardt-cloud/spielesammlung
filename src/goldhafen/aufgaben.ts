@@ -1,8 +1,8 @@
-import { beduerfnisse, bereit, einwohner, liefert, saft, veraltet, wunderFertig, type Abgeleitet, type Bau, type Welt } from './logik';
-import { BAU, WUNDER, nameVon, type Art, type Lager, type Ware } from './waren';
+import { beduerfnisse, bereit, einwohner, geldWeg, liefert, saft, veraltet, wunderFertig, type Abgeleitet, type Bau, type Welt } from './logik';
+import { BAU, WUNDER, ZEITEN, jeZeit, nameVon, type Art, type Epoche, type Lager, type Ware } from './waren';
 
 /**
- * Der rote Faden: fünf Kapitel, eins je Zeitalter, immer eine Aufgabe nach der anderen. Jede erklärt genau eine Sache.
+ * Der rote Faden: sieben Kapitel, eins je Zeitalter, immer eine Aufgabe nach der anderen. Jede erklärt genau eine Sache.
  * Jedes Kapitel endet mit einem Wunderwerk, danach geht es ins nächste Zeitalter.
  */
 export type Aufgabe = { titel: string; sagt: string; stand: (w: Welt, a: Abgeleitet) => [number, number]; gold: number; lohn?: Lager; /** Was man dafür baut, der Knopf „Zeigen“ öffnet es. */ bau?: Art; tafel?: 'handel' | 'schiffe'; /** Zeigt, was man aufrüsten kann. */ alt?: 'haus' | 'betrieb' | 'station'; /** Mehrere Gebäude nacheinander: Gezeigt wird immer das erste, das noch fehlt. */ kette?: readonly (readonly [Art, number])[]; /** Häuser dieser Stufe sollen wachsen. */ wachsen?: 0 | 1 | 2; /** An diesem Wunderwerk wird gebaut. */ wunder?: Art };
@@ -17,7 +17,62 @@ const betriebe = (zeit: number, n: number) => (w: Welt) => bis(w.bauten.filter((
 const station = (zeit: number) => (w: Welt) => bis(w.bauten.some((b) => b.art === 'station' && b.zeit >= zeit) ? 1 : 0, 1);
 const wunder = (art: Art) => (w: Welt): [number, number] => { const b = w.bauten.find((q) => q.art === art); return [b ? Math.min(b.stufe, WUNDER[art]!.length) : 0, WUNDER[art]!.length]; };
 
-export const KAPITEL: readonly { jule: string; anfang: string; ende: string; aufgaben: readonly Aufgabe[] }[] = [
+type Kapitel = { jule: string; anfang: string; ende: string; aufgaben: readonly Aufgabe[] };
+const LEUCHTTURM: readonly Aufgabe[] = [
+  { titel: 'Leg den Grundstein', sagt: 'Bei Nacht laufen Schiffe auf die Felsen. Wir bauen einen Leuchtturm, und zwar den schönsten der Welt.', stand: bau('leuchtturm'), gold: 300, lohn: { stein: 8 }, bau: 'leuchtturm' },
+  { titel: 'Vollende den Goldenen Leuchtturm', sagt: 'Tippe ihn an, dort steht, was er braucht. Liefere ruhig in kleinen Teilen.', stand: wunder('leuchtturm'), gold: 800, lohn: { holz: 20, stein: 10 }, wunder: 'leuchtturm' },
+];
+/** Steinzeit: Lohn gibt es nur in Waren, Geld ist noch nicht erfunden. */
+const STEINZEITKAPITEL: Kapitel = {
+  jule: 'Flinke Jule', anfang: 'Psst, hörst du das Meer? Hier bleiben wir. Unsere Sippe hat lange genug gewandert.', ende: 'Der Steinkreis steht! Wenn die Sonne genau durch das Tor scheint, ist der längste Tag des Jahres.',
+  aufgaben: [
+    { titel: 'Tritt einen Pfad aus', sagt: 'Zieh vom Bootsplatz aus einen Pfad ins Land, die weißen Felder zeigen dir den Anfang. Ohne Pfad findet niemand hin.', stand: (w) => bis(w.angebunden, 6), gold: 0, lohn: { holz: 6 }, bau: 'weg' },
+    { titel: 'Bau drei Hütten', sagt: 'Aus Ästen und Fellen, direkt am Pfad. Geld gibt es noch nicht: Alles kostet nur, was darin steckt.', stand: bau('haus', 3), gold: 0, lohn: { holz: 10 }, bau: 'haus' },
+    { titel: 'Sammle Holz', sagt: 'Such eine Stelle mit vielen Bäumen, die Prozentzahl zeigt dir, wie gut sie ist. Jeder Betrieb braucht drei Leute zum Anpacken.', stand: bau('holz'), gold: 0, lohn: { werkzeug: 3 }, bau: 'holz' },
+    { titel: 'Fang Fische', sagt: 'Alle haben Hunger! Der Pfahlbau muss ans Ufer.', stand: bau('fischer'), gold: 0, lohn: { fisch: 10 }, bau: 'fischer' },
+    { titel: 'Mach ein großes Feuer', sagt: 'Am Feuer trifft sich die ganze Sippe. Der Kreis zeigt, welche Hütten es erreicht.', stand: bau('markt'), gold: 0, lohn: { holz: 10 }, bau: 'markt' },
+    { titel: 'Hol warme Felle', sagt: 'Der Winter kommt bestimmt. Die Jäger brauchen Wald, aber nicht denselben wie die Holzsammler.', stand: gemacht('fell', 3), gold: 0, lohn: { holz: 8, fisch: 6 }, bau: 'jaeger', kette: [['jaeger', 1]] },
+    { titel: 'Such Feuerstein', sagt: 'Im Nordwesten steht ein Berg. Aus Feuerstein werden Klingen, scharf wie ein Messer.', stand: gemacht('stein', 4), gold: 0, lohn: { holz: 8 }, bau: 'steinbruch', kette: [['steinbruch', 1]] },
+    { titel: 'Schleif eigenes Werkzeug', sagt: 'Der Steinschleifer macht aus Stein und Holz gute Beile. Zu kaufen gibt es sie nirgends!', stand: gemacht('werkzeug', 3), gold: 0, lohn: { stein: 5 }, bau: 'werkbank', kette: [['steinbruch', 1], ['werkbank', 1]] },
+    { titel: '24 Leute am Feuer', sagt: 'Mehr Hütten, mehr Hände! Reichen sie nicht für alle Betriebe, geht jede Arbeit langsamer.', stand: (w) => bis(einwohner(w), 24), gold: 0, lohn: { werkzeug: 4 }, bau: 'haus' },
+    { titel: 'Tausch mit dem Händler', sagt: 'Ab und zu kommt ein Einbaum vorbei. Sag, was du hergibst und was du dafür willst. Felle und Bernstein mag er am liebsten.', stand: (w) => bis(w.verkauft, 6), gold: 0, lohn: { fell: 5 }, tafel: 'handel' },
+    { titel: 'Sä das erste Korn', sagt: 'Schau: Aus einem Korn werden viele! Wer sät, muss nie mehr weiterziehen. Das Feld braucht freie Wiese.', stand: gemacht('korn', 5), gold: 0, lohn: { holz: 10 }, bau: 'hof', kette: [['hof', 1]] },
+    { titel: 'Stell den ersten Stein auf', sagt: 'Wir wollen wissen, wann die Tage wieder länger werden. Dafür brauchen wir einen Kreis aus riesigen Steinen.', stand: bau('steinkreis'), gold: 0, lohn: { stein: 6 }, bau: 'steinkreis' },
+    { titel: 'Vollende den Steinkreis', sagt: 'Tippe ihn an, dort steht, was er braucht. Mit Rollen aus Holz und vielen Leuten bewegt man jeden Stein.', stand: wunder('steinkreis'), gold: 0, lohn: { stein: 10, holz: 15, fell: 6 }, wunder: 'steinkreis' },
+  ],
+};
+const ANTIKEKAPITEL: Kapitel = {
+  jule: 'Baumeisterin Jule', anfang: 'Salve! Aus den Hütten soll eine Stadt aus Stein werden. Und sieh mal, was hier glänzt: Wir haben Münzen geprägt!', ende: 'Die Hängenden Gärten blühen! Ein ganzer Berg aus Blumen, und wir haben ihn gebaut.',
+  aufgaben: [
+    { titel: 'Rüste vier Hütten auf', sagt: 'Mit Stein und ein paar Münzen wird aus einer Hütte ein festes Haus. Tippe eine alte Hütte an!', stand: neu(-1, 4), gold: 120, lohn: { stein: 5 }, alt: 'haus' },
+    { titel: 'Verkauf für Silber', sagt: 'Früher musste der Händler genau das wollen, was du hattest. Jetzt zahlt er mit Münzen, und die nimmt jeder. Verkauf ihm etwas!', stand: (w) => bis(w.verkauft - (w.vorMuenzen ?? 0), 12), gold: 150, lohn: { werkzeug: 3 }, tafel: 'handel' },
+    { titel: 'Web Tuch', sagt: 'Schafe geben Wolle, die Webstube macht Tuch daraus. Zwei Schäfereien füttern eine Webstube.', stand: gemacht('tuch', 3), gold: 150, lohn: { werkzeug: 3, holz: 10 }, bau: 'schaefer', kette: [['schaefer', 2], ['weberei', 1]] },
+    { titel: 'Die ersten Bürger', sagt: 'Ein goldener Pfeil über einem Haus heißt: Hier sind alle glücklich. Tippe es an und bau es aus.', stand: leute(1, 12), gold: 200, lohn: { werkzeug: 4 }, wachsen: 0 },
+    { titel: 'Bau einen Tempel', sagt: 'Bürger wollen Tuch und einen Tempel in der Nähe. Weiße Säulen, was sonst!', stand: bau('kapelle'), gold: 150, lohn: { holz: 10 }, bau: 'kapelle' },
+    { titel: 'Brenn Krüge', sagt: 'Grab Lehm, wo der Boden rotbraun ist. Der Töpfer macht daraus Krüge für Öl, Wasser und Korn.', stand: gemacht('krug', 4), gold: 200, lohn: { stein: 6 }, bau: 'lehmgrube', kette: [['lehmgrube', 1], ['toepferei', 1]] },
+    { titel: 'Pflanz einen Olivenhain', sagt: 'Oliven kann man essen, und ihr Öl leuchtet nachts in den Lampen. Ein Olivenbaum kann über tausend Jahre alt werden!', stand: gemacht('oliven', 5), gold: 200, lohn: { holz: 10 }, bau: 'olivenhain', kette: [['olivenhain', 1]] },
+    { titel: 'Bessere Werkstätten', sagt: 'Auch Betriebe kann man aufrüsten, dann arbeiten sie schneller. Hol drei davon in die Antike.', stand: betriebe(-1, 3), gold: 200, lohn: { werkzeug: 5 }, alt: 'betrieb' },
+    { titel: 'Verkauf 8 Krüge', sagt: 'Krüge aus Goldhafen sind am ganzen Meer berühmt. Stell im Handel ein, dass der Händler sie dir abkauft.', stand: verkauft('krug', 8), gold: 250, lohn: { holz: 10 }, tafel: 'handel' },
+    { titel: '70 Einwohner', sagt: 'Straßen, Säulen, Statuen, jetzt fehlen nur noch Leute. Bau Häuser und bau sie aus.', stand: (w) => bis(einwohner(w), 70), gold: 250, lohn: { werkzeug: 5 }, bau: 'haus' },
+    { titel: 'Leg den ersten Garten an', sagt: 'Auf der höchsten Terrasse sollen Bäume wachsen. Fang mit einem festen Sockel an.', stand: bau('gaerten'), gold: 300, lohn: { stein: 10 }, bau: 'gaerten' },
+    { titel: 'Vollende die Hängenden Gärten', sagt: 'Krüge voller Wasser, Balken für die Hebewerke und ganz oben Olivenbäume.', stand: wunder('gaerten'), gold: 700, lohn: { holz: 20, stein: 10 }, wunder: 'gaerten' },
+  ],
+};
+/** 1500 für alle, die schon in der Steinzeit begonnen haben: Fischer, Tuch und Bürger gibt es dann längst. */
+const AUS_DER_ANTIKE: Kapitel = {
+  jule: 'Kapitänin Jule', anfang: 'Ahoi! Tausend Jahre und mehr sind vergangen. Die Säulen sind umgefallen, aber die Stadt steht noch. Machen wir sie schöner als je zuvor!', ende: 'Der Goldene Leuchtturm leuchtet! Jetzt findet jedes Schiff nach Goldhafen.',
+  aufgaben: [
+    { titel: 'Bau Fachwerk', sagt: 'Starke Balken, dazwischen Lehm und Stroh: So baut man heute. Rüste sechs alte Häuser auf.', stand: neu(0, 6), gold: 200, lohn: { holz: 12 }, alt: 'haus' },
+    { titel: '40 Bürger', sagt: 'Tuch, Tempel und Fisch, mehr braucht es nicht. Bau Siedlerhäuser aus.', stand: leute(1, 40), gold: 250, lohn: { ziegel: 6 }, wachsen: 0 },
+    { titel: 'Brenn Ziegel', sagt: 'Händler wohnen in festen Häusern. Die Ziegelei brennt Ziegel aus Lehm.', stand: gemacht('ziegel', 6), gold: 200, lohn: { werkzeug: 5 }, bau: 'lehmgrube', kette: [['lehmgrube', 1], ['ziegelei', 1]] },
+    { titel: 'Händler ziehen ein', sagt: 'Bau Bürgerhäuser weiter aus. Danach wollen die Leute Brot und eine Schule.', stand: leute(2, 12), gold: 300, lohn: { ziegel: 8 }, wachsen: 1 },
+    { titel: 'Back Brot', sagt: 'Der Wind dreht jetzt die Mühlen! Zwei Kornhöfe versorgen eine Windmühle.', stand: gemacht('brot', 4), gold: 250, lohn: { ziegel: 8 }, bau: 'hof', kette: [['hof', 2], ['muehle', 1]] },
+    { titel: 'Bau eine Lateinschule', sagt: 'Endlich lernen alle lesen! Eine Schule reicht für viele Häuser, stell sie mitten in die Stadt.', stand: bau('schule'), gold: 300, lohn: { werkzeug: 6 }, bau: 'schule' },
+    { titel: 'Verkauf 8 Brot', sagt: 'Die Matrosen auf dem Festland haben schon alles probiert. Am liebsten essen sie Brot aus Goldhafen!', stand: verkauft('brot', 8), gold: 300, lohn: { ziegel: 6 }, tafel: 'handel' },
+    ...LEUCHTTURM,
+  ],
+};
+export const KAPITEL: Record<Epoche, Kapitel> = jeZeit<Kapitel>(STEINZEITKAPITEL, ANTIKEKAPITEL,
   {
     jule: 'Kapitänin Jule', anfang: 'Land in Sicht! Hier bauen wir eine Stadt, von der man noch in hundert Jahren erzählt.', ende: 'Der Goldene Leuchtturm leuchtet! Jetzt findet jedes Schiff nach Goldhafen.',
     aufgaben: [
@@ -36,8 +91,7 @@ export const KAPITEL: readonly { jule: string; anfang: string; ende: string; auf
       { titel: 'Händler ziehen ein', sagt: 'Bau Bürgerhäuser weiter aus. Danach wollen die Leute Brot und eine Schule.', stand: leute(2, 12), gold: 300, lohn: { ziegel: 8 }, wachsen: 1 },
       { titel: 'Back Brot', sagt: 'Kornfelder brauchen freie Wiese. Zwei Kornhöfe versorgen eine Windmühle.', stand: gemacht('brot', 4), gold: 250, lohn: { ziegel: 8 }, bau: 'hof', kette: [['hof', 2], ['muehle', 1]] },
       { titel: 'Bau eine Lateinschule', sagt: 'Endlich lernen alle lesen! Eine Schule reicht für viele Häuser, stell sie mitten in die Stadt.', stand: bau('schule'), gold: 300, lohn: { werkzeug: 6 }, bau: 'schule' },
-      { titel: 'Leg den Grundstein', sagt: 'Bei Nacht laufen Schiffe auf die Felsen. Wir bauen einen Leuchtturm, und zwar den schönsten der Welt.', stand: bau('leuchtturm'), gold: 300, lohn: { stein: 8 }, bau: 'leuchtturm' },
-      { titel: 'Vollende den Goldenen Leuchtturm', sagt: 'Tippe ihn an, dort steht, was er braucht. Liefere ruhig in kleinen Teilen.', stand: wunder('leuchtturm'), gold: 800, lohn: { holz: 20, stein: 10 }, wunder: 'leuchtturm' },
+      ...LEUCHTTURM,
     ],
   },
   {
@@ -106,11 +160,15 @@ export const KAPITEL: readonly { jule: string; anfang: string; ende: string; auf
       { titel: 'Vollende den Sternenlift', sagt: 'Das größte Wunderwerk von allen. Danach gehört dir der Himmel.', stand: wunder('sternenlift'), gold: 10000, wunder: 'sternenlift' },
     ],
   },
-];
-export const ALLE_AUFGABEN = KAPITEL.reduce((n, k) => n + k.aufgaben.length, 0);
+);
+/** Das Kapitel einer Stadt. Wer 1500 begonnen hat, fängt dort mit der ersten Straße an, wer schon seit der Steinzeit baut, hat das alles längst. */
+export const kapitelVon = (w: Pick<Welt, 'anfang' | 'epoche'>, e: Epoche = w.epoche): Kapitel => (e === 0 && w.anfang < 0 ? AUS_DER_ANTIKE : KAPITEL[e]);
+/** Das wievielte Kapitel dieser Stadt ein Zeitalter ist. */
+export const kapitelNr = (w: Pick<Welt, 'anfang'>, e: number) => e - w.anfang + 1;
+export const alleAufgaben = (anfang: Epoche) => ZEITEN.reduce<number>((n, e) => n + (e >= anfang ? kapitelVon({ anfang, epoche: e }).aufgaben.length : 0), 0);
 /** Die laufende Aufgabe, `null` wenn das Kapitel geschafft ist. */
-export const aufgabe = (w: Welt): Aufgabe | null => KAPITEL[w.epoche]!.aufgaben[w.schritt] ?? null;
-export const allesGeschafft = (w: Welt) => w.epoche === KAPITEL.length - 1 && w.reif;
+export const aufgabe = (w: Welt): Aufgabe | null => kapitelVon(w).aufgaben[w.schritt] ?? null;
+export const allesGeschafft = (w: Welt) => w.epoche === 4 && w.reif;
 export const wunderSteht = (w: Welt, art: Art) => w.bauten.some((b) => b.art === art && wunderFertig(b));
 
 export type Wohin = { text: string; bau?: Art; zeig?: Bau; alle?: readonly Bau[]; tafel?: 'handel' | 'schiffe' };
@@ -138,7 +196,7 @@ export function wohin(w: Welt, a: Abgeleitet): Wohin | null {
     const b = da.find((r) => !a.tuer.has(r.id)) ?? da[da.length - 1];
     return b ? { text: a.tuer.has(b.id) ? 'Zeig mir, wie es läuft' : 'Hier fehlt eine Straße', zeig: b } : null;
   }
-  if (q.bau === 'weg') return { text: 'Straße ziehen', bau: 'weg' };
+  if (q.bau === 'weg') return { text: w.epoche === -2 ? 'Pfad austreten' : 'Straße ziehen', bau: 'weg' };
   if (q.bau) return { text: 'Jetzt bauen', bau: q.bau };
   return q.tafel ? { text: q.tafel === 'handel' ? 'Zum Handel' : 'Zu den Schiffen', tafel: q.tafel } : null;
 }
@@ -149,7 +207,7 @@ export function aufgabePruefen(w: Welt, a: Abgeleitet, einlagern: (k: Ware, m: n
   if (!q) return null;
   const [ist, soll] = q.stand(w, a);
   if (ist < soll) return null;
-  w.gold += q.gold;
+  geldWeg(w, -q.gold);
   for (const [k, m] of Object.entries(q.lohn ?? {}) as [Ware, number][]) einlagern(k, m);
   w.schritt++;
   if (!aufgabe(w)) { w.reif = true; if (w.epoche === 4) w.fertig = true; }

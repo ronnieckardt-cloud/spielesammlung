@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { FEST, FEST_LEUTE, LAUNEN, WUNDERKRAFT, eimerPause, festHindernis, festKraft, festOffen, hatWunder, launeGruende, launeStufe, launeTempo } from './laune';
 import { einwohner, type Abgeleitet, type Welt } from './logik';
 import { KNOPF, Preis, Tafel } from './Tafeln';
-import { nameVon, type Art } from './waren';
+import { BAU, nameVon, type Art } from './waren';
 import { Bild, Gesicht } from './Zeichen';
 
 /** Wie es den Leuten geht, warum, und was man dafür tun kann. */
@@ -35,7 +35,7 @@ export function LauneTafel({ w, a, onFest, onZu }: { w: Welt; a: Abgeleitet; onF
       {feste.length > 4 && !alle && <button type="button" onClick={() => setAlle(true)} className={`${KNOPF} mt-2 w-full bg-[#3b2a1a]/10 p-2.5 text-sm`}>Ältere Feste zeigen ({feste.length - 4})</button>}
 
       <h3 className="mt-4 text-base font-black">Was eure Wunderwerke bewirken</h3>
-      <ul className="mt-1 flex flex-col gap-1">{(Object.entries(WUNDERKRAFT) as [Art, string][]).slice(0, w.epoche + 1).map(([k, t]) => { const da = hatWunder(w, k); return <li key={k} className="flex items-center gap-2 rounded-xl bg-white/50 px-2.5 py-1.5 text-sm font-bold" style={{ opacity: da ? 1 : 0.65 }}><span style={{ color: da ? '#2f7d5b' : undefined }}><Bild art={da ? 'haken' : 'schloss'} gross={15} /></span><span className="min-w-0 flex-1 leading-tight">{nameVon(k, w.epoche)}: {t}</span></li>; })}</ul>
+      <ul className="mt-1 flex flex-col gap-1">{(Object.entries(WUNDERKRAFT) as [Art, string][]).filter(([k]) => { const e = BAU[k].epoche ?? 0; return e >= w.anfang && e <= w.epoche; }).map(([k, t]) => { const da = hatWunder(w, k); return <li key={k} className="flex items-center gap-2 rounded-xl bg-white/50 px-2.5 py-1.5 text-sm font-bold" style={{ opacity: da ? 1 : 0.65 }}><span style={{ color: da ? '#2f7d5b' : undefined }}><Bild art={da ? 'haken' : 'schloss'} gross={15} /></span><span className="min-w-0 flex-1 leading-tight">{nameVon(k, w.epoche)}: {t}</span></li>; })}</ul>
     </Tafel>
   );
 }

@@ -29,7 +29,7 @@ export function lageLesen(roh: unknown): HafenLage {
       const n = text(z['name']);
       if (!n) return [];
       const bund = z['bund'];
-      return [{ name: n, am: String(z['am'] ?? ''), epoche: Math.max(0, Math.min(4, Math.floor(Number(z['epoche']) || 0))) as Epoche, leute: Math.max(0, Math.round(Number(z['leute']) || 0)), da: z['da'] === true, bund: bund === 'bund' || bund === 'gefragt' || bund === 'fragt' ? bund : null, not: NOETE.find((k) => k === z['not']) ?? null }];
+      return [{ name: n, am: String(z['am'] ?? ''), epoche: Math.max(-2, Math.min(4, Math.floor(Number(z['epoche']) || 0))) as Epoche, leute: Math.max(0, Math.round(Number(z['leute']) || 0)), da: z['da'] === true, bund: bund === 'bund' || bund === 'gefragt' || bund === 'fragt' ? bund : null, not: NOETE.find((k) => k === z['not']) ?? null }];
     }),
     angebote: liste(q['angebote']).flatMap(angebot), meine: liste(q['meine']).flatMap(angebot),
   };

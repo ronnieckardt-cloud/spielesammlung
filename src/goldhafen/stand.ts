@@ -1,11 +1,11 @@
 import { INSELN, N } from './karte';
-import { ableiten, leeresAbgeleitet, neueWelt, type Bau, type Welt } from './logik';
+import { MAX_TAUSCH, ableiten, leeresAbgeleitet, neueWelt, type Bau, type Welt } from './logik';
 import type { Schwere } from './gefahr';
 import { SEITE } from './wissen';
 import { FEST } from './laune';
 import { HELFER_MAX } from './nachbarn';
-import { KAPITEL, vorspulen } from './aufgaben';
-import { BAU, EPOCHEN, WAREN, WUNDER, type Art, type Epoche, type Lager, type Ware } from './waren';
+import { kapitelVon, vorspulen } from './aufgaben';
+import { BAU, WAREN, WUNDER, stufeAb, type Art, type Epoche, type Lager, type Ware } from './waren';
 
 /** Vom gespeicherten Stand zur Welt und zurück. Der Speicher ist nicht vertrauenswürdig: Was nicht passt, fliegt einzeln heraus, nie der ganze Stand. */
 type Kurz = [art: Art, x: number, y: number, stufe: number, leute: number, laune: number, fertig: number, pause: 0 | 1, vorrat: Lager, zeit?: number];
@@ -33,7 +33,9 @@ export function auspacken(roh: unknown): Welt | null {
   w.stadt = z(g.stadt, 0, 1e15, 0);
   w.ersetzt = Array.isArray(g.ersetzt) ? g.ersetzt.filter((i) => typeof i === 'number').slice(0, 20) : [];
   if (typeof g.wer === 'string') w.wer = g.wer;
-  w.epoche = Math.floor(z(q.epoche, 0, EPOCHEN.length - 1, 0)) as Epoche; w.ansicht = Math.floor(z(q.ansicht, 0, w.epoche, w.epoche)) as Epoche;
+  // Städte von vor der Steinzeit kennen kein `anfang`: Sie haben 1500 begonnen, und dabei bleibt es.
+  w.anfang = q.anfang === -2 ? -2 : 0;
+  w.epoche = Math.floor(z(q.epoche, w.anfang, 4, w.anfang)) as Epoche; w.ansicht = Math.floor(z(q.ansicht, w.anfang, w.epoche, w.epoche)) as Epoche;
   const belegt = new Set<number>();
   for (const k of g.bauten) {
     if (!Array.isArray(k)) continue;
@@ -44,7 +46,9 @@ export function auspacken(roh: unknown): Welt | null {
     if (felder.some((i) => belegt.has(i))) continue;
     felder.forEach((i) => belegt.add(i));
     const insel = INSELN.reduce((b, p, i) => (Math.hypot(x - p.x, y - p.y) / p.r < Math.hypot(x - INSELN[b]!.x, y - INSELN[b]!.y) / INSELN[b]!.r ? i : b), 0);
-    w.bauten.push({ id: w.naechste++, art, x, y, insel, stufe: Math.floor(z(k[3], 0, WUNDER[art]?.length ?? 3, 0)), leute: z(k[4], 0, 16, 0), laune: z(k[5], 0, 1, 0.5), fertig: z(k[6], 0, 9, 0), pause: k[7] === 1, vorrat: waren(k[8], 60), arbeit: 0, karre: null, wartet: 0, zeit: Math.floor(z(k[9], art === 'kontor' ? 0 : bau.epoche ?? 0, w.epoche, w.epoche)) as Epoche });
+    const stufe = Math.floor(z(k[3], 0, WUNDER[art]?.length ?? 3, 0));
+    const zeitAb = Math.min(w.epoche, Math.max(w.anfang, art === 'haus' ? stufeAb(stufe) : art === 'kontor' ? -2 : bau.epoche ?? 0));
+    w.bauten.push({ id: w.naechste++, art, x, y, insel, stufe, leute: z(k[4], 0, 16, 0), laune: z(k[5], 0, 1, 0.5), fertig: z(k[6], 0, 9, 0), pause: k[7] === 1, vorrat: waren(k[8], 60), arbeit: 0, karre: null, wartet: 0, zeit: Math.floor(z(k[9], zeitAb, w.epoche, w.epoche)) as Epoche });
   }
   if (!w.bauten.some((b) => b.art === 'kontor' && b.insel === 0)) return null;
   w.wege = new Set(g.wege.filter((i) => Number.isInteger(i) && i >= 0 && i < N * N && !belegt.has(i)));
@@ -55,6 +59,8 @@ export function auspacken(roh: unknown): Welt | null {
   w.verkauft = z(q.verkauft, 0, 1e9, 0); w.gemacht = waren(q.gemacht, 1e9);
   // siehe oben: Das Zeitalter wird schon für die Häuser gebraucht.
   w.verkauftJe = waren(q.verkauftJe, 1e9);
+  w.vorMuenzen = z(q.vorMuenzen, 0, 1e9, 0);
+  w.tausch = (Array.isArray(q.tausch) ? q.tausch : []).filter((t) => t && WAREN.includes(t.gibt) && WAREN.includes(t.nimmt)).slice(0, MAX_TAUSCH).map((t) => ({ gibt: t.gibt, nimmt: t.nimmt }));
   w.fertig = q.fertig === true; w.hilfeZeit = z(q.hilfeZeit, 0, 300, 0); w.treibZeit = z(q.treibZeit, 1, 80, 50);
   w.haendler = { zeit: z(q.haendler?.zeit, 1, 90, 40), da: false, geschaeft: [] };
   for (const k of WAREN) { const r = q.regeln?.[k]; if (r && (r.art === 'kauf' || r.art === 'verkauf')) w.regeln[k] = { art: r.art, grenze: z(r.grenze, 0, 500, 20) }; }
@@ -72,7 +78,7 @@ export function auspacken(roh: unknown): Welt | null {
   w.buch = seiten(q.buch); w.gewusst = seiten(q.gewusst).filter((s) => w.buch.includes(s));
   w.notZeit = Math.max(60, z(q.notZeit, 0, 2000, 300)); w.notNr = Math.floor(z(q.notNr, 0, 1e6, 0)); w.raubNr = Math.floor(z(q.raubNr, 0, 1e6, 0));
   // Städte von vor den Kapiteln kennen kein `schritt`: Was längst dasteht, gilt als geschafft.
-  if (typeof q.schritt === 'number') { w.schritt = Math.floor(z(q.schritt, 0, KAPITEL[w.epoche]!.aufgaben.length, 0)); w.reif = w.schritt >= KAPITEL[w.epoche]!.aufgaben.length; }
+  if (typeof q.schritt === 'number') { w.schritt = Math.floor(z(q.schritt, 0, kapitelVon(w).aufgaben.length, 0)); w.reif = w.schritt >= kapitelVon(w).aufgaben.length; }
   else { const a = ableiten(w, leeresAbgeleitet()); vorspulen(w, a); }
   return w;
 }

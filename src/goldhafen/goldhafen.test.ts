@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { INSELN, KARTE, N, feldAn, hoehe, inselAn, nr } from './karte';
 import { START_KONTOR, ableiten, abreissen, aufruesten, darfVersetzen, fleiss, liefert, saft, strassenVorschlag, veraltet, versetzen, wuensche, ausbauen, bauen, darfBauen, deckel, gueteFuer, leeresAbgeleitet, neueWelt, rand, seeweg, hafenSuchen, takt, turmLiefern, wegeBauen, type Welt } from './logik';
-import { KAPITEL } from './aufgaben';
+import { KAPITEL, kapitelVon } from './aufgaben';
 import { BITTEN, bitteErfuellen, bitteTakt } from './bitten';
 import { ARTEN, BAU, STUFEN, WUNDER, WAREN, bekannteWaren, type Ware } from './waren';
 import { auspacken, einpacken } from './stand';
-import { EPOCHEN, BAU as BAUTEN, type Epoche as Zeitalter } from './waren';
+import { EPOCHEN, ZEITEN, BAU as BAUTEN } from './waren';
 import { epocheHindernis, epocheStarten } from './logik';
 import { modellBauen, modellFuer, wandelbar } from './modelle3d';
 import { besserer } from './sicherung';
@@ -49,7 +49,8 @@ describe('Bauen', () => {
   it('findet für jedes Gebäude einen Platz', () => {
     for (const art of ARTEN) {
       const { w, a } = reich();
-      w.epoche = 4;
+      // Jäger und Ölhaine baut ab 1500 niemand mehr.
+      w.epoche = BAU[art].bis ?? 4;
       const insel = BAU[art].nurInsel ?? (art === 'kontor' ? 1 : 0);
       if (insel && art !== 'kontor') { w.lager[insel] = { ...w.lager[0]! }; }
       expect(erster(w, a, art, insel), art).not.toBeNull();
@@ -181,10 +182,10 @@ describe('Zeitalter', () => {
   it('verlangt ein geschafftes Kapitel und Baustoffe, zahlt genau einmal und geht nie über die Zukunft hinaus', () => {
     const w = neueWelt(); const a = ableiten(w, leeresAbgeleitet());
     expect(epocheStarten(w, a)).not.toBeNull();
-    for (let i = 1; i < EPOCHEN.length; i++) {
+    for (const i of ZEITEN.filter((e) => e > 0)) {
       expect(epocheHindernis(w)?.grund).toContain('Aufgaben');
-      w.reif = true; w.gold = EPOCHEN[i]!.gold;
-      for (const [k, m] of Object.entries(EPOCHEN[i]!.braucht)) w.lager[0]![k as 'holz'] = m!;
+      w.reif = true; w.gold = EPOCHEN[i].gold;
+      for (const [k, m] of Object.entries(EPOCHEN[i].braucht)) w.lager[0]![k as 'holz'] = m!;
       expect(epocheHindernis(w)).toBeNull();
       expect(epocheStarten(w, a)).toBeNull();
       expect([w.epoche, w.ansicht, w.gold, w.schritt, w.reif]).toEqual([i, i, 0, 0, false]);
@@ -192,7 +193,7 @@ describe('Zeitalter', () => {
     expect(epocheStarten(w, a)).not.toBeNull();
   });
   it('kostet nie mehr, als ein Lager fassen kann', () => {
-    for (const q of EPOCHEN) for (const m of Object.values(q.braucht)) expect(m).toBeLessThanOrEqual(50);
+    for (const q of ZEITEN.map((e) => EPOCHEN[e])) for (const m of Object.values(q.braucht)) expect(m).toBeLessThanOrEqual(50);
   });
   it('übersteht Speichern und Laden, und niemand reist weiter, als er gekommen ist', () => {
     const w = neueWelt(); w.epoche = 3; w.ansicht = 1;
@@ -204,10 +205,11 @@ describe('Zeitalter', () => {
     for (const art of Object.keys(BAUTEN) as (keyof typeof BAUTEN)[]) if (art !== 'weg' && art !== 'leuchtturm') for (let stufe = 0; stufe < (art === 'haus' ? 4 : WUNDER[art] ? 4 : 1); stufe++) for (const id of art === 'haus' ? [0, 1, 2, 3] : [0]) {
       const m = modellFuer(art, stufe, id);
       expect(wandelbar(m) || !!WUNDER[art], m).toBe(true);
-      for (const e of (WUNDER[art] ? [BAUTEN[art].epoche!] : [0, 1, 2, 3, 4]) as Zeitalter[]) {
+      for (const e of (WUNDER[art] ? [BAUTEN[art].epoche!] : ZEITEN.filter((z) => z <= (BAUTEN[art].bis ?? 4) && (z >= 0 || (z >= (BAUTEN[art].epoche ?? 0) && (art !== 'haus' || stufe <= z + 2)))))) {
         const g = modellBauen(m, e); g.computeBoundingBox();
         const k = g.boundingBox!;
         const wo = `${m} ${EPOCHEN[e]!.jahr}`;
+        expect(g.attributes['position'], wo).toBeTruthy();
         expect(g.attributes['position']!.array.every(Number.isFinite), wo).toBe(true);
         expect(g.attributes['normal']!.array.every(Number.isFinite), wo).toBe(true);
         // Wunderwerke dürfen in den Himmel wachsen, alles andere nicht: Es verdeckte sonst die Reihe dahinter.
@@ -222,9 +224,9 @@ describe('Zeitalter', () => {
 
 describe('Kapitel', () => {
   it('hat in jedem Zeitalter eigene Aufgaben und ein Wunderwerk am Ende', () => {
-    KAPITEL.forEach((k) => { expect(k.aufgaben.length).toBeGreaterThan(7); expect(k.aufgaben.at(-1)!.titel).toContain('Vollende'); expect(k.aufgaben.at(-2)!.bau && WUNDER[k.aufgaben.at(-2)!.bau!]).toBeTruthy(); });
-    const titel = KAPITEL.flatMap((k) => k.aufgaben.map((q) => q.titel));
-    expect(new Set(titel).size).toBe(titel.length);
+    Object.values(KAPITEL).forEach((k) => { expect(k.aufgaben.length).toBeGreaterThan(7); expect(k.aufgaben.at(-1)!.titel).toContain('Vollende'); expect(k.aufgaben.at(-2)!.bau && WUNDER[k.aufgaben.at(-2)!.bau!]).toBeTruthy(); });
+    // Niemand bekommt dieselbe Aufgabe zweimal, ganz gleich, wann seine Stadt begonnen hat.
+    for (const anfang of [-2, 0] as const) { const titel = ZEITEN.filter((e) => e >= anfang).flatMap((epoche) => kapitelVon({ anfang, epoche }).aufgaben.map((q) => q.titel)); expect(titel.filter((t, i) => titel.indexOf(t) !== i)).toEqual([]); }
   });
   it('setzt eine Stadt von früher dort ein, wo sie hingehört', () => {
     const alt = JSON.parse(JSON.stringify(einpacken(botSpielt(30).w, 1)));
@@ -236,7 +238,7 @@ describe('Kapitel', () => {
     expect(w.bauten.every((b) => b.zeit === 0)).toBe(true);
   });
   it('bittet nur um Dinge, die es in dieser Zeit gibt', () => {
-    for (const e of [0, 1, 2, 3, 4] as Zeitalter[]) for (const q of BITTEN[e]) { expect(bekannteWaren(e), q.wer).toContain(q.ware); expect(q.sagt.length).toBeLessThan(110); }
+    for (const e of ZEITEN) for (const q of BITTEN[e]) { expect(bekannteWaren(e), q.wer).toContain(q.ware); expect(q.sagt.length).toBeLessThan(110); }
     const { w } = reich();
     w.schritt = 9; w.bitteZeit = 0;
     expect(bitteTakt(w, 1)).toBe(false);

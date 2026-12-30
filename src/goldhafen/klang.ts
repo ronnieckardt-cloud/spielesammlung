@@ -5,6 +5,8 @@ import type { Epoche } from './waren';
 export type Laut = 'tak' | 'axt' | 'fall' | 'glocke' | 'wind' | 'knall' | 'wasser' | 'moewe';
 type Rezept = { teile: readonly [form: OscillatorType, faktor: number, laut: number][]; an: number; /** Nachklang in Sekunden, bei `halten` Ausklingen nach dem Ton. */ aus: number; halten?: boolean; filter?: number; zu?: number; beben?: number; hall: number; laut: number };
 const REZEPT: Partial<Record<Instrument, Rezept>> = {
+  knochenfloete: { teile: [['sine', 1, 1], ['triangle', 2, 0.1], ['sine', 3, 0.05]], an: 0.06, aus: 0.16, halten: true, beben: 0.011, hall: 0.6, laut: 0.46 },
+  leier: { teile: [['triangle', 1, 1], ['sawtooth', 2, 0.1], ['sine', 3, 0.22]], an: 0.003, aus: 1.5, filter: 4600, zu: 900, hall: 0.45, laut: 0.5 },
   laute: { teile: [['triangle', 1, 1], ['sawtooth', 1, 0.24], ['sine', 2, 0.3]], an: 0.004, aus: 1.1, filter: 3400, zu: 700, hall: 0.3, laut: 0.5 },
   cembalo: { teile: [['sawtooth', 1, 0.5], ['square', 2, 0.2], ['sawtooth', 4, 0.1]], an: 0.002, aus: 0.55, filter: 6500, zu: 1500, hall: 0.3, laut: 0.5 },
   klavier: { teile: [['triangle', 1, 1], ['sine', 2, 0.34], ['sine', 3, 0.12], ['sawtooth', 1.002, 0.12]], an: 0.003, aus: 1.3, filter: 4200, zu: 800, hall: 0.2, laut: 0.5 },
@@ -50,6 +52,8 @@ export function bandBauen(c: BaseAudioContext, ziel: AudioNode): Band {
   return {
     note(n, t, schlag) {
       if (n.i === 'kick') return schlagTon(t, 130, 46, 0.26, n.l * 0.9);
+      if (n.i === 'rahmentrommel') { const f = 440 * Math.pow(2, (n.n - 69) / 12); schlagTon(t, f * 2.1, f * 1.15, 0.42, n.l * 0.7, 'sine', 0.35); schlagTon(t, f * 3.6, f * 2.4, 0.14, n.l * 0.26, 'triangle', 0.2); return geraeusch(t, 0.05, 'bandpass', 1300, 600, n.l * 0.24); }
+      if (n.i === 'rassel') return geraeusch(t, 0.1, 'bandpass', 5200, 6400, n.l * 0.55, 0.012, 0.2, 1.6);
       if (n.i === 'trommel') { schlagTon(t, 190, 95, 0.3, n.l * 0.7, 'sine', 0.3); return geraeusch(t, 0.07, 'bandpass', 900, 500, n.l * 0.3); }
       if (n.i === 'snare') { schlagTon(t, 220, 160, 0.1, n.l * 0.3, 'triangle'); return geraeusch(t, 0.17, 'highpass', 1500, 2500, n.l * 0.5); }
       if (n.i === 'hat' || n.i === 'schelle') return geraeusch(t, n.i === 'hat' ? 0.05 : 0.16, 'highpass', 7000, 8000, n.l * 0.5);

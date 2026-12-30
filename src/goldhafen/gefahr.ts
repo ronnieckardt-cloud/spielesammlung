@@ -1,16 +1,16 @@
-import { deckel, einlagern, kosten, type Abgeleitet, type Bau, type Welt } from './logik';
+import { deckel, einlagern, geldWeg, kosten, type Abgeleitet, type Bau, type Welt } from './logik';
 import { landungSuchen, ueberfallBeginnen, ueberfallTakt } from './feinde';
-import { BAU, type Art, type Epoche, type Lager, type Ware } from './waren';
+import { BAU, STEINZEIT, WAREN, gibtGeld, jeZeit, type Art, type Epoche, type Lager, type Ware } from './waren';
 
 /**
  * Drei Schwierigkeiten und alles, was schiefgehen kann — rein. Jede Not kündigt sich an, dauert eine feste Zeit und lässt sich abkürzen. Nichts wird je zerstört:
  * Beschädigte Betriebe stehen still, bis man sie repariert, und nach einer Weile tun es die Leute selbst. So gibt es auch auf „Stürmisch“ keine Sackgasse.
  */
 export type Schwere = 0 | 1 | 2;
-export const STUFE: Record<Schwere, { name: string; sagt: string; /** Tempo der Betriebe. */ tempo: number; unterhalt: number; gold: number; lager: Lager; /** Ruhe zwischen zwei Nöten in Sekunden, 0 = nie. */ ruhe: number; erste: number }> = {
-  0: { name: 'Gemütlich', sagt: 'Viele Vorräte, schnelle Arbeit, und nie geht etwas schief.', tempo: 1.35, unterhalt: 0.85, gold: 2200, lager: { holz: 50, werkzeug: 28, stein: 12, ziegel: 8, fisch: 25 }, ruhe: 0, erste: 0 },
-  1: { name: 'Normal', sagt: 'Ab und zu ein Unwetter, ein Feuer oder Räuber. Wer vorsorgt, hat nichts zu fürchten.', tempo: 1, unterhalt: 1, gold: 1200, lager: { holz: 36, werkzeug: 16, fisch: 12 }, ruhe: 420, erste: 780 },
-  2: { name: 'Stürmisch', sagt: 'Wenig Vorräte, Missernten, Feuer und freche Räuberbanden. Bau Wachtürme!', tempo: 0.97, unterhalt: 1.03, gold: 1000, lager: { holz: 30, werkzeug: 14, fisch: 10 }, ruhe: 250, erste: 480 },
+export const STUFE: Record<Schwere, { name: string; sagt: string; /** Tempo der Betriebe. */ tempo: number; unterhalt: number; gold: number; /** Mit so vielen Münzen beginnt die Antike. */ muenzen: number; lager: Lager; /** Ruhe zwischen zwei Nöten in Sekunden, 0 = nie. */ ruhe: number; erste: number }> = {
+  0: { name: 'Gemütlich', sagt: 'Viele Vorräte, schnelle Arbeit, und nie geht etwas schief.', tempo: 1.35, unterhalt: 0.85, gold: 2200, muenzen: 1800, lager: { holz: 50, werkzeug: 28, stein: 12, ziegel: 8, fisch: 25 }, ruhe: 0, erste: 0 },
+  1: { name: 'Normal', sagt: 'Ab und zu ein Unwetter, ein Feuer oder Räuber. Wer vorsorgt, hat nichts zu fürchten.', tempo: 1, unterhalt: 1, gold: 1200, muenzen: 1100, lager: { holz: 36, werkzeug: 16, fisch: 12 }, ruhe: 420, erste: 780 },
+  2: { name: 'Stürmisch', sagt: 'Wenig Vorräte, Missernten, Feuer und freche Räuberbanden. Bau Wachtürme!', tempo: 0.97, unterhalt: 1.03, gold: 1000, muenzen: 900, lager: { holz: 30, werkzeug: 14, fisch: 10 }, ruhe: 250, erste: 480 },
 };
 
 export type NotArt = 'ernte' | 'sturm' | 'feuer' | 'schnupfen' | 'strom' | 'raub';
@@ -21,16 +21,18 @@ const EIMER: Record<Schwere, number> = { 0: 3, 1: 3, 2: 4 };
 export const FLICKZEIT = 150;
 type Text = { name: string; warnt: string; da: string; vorbei: string; tipp: string };
 export const NOT: Record<NotArt, { dauer: number; ab: Epoche; text: Text; hilfe?: { knopf: string; gold?: number; braucht?: Lager; bringt?: Lager } }> = {
-  ernte: { dauer: 150, ab: 0, text: { name: 'Missernte', warnt: 'Es will einfach nicht regnen. Die Felder werden schon gelb.', da: 'Auf den Feldern wächst fast nichts mehr. Bald wird das Brot knapp.', vorbei: 'Endlich Regen! Die Felder sind wieder grün.', tipp: 'Volle Lager helfen über schlechte Zeiten.' }, hilfe: { knopf: 'Korn vom Festland kaufen', gold: 220, bringt: { korn: 24, fisch: 12 } } },
-  sturm: { dauer: 60, ab: 0, text: { name: 'Sturmflut', warnt: 'Dunkle Wolken ziehen auf. Die Schiffe suchen den Hafen.', da: 'Es stürmt! Schiffe und Fischer bleiben im Hafen, und manches Dach fliegt weg.', vorbei: 'Der Sturm ist vorbei. Jetzt wird aufgeräumt.', tipp: 'Ein paar Dächer hat es erwischt. Tippe sie an, um sie zu reparieren.' } },
-  feuer: { dauer: 45, ab: 0, text: { name: 'Feuer', warnt: 'Es riecht nach Rauch. Haltet die Eimer bereit!', da: 'Es brennt! Tippe schnell auf das Feuer, jeder Tipp ist ein Eimer Wasser.', vorbei: 'Das Feuer ist aus. Allen geht es gut.', tipp: 'Wachtürme löschen Feuer in ihrer Nähe von selbst.' } },
-  schnupfen: { dauer: 110, ab: 0, text: { name: 'Schnupfenwelle', warnt: 'Überall wird geniest. Da kommt etwas auf uns zu.', da: 'Die halbe Stadt liegt mit Schnupfen im Bett. Die Arbeit geht nur langsam voran.', vorbei: 'Alle sind wieder gesund.', tipp: 'Heiße Suppe macht schnell gesund.' }, hilfe: { knopf: 'Fischsuppe für alle', braucht: { fisch: 18 } } },
+  ernte: { dauer: 150, ab: -2, text: { name: 'Missernte', warnt: 'Es will einfach nicht regnen. Die Felder werden schon gelb.', da: 'Auf den Feldern wächst fast nichts mehr. Bald wird das Brot knapp.', vorbei: 'Endlich Regen! Die Felder sind wieder grün.', tipp: 'Volle Lager helfen über schlechte Zeiten.' }, hilfe: { knopf: 'Korn vom Festland kaufen', gold: 220, bringt: { korn: 24, fisch: 12 } } },
+  sturm: { dauer: 60, ab: -2, text: { name: 'Sturmflut', warnt: 'Dunkle Wolken ziehen auf. Die Schiffe suchen den Hafen.', da: 'Es stürmt! Schiffe und Fischer bleiben im Hafen, und manches Dach fliegt weg.', vorbei: 'Der Sturm ist vorbei. Jetzt wird aufgeräumt.', tipp: 'Ein paar Dächer hat es erwischt. Tippe sie an, um sie zu reparieren.' } },
+  feuer: { dauer: 45, ab: -2, text: { name: 'Feuer', warnt: 'Es riecht nach Rauch. Haltet die Eimer bereit!', da: 'Es brennt! Tippe schnell auf das Feuer, jeder Tipp ist ein Eimer Wasser.', vorbei: 'Das Feuer ist aus. Allen geht es gut.', tipp: 'Wachtürme löschen Feuer in ihrer Nähe von selbst.' } },
+  schnupfen: { dauer: 110, ab: -2, text: { name: 'Schnupfenwelle', warnt: 'Überall wird geniest. Da kommt etwas auf uns zu.', da: 'Die halbe Stadt liegt mit Schnupfen im Bett. Die Arbeit geht nur langsam voran.', vorbei: 'Alle sind wieder gesund.', tipp: 'Heiße Suppe macht schnell gesund.' }, hilfe: { knopf: 'Fischsuppe für alle', braucht: { fisch: 18 } } },
   strom: { dauer: 80, ab: 2, text: { name: 'Stromausfall', warnt: 'Die Lampen flackern so komisch.', da: 'Der Strom ist weg! Moderne Maschinen laufen nur noch langsam.', vorbei: 'Die Lichter gehen wieder an!', tipp: 'Mit Werkzeug ist die Leitung schnell geflickt.' }, hilfe: { knopf: 'Leitung flicken', braucht: { werkzeug: 8 } } },
-  raub: { dauer: 600, ab: 0, text: { name: 'Räuber', warnt: 'Ein fremdes Schiff hält auf uns zu. Räuber!', da: 'Räuber an Land! Tippe sie an und spritz sie nass, oder lass das die Wachtürme machen.', vorbei: 'Die Räuber sind weg.', tipp: 'Wachtürme spritzen Räuber von selbst nass. Einer am Hafen und einer am Markt helfen schon viel.' } },
+  raub: { dauer: 600, ab: -2, text: { name: 'Räuber', warnt: 'Ein fremdes Schiff hält auf uns zu. Räuber!', da: 'Räuber an Land! Tippe sie an und spritz sie nass, oder lass das die Wachtürme machen.', vorbei: 'Die Räuber sind weg.', tipp: 'Wachtürme spritzen Räuber von selbst nass. Einer am Hafen und einer am Markt helfen schon viel.' } },
 };
 /** Wer im Zeitalter dran ist: 2200 kommt der Ausfall vom Sonnensturm. */
 export const notText = (art: NotArt, e: Epoche): Text => (art === 'strom' && e === 4 ? { ...NOT.strom.text, name: 'Sonnensturm', warnt: 'Die Sonne ist heute sehr unruhig. Am Himmel tanzen Lichter.' } : art === 'raub' ? { ...NOT.raub.text, name: RAEUBER[e] } : NOT[art].text);
-export const RAEUBER: Record<Epoche, string> = { 0: 'Seeräuber', 1: 'Piraten', 2: 'Schmuggler', 3: 'Diebesbande', 4: 'Weltraumpiraten' };
+export const RAEUBER = jeZeit('Vorratsdiebe', 'Seeräuber', 'Seeräuber', 'Piraten', 'Schmuggler', 'Diebesbande', 'Weltraumpiraten');
+/** Was die Hilfe in dieser Zeit kostet. Ohne Geld wird Korn gegen Felle getauscht. */
+export const notHilfe = (w: Welt) => { const h = w.not && NOT[w.not.art].hilfe; return h && h.gold && !gibtGeld(w.epoche) ? { ...h, knopf: 'Korn gegen Felle tauschen', gold: 0, braucht: { fell: 6 } as Lager } : h; };
 
 /** Reihum, damit nie zweimal dasselbe kommt. Räuber sind jedes zweite Mal dran. */
 const FOLGE: readonly NotArt[] = ['raub', 'ernte', 'raub', 'feuer', 'raub', 'sturm', 'raub', 'schnupfen', 'raub', 'strom'];
@@ -45,7 +47,7 @@ export function naechsteNot(w: Welt): NotArt {
   }
   return 'feuer';
 }
-const FELDER = new Set<Art>(['hof', 'plantage', 'kakaogarten']);
+const FELDER = new Set<Art>(['hof', 'plantage', 'kakaogarten', 'olivenhain']);
 const brennbar = (b: Bau) => !!BAU[b.art].arbeit && !BAU[b.art].strom && !b.kaputt;
 
 /** Wie sehr die Not diesen Betrieb bremst, 0 bis 1. */
@@ -113,11 +115,11 @@ export function loeschen(w: Welt, id: number): 'aus' | 'eimer' | null {
 }
 /** Die Hilfe, die man bezahlen kann. Bei einer Missernte kommt Korn, sonst ist die Not vorbei. */
 export function notHelfen(w: Welt): { grund: string } | null {
-  const h = w.not && NOT[w.not.art].hilfe;
+  const h = notHilfe(w);
   if (!h || w.not!.kommt > 0) return { grund: 'Hier hilft nur abwarten' };
   const n = kosten(w, 0, h.gold ?? 0, h.braucht);
   if (n) return n;
-  w.gold -= h.gold ?? 0;
+  geldWeg(w, h.gold ?? 0);
   for (const [k, m] of Object.entries(h.braucht ?? {}) as [Ware, number][]) w.lager[0]![k] -= m;
   if (h.bringt) for (const [k, m] of Object.entries(h.bringt) as [Ware, number][]) einlagern(w, 0, k, Math.min(m, deckel(w, 0)));
   else w.not!.rest = 0;
@@ -133,7 +135,7 @@ export function flicken(w: Welt, b: Bau): { grund: string } | null {
 }
 /** Wechsel mitten im Spiel: Vorräte gibt es dabei nicht, und eine laufende Not hört auf, wenn man es gemütlich haben will. */
 export function schwereSetzen(w: Welt, s: Schwere) {
-  if (w.zeit < 1) { w.gold = STUFE[s].gold; for (const k of Object.keys(w.lager[0]!) as Ware[]) w.lager[0]![k] = STUFE[s].lager[k] ?? 0; w.notZeit = STUFE[s].erste; }
+  if (w.zeit < 1) { w.gold = gibtGeld(w.epoche) ? STUFE[s].gold : 0; for (const k of WAREN) w.lager[0]![k] = (w.epoche === STEINZEIT && k === 'ziegel' ? 0 : STUFE[s].lager[k]) ?? 0; w.notZeit = STUFE[s].erste; }
   else w.notZeit = Math.max(w.notZeit, 90);
   w.schwere = s;
   if (!s) { w.not = null; w.raub = null; for (const b of w.bauten) b.kaputt = 0; }

@@ -31,14 +31,14 @@ describe('Die Lieder', () => {
   });
   it('klingen in jedem Zeitalter anders und bleiben im Takt', () => {
     for (const k of ALLE) {
-      const arten = [0, 1, 2, 3, 4].map((e) => { const l = Array.from({ length: TAKTE }, (_, i) => noten(e as 0, i, 1, k)).flat(); expect(l.every((n) => n.s >= 0 && n.s < LIEDER[k].schlaege && n.l > 0 && n.l <= 1 && n.n > 20 && n.n < 110)).toBe(true); return [...new Set(l.map((n) => n.i))].sort().join(); });
-      expect(new Set(arten).size).toBe(5);
+      const arten = [-2, -1, 0, 1, 2, 3, 4].map((e) => { const l = Array.from({ length: TAKTE }, (_, i) => noten(e as 0, i, 1, k)).flat(); expect(l.every((n) => n.s >= 0 && n.s < LIEDER[k].schlaege && n.l > 0 && n.l <= 1 && n.n > 20 && n.n < 110)).toBe(true); return [...new Set(l.map((n) => n.i))].sort().join(); });
+      expect(new Set(arten).size).toBe(7);
     }
     expect(noten(0, 0, 0.3).some((n) => n.i === 'floete')).toBe(false);
   });
   it('wechseln sich ab, und nachts ist es ruhig', () => {
-    for (const e of [0, 1, 2, 3, 4] as const) { expect(new Set([0, 1, 2, 3].map((n) => naechstesStueck(n, false, e))).size).toBe(3); expect(naechstesStueck(0, true, e)).toBe('abend'); }
-    expect(new Set([0, 1, 2, 3, 4].map((e) => naechstesStueck(0, false, e as 0))).size).toBe(5);
+    for (const e of [-2, -1, 0, 1, 2, 3, 4] as const) { expect(new Set([0, 1, 2, 3].map((n) => naechstesStueck(n, false, e))).size).toBe(3); expect(naechstesStueck(0, true, e)).toBe('abend'); }
+    expect(new Set([-2, -1, 0, 1, 2, 3, 4].map((e) => naechstesStueck(0, false, e as 0))).size).toBe(7);
     expect(BOGEN.voll(0)).toBeLessThan(0.4);
   });
 });

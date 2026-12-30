@@ -49,7 +49,7 @@ export function gelaendeBauen(): THREE.BufferGeometry {
 }
 
 const BELAG: Record<Epoche, { hell: string; rand: string; art: Stoff; linie?: string }> = {
-  0: { hell: '#c2b191', rand: '#8d7d62', art: 'pflaster' }, 1: { hell: '#cfc3a4', rand: '#a3937a', art: 'platten' }, 2: { hell: '#94897a', rand: '#c9bda2', art: 'pflaster' },
+  [-2]: { hell: '#a88c5e', rand: '#93a05a', art: 'sand' }, [-1]: { hell: '#d9ceb2', rand: '#a89a78', art: 'platten' }, 0: { hell: '#c2b191', rand: '#8d7d62', art: 'pflaster' }, 1: { hell: '#cfc3a4', rand: '#a3937a', art: 'platten' }, 2: { hell: '#94897a', rand: '#c9bda2', art: 'pflaster' },
   3: { hell: '#5b5f61', rand: '#c3c3bb', art: 'asphalt', linie: '#eceae0' }, 4: { hell: '#e6ecea', rand: '#a9c7a0', art: 'platten', linie: '#5fe6e0' },
 };
 /** Straßen: je Feld eine Pflasterfläche, die an offenen Seiten etwas zurückspringt, dazu ein Randstein. */
@@ -67,7 +67,7 @@ export function strassenBauen(wege: ReadonlySet<number>, e: Epoche = 0): THREE.B
     const da = (dx: number, dy: number) => wege.has(nr(x + dx, y + dy));
     const [l, r, o, un] = [da(-1, 0), da(1, 0), da(0, -1), da(0, 1)];
     const [x0, x1, z0, z1] = [x * FELD, (x + 1) * FELD, y * FELD, (y + 1) * FELD];
-    flaeche(x0 + (l ? 0 : 0.16), z0 + (o ? 0 : 0.16), x1 - (r ? 0 : 0.16), z1 - (un ? 0 : 0.16), 0.05, RAND, e === 4 ? 'gras' : e > 1 ? 'platten' : q.art);
+    flaeche(x0 + (l ? 0 : 0.16), z0 + (o ? 0 : 0.16), x1 - (r ? 0 : 0.16), z1 - (un ? 0 : 0.16), 0.05, RAND, e === 4 || e === -2 ? 'gras' : e > 1 ? 'platten' : q.art);
     flaeche(x0 + (l ? 0 : 0.36), z0 + (o ? 0 : 0.36), x1 - (r ? 0 : 0.36), z1 - (un ? 0 : 0.36), 0.075, HELL);
     if (q.linie) {
       // Mittellinie nur auf geraden Stücken, an Kreuzungen hört sie auf wie in echt.

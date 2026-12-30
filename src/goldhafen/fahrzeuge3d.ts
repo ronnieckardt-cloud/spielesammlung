@@ -13,10 +13,14 @@ const [HOLZ, DUNKEL, REIFEN, CHROM, LICHT, SCHEIBE] = ['#a87b4f', '#5d3c26', '#1
 type V = [number, number, number];
 
 /** Rad um (x, r, z). Rollt mit dem Weg, darum braucht es Speichen: Ohne sie sähe man die Drehung nicht. */
-function rad(b: Bauer, ph: Phase, x: number, z: number, r: number, art: 'holz' | 'draht' | 'reifen', breit = 0.1) {
+function rad(b: Bauer, ph: Phase, x: number, z: number, r: number, art: 'scheibe' | 'holz' | 'draht' | 'reifen', breit = 0.1) {
   const g: Gelenk = { y: r, z, rad: r };
   const t = (geo: THREE.BufferGeometry, f: string, s: Stoff, p: V = [x, r, z], d: V = [0, 0, 0]) => teil(b, null, ph === null ? g : undefined, geo, f, s, p, d);
   const ring = (rr: number, dick: number, f: string, s: Stoff, ecken: number, platt = 1) => { const q = new THREE.TorusGeometry(rr, dick, 6, ecken); q.scale(1, 1, platt); t(q, f, s, [x, r, z], [0, H, 0]); };
+  if (art === 'scheibe') {
+    // Die ersten Räder waren aus Bohlen: volle Scheiben, mit Leisten zusammengehalten.
+    t(new THREE.CylinderGeometry(r, r, 0.1, istGrob() ? 10 : 20), '#9a7248', 'holz', undefined, [0, 0, H]); if (istGrob()) return; for (const s of [-1, 1]) { for (const o of [-0.4, 0.4]) t(new THREE.BoxGeometry(0.03, 0.09, r * 1.5), '#6b4a30', 'holz', [x + s * 0.06, r + o * r, z], [0, 0, 0]); for (const o of [-0.33, 0.33]) t(new THREE.BoxGeometry(0.012, r * 1.8, 0.015), '#4a3422', 'holz', [x + s * 0.052, r, z + o * r]); } t(new THREE.CylinderGeometry(0.09, 0.09, breit + 0.14, 9), DUNKEL, 'holz', undefined, [0, 0, H]); return;
+  }
   if (istGrob()) { t(new THREE.CylinderGeometry(r, r, 0.07, 10), art === 'holz' ? '#6b4a30' : REIFEN, art === 'holz' ? 'holz' : 'glatt', undefined, [0, 0, H]); if (art !== 'holz') t(new THREE.CylinderGeometry(r * 0.6, r * 0.6, breit + 0.03, 7), art === 'draht' ? '#efe6cf' : '#8d979c', 'lack', undefined, [0, 0, H]); return; }
   if (art === 'holz') {
     ring(r - 0.03, 0.036, '#6b4a30', 'holz', 18, 1.15); ring(r, 0.012, '#4c4640', 'glatt', 18, 3);
@@ -55,21 +59,33 @@ export function pferd(b: Bauer, ph: Phase, x: number, z: number, f = '#6e4426', 
   const gurt = new THREE.TorusGeometry(0.27, 0.014, 4, 14); gurt.scale(0.88, 1.03, 2.4); t(gurt, '#3a2519', 'fell', undefined, [x, 1.09, z + 0.12]);
 }
 
+/** Ochse oder Esel. Beide ziehen, der Ochse langsam und stark, der Esel mit langen Ohren. */
+export function zugtier(b: Bauer, ph: Phase, x: number, z: number, art: 'ochse' | 'esel', f = art === 'ochse' ? '#9a6a42' : '#8d8478') {
+  const o = art === 'ochse'; const g0 = o ? 1 : 0.86; const m = ton(f, 0.5);
+  const t = (geo: THREE.BufferGeometry, k: string, s: Stoff = 'fell', g?: Gelenk, p: V = [0, 0, 0], d: V = [0, 0, 0]) => { geo.scale(g0, g0, g0); teil(b, ph, g, geo, k, s, [x + p[0] * g0, p[1] * g0, z + p[2] * g0], d); };
+  const b0 = o ? 1.16 : 0.88;
+  t(haut([[-0.74, 0.06, 0.08, 0, 1.12], [-0.64, 0.22 * b0, 0.24 * b0, 0, 1.06], [-0.3, 0.26 * b0, 0.29 * b0, 0, 1], [0.1, 0.26 * b0, 0.3 * b0, 0, 0.99], [0.42, 0.24 * b0, 0.31 * b0, 0, 1.04], [0.62, 0.15, 0.2, 0, 1.12]], 12, 'z'), f, 'fell', undefined, [0, 0, 0], [0, 0, 0]);
+  t(haut([[-0.14, 0.15 * b0, 0.2 * b0], [0.2, 0.11 * b0, 0.15 * b0], [0.42, 0.08, 0.11]], 10), f, 'fell', undefined, [0, 1.14, 0.52], [o ? 1.15 : 0.62, 0, 0]);
+  const [ky, kz] = o ? [1.3, 0.98] : [1.62, 0.84]; t(haut([[-0.14, 0.09, 0.09], [0, 0.115 * b0, 0.12], [0.2, 0.085 * b0, 0.095, 0, -0.02], [0.36, 0.075 * b0, 0.075, 0, -0.03], [0.42, 0.045, 0.045, 0, -0.03]], 10, 'z'), f, 'fell', undefined, [0, ky, kz], [0.5, 0, 0]); t(haut([[0.32, 0.078 * b0, 0.078, 0, -0.03], [0.43, 0.05, 0.05, 0, -0.03]], 9, 'z'), o ? '#e2cfb0' : '#efe9dc', 'fell', undefined, [0, ky, kz], [0.5, 0, 0]);
+  for (const s of [-1, 1]) { t(new THREE.SphereGeometry(0.019, 6, 4), '#17110d', 'glatt', undefined, [s * 0.098, ky + 0.02, kz + 0.08]); if (o) { t(new THREE.ConeGeometry(0.03, 0.12, 5), f, 'fell', undefined, [s * 0.16, ky + 0.06, kz - 0.06], [0, 0, -s * 1.7]); for (const [px, py, d, l, r] of [[0.13, 0.13, 1.15, 0.16, 0.034], [0.245, 0.21, 0.35, 0.18, 0.024]] as const) t(new THREE.CylinderGeometry(r * 0.6, r, l, 6), '#efe6d0', 'glatt', undefined, [s * px, ky + py, kz - 0.07], [0, 0, -s * d]); } else t(haut([[0, 0.022, 0.03], [0.14, 0.035, 0.03], [0.3, 0.006, 0.01]], 6), f, 'fell', undefined, [s * 0.055, ky + 0.09, kz - 0.08], [-0.2, 0, -s * 0.22]); }
+  t(haut([[0, 0.022, 0.022], [-0.5, 0.016, 0.016, 0, -0.06]], 6), f, 'fell', undefined, [0, 1.1, -0.74]); t(haut([[0, 0.02, 0.02], [-0.1, 0.05, 0.05], [-0.2, 0.01, 0.01]], 6), m, 'fell', undefined, [0, 0.62, -0.8]);
+  for (const [i, [bx, bz]] of ([[-0.15, 0.4], [0.15, -0.46], [0.15, 0.4], [-0.15, -0.46]] as const).entries()) { const h = bz < 0; const g: Gelenk = { y: 0.92 * g0, z: z + bz * g0, knie: 0.45 * g0, weite: 0.32, beugt: 0.65, takt: 3.3 / g0, versatz: i * H }; t(haut([[1, 0.1 * b0, (h ? 0.17 : 0.13) * b0], [0.72, 0.075 * b0, 0.09 * b0], [0.46, 0.052, 0.06], [0.2, 0.038, 0.045], [0.1, 0.05, 0.056]], 8), f, 'fell', g, [bx, 0, bz]); t(haut([[0.11, 0.052, 0.058], [0, 0.062, 0.072, 0, 0.015]], 8), '#2a2019', 'glatt', g, [bx, 0, bz]); }
+}
 /** Augen, Nase und Mund. Ohne sie starrt einen beim Heranzoomen eine Puppe an. */
 const gesicht = (b: Bauer, x: number, y: number, z: number, g: number) => { for (const s of [-1, 1]) { b.rein(new THREE.SphereGeometry(0.017 * g, 6, 5), '#fbfaf6', 'glatt', [x + s * 0.041 * g, y + 0.03 * g, z - 0.008], [0, 0, 0], [1.15, 0.85, 0.6]); b.rein(new THREE.SphereGeometry(0.0105 * g, 5, 4), '#2a201b', 'glatt', [x + s * 0.041 * g, y + 0.029 * g, z + 0.003]); } b.rein(new THREE.ConeGeometry(0.018 * g, 0.05 * g, 5), '#c98f6c', 'glatt', [x, y, z + 0.008], [-0.35, 0, 0]); b.kasten(x, y - 0.055 * g, z - 0.004, 0.05 * g, 0.009, 0.01, '#a4574a', 'glatt'); };
 /** Jemand sitzt: Oberkörper, Kopf und Hut, die Beine nach vorn. */
-function fahrer(b: Bauer, e: Epoche, ph: Phase, x: number, y: number, z: number, hut: string, gr = 0.92) {
-  const f = (k: string) => (ph === null ? k : k === HAUT ? '#e2ad86' : k === HAAR ? '#4a3020' : '#4f7f9f');
+function fahrer(b: Bauer, e: Epoche, ph: Phase, x: number, y: number, z: number, hut: string, gr = 0.92, beine = true) {
+  const f = (k: string) => (e === -2 && k === EIGEN) ? '#8a5a34' : (ph === null ? k : k === HAUT ? '#e2ad86' : k === HAAR ? '#4a3020' : '#4f7f9f');
   const h = (q: Schnitt[], k: string, s: Stoff = 'stoff', n = 9) => { const g = haut(q, n); g.scale(gr, gr, gr); b.rein(g, k, s, [x, y, z]); };
   h([[0, 0.17, 0.13], [0.2, 0.15, 0.115], [0.42, 0.19, 0.12], [0.54, 0.16, 0.095], [0.6, 0.05, 0.05]], f(EIGEN));
   for (const s of [-1, 1]) {
-    const bein = haut([[-0.02, 0.085, 0.085], [0.36, 0.07, 0.07]], 7, 'z'); bein.scale(gr, gr, gr); b.rein(bein, '#4a4038', 'stoff', [x + s * 0.09 * gr, y + 0.06, z]);
+    if (beine) { const bein = haut([[-0.02, 0.085, 0.085], [0.36, 0.07, 0.07]], 7, 'z'); bein.scale(gr, gr, gr); b.rein(bein, e < 0 ? '#d8a07a' : '#4a4038', 'stoff', [x + s * 0.09 * gr, y + 0.06, z]); }
     const arm = haut([[0, 0.055, 0.055], [0.5, 0.04, 0.04]], 7, 'z'); arm.scale(gr, gr, gr); b.rein(arm, f(EIGEN), 'stoff', [x + s * 0.2 * gr, y + 0.47 * gr, z], [0.62, -s * 0.25, 0]);
   }
   h([[0.58, 0.045, 0.045], [0.66, 0.07, 0.085, 0, 0.012], [0.76, 0.1, 0.112], [0.87, 0.095, 0.108], [0.94, 0.03, 0.03]], f(HAUT), 'glatt', 10);
   if (!istGrob()) gesicht(b, x, y + 0.78 * gr, z + 0.108 * gr, gr);
   h([[0.72, 0.105, 0.07, 0, -0.045], [0.88, 0.102, 0.112, 0, -0.012], [0.96, 0.04, 0.045, 0, -0.01]], f(HAAR), 'fell');
-  if (e < 3) { const g = new THREE.CylinderGeometry(0.2, 0.21, 0.014, 14); g.scale(gr, gr, gr); b.rein(g, hut, 'stoff', [x, y + 0.88 * gr, z]); h([[0.88, 0.115, 0.12], [e === 2 ? 1.04 : 1, 0.1, 0.105], [e === 2 ? 1.05 : 1.01, 0.03, 0.03]], hut); }
+  if (e >= 0 && e < 3) { const g = new THREE.CylinderGeometry(0.2, 0.21, 0.014, 14); g.scale(gr, gr, gr); b.rein(g, hut, 'stoff', [x, y + 0.88 * gr, z]); h([[0.88, 0.115, 0.12], [e === 2 ? 1.04 : 1, 0.1, 0.105], [e === 2 ? 1.05 : 1.01, 0.03, 0.03]], hut); }
 }
 /** Dunkler Bogen über dem Rad. */
 const kotfluegel = (b: Bauer, x: number, y: number, z: number, r: number, f: string, breit = 0.17) => { if (istGrob()) return; const g = new THREE.TorusGeometry(r, 0.02, 4, 12, Math.PI); g.scale(1, 1, breit / 0.04); b.rein(g, f, 'lack', [x, y, z], [0, H, 0]); };
@@ -77,6 +93,15 @@ const lampen = (b: Bauer, x: number, y: number, z: number, f: string, r = 0.06) 
 
 /** Der Karren jedes Betriebs. Die Ladung ist ein eigenes Netz (`ladung`), weil er oft leer heimfährt. */
 export function karren(b: Bauer, e: Epoche, ph: Phase) {
+  if (e === -2) {
+    // Stangenschleife: zwei lange Äste, dazwischen ein Geflecht. Dafür braucht es keine Räder.
+    const zieht = (s: number): Gelenk => ({ y: 1.4, knie: 1.14, ruhe: 0.22, beugt: -0.35, versatz: s }); mensch(b, -2, 2, ph, { arme: [zieht(0), zieht(1)], z: 1.15 });
+    for (const s of [-1, 1]) strich(b, [s * 0.3, 1.02, 1.05], [s * 0.52, 0.05, -1.7], 0.04, '#7d5a3a', 'rinde', 6, 0.05); for (let i = 0; i < 7; i++) { const u = 0.32 + i * 0.09; strich(b, [-0.3 - 0.22 * u - 0.06, 1.04 - 0.97 * u, 1.05 - 2.75 * u], [0.3 + 0.22 * u + 0.06, 1.04 - 0.97 * u, 1.05 - 2.75 * u], 0.028, i % 2 ? '#a07c50' : '#8a6840', 'rinde', 5); }
+    b.rein(haut([[-0.85, 0.4, 0.03], [0.55, 0.34, 0.03]], 8, 'z', 4), '#b98a56', 'fell', [0, 0.5, -0.42], [-0.34, 0, 0]); return;
+  }
+  if (e === -1) {
+    zugtier(b, ph, 0, 1.5, 'esel'); for (const s of [-1, 1]) strich(b, [s * 0.3, 0.95, 1.85], [s * 0.42, 0.72, -0.1], 0.03, HOLZ, 'holz', 5); b.kasten(0, 0.72, -0.55, 0.98, 0.08, 1.5, HOLZ, 'holz'); for (const s of [-1, 1]) { b.kasten(s * 0.5, 0.95, -0.55, 0.05, 0.05, 1.5, DUNKEL, 'holz'); for (let i = 0; i < 6; i++) b.kasten(s * 0.5, 0.84, -1.2 + i * 0.26, 0.04, 0.2, 0.05, HOLZ, 'holz'); rad(b, ph, s * 0.64, -0.55, 0.48, 'holz'); } b.kasten(0, 0.9, -1.28, 0.98, 0.3, 0.05, EIGEN, 'holz'); b.rolle(0.035, 0.035, 1.26, DUNKEL, 'holz', [0, 0.48, -0.55], [0, 0, H], 6); return;
+  }
   if (e === 0) {
     const schiebt = (s: number): Gelenk => ({ y: 1.4, knie: 1.14, ruhe: -0.42, beugt: -0.55, versatz: s });
     mensch(b, 0, 2, ph, { arme: [schiebt(0), schiebt(1)] });
@@ -193,6 +218,25 @@ const EISENRAD = '#33383c';
 
 /** Was sonst auf den Straßen fährt. `v` sind vier Bauarten: zwei kleine, der Omnibus und einer allein. */
 export function gefaehrt(b: Bauer, e: Epoche, v: 0 | 1 | 2 | 3, ph: Phase) {
+  if (e < 0) {
+    if (v === 3) {
+      if (e === -2) { // Zwei Leute tragen ihre Beute an einer Stange heim.
+        for (const [z, w] of [[0.85, 0], [-0.85, 2]] as const) mensch(b, -2, w, ph, { z, arme: [{ y: 1.4, knie: 1.14, weite: 0.35, beugt: -0.3, takt: 4.2 }, { y: 1.4, knie: 1.14, ruhe: -0.6, beugt: -1.7 }] }); strich(b, [0.2, 1.5, 1.35], [0.2, 1.5, -1.35], 0.03, '#7d5a3a', 'rinde', 5); for (let i = 0; i < 4; i++) b.rein(haut([[-0.42, 0.012, 0.09], [-0.3, 0.035, 0.03], [0, 0.07, 0.1], [0.24, 0.02, 0.03]], 8), i % 2 ? '#8fa9b4' : '#a9bcc4', 'lack', [0.2, 1.18, -0.5 + i * 0.33]); return; }
+      // Reiter mit wehendem Umhang, ohne Sattel und Steigbügel: Die gab es noch nicht.
+      pferd(b, ph, 0, 0, '#e6dcc8', false); b.rein(haut([[-0.32, 0.262, 0.2], [0.22, 0.258, 0.2]], 14, 'z'), '#a63a2c', 'stoff', [0, 1.14, 0]); fahrer(b, e, ph, 0, 1.4, 0, '#a63a2c', 0.95, false); for (const s of [-1, 1]) { b.rein(haut([[0, 0.08, 0.09], [-0.42, 0.055, 0.065, 0, 0.08]], 9), '#e2ad86', 'glatt', [s * 0.25, 1.44, 0.02], [0, 0, s * 0.16]); b.rein(haut([[0, 0.055, 0.065], [-0.42, 0.036, 0.042, 0, -0.06]], 8), '#e2ad86', 'glatt', [s * 0.315, 1.04, 0.1]); b.rein(haut([[-0.08, 0.035, 0.03], [0.06, 0.045, 0.035], [0.16, 0.03, 0.02]], 7, 'z'), '#8a5a34', 'glatt', [s * 0.315, 0.6, 0.05]); strich(b, [s * 0.12, 1.72, 0.42], [s * 0.07, 1.72, 1.05], 0.009, '#3a2519', 'fell', 3); }
+      b.rein(haut([[0, 0.14, 0.03], [-0.35, 0.22, 0.035, 0, -0.14], [-0.75, 0.3, 0.03, 0, -0.42]], 12, 'y', 2, 0.1), '#a63a2c', 'stoff', [0, 1.95, -0.13]); return;
+    }
+    if (e === -2 || v === 2) {
+      // Ochsenwagen: in der Steinzeit mit Scheibenrädern, in der Antike mit Speichen und Sonnendach.
+      zugtier(b, ph, e === -2 ? 0 : -0.36, 1.75, 'ochse'); if (e === -1) zugtier(b, ph, 0.36, 1.75, 'ochse', '#d8c4a0'); b.kasten(0, 1.3, 2.05, e === -2 ? 0.7 : 1.3, 0.1, 0.12, DUNKEL, 'holz'); strich(b, [0, 1.2, 2.05], [0, 0.72, -0.2], 0.05, HOLZ, 'holz', 6); b.kasten(0, 0.78, -0.7, 1.1, 0.09, 1.9, HOLZ, 'holz');
+      if (e === -2) { for (const s of [-1, 1]) { for (let i = 0; i < 6; i++) b.rolle(0.028, 0.034, 0.55, '#7d5a3a', 'rinde', [s * 0.52, 1.05, -1.55 + i * 0.34], [0, 0, -s * 0.12], 5); for (const y of [0.95, 1.1, 1.25]) strich(b, [s * 0.54, y, -1.62], [s * 0.54, y, 0.22], 0.03, y === 1.1 ? '#8a6840' : '#a07c50', 'rinde', 4); rad(b, ph, s * 0.72, -0.7, 0.52, 'scheibe'); } b.rolle(0.045, 0.045, 1.5, DUNKEL, 'holz', [0, 0.52, -0.7], [0, 0, H], 7); for (const [i, f] of ['#8a5a34', '#d8c4a0', '#5e4230'].entries()) b.rolle(0.2, 0.2, 0.95, f, 'fell', [0, 1.02 + (i === 2 ? 0.3 : 0), -1.25 + i * 0.42], [0, 0, H], 10); fahrer(b, e, ph, 0, 0.98, -0.05, '#8a5a34'); return; }
+      for (const s of [-1, 1]) { b.kasten(s * 0.55, 1, -0.7, 0.05, 0.36, 1.9, EIGEN, 'lack'); b.kasten(s * 0.56, 1.18, -0.7, 0.07, 0.05, 1.92, '#e2ad3b', 'lack'); for (const z of [-1.5, 0.1]) { b.rolle(0.03, 0.03, 1.25, HOLZ, 'holz', [s * 0.5, 1.75, z], [0, 0, 0], 5); } for (const z of [-1.25, -0.1]) rad(b, ph, s * 0.7, z, 0.44, 'holz'); } b.rein(haut([[-1.7, 0.6, 0.05, 0, 2.36], [-0.7, 0.66, 0.07, 0, 2.44], [0.3, 0.6, 0.05, 0, 2.36]], 14, 'z', 3), '#f6efdc', 'stoff'); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) b.kasten(s * 0.62, 2.28, -1.5 + i * 0.33, 0.02, 0.14, 0.2, i % 2 ? '#a63a2c' : '#e2ad3b', 'stoff'); fahrer(b, e, ph, -0.2, 0.98, -0.05, '#8a5a34'); fahrer(b, e, ph, 0.2, 0.86, -0.95, '#8a5a34', 0.84); for (const z of [-1.25, -0.1]) b.rolle(0.035, 0.035, 1.4, DUNKEL, 'holz', [0, 0.44, z], [0, 0, H], 6); return;
+    }
+    // Streitwagen ohne Streit: zwei Pferde, ein leichter Korb, der Lenker steht.
+    for (const s of [-1, 1]) pferd(b, ph, s * 0.34, 1.35, v ? (s > 0 ? '#3b2a20' : '#6e4426') : '#e6dcc8', false); b.kasten(0, 1.35, 1.75, 1.15, 0.07, 0.1, DUNKEL, 'holz'); strich(b, [0, 1.3, 1.75], [0, 0.62, -0.3], 0.045, HOLZ, 'holz', 6); b.kasten(0, 0.62, -0.75, 0.95, 0.07, 0.8, HOLZ, 'holz');
+    for (let i = 0; i < 9; i++) { const w = (i - 4) * 0.36; b.kasten(Math.sin(w) * 0.5, 0.98 - Math.abs(i - 4) * 0.03, -0.75 + Math.cos(w) * 0.42, 0.2, 0.7 - Math.abs(i - 4) * 0.06, 0.04, i % 3 === 1 ? '#e2ad3b' : EIGEN, 'lack', w); } b.rolle(0.035, 0.035, 1.3, DUNKEL, 'holz', [0, 0.46, -0.85], [0, 0, H], 6); for (const s of [-1, 1]) rad(b, ph, s * 0.62, -0.85, 0.46, 'holz');
+    { const m = new Bauer(0, true); mensch(m, e, v ? 0 : 2, ph === null ? 0.3 : ph, { steht: true, hut: v === 1, arme: [{ y: 1.4, knie: 1.14, ruhe: -0.6, beugt: -0.7 }, { y: 1.4, knie: 1.14, ruhe: -0.6, beugt: -0.7 }] }); b.aufnehmen(m.eins(), 0, 0.64, -0.85, 0.9); } for (const s of [-1, 1]) strich(b, [s * 0.18, 1.55, -0.35], [s * 0.34, 1.72, 2.1], 0.01, '#3a2519', 'fell', 3); return;
+  }
   if (v === 2) { omnibus(b, e, ph); return; }
   if (v === 3) { zweirad(b, e, ph); return; }
   if (e < 2) {
@@ -244,6 +288,8 @@ export function gefaehrt(b: Bauer, e: Epoche, v: 0 | 1 | 2 | 3, ph: Phase) {
 export function ladung(b: Bauer, e: Epoche) {
   const kiste = (x: number, y: number, z: number, g: number, f = '#b98a57', d = 0.1) => { b.kasten(x, y + g / 2, z, g, g, g, f, 'holz', d); for (const s of [-1, 1]) { b.kasten(x, y + g / 2 + s * g * 0.42, z, g * 1.04, g * 0.1, g * 1.04, ton(f, 0.72), 'holz', d); } };
   const sack = (x: number, y: number, z: number, d = 0) => { b.rein(haut([[0, 0.14, 0.12], [0.1, 0.18, 0.15], [0.26, 0.15, 0.13], [0.33, 0.05, 0.05], [0.38, 0.08, 0.07]], 9), '#d3c094', 'stoff', [x, y, z], [0, d, 0.06], [1, 1, 1], '#a3906a'); };
+  if (e === -2) { for (const [y, z, f] of [[0.68, -0.15, '#8a5a34'], [0.52, -0.6, '#d8c4a0'], [0.95, -0.38, '#5e4230']] as const) b.rolle(0.15, 0.15, 0.68, f, 'fell', [0, y, z], [0, 0, H], 9); b.rolle(0.18, 0.13, 0.26, '#a07c50', 'fell', [0.05, 0.4, -1.02], [-0.3, 0, 0], 9); for (let i = 0; i < 4; i++) b.kugel(0.07, '#dcb95c', 'fell', [0.05 + Math.cos(i * 1.6) * 0.08, 0.54, -1.02 + Math.sin(i * 1.6) * 0.08]); return; }
+  if (e === -1) { for (let i = 0; i < 6; i++) { const [x, z] = [-0.28 + (i % 3) * 0.28, -0.95 + Math.floor(i / 3) * 0.42]; b.rein(haut([[0, 0.05, 0.05], [0.16, 0.1, 0.1], [0.36, 0.125, 0.125], [0.5, 0.05, 0.05], [0.58, 0.045, 0.045], [0.62, 0.07, 0.07]], 10), i % 2 ? '#c26a40' : '#d08a58', 'glatt', [x, 0.76, z]); } sack(0, 0.76, 0.02); return; }
   if (e === 0) { kiste(-0.2, 0.66, 1.15, 0.4); kiste(0.22, 0.66, 1.12, 0.34, '#c79a62', -0.1); sack(-0.18, 0.66, 1.72); sack(0.2, 0.66, 1.7, 1); sack(0.02, 0.92, 1.66, 2); return; }
   if (e === 1) { b.rolle(0.24, 0.24, 0.52, '#8a5a34', 'holz', [-0.2, 1.08, -0.95], [0, 0, 0], 12); b.rolle(0.25, 0.25, 0.05, '#4c4640', 'glatt', [-0.2, 1.2, -0.95], [0, 0, 0], 12); kiste(0.24, 0.82, -0.9, 0.42); sack(-0.25, 0.82, -0.35); sack(0.18, 0.82, -0.3, 1); sack(-0.05, 1.06, -0.38, 2); sack(0.28, 0.82, 0.08, 1.4); pflanzen(b, 'strauch', -0.22, 0.86, 0.08, 0.3, 0.45); return; }
   if (e === 2) { kiste(-0.24, 0.74, -1.25, 0.44); kiste(0.24, 0.74, -1.22, 0.42, '#c79a62', -0.08); kiste(0.02, 1.17, -1.25, 0.36, '#a87b4f', 0.2); for (const [x, z] of [[-0.24, -0.6], [0.2, -0.62]] as const) { b.rolle(0.2, 0.2, 0.46, '#7a4a2c', 'holz', [x, 0.97, z], [0, 0, 0], 12); b.rolle(0.21, 0.21, 0.05, '#4c4640', 'glatt', [x, 1.05, z], [0, 0, 0], 12); } sack(0, 0.74, -0.14, 0.6); return; }
@@ -255,7 +301,7 @@ export function ladung(b: Bauer, e: Epoche) {
 /** Was den Acker bestellt: Pferd mit Pflug, Dampftraktor, Traktor, Feldrobotter. */
 export function pflug(b: Bauer, e: Epoche, ph: Phase) {
   if (e < 2) {
-    pferd(b, ph, 0, 1.2, '#8a5a34');
+    if (e < 0) { zugtier(b, ph, 0, 1.2, 'ochse', e === -1 ? '#d8c4a0' : undefined); for (const s of [-1, 1]) strich(b, [s * 0.26, 1, 1.7], [s * 0.1, 0.55, 0.2], 0.02, '#d6c08a', 'stoff', 4); } else pferd(b, ph, 0, 1.2, '#8a5a34');
     b.rolle(0.045, 0.05, 1.5, DUNKEL, 'holz', [0, 0.5, -0.45], [H + 0.08, 0, 0], 6); for (const s of [-1, 1]) b.rolle(0.022, 0.03, 0.98, HOLZ, 'holz', [s * 0.14, 0.73, -1.38], [-0.94, 0, s * 0.16], 5); b.rein(haut([[-0.3, 0.1, 0.13, 0.06, 0.16], [0.1, 0.06, 0.12, 0, 0.12], [0.34, 0.01, 0.02, 0, 0.03]], 7, 'z', 3), '#8d979c', 'lack', [0, 0, -0.9]);
     const g = (s: number): Gelenk => ({ y: 1.4, knie: 1.14, ruhe: -0.45, beugt: -0.6, versatz: s });
     mensch(b, e, 2, ph, { arme: [g(0), g(1)], z: -2.15 });
