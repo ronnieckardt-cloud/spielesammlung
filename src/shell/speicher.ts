@@ -208,7 +208,7 @@ export function bestenlisteLoeschen(spielId?: string): void {
     // gelöscht sind, wäre derselbe Widerspruch wie beim Fortschritt.
     localStorage.removeItem(`${PRAEFIX}${LEVELSTAND}`);
     localStorage.removeItem(`${PRAEFIX}${PALMDRIVE}`);
-    // LEAP CITY bleibt ausdrücklich stehen: Das sind Wochen an Fortschritt, kein Punktestand, und dort gibt es „Neues Spiel“ mit Sicherung.
+    // LEAP CITY und Goldhafen bleiben ausdrücklich stehen: Das sind Wochen an Fortschritt, kein Punktestand, und dort gibt es „Neues Spiel“ mit Sicherung.
     // Ebenso die noch nicht abgeschickten Runden und alles, was vom Server
     // kam — sonst tauchen die gelöschten Werte gleich wieder auf.
     localStorage.removeItem(`${PRAEFIX}${AUSGANG}`);
@@ -306,6 +306,12 @@ export function palmDriveLesen(): unknown {
 export function palmDriveSchreiben(stand: unknown): void {
   schreiben(PALMDRIVE, stand);
 }
+
+const GOLDHAFEN = 'goldhafen';
+
+/** Die Stadt in Goldhafen — roh, geprüft wird in `goldhafen/stand.ts`. */
+export const goldhafenLesen = (): unknown => lesen<unknown>(GOLDHAFEN, null);
+export const goldhafenSchreiben = (stand: unknown): void => schreiben(GOLDHAFEN, stand);
 
 const LEAPCITY = 'leapcity';
 

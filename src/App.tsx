@@ -29,6 +29,8 @@ import type { Duell, Konto } from './shell/konto';
 /** Weimar rechnet seinen ganzen Stadtplan beim Laden aus. Das soll den Start der App nicht bremsen. */
 const LeapCitySeite = lazy(() => import('./leapcity/LeapCitySeite').then((q) => ({ default: q.LeapCitySeite })));
 
+const GoldhafenSeite = lazy(() => import('./goldhafen/GoldhafenSeite').then((q) => ({ default: q.GoldhafenSeite })));
+
 /**
  * Die Hülle. Sie entscheidet, was zu sehen ist, und hält die Einstellungen.
  * Welche Ansicht gerade dran ist, steht in der Adresszeile (#/spiel/xyz) —
@@ -40,6 +42,7 @@ export type Ansicht =
   | { art: 'abenteuer' }
   | { art: 'palmdrive' }
   | { art: 'leapcity' }
+  | { art: 'goldhafen' }
   | { art: 'spiele' }
   | { art: 'fortschritt' }
   | { art: 'mehr' }
@@ -60,6 +63,7 @@ function ansichtAusAdresse(): Ansicht {
   if (teile[0] === 'abenteuer') return { art: 'abenteuer' };
   if (teile[0] === 'palmdrive') return { art: 'palmdrive' };
   if (teile[0] === 'leapcity') return { art: 'leapcity' };
+  if (teile[0] === 'goldhafen') return { art: 'goldhafen' };
   if (teile[0] === 'spiele') return { art: 'spiele' };
   if (teile[0] === 'fortschritt') return { art: 'fortschritt' };
   if (teile[0] === 'mehr') return { art: 'mehr' };
@@ -83,6 +87,8 @@ function adresseFuer(ansicht: Ansicht): string {
       return '#/palmdrive';
     case 'leapcity':
       return '#/leapcity';
+    case 'goldhafen':
+      return '#/goldhafen';
     case 'spiele':
       return '#/spiele';
     case 'fortschritt':
@@ -196,7 +202,7 @@ function Huelle() {
   // Freunde sehen, welches Spiel gerade läuft. LEAP CITY meldet sich selbst, mit eigener Stufe und Kapitel.
   useEffect(() => {
     if (ansicht.art === 'leapcity') return;
-    const melden = () => { const id = ansicht.art === 'spiel' ? ansicht.id : null; const level = id ? levelLesen(id) : 0; woIchBin({ wo: id ?? (ansicht.art === 'abenteuer' || ansicht.art === 'palmdrive' ? ansicht.art : 'menue'), was: '', level: level > 1 ? level : 0, stufe: stufeAus(fortschrittLesen().xp).stufe }); };
+    const melden = () => { const id = ansicht.art === 'spiel' ? ansicht.id : null; const level = id ? levelLesen(id) : 0; woIchBin({ wo: id ?? (ansicht.art === 'abenteuer' || ansicht.art === 'palmdrive' || ansicht.art === 'goldhafen' ? ansicht.art : 'menue'), was: '', level: level > 1 ? level : 0, stufe: stufeAus(fortschrittLesen().xp).stufe }); };
     melden(); const uhr = window.setInterval(melden, 20000); return () => window.clearInterval(uhr);
   }, [ansicht]);
 
@@ -220,7 +226,7 @@ function Huelle() {
   }, [einstellungen]);
 
   // Eine neue Fassung lädt sich nur, wenn gerade niemand spielt oder tippt.
-  useEffect(() => { beschaeftigtMelden('huelle', ['spiel', 'duell', 'abenteuer', 'palmdrive', 'leapcity', 'konto', 'avatar'].includes(ansicht.art)); }, [ansicht.art]);
+  useEffect(() => { beschaeftigtMelden('huelle', ['spiel', 'duell', 'abenteuer', 'palmdrive', 'leapcity', 'goldhafen', 'konto', 'avatar'].includes(ansicht.art)); }, [ansicht.art]);
 
   const spiel = ansicht.art === 'spiel' ? spielFinden(ansicht.id) : undefined;
 
@@ -252,6 +258,10 @@ function Huelle() {
 
   if (ansicht.art === 'palmdrive') {
     return pflicht('palmdrive', <KuestenstadtSeite einstellungen={einstellungen} onZurueck={zumMenue} />);
+  }
+
+  if (ansicht.art === 'goldhafen') {
+    return pflicht('goldhafen', <Suspense fallback={<div className="flex-1" style={{ background: 'linear-gradient(180deg,#2c6f8a,#7fb9bd 60%,#e6d2a0)' }} />}><GoldhafenSeite einstellungen={einstellungen} onZurueck={zumMenue} /></Suspense>);
   }
 
   if (ansicht.art === 'leapcity') {
@@ -318,6 +328,7 @@ function Huelle() {
             onAlleSpiele={() => zeige({ art: 'spiele' })}
             onAbenteuer={() => zeige({ art: 'abenteuer' })}
             onPalmDrive={() => zeige({ art: 'palmdrive' })}
+            onGoldhafen={() => zeige({ art: 'goldhafen' })}
             onLeapCity={() => zeige({ art: 'leapcity' })}
             onKonto={zumKonto}
           />

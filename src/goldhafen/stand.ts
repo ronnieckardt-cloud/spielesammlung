@@ -1,0 +1,58 @@
+import { INSELN, N } from './karte';
+import { neueWelt, type Bau, type Welt } from './logik';
+import { AUFGABEN } from './aufgaben';
+import { BAU, WAREN, type Art, type Lager, type Ware } from './waren';
+
+/** Vom gespeicherten Stand zur Welt und zurück. Der Speicher ist nicht vertrauenswürdig: Was nicht passt, fliegt einzeln heraus, nie der ganze Stand. */
+type Kurz = [art: Art, x: number, y: number, stufe: number, leute: number, laune: number, fertig: number, pause: 0 | 1, vorrat: Lager];
+export type Gespeichert = { v: 1; am: number; stadt: number; ersetzt?: number[]; wer?: string; welt: Record<string, unknown>; bauten: Kurz[]; wege: number[] };
+const zwei = (n: number) => Math.round(n * 100) / 100;
+export function einpacken(w: Welt, am: number): Gespeichert {
+  const { bauten, wege, stadt, ersetzt, wer, ...rest } = w;
+  return { v: 1, am, stadt, ersetzt, ...(wer ? { wer } : {}), welt: JSON.parse(JSON.stringify(rest)) as Record<string, unknown>, wege: [...wege], bauten: bauten.map((b) => [b.art, b.x, b.y, b.stufe, zwei(b.leute), zwei(b.laune), b.fertig + (b.karre?.ladung ?? 0), b.pause ? 1 : 0, vereint(b)]) };
+}
+/** Was der Karren gerade nach Hause fährt, gilt als angekommen. Sonst verschwände bei jedem Laden ein wenig. */
+function vereint(b: Bau): Lager {
+  const v: Lager = { ...b.vorrat };
+  for (const [k, m] of Object.entries(b.karre?.rein ?? {}) as [Ware, number][]) v[k] = (v[k] ?? 0) + m;
+  return v;
+}
+const z = (v: unknown, min: number, max: number, sonst: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : sonst);
+const waren = (v: unknown, max: number): Lager => Object.fromEntries(WAREN.flatMap((k) => { const m = (v as Lager | null)?.[k]; return typeof m === 'number' && Number.isFinite(m) && m > 0 ? [[k, Math.min(max, m)]] : []; }));
+
+export function auspacken(roh: unknown): Welt | null {
+  const g = roh as Gespeichert | null;
+  if (!g || typeof g !== 'object' || g.v !== 1 || !Array.isArray(g.bauten) || !Array.isArray(g.wege) || !g.welt) return null;
+  const q = g.welt as Partial<Welt>;
+  const w = neueWelt();
+  w.bauten = []; w.naechste = 1;
+  w.stadt = z(g.stadt, 0, 1e15, 0);
+  w.ersetzt = Array.isArray(g.ersetzt) ? g.ersetzt.filter((i) => typeof i === 'number').slice(0, 20) : [];
+  if (typeof g.wer === 'string') w.wer = g.wer;
+  const belegt = new Set<number>();
+  for (const k of g.bauten) {
+    if (!Array.isArray(k)) continue;
+    const [art, x, y] = k;
+    const bau = Object.hasOwn(BAU, art) ? BAU[art] : null;
+    if (!bau || art === 'weg' || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x + bau.b > N || y + bau.t > N) continue;
+    const felder = Array.from({ length: bau.b * bau.t }, (_, i) => (y + Math.floor(i / bau.b)) * N + x + (i % bau.b));
+    if (felder.some((i) => belegt.has(i))) continue;
+    felder.forEach((i) => belegt.add(i));
+    const insel = INSELN.reduce((b, p, i) => (Math.hypot(x - p.x, y - p.y) / p.r < Math.hypot(x - INSELN[b]!.x, y - INSELN[b]!.y) / INSELN[b]!.r ? i : b), 0);
+    w.bauten.push({ id: w.naechste++, art, x, y, insel, stufe: Math.floor(z(k[3], 0, art === 'leuchtturm' ? 4 : 3, 0)), leute: z(k[4], 0, 16, 0), laune: z(k[5], 0, 1, 0.5), fertig: z(k[6], 0, 9, 0), pause: k[7] === 1, vorrat: waren(k[8], 60), arbeit: 0, karre: null, wartet: 0 });
+  }
+  if (!w.bauten.some((b) => b.art === 'kontor' && b.insel === 0)) return null;
+  w.wege = new Set(g.wege.filter((i) => Number.isInteger(i) && i >= 0 && i < N * N && !belegt.has(i)));
+  w.lager = INSELN.map((_, i) => (w.bauten.some((b) => b.art === 'kontor' && b.insel === i) ? { ...(Object.fromEntries(WAREN.map((k) => [k, 0])) as Record<Ware, number>), ...waren(q.lager?.[i], 5000) } : null));
+  w.versorgt = INSELN.map((_, i) => waren(q.versorgt?.[i], 1));
+  w.zeit = z(q.zeit, 0, 1e9, 0); w.gold = z(q.gold, 0, 1e9, 500);
+  w.meiste = [0, 1, 2, 3].map((i) => z(q.meiste?.[i], 0, 1e5, 0));
+  w.aufgabe = Math.floor(z(q.aufgabe, 0, AUFGABEN.length, 0));
+  w.verkauft = z(q.verkauft, 0, 1e9, 0); w.gemacht = waren(q.gemacht, 1e9);
+  w.fertig = q.fertig === true; w.hilfeZeit = z(q.hilfeZeit, 0, 300, 0); w.treibZeit = z(q.treibZeit, 1, 80, 50);
+  w.haendler = { zeit: z(q.haendler?.zeit, 1, 90, 40), da: false, geschaeft: [] };
+  for (const k of WAREN) { const r = q.regeln?.[k]; if (r && (r.art === 'kauf' || r.art === 'verkauf')) w.regeln[k] = { art: r.art, grenze: z(r.grenze, 0, 500, 20) }; }
+  const liste = (v: unknown) => (Array.isArray(v) ? v.filter((k): k is Ware => WAREN.includes(k as Ware)) : []);
+  w.schiffe = (Array.isArray(q.schiffe) ? q.schiffe : []).slice(0, 4).map((s) => ({ name: String(s.name ?? 'Schiff').slice(0, 20), von: 0, nach: Math.floor(z(s.nach, -1, INSELN.length - 1, -1)), hin: liste(s.hin), zurueck: liste(s.zurueck), ladung: waren(s.ladung, 60), weit: z(s.weit, 0, 500, 0), heim: s.heim === true, liegt: z(s.liegt, 0, 10, 0), laeuft: s.laeuft === true }));
+  return w;
+}

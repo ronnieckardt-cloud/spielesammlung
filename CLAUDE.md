@@ -3461,6 +3461,32 @@ Drei Arten, je fünf Stufen, je drei Sterne; ein Stern öffnet die nächste Stuf
 - Gespeichert wird alles zusammen unter `palmdrive` (`sichern` in der Seite) — nie nur einen Teil schreiben.
 - Prüfhaken zusätzlich: `__kuesteStart = { fuss: { x, z, kam }, wahl: { wagen, lack } }`.
 
+## Goldhafen — die Aufbau-Stadt (`src/goldhafen/`)
+
+Ronni: „Kannst du ein Spiel wie Anno 1503 bauen.“ Inseln besiedeln, Warenketten, Handel, Schiffslinien, am Ende der Goldene Leuchtturm. Eigener Name, eigene
+Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen`), **kein** `GameApi`-Spiel, erst beim Antippen geladen.
+
+| Datei | Zweck |
+|---|---|
+| `karte.ts` | drei Inseln, alles aus einer Funktion `ufer(x, y)` — rein |
+| `waren.ts` | Waren, Gebäude, Bedürfnisse: **alle Zahlen des Spiels** — rein |
+| `logik.ts`, `aufgaben.ts`, `stand.ts`, `bot.ts` | Regeln, 22 Aufgaben, Spielstand, Testspieler — rein, getestet |
+| `sicherung.ts` | Gerät, Tresor und Konto; `besserer` entscheidet, welche Stadt gilt (getestet) |
+| `modelle3d.ts`, `gelaende3d.ts`, `szene.ts` | three.js, benutzt `Bauer` und Oberflächen aus Florianville |
+| `Tafeln.tsx`, `Zeichen.tsx`, `GoldhafenSeite.tsx` | Fenster, Bilder, Finger und Schleife |
+
+- **`Welt` wird verändert, nicht kopiert.** Was aus den Gebäuden folgt (`Abgeleitet`: Straßennetz, Umkreise, wem ein Feld gehört), rechnet `ableiten` neu, und nur nach einem Bau.
+- Jeder Betrieb hat **einen eigenen Karren**: Ware hin, Rohstoff zurück. Weite Wege kosten also von selbst Leistung.
+- Jedes Feld gehört nur einem Betrieb. Zwei Schäfereien nebeneinander teilen sich die Wiese; die Prozentzahl beim Bauen sagt es vorher.
+- **Der Testspieler (`bot.ts`) schafft alles in rund zwei Stunden** und hat drei Fallen gefunden: ein Schiff, das Tuch kostete (die Bürger waren immer schneller), Aufgaben, die den
+  Vorrat zählten statt des Hergestellten, und Baustoffe, die 30 Brote auf einmal verlangten. *Merksatz:* Was die Leute verbrauchen, darf nie als ein großer Haufen verlangt werden.
+- Gold geht nie unter null, und ohne Gold und Werkzeug kommt ein Paket vom Festland. Eine Sackgasse gibt es nicht.
+- Finger: einer schiebt, zwei zoomen. Beim Bauen zieht einer das Haus oder malt die Straße. Die Kamera dreht sich nie, gebaut sind nur die Seiten +z und +x schön.
+- Beim Lesen der Aufgabe und im Menü steht die Zeit, bei allen anderen Fenstern nicht.
+- Neue Gebäude: Eintrag in `BAU`, ein Modell in `BAUPLAENE`. Das Bild im Baumenü entsteht von selbst. Kennungen bleiben für immer, sie stehen im Spielstand.
+- Prüfhaken: `__goldStart = { stand, tafel, blick, tempo }` (mit `stand` wird nichts gespeichert), `__goldStand()`, `__goldTag` (0…1, 0,5 = Nacht), `__goldQualitaet`, `__goldInfo = {}`.
+- **Nicht geprüft:** Bildrate auf einem echten iPad.
+
 ## Der Avatar
 
 Eine menschliche Figur aus acht Teilen — Hautfarbe, Frisur, Haarfarbe,
