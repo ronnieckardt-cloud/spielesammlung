@@ -175,6 +175,33 @@ function LeapCityKarte({ onOeffnen }: { onOeffnen: () => void }) {
   );
 }
 
+/** Der Einstieg nach Goldhafen: Insel, Fachwerkhäuser, Leuchtturm und ein Schiff mit vollen Segeln. */
+function GoldhafenKarte({ onOeffnen }: { onOeffnen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOeffnen}
+      className="druckbar rein-von-unten relative mt-3 w-full overflow-hidden rounded-3xl border border-white/25 p-4 text-left"
+      style={{ background: 'linear-gradient(180deg, #1f7f9c 0%, #58b3bd 58%, #a5dcd3 100%)' }}
+    >
+      <svg viewBox="0 0 200 100" aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 h-full">
+        <path d="M70 100q6-24 52-26t78 6v20z" fill="#ead6a2" /><path d="M84 96q8-24 46-24t70 8v16z" fill="#7da447" />
+        <path d="M172 78l3-52h10l3 52z" fill="#f6efdc" /><path d="M173.500 52l.900-14h11.200l.900 14z" fill="#c2452f" /><path d="M174 18h12v9h-12z" fill="#ffe28a" /><path d="M172 18q8-13 16 0z" fill="#e2ad3b" />
+        {[[104, 62, '#b9502f'], [130, 57, '#4f6a80'], [152, 66, '#c9a55c']].map(([x, y, f]) => (
+          <g key={x} transform={`translate(${x} ${y})`}><path d="M-9 0h18v18H-9z" fill="#f2e6cc" /><path d="M-12 1L0-13 12 1z" fill={f as string} /><path d="M-9 9H9M-3 0v18M4 0v18" stroke="#6b3a24" strokeWidth="1.500" /></g>
+        ))}
+        <g transform="translate(60 84) scale(.62)"><path d="M-18 6h36l-6 11h-24z" fill="#7d4a2c" /><path d="M-18 6h36l-1 3h-34z" fill="#e2ad3b" /><path d="M0 6v-42" stroke="#5a3a22" strokeWidth="2" /><path d="M-13-6q13 6 26 0l-2-13q-11 5-22 0zM-9-22q9 4 18 0l-2-10q-7 3-14 0z" fill="#fbf3df" /><path d="M0-37l9 3-9 3z" fill="#c2452f" /></g>
+        <path d="M18 92q8-4 16 0t16 0M60 96q6-3 12 0" stroke="#fff" strokeWidth="1.600" fill="none" opacity=".7" strokeLinecap="round" />
+      </svg>
+      <span className="relative block text-[11px] font-black tracking-[0.2em] text-white uppercase drop-shadow-[0_1px_3px_rgba(0,0,0,0.5)]">Neu: Bau eine Stadt</span>
+      <span className="relative mt-0.5 block text-2xl font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]">
+        Goldhafen
+      </span>
+      <span className="relative mt-0.5 block max-w-[52%] text-sm font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">Besiedle Inseln und treibe Handel.</span>
+    </button>
+  );
+}
+
 /** Der Einstieg nach Palm Drive: Abendhimmel, Sonne überm Meer, Palmen im Gegenlicht. */
 function PalmDriveKarte({ onOeffnen }: { onOeffnen: () => void }) {
   return (
@@ -254,6 +281,7 @@ export function StartSeite({
   onAlleSpiele,
   onAbenteuer,
   onPalmDrive,
+  onGoldhafen,
   onLeapCity,
   onKonto,
 }: {
@@ -262,6 +290,7 @@ export function StartSeite({
   onAlleSpiele: () => void;
   onAbenteuer: () => void;
   onPalmDrive: () => void;
+  onGoldhafen: () => void;
   onLeapCity: () => void;
   onKonto: () => void;
 }) {
@@ -362,6 +391,7 @@ export function StartSeite({
         <div className="lg:flex lg:flex-col lg:gap-3">
           <div className="mb-3 lg:mb-0">
             <Abenteuerkarte onOeffnen={onAbenteuer} />
+            <GoldhafenKarte onOeffnen={onGoldhafen} />
             <LeapCityKarte onOeffnen={onLeapCity} />
             <PalmDriveKarte onOeffnen={onPalmDrive} />
           </div>

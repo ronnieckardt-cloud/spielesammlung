@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import { INSELN, KARTE, N, feldAn, hoehe, inselAn, nr } from './karte';
+import { START_KONTOR, ableiten, abreissen, ausbauen, bauen, darfBauen, deckel, einwohner, gueteFuer, leeresAbgeleitet, neueWelt, rand, seeweg, hafenSuchen, takt, turmLiefern, wegeBauen, type Welt } from './logik';
+import { AUFGABEN } from './aufgaben';
+import { ARTEN, BAU, STUFEN, TURMBAU, WAREN, type Ware } from './waren';
+import { auspacken, einpacken } from './stand';
+import { besserer } from './sicherung';
+import { botSpielt, wieWeit } from './bot';
+
+const reich = (): { w: Welt; a: ReturnType<typeof leeresAbgeleitet> } => {
+  const w = neueWelt();
+  w.gold = 1e5; w.meiste = [500, 500, 500, 500];
+  for (const k of WAREN) w.lager[0]![k] = 50;
+  return { w, a: ableiten(w, leeresAbgeleitet()) };
+};
+const erster = (w: Welt, a: ReturnType<typeof leeresAbgeleitet>, art: (typeof ARTEN)[number], insel = 0): [number, number] | null => {
+  for (let y = N - 1; y >= 0; y--) for (let x = 0; x < N; x++) if (inselAn(x, y) === insel && !darfBauen(w, a, art, x, y)) return [x, y];
+  return null;
+};
+
+describe('Karte', () => {
+  it('hat auf jeder Insel, was sie verspricht', () => {
+    const zahl = (insel: number, feld: string) => KARTE.feld.reduce((n, f, i) => n + (f === feld && KARTE.insel[i] === insel ? 1 : 0), 0);
+    expect(zahl(0, 'lehm')).toBeGreaterThan(20);
+    expect(zahl(0, 'gras') + zahl(0, 'wald')).toBeGreaterThan(900);
+    expect(zahl(1, 'berg')).toBeGreaterThan(40);
+    expect(zahl(2, 'gras')).toBeGreaterThan(120);
+  });
+  it('ist auf bebaubarem Land eben', () => {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (['gras', 'wald', 'lehm'].includes(feldAn(x, y))) expect(Math.abs(hoehe(x + 0.5, y + 0.5))).toBeLessThan(0.3);
+  });
+  it('lässt Schiffe von jeder möglichen Küste nach Hause', () => {
+    const daheim = hafenSuchen(START_KONTOR.x, START_KONTOR.y)!;
+    for (const insel of [1, 2]) {
+      const { w, a } = reich();
+      let zahl = 0;
+      for (let y = 0; y < N; y += 2) for (let x = 0; x < N; x += 2) if (inselAn(x + 1, y + 1) === insel && !darfBauen(w, a, 'kontor', x, y)) { zahl++; expect(seeweg(hafenSuchen(x, y)!, daheim).length).toBeGreaterThan(1); }
+      expect(zahl).toBeGreaterThan(5);
+    }
+  });
+});
+
+describe('Bauen', () => {
+  it('findet für jedes Gebäude einen Platz', () => {
+    for (const art of ARTEN) {
+      const { w, a } = reich();
+      const insel = BAU[art].nurInsel ?? (art === 'kontor' ? 1 : 0);
+      if (insel && art !== 'kontor') { w.lager[insel] = { ...w.lager[0]! }; }
+      expect(erster(w, a, art, insel), art).not.toBeNull();
+    }
+  });
+  it('verbraucht Gold und Baustoffe und sagt, was fehlt', () => {
+    const { w, a } = reich();
+    const p = erster(w, a, 'haus')!;
+    bauen(w, a, 'haus', ...p);
+    expect(w.lager[0]!.holz).toBe(47);
+    expect(darfBauen(w, a, 'haus', ...p)?.grund).toContain('steht schon');
+    w.lager[0]!.holz = 1;
+    expect(darfBauen(w, a, 'haus', ...erster({ ...w, lager: [{ ...w.lager[0]!, holz: 50 }, null, null] }, a, 'haus')!)?.grund).toBe('Es fehlt Holz: 1 von 3');
+  });
+  it('rechnet zwei Betrieben nie dasselbe Feld an', () => {
+    const { w, a } = reich();
+    const p = erster(w, a, 'schaefer')!;
+    const vorher = gueteFuer(a, 'schaefer', p[0], p[1]);
+    bauen(w, a, 'schaefer', ...p);
+    const rechts = gueteFuer(a, 'schaefer', p[0] + 2, p[1]);
+    expect(rechts).toBeLessThan(vorher);
+    expect([...a.guete.values()].every((g) => g <= 1)).toBe(true);
+  });
+  it('schließt nur an, was wirklich mit dem Kontor verbunden ist', () => {
+    const { w, a } = reich();
+    const k = w.bauten[0]!;
+    const weg = rand(k).map((i) => [i % N, Math.floor(i / N)] as const).filter(([x, y]) => !darfBauen(w, a, 'weg', x, y))[0]!;
+    const p = erster(w, a, 'haus')!;
+    bauen(w, a, 'haus', ...p);
+    expect(a.tuer.size).toBe(0);
+    wegeBauen(w, a, [nr(...weg)]);
+    expect(a.weit[nr(...weg)]).toBe(0);
+    expect(a.tuer.has(k.id)).toBe(true);
+  });
+  it('lässt Kontore stehen und gibt beim Abreißen die Hälfte zurück', () => {
+    const { w, a } = reich();
+    expect(abreissen(w, a, START_KONTOR.x, START_KONTOR.y)?.grund).toBe('Das bleibt stehen');
+    const p = erster(w, a, 'markt')!;
+    bauen(w, a, 'markt', ...p);
+    const holz = w.lager[0]!.holz;
+    abreissen(w, a, ...p);
+    expect(w.lager[0]!.holz).toBe(holz + 3);
+    expect(w.bauten).toHaveLength(1);
+  });
+  it('kann mit vollem Lager jeden Preis im Spiel bezahlen', () => {
+    // Sonst gäbe es einen Bau, für den nie genug Platz im Lager ist.
+    for (const art of ARTEN) for (const m of Object.values(BAU[art].braucht ?? {})) expect(m).toBeLessThanOrEqual(deckel(neueWelt(), 0));
+    for (const s of STUFEN) for (const m of Object.values(s.ausbau ?? {})) expect(m).toBeLessThanOrEqual(50);
+  });
+});
+
+describe('Lauf', () => {
+  it('spielt sich mit dem Testspieler ganz durch', () => {
+    const { w, zeiten, pleite } = botSpielt(170);
+    expect(wieWeit(w)).toBe('fertig');
+    expect(zeiten).toHaveLength(AUFGABEN.length);
+    // Die ersten Schritte gehen schnell, das Ganze trägt über mehrere Abende.
+    expect(zeiten[4]!).toBeLessThan(6);
+    expect(w.zeit / 60).toBeGreaterThan(60);
+    expect(pleite).toBeLessThan(120);
+    expect(einwohner(w)).toBeGreaterThan(200);
+  });
+  it('hält Lager, Gold und Bewohner immer in gültigen Grenzen und übersteht Speichern', () => {
+    let r = botSpielt(6);
+    for (let i = 0; i < 6; i++) {
+      const w = r.w;
+      expect(w.gold).toBeGreaterThanOrEqual(0);
+      w.lager.forEach((l, k) => l && WAREN.forEach((q: Ware) => { expect(l[q]).toBeGreaterThanOrEqual(-1e-6); expect(l[q]).toBeLessThanOrEqual(deckel(w, k) + 60); }));
+      for (const b of w.bauten) expect(b.leute).toBeLessThanOrEqual(b.art === 'haus' ? STUFEN[b.stufe]!.platz + 0.01 : 0);
+      const neu = auspacken(JSON.parse(JSON.stringify(einpacken(w, 1))))!;
+      expect(neu.bauten).toHaveLength(w.bauten.length);
+      expect(neu.wege.size).toBe(w.wege.size);
+      expect(neu.lager).toEqual(w.lager);
+      expect(neu.aufgabe).toBe(w.aufgabe);
+      r = botSpielt(6, neu);
+    }
+  });
+  it('schickt Hilfe, wenn Gold und Werkzeug weg sind', () => {
+    const { w, a } = reich();
+    w.gold = 0; w.lager[0]!.werkzeug = 0; w.lager[0]!.holz = 0;
+    expect(takt(w, a, 0.1).some((e) => e.art === 'hilfe')).toBe(true);
+    expect(w.gold).toBeGreaterThan(90);
+    expect(takt(w, a, 0.1).some((e) => e.art === 'hilfe')).toBe(false);
+  });
+  it('nimmt für den Leuchtturm auch Teillieferungen', () => {
+    const { w, a } = reich();
+    bauen(w, a, 'leuchtturm', ...erster(w, a, 'leuchtturm')!);
+    const t = w.bauten.find((b) => b.art === 'leuchtturm')!;
+    w.lager[0]!.ziegel = 20;
+    expect(turmLiefern(w, a, t)).toBeNull();
+    expect(t.stufe).toBe(0);
+    w.lager[0]!.ziegel = 20;
+    turmLiefern(w, a, t);
+    expect(t.stufe).toBe(1);
+    expect(TURMBAU).toHaveLength(4);
+  });
+  it('baut nur glückliche Häuser aus', () => {
+    const { w, a } = reich();
+    bauen(w, a, 'haus', ...erster(w, a, 'haus')!);
+    expect(ausbauen(w, a, w.bauten[1]!)?.grund).toContain('fehlt');
+  });
+});
+
+describe('Spielstand', () => {
+  it('verträgt Unsinn', () => {
+    for (const q of [null, 7, {}, { v: 1 }, { v: 1, welt: {}, bauten: [], wege: [] }, { v: 2, welt: {}, bauten: [], wege: [] }]) expect(auspacken(q)).toBeNull();
+    const g = einpacken(neueWelt(), 1) as unknown as { bauten: unknown[]; wege: unknown[]; welt: Record<string, unknown> };
+    g.bauten.push(['drachen', 1, 1], ['haus', 43, 66, 9, NaN], ['haus', 30, 50, 99, 'x', null, 3, 0, { holz: 'a' }], 5);
+    g.wege.push(-4, 'x', 1e9);
+    g.welt['gold'] = 'viel'; g.welt['schiffe'] = [{ nach: 99 }]; g.welt['lager'] = 3;
+    const w = auspacken(g)!;
+    expect(w.bauten).toHaveLength(2);
+    expect(w.bauten[1]!.stufe).toBe(3);
+    expect(w.wege.size).toBe(0);
+    expect(w.gold).toBe(500);
+    expect(INSELN[w.schiffe[0]!.nach]).toBeDefined();
+  });
+});
+
+describe('Welche Stadt gilt', () => {
+  const g = (stadt: number, zeit: number, ersetzt: number[] = []) => ({ ...einpacken(neueWelt(stadt, ersetzt), 1), welt: { zeit } });
+  it('nimmt dieselbe Stadt dort, wo länger gespielt wurde', () => {
+    const [alt, neu] = [g(1, 100), g(1, 400)];
+    expect(besserer(alt, neu)).toBe(neu);
+    expect(besserer(neu, alt)).toBe(neu);
+  });
+  it('lässt eine frisch begonnene Stadt nie eine große verdrängen, außer man wollte es so', () => {
+    const [gross, klein, gewollt] = [g(1, 4000), g(2, 5), g(3, 5, [1])];
+    expect(besserer(klein, gross)).toBe(gross);
+    expect(besserer(gross, klein)).toBe(gross);
+    expect(besserer(gross, gewollt)).toBe(gewollt);
+    expect(besserer(gewollt, gross)).toBe(gewollt);
+  });
+});

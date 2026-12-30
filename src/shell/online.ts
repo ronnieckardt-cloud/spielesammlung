@@ -16,7 +16,7 @@ function inWeimar(was: string): string {
   if (was === 'rad') return 'auf dem Rad';
   return was ? art[was[0]!] && was[1] === '-' ? art[was[0]!]! : 'macht eine Aufgabe' : 'in Weimar unterwegs';
 }
-const BEREICH: Record<string, string> = { leapcity: 'LEAP CITY', abenteuer: 'Florianville', palmdrive: 'Palm Drive' };
+const BEREICH: Record<string, string> = { leapcity: 'LEAP CITY', abenteuer: 'Florianville', palmdrive: 'Palm Drive', goldhafen: 'Goldhafen' };
 /** Wo jemand ist, und was dort: „LEAP CITY“, „Stufe 12 · Kapitel 5“. `titel` nennt den Namen eines Spiels zu seiner Kennung. */
 export function anzeige(a: Anwesend, titel: (id: string) => string | undefined): { wo: string; genau: string } {
   if (a.wo === 'leapcity') return { wo: BEREICH['leapcity']!, genau: `Stufe ${a.stufe} · ${inWeimar(a.was)}` };
