@@ -46,6 +46,15 @@ describe('Angebot und Nachfrage', () => {
     for (let i = 0; i < 6000; i++) takt(w, a, 0.2);
     expect(verkaufPreis(w, 'tuch')).toBe(zuerst);
   });
+  it('macht auch mit Mode und schwankendem Kurs nie den Einkauf billiger als den Verkauf', () => {
+    // Heute einkaufen, wenn der Hafencoin tief steht, und verkaufen, wenn er hoch steht: Auch das darf kein Goldesel sein.
+    const w = neueWelt(1);
+    for (const e of [0, 1, 2, 3, 4] as const) for (const k of WAREN) {
+      w.epoche = e; let [hoch, tief] = [0, Infinity];
+      for (w.zeit = 0; w.zeit < 900; w.zeit += 5) { w.markt[k] = 1; hoch = Math.max(hoch, verkaufPreis(w, k)); tief = Math.min(tief, kaufPreis(w, k)); }
+      expect(hoch, `${e} ${k}`).toBeLessThanOrEqual(tief);
+    }
+  });
   it('lässt niemanden im Kreis Gold drucken', () => {
     const w = neueWelt(1);
     for (const k of WAREN) { w.markt[k] = 1.5; const teuer = verkaufPreis(w, k); w.markt[k] = 1; expect(teuer, k).toBeLessThanOrEqual(kaufPreis(w, k)); }

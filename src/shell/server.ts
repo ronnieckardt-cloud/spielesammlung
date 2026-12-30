@@ -468,3 +468,17 @@ export const rennenNeues = async (s: Sitzung) => (await rennen(s, 'neues')) as R
 export const rennenFordern = async (s: Sitzung, name: string, strecke: string, einsatz: number) => (await rennen(s, 'fordern', { p_name: name, p_strecke: strecke, p_einsatz: einsatz })) as string;
 export const rennenAntworten = async (s: Sitzung, id: string, ja: boolean) => (await rennen(s, 'antworten', { p_id: id, p_ja: ja })) as RennLage;
 export const rennenMelden = async (s: Sitzung, id: string, zeit: number | null) => (await rennen(s, 'melden', { p_id: id, p_zeit: zeit })) as RennLage;
+
+// ---------------------------------------------------------------------
+// Goldhafen: Inseln besuchen, Waren schicken und tauschen, sich verbünden
+// ---------------------------------------------------------------------
+
+/** Alle Antworten prüft erst `goldhafen/nachbarn.ts`. */
+const hafen = (s: Sitzung, was: string, body: object = {}) => anfragen(`/rest/v1/rpc/spiel_hafen_${was}`, { method: 'POST', merkmal: s.zugriffsmerkmal, body: JSON.stringify(body) }) as Promise<unknown>;
+export const hafenLage = (s: Sitzung) => hafen(s, 'lage');
+/** Alles, was inzwischen angekommen ist. Jede Sendung kommt genau einmal. */
+export const hafenPost = (s: Sitzung) => hafen(s, 'post');
+export const hafenBesuch = (s: Sitzung, name: string) => hafen(s, 'besuch', { p_name: name });
+export const hafenSchicken = (s: Sitzung, name: string, ware: string, menge: number, will: string | null, willMenge: number | null) => hafen(s, 'schicken', { p_name: name, p_ware: ware, p_menge: menge, p_will: will, p_will_menge: willMenge });
+export const hafenAntworten = (s: Sitzung, id: string, ja: boolean) => hafen(s, 'antworten', { p_id: id, p_ja: ja });
+export const hafenBund = (s: Sitzung, name: string, ja: boolean) => hafen(s, 'bund', { p_name: name, p_ja: ja });

@@ -5,6 +5,8 @@ import { saatAus } from '../core/rng';
 import { KARTE, MEER, N, feldAn, hoehe, inselAn, nr } from './karte';
 import { bereit, gebietFelder, mitte, routeFuer, saft, type Abgeleitet, type Bau, type Welt } from './logik';
 import { istDa, reichweite } from './gefahr';
+import { festPlatz, walOrt } from './laune';
+import { helferPlatz } from './feinde';
 import { blattstoff } from './blatt';
 import { gehstoff } from './gelenk3d';
 import type { GruenModell } from './gruen3d';
@@ -34,7 +36,10 @@ export type Szene = {
   bilder: (e: Epoche) => Partial<Record<Art, string>>;
   /** Je Zeitalter ein kleines Straßenbild. */
   zeitbilder: () => string[];
-  feuerwerk: () => void;
+  /** Über dieser Stelle, sonst über dem neuesten Wunderwerk. */
+  feuerwerk: (ort?: { x: number; y: number }) => void;
+  /** Gleich kommt eine ganz andere Stadt: Nichts wächst aus dem Boden, nichts fährt aus der alten hinüber. */
+  wechseln: () => void;
   /** Blaue Pfeile über diesen Gebäuden: Die kann man gerade aufrüsten. */
   hervorheben: (ids: ReadonlySet<number>) => void;
   aufraeumen: () => void;
@@ -86,6 +91,25 @@ const KARREN_GR = 1;
 const streu = (a: number, b: number, k = 0) => saatAus(a, b, k) / 4294967296;
 /** Blick von vorn rechts oben, immer aus derselben Richtung. */
 const RICHTUNG = new THREE.Vector3(0.62, 1.02, 0.78).normalize();
+
+/** Sieben Farben als halber Ring, an den Rändern weich. */
+function regenbogenBauen(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+  const [innen, aussen, n, m] = [46, 58, 72, 14];
+  const [ort, farbe, reihe]: [number[], number[], number[]] = [[], [], []];
+  const f = new THREE.Color();
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
+    const [w, u] = [(i / n) * Math.PI, j / m];
+    const r = innen + (aussen - innen) * u;
+    ort.push(Math.cos(w) * r, Math.sin(w) * r, 0);
+    f.setHSL(0.78 - u * 0.78, 0.95, 0.55); f.multiplyScalar(Math.sin(u * Math.PI) * Math.min(1, Math.sin(w) * 3)); farbe.push(f.r, f.g, f.b);
+    if (i < n && j < m) { const a = i * (m + 1) + j; reihe.push(a, a + 1, a + m + 1, a + 1, a + m + 2, a + m + 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(ort, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3)); g.setIndex(reihe);
+  const k = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, toneMapped: false, depthTest: false }));
+  k.visible = false; k.renderOrder = 8; k.frustumCulled = false;
+  return k;
+}
 
 export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   const renderer = new THREE.WebGLRenderer({ canvas: leinwand, antialias: true });
@@ -163,7 +187,14 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   regen.renderOrder = 7;
   let grau = 0;
   szene.add(rauch.netz, funken, tropfen, flammen, regen);
-  let feuer = -1;
+  let feuer = -1; let feuerOrt: { x: number; y: number } | null = null;
+  /** Blütenblätter, Konfetti und Glühwürmchen: ein Schwarm für alles, was durch die Luft treibt. */
+  const blatt = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 0.22), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 420);
+  const wurm = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xe8ff8a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 260);
+  for (const q of [blatt, wurm]) { q.frustumCulled = false; q.count = 0; szene.add(q); }
+  wurm.renderOrder = 6;
+  const bogen = regenbogenBauen(); szene.add(bogen);
+  let [bluehtAuf, daemmert] = [0, 0];
   /** Himmel mit Wolken, Sonne und Sternen. Im Spiel schaut man immer nach unten, gebaut wird er deshalb erst für den Vorspann. */
   let himmel: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> | null = null;
   const himmelBauen = () => {
@@ -275,7 +306,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   let hausWege: number[][] = [];
   const fahrten: Fahrt[] = []; let laufVor = 0;
   const furche = new Map<number, { von: number; n: number; quer: boolean }>();
-  const beweglich = new Set<Modell>(['raeuber0', 'raeuber1', 'pflug', 'raubboot', 'beutesack', 'fluegel', 'mensch0', 'mensch1', 'mensch2', 'mensch3', 'mensch4', 'mensch5', 'mensch6', 'mensch7', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'schaf', 'schafFrisst', 'lamm', 'reh0', 'reh1', 'pkw0', 'pkw1', 'pkw2', 'pkw3', 'flieger', 'moewe', 'taube', 'taubeWeiss', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt', 'hacke', 'faellbaum', 'stumpf', 'zeitpfeil']);
+  const beweglich = new Set<Modell>(['raeuber0', 'raeuber1', 'pflug', 'raubboot', 'beutesack', 'fluegel', 'mensch0', 'mensch1', 'mensch2', 'mensch3', 'mensch4', 'mensch5', 'mensch6', 'mensch7', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'schaf', 'schafFrisst', 'lamm', 'reh0', 'reh1', 'pkw0', 'pkw1', 'pkw2', 'pkw3', 'flieger', 'moewe', 'taube', 'taubeWeiss', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt', 'hacke', 'faellbaum', 'stumpf', 'zeitpfeil', 'wimpel', 'festmitte', 'wal']);
   /** Weit herausgezoomt laufen einfachere Figuren herum. Bei rund sechzig Metern sieht man keinen Unterschied mehr. */
   let fern = false;
   const L = (m: Modell, e: Epoche = 0) => S(m, e, fern);
@@ -525,6 +556,8 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       const kursZ = Math.atan2(lx - bx, ly - by);
       S('raubboot', zeitalter).dazu(schaukeln('raub', ox, oy, kursZ, dt, 1.25));
       if (an > 0 && !ruhig) kielwasser(ox, oy, kursZ, 6, 3.4);
+      // Verbündete kommen hinterher und legen sich daneben.
+      w.freunde.forEach((_, i) => { const o = helferPlatz(z, i); const vor = Math.max(0, an * 1.25 - 0.1); S('schiff', zeitalter).dazu(schaukeln(`freund${i}`, o.x + ((bx - lx) / l) * vor * 26, o.y + ((by - ly) / l) * vor * 26, kursZ, dt, 0.72)); if (vor > 0.02 && !ruhig) kielwasser(o.x + ((bx - lx) / l) * vor * 26, o.y + ((by - ly) / l) * vor * 26, kursZ, 8, 4.5); });
       if (!an) z.leute.forEach((r, i) => {
         if (r.weg_ || r.schritt < 0) return;
         const s = Math.max(0, Math.min(r.weg.length - 2, Math.floor(r.schritt)));
@@ -543,8 +576,10 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       });
       for (const s of z.strahlen) {
         const [sx, sz] = [s.x * FELD, s.y * FELD];
-        const turm = s.von ? a.finde.get(s.von) : undefined;
-        if (turm) { const m = mitte(turm); const [ax, az] = [m.x * FELD, m.y * FELD]; for (let k = 0; k < 16 && nass < 420; k++) { const u = k / 15 - Math.max(0, s.alter - 0.25) * 4 * (1 - k / 15); tropfen.setMatrixAt(nass++, stell(ax + (sx - ax) * u, 5.8 * (1 - u) + 1.2 * u + Math.sin(u * Math.PI) * 2.6, az + (sz - az) * u, 0, 0.13 + u * 0.13)); } }
+        const turm = s.von > 0 ? a.finde.get(s.von) : undefined;
+        const m = turm ? mitte(turm) : s.von < 0 ? helferPlatz(z, -1 - s.von) : null;
+        const ab = turm?.art === 'wachturm' ? 5.8 : 2.4;
+        if (m) { const [ax, az] = [m.x * FELD, m.y * FELD]; for (let k = 0; k < 16 && nass < 420; k++) { const u = k / 15 - Math.max(0, s.alter - 0.25) * 4 * (1 - k / 15); tropfen.setMatrixAt(nass++, stell(ax + (sx - ax) * u, ab * (1 - u) + 1.2 * u + Math.sin(u * Math.PI) * 2.6, az + (sz - az) * u, 0, 0.13 + u * 0.13)); } }
         else for (let k = 0; k < 8 && nass < 420; k++) tropfen.setMatrixAt(nass++, stell(sx + Math.cos(k * 2.4) * 0.3, 5.5 - s.alter * 11 + k * 0.28, sz + Math.sin(k * 2.4) * 0.3, 0, 0.2));
       }
     }
@@ -557,6 +592,72 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
     tropfen.count = nass; tropfen.instanceMatrix.needsUpdate = true;
     flammen.count = heiss; flammen.instanceMatrix.needsUpdate = true; if (flammen.instanceColor) flammen.instanceColor.needsUpdate = true;
   }
+  /** Festplatz mit Tänzern, Wimpel über den Straßen, Konfetti. Und was man nur manchmal sieht: Wale, Blüten, Glühwürmchen, ein Regenbogen. */
+  let platzMerk: { f: number; ort: { x: number; y: number } | null } = { f: -1, ort: null };
+  function schoenes(w: Welt, a: Abgeleitet, b: Blick, dt: number) {
+    const t = ruhig ? 0 : zeit;
+    const q = w.staunen?.art;
+    let n = 0;
+    const FARBEN = q === 'blueten' ? ['#f7b8cc', '#ffffff', '#f29ab8', '#fbdce6'] : ['#e2453c', '#f2c83c', '#2f8fc0', '#4aa35a', '#ff9ad5'];
+    bluehtAuf += ((q === 'blueten' || w.fest ? 1 : 0) - bluehtAuf) * Math.min(1, dt * 0.8);
+    const ort = w.fest ? (platzMerk.f === a.fassung ? platzMerk.ort : (platzMerk = { f: a.fassung, ort: festPlatz(w, a) }).ort) : null;
+    if (ort) {
+      const [x, z] = [ort.x * FELD, ort.y * FELD];
+      S('festmitte', zeitalter).dazu(stell(x, 0.04, z, 0.5, 1));
+      // Zwei Kreise tanzen gegeneinander.
+      for (let i = 0; i < 15; i++) {
+        const aussen = i >= 6;
+        const [r, wie] = aussen ? [3.5, 9] : [2.05, 6];
+        const u = (i / wie) * Math.PI * 2 + t * (aussen ? -0.32 : 0.5);
+        const [dx, dz] = [x + Math.cos(u) * r, z + Math.sin(u) * r];
+        if (a.belegt[nr(Math.floor(dx / FELD), Math.floor(dz / FELD))]) continue;
+        L(`mensch${[0, 5, 2, 4, 1, 6, 3, 7][i % 8]!}` as Modell, zeitalter).dazu(stell(dx, 0.1 + Math.abs(Math.sin(t * 4 + i)) * 0.14, dz, (aussen ? Math.PI : 0) - u + Math.sin(t * 2 + i) * 0.25, 1.12), kleid(i * 3), t * (aussen ? 1.1 : 1.02));
+      }
+      let k = 0;
+      for (const i of w.wege) { const [wx, wy] = [i % N, Math.floor(i / N)]; if (k > 26 || (wx + wy * 2) % 4 || Math.hypot(wx - ort.x, wy - ort.y) > 15 || !imBild(i)) continue; const quer = w.wege.has(i + N) && w.wege.has(i - N); if (!quer && !(w.wege.has(i + 1) && w.wege.has(i - 1))) continue; k++; S('wimpel', zeitalter).dazu(stell((wx + 0.5) * FELD, 0.02, (wy + 0.5) * FELD, quer ? 0 : Math.PI / 2, 1)); }
+    }
+    if (bluehtAuf > 0.02 && !ruhig) {
+      const [mx, mz, r] = ort && q !== 'blueten' ? [ort.x * FELD, ort.y * FELD, 20] : [b.x, b.z, Math.min(55, b.weit * 0.6)];
+      const viele = Math.round(420 * bluehtAuf);
+      for (; n < viele; n++) {
+        const [u, v, k] = [streu(n, 11), streu(n, 12), streu(n, 13)];
+        const f = (t * (0.07 + k * 0.05) + u * 7) % 1;
+        Q.setFromEuler(AXT.set(t * (1 + k * 2) + n, t * 1.3 + n * 2, Math.sin(t * 2 + n), 'XYZ'));
+        blatt.setMatrixAt(n, M.compose(P.set(mx + (u - 0.5) * 2 * r + Math.sin(t * 0.8 + n) * 1.6 + f * 7, 17 * (1 - f) + 0.2, mz + (v - 0.5) * 2 * r + Math.cos(t * 0.6 + n * 2) * 1.3), Q, G.setScalar((q === 'blueten' ? 1.25 : 1) * Math.min(1, (1 - f) * 8, f * 12))));
+        blatt.setColorAt(n, FARBE.set(FARBEN[n % FARBEN.length]!));
+      }
+      if (blatt.instanceColor) blatt.instanceColor.needsUpdate = true;
+    }
+    blatt.count = n; blatt.instanceMatrix.needsUpdate = true;
+    // Glühwürmchen schweben am Boden und gehen langsam an und aus, jedes für sich.
+    wurm.count = daemmert > 0.05 ? 260 : 0;
+    for (let i = 0; i < wurm.count; i++) { const [u, v] = [streu(i, 21), streu(i, 22)]; const r = Math.min(46, b.weit * 0.55); const an = Math.pow(Math.max(0, Math.sin(t * (0.9 + (i % 5) * 0.12) + i * 1.7)), 2); wurm.setMatrixAt(i, M.compose(P.set(b.x + (u - 0.5) * 2 * r + Math.sin(t * 0.35 + i) * 1.8, 0.7 + (i % 6) * 0.38 + Math.sin(t * 0.6 + i * 2) * 0.35, b.z + (v - 0.5) * 2 * r + Math.cos(t * 0.3 + i * 3) * 1.8), kamera.quaternion, G.setScalar((0.16 + b.weit * 0.0045) * an * (daemmert / 0.62)))); }
+    wurm.instanceMatrix.needsUpdate = wurm.count > 0;
+    const stoff = bogen.material;
+    stoff.opacity += ((q === 'regenbogen' ? 0.75 : 0) - stoff.opacity) * Math.min(1, dt * 0.6);
+    bogen.visible = stoff.opacity > 0.01;
+    if (bogen.visible) {
+      // Er wandert mit dem Blick, wie ein echter: So sieht ihn jeder ganz, auf dem Handy und auf dem Tablet.
+      const hh = b.weit * Math.tan((kamera.fov * Math.PI) / 360); const r = Math.min(hh * kamera.aspect * 0.94, hh * 1.15);
+      const d = (hh * 0.62 - r * 0.7) / 0.7; const l = Math.hypot(RICHTUNG.x, RICHTUNG.z);
+      bogen.scale.setScalar(r / 58); bogen.position.set(b.x - (RICHTUNG.x / l) * d, 0, b.z - (RICHTUNG.z / l) * d); bogen.rotation.y = Math.atan2(RICHTUNG.x, RICHTUNG.z);
+    }
+    if (q === 'wal') {
+      const o = walOrt(a);
+      for (let i = 0; i < 3; i++) {
+        const gr = [1.25, 1.05, 0.55][i]!;
+        const u = ruhig ? 0.42 : ((t / 9 + i * 0.36) % 1);
+        // Auftauchen, blasen, mit rundem Rücken wieder hinab.
+        const bogenH = Math.sin(Math.min(1, u / 0.7) * Math.PI);
+        const [wx, wz] = [o.x * FELD + (i - 1) * 7 + u * 9 - 4, o.y * FELD + (i % 2) * 6 + u * 4];
+        if (u < 0.74) S('wal').dazu(M.compose(P.set(wx, MEER - 3.1 * gr + bogenH * 3.2 * gr, wz), Q.setFromEuler(AXT.set(Math.cos(Math.min(1, u / 0.7) * Math.PI) * -0.5, 1.15, 0, 'YXZ')), G.setScalar(gr)));
+        const blas = (u - 0.24) / 0.22;
+        if (blas > 0 && blas < 1 && !ruhig) for (let k = 0; k < 12; k++) { const f = k / 12; rauch.wolke(wx + 1.6 * gr + Math.sin(k * 2.4) * f * 1.1, MEER + 1.2 * gr + f * 5.5 * gr * Math.min(1, blas * 3), wz + 0.7 * gr + Math.cos(k * 2.4) * f, (0.3 + f * 1.1) * gr * (1 - blas * 0.4), 0.35 + blas * 0.5, k + i, k, 1, 0.8 * (1 - blas)); }
+        if (bogenH > 0.2 && !ruhig) kielwasser(wx / FELD, wz / FELD, 1.15, 9 * gr, 6 * gr);
+      }
+    }
+  }
+
   /** Regen fällt immer rings um die Stelle, auf die man schaut. */
   function wetter(w: Welt, b: Blick, dt: number) {
     const soll = w.not?.art === 'sturm' ? (w.not.kommt > 0 ? 0.55 * (1 - w.not.kommt / 30) : 1) : 0;
@@ -568,11 +669,12 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
     regen.instanceMatrix.needsUpdate = true;
   }
 
-  function bewegtes(w: Welt, a: Abgeleitet, dt: number, lauf: number) {
+  function bewegtes(w: Welt, a: Abgeleitet, b: Blick, dt: number, lauf: number) {
     for (const [k, q] of schwarm) if (istBewegt(k)) q.leeren();
     const ze = zeitalter;
     wellen = 0; rauch.beginne();
     gefahr(w, a, dt);
+    schoenes(w, a, b, dt);
     for (const b of w.bauten) {
       const m = mitte(b);
       const laeuft = !b.pause && !b.kaputt && a.tuer.has(b.id);
@@ -751,7 +853,9 @@ if (!imBild(i)) return;
       w3.uni.uZeit.value = ruhig ? 0 : zeit;
       // Ein Tag dauert acht Minuten, die Nacht ist kurz und nie wirklich dunkel. Fenster und Leuchtturm leuchten dann.
       const uhr = ruhig ? 0.2 : (((globalThis as { __goldTag?: number }).__goldTag ?? lauf / 480 + 0.12) % 1);
-      const nacht = Math.max(0, Math.min(1, (Math.abs(uhr - 0.5) * -1 + 0.5 - 0.36) / 0.08)) * 0.85;
+      const nachtUhr = Math.max(0, Math.min(1, (Math.abs(uhr - 0.5) * -1 + 0.5 - 0.36) / 0.08)) * 0.85;
+      daemmert += ((w.staunen?.art === 'gluehen' && !ruhig ? 0.62 : 0) - daemmert) * Math.min(1, dt * 0.7);
+      const nacht = Math.max(nachtUhr, daemmert);
       const abend = Math.max(0, 1 - Math.abs(Math.abs(uhr - 0.5) - 0.17) / 0.09);
       w3.uni.uNacht.value = nacht;
       sonne.color.setRGB(1, 0.92 - abend * 0.24 - nacht * 0.25, 0.8 - abend * 0.42 + nacht * 0.1).lerp(tag.setRGB(0.5, 0.65, 1), nacht);
@@ -778,7 +882,7 @@ if (!imBild(i)) return;
       const merk = w.bauten.reduce((s, q) => (q.kaputt || q.pause ? `${s}${q.id}${q.kaputt ? 'k' : 'p'},` : s), `${istDa(w, 'ernte') ? 'e' : ''}${(ernte = ruhig ? 1 : Math.floor(lauf / 45))}`);
       const neuerSchaden = merk !== schaden; schaden = merk;
       if (a.fassung !== fassung) { fassung = a.fassung; wegeAufbauen(w, a); waldBauen(w, a); aufbauen(w, a); } else if (waechst || versetzt || neuerSchaden) aufbauen(w, a);
-      bewegtes(w, a, dt, lauf);
+      bewegtes(w, a, b, dt, lauf);
       vorschau(a, geist, gewaehlt);
       kamera.position.set(b.x, 0, b.z).addScaledVector(RICHTUNG, b.weit);
       kamera.lookAt(b.x, 0, b.z);
@@ -804,7 +908,7 @@ if (!imBild(i)) return;
       if (feuer >= 0) {
         feuer += dt;
         const t = w.bauten.filter((q) => BAU[q.art].wunder).pop();
-        const m = t && !b.frei ? mitte(t) : { x: b.x / FELD, y: b.z / FELD };
+        const m = feuerOrt ?? (t && !b.frei ? mitte(t) : { x: b.x / FELD, y: b.z / FELD });
         const gross = b.frei ? 2.4 : 1;
         for (let i = 0; i < 420; i++) {
           const r = Math.floor(i / 60); const s = feuer - 0.4 - r * 0.9; const k = s % 6.3;
@@ -865,7 +969,8 @@ if (!imBild(i)) return;
       });
       return r;
     },
-    feuerwerk() { feuer = 0; },
+    feuerwerk(ort) { feuer = 0; feuerOrt = ort ?? null; },
+    wechseln() { ersteRunde = true; fassung = -1; wandel = null; welle.visible = false; geboren.clear(); fahrten.length = 0; kurs.clear(); eigene.clear(); furche.clear(); hervor = new Set(); laufVor = 0; feuer = -1; funken.visible = false; },
     hervorheben(ids) { hervor = ids; },
     aufraeumen() {
       nach.aufraeumen(); meer.aufraeumen(); w3.aufraeumen(); rauch.weg();
@@ -875,6 +980,7 @@ if (!imBild(i)) return;
       for (const s of [w3.haus, w3.ding, w3.laub, w3.gras, gruenstoff, lebt]) s.dispose();
       gruenstoff.map?.dispose();
       himmel?.geometry.dispose(); himmel?.material.dispose();
+      for (const q of [blatt, wurm, bogen]) { q.geometry.dispose(); q.material.dispose(); }
       land.geometry.dispose(); strasse.geometry.dispose(); kugel.dispose(); flammen.geometry.dispose(); regen.geometry.dispose(); sonne.shadow.map?.dispose();
       renderer.dispose(); renderer.forceContextLoss();
     },

@@ -2,26 +2,30 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as Zeiger }
 import { haptik } from '../core/haptik';
 import { sfx } from '../core/sfx';
 import type { Einstellungen } from '../core/types';
-import { kontoJetzt } from '../shell/konto';
+import { hafenAntworten, hafenBesuch, hafenBund, hafenLage, hafenPost, hafenSchicken, kontoJetzt } from '../shell/konto';
 import { fortschrittLesen, fortschrittSchreiben, goldhafenGeraetLesen, goldhafenGeraetSchreiben, goldhafenLesen } from '../shell/speicher';
 import { Vorspann } from '../shell/Vorspann';
 import { textBei } from './film/schnitt';
 import { musikBauen, type Musik } from './klang';
 import { tresorLesen } from '../shell/tresor';
+import { FEST, LAUNEN, STAUNEN, festFeiern, festPlatz, launeStufe, staunen, walOrt } from './laune';
+import { LauneTafel } from './LauneTafel';
+import { Insel, InselweltTafel, type WeltTun } from './Inselwelt';
+import { ausladen, lageLesen, postLesen, sendungText, verbuendete, verladen, type HafenLage } from './nachbarn';
 import { SEITEN, antworten, buchTakt } from './wissen';
 import { spritzen } from './feinde';
 import { NOT, STUFE, flicken, loeschen, notHelfen, notText, schwereSetzen } from './gefahr';
 import { KAPITEL, aufgabe, aufgabePruefen, type Wohin } from './aufgaben';
 import { bitteAblehnen, bitteErfuellen, bitteTakt, bitteText } from './bitten';
 import { INSELN, N, inselAn, nr } from './karte';
-import { START_KONTOR, abreissen, ableiten, aufruesten, ausbauen, bauen, bereit, darfBauen, darfVersetzen, einlagern, einwohner, epocheHindernis, epocheStarten, freigeschaltet, gueteFuer, leeresAbgeleitet, linieSetzen, mitte, neueWelt, rand, saft, schiffKaufen, strassenVorschlag, takt, treibgutHolen, turmLiefern, veraltet, versetzen, wegeBauen, wunderFertig, type Bau, type Ereignis, type Welt } from './logik';
+import { START_KONTOR, abreissen, ableiten, aufruesten, ausbauen, bauen, bereit, darfBauen, darfVersetzen, einlagern, einwohner, epocheHindernis, epocheStarten, freigeschaltet, geldName, gueteFuer, leeresAbgeleitet, linieSetzen, mitte, neueWelt, rand, saft, schiffKaufen, strassenVorschlag, takt, treibgutHolen, turmLiefern, veraltet, versetzen, wegeBauen, wunderFertig, type Bau, type Ereignis, type Welt } from './logik';
 import { auspacken, einpacken, type Gespeichert } from './stand';
 import { sicherungBauen, type Lage } from './sicherung';
 import type { Blick, Geist, Szene } from './szene';
 import { AufgabenTafel, BauInfo, BauTafel, BitteTafel, BuchTafel, HandelTafel, KNOPF, LagerTafel, NotTafel, Preis, SchiffTafel, StufeTafel, Tafel, ZeitTafel } from './Tafeln';
 import type { Rat } from './rat';
-import { BAU, EPOCHEN, WARE, WAREN, nameVon, type Art, type Epoche } from './waren';
-import { Bild, Jule, WarenBild, type Knopfbild } from './Zeichen';
+import { BAU, EPOCHEN, GELD, WARE, WAREN, nameVon, type Art, type Epoche } from './waren';
+import { Bild, Gesicht, Jule, WarenBild, Zeitgeld, type Knopfbild } from './Zeichen';
 
 /**
  * Goldhafen — Schleife, Finger, Anzeige. Rechnen tut `logik.ts`, malen `szene.ts`.
@@ -32,7 +36,7 @@ const FELD = 3;
 const XP_AUFGABE = 25;
 /** Beim Platzsuchen zählt nicht, was fehlt. */
 const VIEL = Object.fromEntries(WAREN.map((k) => [k, 999]));
-type Offen = 'bauen' | 'lager' | 'handel' | 'schiffe' | 'aufgabe' | 'menue' | 'info' | 'zeit' | 'bitte' | 'not' | 'stufe' | 'buch' | null;
+type Offen = 'bauen' | 'lager' | 'handel' | 'schiffe' | 'aufgabe' | 'menue' | 'info' | 'zeit' | 'bitte' | 'not' | 'stufe' | 'buch' | 'laune' | 'welt' | null;
 /** `zieht` ist ein Gebäude, das gerade umzieht. */
 type Werkzeug = { art: Art; x: number; y: number; zieht?: number } | 'abriss' | null;
 /** Nur für Prüfungen am Rechner, auf einem echten Gerät nie gesetzt. */
@@ -105,22 +109,26 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   const halter = useRef<ReturnType<typeof sicherungBauen> | null>(null);
   const sichern = useCallback(() => halter.current?.sichern(), []);
   useEffect(() => { sichernRef.current = sichern; }, [sichern]);
+  /** Zu Besuch auf der Insel eines Freundes. Die eigene Stadt ruht solange, und hier lässt sich nichts verändern: Es ist eine Abschrift. */
+  const besuch = useRef<{ name: string; w: Welt; a: ReturnType<typeof leeresAbgeleitet>; zurueck: Blick } | null>(null);
   const insel = () => { const i = inselAn(Math.floor(blick.current.x / FELD), Math.floor(blick.current.z / FELD)); return i >= 0 && welt.w.lager[i] ? i : 0; };
 
   const sichernRef = useRef(() => {});
   const ereignis = useCallback((e: Ereignis) => {
     const w = welt.w;
-    if (e.art === 'haendler') { const g = w.haendler.geschaeft; const summe = g.reduce((s, q) => s + q.gold, 0); if (g.length) { melden(summe >= 0 ? `Händler: +${summe} Gold` : `Händler: ${summe} Gold für neue Waren`); ton('gut'); } else if (aufgabe(w)?.tafel === 'handel') melden('Der Händler ist da. Unter Handel sagst du, was er kaufen soll.'); }
+    if (e.art === 'haendler') { const g = w.haendler.geschaeft; const summe = g.reduce((s, q) => s + q.gold, 0); if (g.length) { melden(summe >= 0 ? `Händler: +${summe} ${geldName(w)}` : `Händler: ${summe} ${geldName(w)} für neue Waren`); ton('gut'); } else if (aufgabe(w)?.tafel === 'handel') melden('Der Händler ist da. Unter Handel sagst du, was er kaufen soll.'); }
     else if (e.art === 'frei') { melden(`Neu im Baumenü: ${nameVon(e.text as Art, w.epoche)}`); ton('gut', 4); }
     else if (e.art === 'not' && e.not) {
       const n = e.not;
       const t = notText(n.not, w.epoche);
       const beute = Object.entries(n.beute ?? {}).map(([k, m]) => `${m} ${WARE[k as keyof typeof WARE].name}`).join(', ');
-      melden(n.art === 'warnt' ? t.warnt : n.art === 'da' ? t.da : n.not !== 'raub' ? t.vorbei : beute ? `Die Räuber sind weg. Mitgenommen haben sie: ${beute}` : 'Alle verjagt! Ihre Kasse mit Gold haben sie liegen gelassen.', true);
+      melden(n.art === 'warnt' ? t.warnt : n.art === 'da' ? t.da : n.not !== 'raub' ? t.vorbei : beute ? `Die Räuber sind weg. Mitgenommen haben sie: ${beute}` : 'Alle verjagt! Ihre volle Kasse haben sie liegen gelassen.', true);
       ton(n.art === 'vorbei' ? (beute ? 'klick' : 'stufe') : 'schlecht', n.art === 'warnt' ? 4 : 0);
       if (n.art === 'vorbei' && !beute) haptik('jubel');
       sichernRef.current();
-    } else if (e.art === 'hilfe') melden('Ein Paket vom Festland: Holz, Werkzeug und etwas Gold', true);
+    } else if (e.art === 'staunen' && w.staunen) ton('gut', 9);
+    else if (e.art === 'festaus') { melden('Was für ein Fest! Alle gehen vergnügt nach Hause.', true); sichernRef.current(); }
+    else if (e.art === 'hilfe') melden('Ein Paket vom Festland: Holz, Werkzeug und etwas zum Ausgeben', true);
   }, [melden, ton, welt]);
 
   /** Welche Straße gleich mitgebaut wird. Gerechnet wird nur, wenn sich etwas geändert hat. */
@@ -198,9 +206,17 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         letzte = jetzt;
         // Solange der Vorspann läuft, ruht das Spiel dahinter: Beides zugleich ruckelt.
         if (filmRef.current) { bild = requestAnimationFrame(schritt); return; }
+        const gast = besuch.current;
+        if (gast) {
+          takt(gast.w, gast.a, dt);
+          rutschen(dt, s);
+          s.zeichnen(gast.w, gast.a, blick.current, null, null, dt, gast.w.zeit);
+          bild = requestAnimationFrame(schritt);
+          return;
+        }
         const w = welt.w;
         // Beim Lesen der Aufgabe und im Menü steht die Zeit. Beim Bauen nicht: Dabei soll man sehen, dass die Stadt lebt.
-        const steht = offenRef.current === 'menue' || offenRef.current === 'aufgabe' || offenRef.current === 'stufe' || offenRef.current === 'buch';
+        const steht = offenRef.current === 'menue' || offenRef.current === 'aufgabe' || offenRef.current === 'stufe' || offenRef.current === 'buch' || offenRef.current === 'welt';
         if (!steht) {
           for (let i = 0; i < tempo.current; i++) for (const e of takt(w, a, dt)) ereignis(e);
           if (bitteTakt(w, dt * tempo.current)) { melden(`${bitteText(w)!.wer} braucht deine Hilfe`); ton('gut', 5); }
@@ -220,7 +236,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
               if (t) { const m = mitte(t); fahrt.current = { x: m.x * FELD, z: m.y * FELD, weit: 78 }; }
               melden(KAPITEL[w.epoche]!.ende, true);
               window.setTimeout(() => { if (!offenRef.current && !werkzeug.current) setOffen(w.epoche < 4 ? 'zeit' : 'aufgabe'); }, 6500);
-            } else melden(`Geschafft! +${q.q.gold} Gold.${naechste ? ` Als Nächstes: ${naechste.titel}` : ''}`, true);
+            } else melden(`Geschafft! +${q.q.gold} ${geldName(w)}.${naechste ? ` Als Nächstes: ${naechste.titel}` : ''}`, true);
             sichern();
           }
         }
@@ -268,7 +284,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
     schwung.current = { x: 0, z: 0 }; kante.current = { x: 0, y: 0 }; fahrt.current = null;
     finger.current.set(e.pointerId, p);
     if (finger.current.size > 1) { geste.current = { x0: 0, y0: 0, bewegt: true, art: 'zwei', dx: 0, dy: 0 }; strasse.current = null; return; }
-    const z = werkzeug.current;
+    const z = besuch.current ? null : werkzeug.current;
     const f = feldBei(p);
     let art: 'karte' | 'haus' | 'strasse' = 'karte';
     let [dx, dy] = [0, 0];
@@ -325,6 +341,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
     if (!g.bewegt) tippen(p);
   };
   function tippen(p: { x: number; y: number }) {
+    if (besuch.current) return;
     const [s, w] = [szene.current!, welt.w];
     const t = s.zeigt(p.x, p.y, w);
     const z = werkzeug.current;
@@ -373,7 +390,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
     const alt = z.zieht ? a.finde.get(z.zieht) : undefined;
     const weg = wegDazu(z.art, z.x, z.y);
     const n = alt ? versetzen(welt.w, a, alt, z.x, z.y) : bauen(welt.w, a, z.art, z.x, z.y);
-    if (!n && weg?.length && wegeBauen(welt.w, a, weg) < weg.length) melden('Für die ganze Straße fehlt Gold');
+    if (!n && weg?.length && wegeBauen(welt.w, a, weg) < weg.length) melden('Für die ganze Straße reicht es nicht');
     if (n) { melden(n.grund); ton('schlecht'); haptik('fehler'); return; }
     ton('gut', z.art === 'haus' ? 2 : 0); haptik('gut'); sichern();
     if (z.art === 'haus' && !alt) Object.assign(z, platzSuchen('haus', z.x + 1, z.y + 1)); else werkzeug.current = null;
@@ -433,7 +450,91 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
     window.setTimeout(() => { if (!offenRef.current && !werkzeug.current) setOffen('aufgabe'); }, einstellungen.reducedMotion ? 800 : 4200);
   };
 
+  // --- Freunde: nachsehen, verschicken, besuchen ---
+  const [hafen, setHafen] = useState<HafenLage | null>(null);
+  const [hafenFehler, setHafenFehler] = useState<string | null>(null);
+  const [nachbar, setNachbar] = useState<string | null>(null);
+  const holt = useRef(false);
+  /** Erst die Post, dann die Lage: Was angekommen ist, soll schon im Lager liegen, wenn man nachsieht. */
+  const nachsehen = useCallback(async () => {
+    if (holt.current || !kontoJetzt()) { if (!kontoJetzt()) setHafenFehler('Dafür musst du angemeldet sein.'); return; }
+    holt.current = true;
+    try {
+      const post = postLesen(await hafenPost());
+      if (post.length) {
+        for (const q of post) ausladen(welt.w, q.ware, q.menge);
+        melden(post.length === 1 ? sendungText(post[0]!) : `${post.length} Schiffe sind da. ${sendungText(post[0]!)}`, true); ton('stufe', 2); haptik('jubel');
+        sichernRef.current(); void halter.current?.jetzt();
+      }
+      const l = lageLesen(await hafenLage());
+      welt.w.freunde = verbuendete(l);
+      setHafen(l); setHafenFehler(null);
+    } catch (f) { setHafenFehler(f instanceof Error ? f.message : 'Gerade ist kein Netz da.'); } finally { holt.current = false; }
+  }, [melden, ton, welt]);
+  useEffect(() => {
+    if (laedt) return;
+    if (kontoJetzt()) void nachsehen();
+    const i = window.setInterval(() => { if (document.visibilityState === 'visible' && kontoJetzt() && !filmRef.current) void nachsehen(); }, 50000);
+    return () => window.clearInterval(i);
+  }, [laedt, nachsehen]);
+  const heim = useCallback(() => {
+    const g = besuch.current;
+    if (!g) return;
+    besuch.current = null; blick.current = g.zurueck; schwung.current = { x: 0, z: 0 }; fahrt.current = null;
+    szene.current?.wechseln(); neu();
+  }, [neu]);
+  const versuch = async (tu: () => Promise<unknown>): Promise<boolean> => { try { await tu(); return true; } catch (f) { melden(f instanceof Error ? f.message : 'Das hat nicht geklappt.'); ton('schlecht'); return false; } };
+  const weltTun: WeltTun = {
+    neu: () => { ton('klick'); void nachsehen(); },
+    besuchen: (n) => { void versuch(async () => {
+      const g = auspacken(await hafenBesuch(n.name));
+      if (!g) throw new Error('Diese Insel lässt sich gerade nicht besuchen.');
+      const ga = ableiten(g, leeresAbgeleitet());
+      const k = mitte(g.bauten.find((b) => b.art === 'kontor')!);
+      besuch.current = { name: n.name, w: g, a: ga, zurueck: besuch.current?.zurueck ?? { ...blick.current } };
+      werkzeug.current = null; setOffen(null); szene.current?.hervorheben(new Set()); szene.current?.wechseln();
+      blick.current = { x: k.x * FELD, z: (k.y - 5) * FELD, weit: 82 }; schwung.current = { x: 0, z: 0 }; fahrt.current = null;
+      setNachbar(n.name); ton('stufe', 4); neu();
+    }); },
+    schicken: async (n, ware, menge, will, willMenge) => {
+      // Zuerst aus dem Lager, und nur wenn der Server Nein sagt, wieder hinein.
+      if (!verladen(welt.w, ware, menge)) { melden('So viel ist nicht mehr im Lager'); return false; }
+      const gut = await versuch(() => hafenSchicken(n.name, ware, menge, will ?? null, willMenge ?? null));
+      if (!gut) { ausladen(welt.w, ware, menge); return false; }
+      melden(will ? `Dein Angebot segelt zu ${n.name}` : `Das Geschenk segelt zu ${n.name}`, true); ton('gut', 4); haptik('gut');
+      sichern(); void halter.current?.jetzt(); void nachsehen();
+      return true;
+    },
+    antworten: (q, ja) => { void (async () => {
+      const annehmen = ja && !!hafen?.angebote.some((r) => r.id === q.id);
+      if (annehmen && !verladen(welt.w, q.will, q.willMenge)) { melden(`Zu wenig ${WARE[q.will].name}`); return; }
+      if (!(await versuch(() => hafenAntworten(q.id, ja)))) { if (annehmen) ausladen(welt.w, q.will, q.willMenge); } else sichern();
+      await nachsehen();
+    })(); },
+    bund: (n, ja) => { void (async () => { let r: unknown = null; if (await versuch(async () => { r = await hafenBund(n.name, ja); })) { if (r === 'bund') { melden(`${n.name} und du seid jetzt verbündet!`, true); ton('stufe', 3); haptik('jubel'); } else ton('klick'); } await nachsehen(); })(); },
+  };
+  /** Zum kleinen Wunder fahren und hinschauen. */
+  const hinschauen = () => {
+    const q = welt.w.staunen;
+    const satz = staunen(welt.w);
+    if (!q || !satz) return;
+    setOffen(null);
+    const m = q.art === 'wal' ? walOrt(a) : mitte(welt.w.bauten.find((b) => b.art === 'markt') ?? welt.w.bauten[0]!);
+    fahrt.current = { x: m.x * FELD, z: m.y * FELD, weit: q.art === 'regenbogen' ? 120 : q.art === 'wal' ? 62 : 54 };
+    melden(satz, true); ton('stufe', 6); haptik('gut'); neu();
+  };
+  const feiern = (id: string) => {
+    const n = festFeiern(welt.w, id);
+    if (n) { melden(n.grund); ton('schlecht'); return; }
+    setOffen(null);
+    const m = festPlatz(welt.w, a);
+    if (m) { fahrt.current = { x: m.x * FELD, z: m.y * FELD, weit: 46 }; szene.current?.feuerwerk(m); }
+    melden(`${FEST.get(id)!.name}! ${FEST.get(id)!.sagt}`, true); ton('stufe', 5); haptik('jubel'); sichern(); neu();
+  };
+
   const w = welt.w;
+  const gast = besuch.current;
+  const rufe = (hafen?.angebote.length ?? 0) + (hafen?.nachbarn.filter((q) => q.bund === 'fragt' || q.not).length ?? 0);
   const z = werkzeug.current;
   const hier = insel();
   const plus = Math.round(w.einnahmen - w.ausgaben);
@@ -462,17 +563,25 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   const GLAS = 'rounded-2xl border border-white/20 bg-[#12283a]/80 text-white shadow-lg';
 
   return (
+    <Zeitgeld.Provider value={GELD[w.epoche]!.bild}>
     <div ref={buehne} onPointerUpCapture={musikAn} className="relative min-h-0 flex-1 overflow-hidden select-none" style={{ background: '#6fa9b8' }}>
       <canvas ref={leinwand} className="absolute inset-0 size-full" aria-label="Goldhafen von oben" role="img" />
       <div className="absolute inset-0 touch-none" onPointerDown={runter} onPointerMove={ziehen} onPointerUp={(e) => hoch(e)} onPointerCancel={(e) => hoch(e, true)} onWheel={rad} />
 
+      {gast && <>
+        <div className="absolute inset-x-0 top-0 flex items-center gap-1.5 px-2 pt-[max(.5rem,env(safe-area-inset-top))]">
+          <button type="button" onClick={heim} className={`${GLAS} h-12 shrink-0 touch-none px-3 text-sm font-extrabold`}>← Nach Hause</button>
+          <div className={`${GLAS} flex h-12 min-w-0 flex-1 items-center justify-center gap-2 px-2 text-sm font-extrabold`}><Insel gross={24} /><span className="truncate">{gast.name}</span><span className="flex shrink-0 items-center gap-1"><Bild art="leute" gross={17} />{einwohner(gast.w)}</span><span className="shrink-0">{EPOCHEN[gast.w.ansicht]!.jahr}</span><Gesicht stufe={launeStufe(gast.w.moral)} gross={24} /></div>
+        </div>
+        {!offen && <div className="absolute inset-x-0 bottom-0 flex justify-center px-3 pb-[max(.75rem,env(safe-area-inset-bottom))]"><button type="button" onClick={() => { setNachbar(gast.name); setOffen('welt'); }} className={`${KNOPF} flex h-14 w-full max-w-md items-center justify-center gap-2 bg-[#e2ad3b] text-base text-[#3b2a1a] shadow-lg`}><Bild art="handel" gross={22} />{gast.name} etwas schicken</button></div>}
+      </>}
       {/* Oben: Gold, Leute, Waren */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1.5 px-2 pt-[max(.5rem,env(safe-area-inset-top))]">
+      {!gast && <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1.5 px-2 pt-[max(.5rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-1.5">
           <button type="button" onClick={onZurueck} className={`${GLAS} pointer-events-auto h-11 touch-none shrink-0 px-3 text-sm font-bold`} aria-label="Zurück">←<span className="max-[380px]:hidden"> Zurück</span></button>
           <div className={`${GLAS} flex h-11 min-w-0 flex-1 items-center justify-center gap-2.5 px-1.5 font-black tabular-nums`}>
-            <span className="flex items-center gap-1"><Bild art="gold" gross={20} />{Math.floor(w.gold)}<span className="text-xs" style={{ color: plus < 0 ? '#ff9d86' : '#a9e6a2' }}>{plus >= 0 ? `+${plus}` : `−${-plus}`}</span></span>
-            <span className="flex items-center gap-1"><Bild art="leute" gross={19} />{einwohner(w)}</span>
+            <span className="flex items-center gap-1"><Bild art="gold" gross={21} />{w.gold < 1e5 ? Math.floor(w.gold) : `${Math.floor(w.gold / 1000)} T`}<span className="text-xs" style={{ color: plus < 0 ? '#ff9d86' : '#a9e6a2' }}>{plus >= 0 ? `+${plus}` : `−${-plus}`}</span></span>
+            <button type="button" onClick={() => setOffen('laune')} aria-label={`${einwohner(w)} Leute, Laune: ${LAUNEN[launeStufe(w.moral)]}`} className="pointer-events-auto flex h-11 touch-none items-center gap-1"><Gesicht stufe={launeStufe(w.moral)} gross={25} />{einwohner(w)}</button>
           </div>
           <button type="button" aria-label={`Tempo ${tempo.current}-fach`} onClick={() => { tempo.current = tempo.current === 1 ? 3 : 1; neu(); }} className={`${GLAS} pointer-events-auto h-11 w-11 shrink-0 touch-none text-sm font-black`} style={tempo.current > 1 ? { background: '#e2ad3b', color: '#3b2a1a' } : undefined}>{tempo.current}×</button>
           <button type="button" aria-label="Menü" onClick={() => setOffen('menue')} className={`${GLAS} pointer-events-auto grid size-11 shrink-0 touch-none place-items-center`}><Bild art="zahnrad" gross={21} /></button>
@@ -489,11 +598,13 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
           )}
             {w.not && <button type="button" onClick={() => setOffen('not')} className={`${GLAS} pointer-events-auto flex max-w-full touch-none items-center gap-1.5 px-2.5 py-2.5 text-sm font-extrabold`} style={{ background: w.not.kommt > 0 ? 'rgba(181,122,22,.95)' : 'rgba(168,52,31,.95)' }}><Bild art={w.not.art === 'feuer' ? 'feuer' : w.not.art === 'sturm' ? 'tropfen' : 'achtung'} gross={18} /><span className="truncate">{notText(w.not.art, w.epoche).name}{w.not.kommt > 0 ? ` in ${Math.ceil(w.not.kommt)} s` : w.not.art === 'raub' && w.raub ? `: noch ${w.raub.leute.filter((r) => !r.weg_ && r.mut > 0).length}` : ` ${Math.ceil(w.not.rest)} s`}</span></button>}
             {neueSeite && !w.not && <button type="button" onClick={() => { setSeite(neueSeite); setNeueSeite(null); setOffen('buch'); }} className={`${GLAS} pointer-events-auto flex max-w-full touch-none items-center gap-1.5 px-2.5 py-2 text-xs font-extrabold`} style={{ background: 'rgba(47,111,93,.94)' }}><Bild art="buch" gross={18} /><span className="truncate">{SEITEN.find((q) => q.id === neueSeite)?.titel}</span></button>}
+            {w.fest && <button type="button" onClick={() => setOffen('laune')} className={`${GLAS} pointer-events-auto flex max-w-full touch-none items-center gap-1.5 px-2.5 py-2.5 text-sm font-extrabold`} style={{ background: 'rgba(47,125,91,.94)' }}><Gesicht stufe={4} gross={18} /><span className="truncate">{FEST.get(w.fest.id)?.name} {Math.ceil(w.fest.rest)} s</span></button>}
+            {w.staunen && !w.staunen.gesehen && <button type="button" onClick={hinschauen} className={`${GLAS} pointer-events-auto flex max-w-full touch-none items-center gap-1.5 px-2.5 py-2.5 text-sm font-extrabold`} style={{ background: 'rgba(62,84,158,.95)' }}><Gesicht stufe={4} gross={18} /><span className="truncate">{STAUNEN[w.staunen.art].ruf}</span></button>}
             {bitte && w.bitte && <button type="button" onClick={() => setOffen('bitte')} className={`${GLAS} pointer-events-auto flex max-w-full touch-none items-center gap-1.5 px-2.5 py-2 text-xs font-extrabold`} style={{ background: 'rgba(168,71,44,.92)' }}><Bild art="herz" gross={15} /><span className="truncate">{bitte.wer}</span><WarenBild ware={w.bitte.ware} gross={18} />{w.bitte.menge}</button>}
           </div>}
-          {!z && <div className="ml-auto flex flex-col gap-1"><button type="button" onClick={() => setOffen('zeit')} aria-label={`Zeitalter, gerade ${EPOCHEN[w.ansicht]!.jahr}`} className={`${GLAS} pointer-events-auto flex h-11 touch-none items-center gap-1 px-2.5 text-sm font-extrabold`}><Bild art="zeit" gross={18} />{EPOCHEN[w.ansicht]!.jahr}</button>{(w.epoche > 0 || w.lager[1] || w.lager[2]) && INSELN.map((q, i) => <button key={q.name} type="button" onClick={() => hin(i)} className={`${GLAS} pointer-events-auto touch-none px-2.5 py-2 text-xs font-extrabold`} style={{ opacity: w.lager[i] ? 1 : 0.75 }}>{q.kurz}</button>)}</div>}
+          {!z && <div className="ml-auto flex flex-col gap-1"><button type="button" onClick={() => setOffen('zeit')} aria-label={`Zeitalter, gerade ${EPOCHEN[w.ansicht]!.jahr}`} className={`${GLAS} pointer-events-auto flex h-11 touch-none items-center gap-1 px-2.5 text-sm font-extrabold`}><Bild art="zeit" gross={18} />{EPOCHEN[w.ansicht]!.jahr}</button><button type="button" onClick={() => { setNachbar(null); setOffen('welt'); void nachsehen(); }} aria-label={`Inselwelt, Freunde${rufe ? `: ${rufe} Nachrichten` : ''}`} className={`${GLAS} pointer-events-auto relative flex h-11 touch-none items-center justify-center gap-1 px-2.5 text-sm font-extrabold`}><Insel gross={22} />Welt{rufe > 0 && <span className="absolute -top-1.5 -left-1.5 grid size-5 place-items-center rounded-full bg-[#c9402e] text-xs font-black">{rufe}</span>}</button>{(w.epoche > 0 || w.lager[1] || w.lager[2]) && INSELN.map((q, i) => <button key={q.name} type="button" onClick={() => hin(i)} className={`${GLAS} pointer-events-auto touch-none px-2.5 py-2 text-xs font-extrabold`} style={{ opacity: w.lager[i] ? 1 : 0.75 }}>{q.kurz}</button>)}</div>}
         </div>
-      </div>
+      </div>}
 
       {/* Meldungen */}
       <div aria-live="polite" className="pointer-events-none absolute inset-x-0 top-[34%] flex justify-center px-4">
@@ -501,7 +612,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
       </div>
 
       {/* Unten: Leiste oder die Knöpfe des Werkzeugs */}
-      {!offen && !laedt && (z ? (
+      {!offen && !laedt && !gast && (z ? (
         <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-3 pb-[max(.75rem,env(safe-area-inset-bottom))]">
           <div className={`${GLAS} flex max-w-full items-center gap-2 px-3 py-2 text-sm font-bold`}>
             {z === 'abriss' ? 'Tippe auf eine Straße oder ein Gebäude' : z.art === 'weg' ? <><Bild art="weg" gross={20} />Zieh mit dem Finger. Karte schieben: zwei Finger</>
@@ -529,8 +640,8 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
       {offen === 'handel' && <HandelTafel w={w} onRegel={(k, r) => { if (r) w.regeln[k] = r; else delete w.regeln[k]; ton('klick'); neu(); }} onZu={() => setOffen(null)} />}
       {offen === 'schiffe' && <SchiffTafel w={w} onKaufen={() => { const n = schiffKaufen(w); if (n) melden(n.grund); else { ton('stufe'); sichern(); } neu(); }} onLinie={(s, q) => { linieSetzen(w, s, q); ton('klick'); neu(); }} onZu={() => setOffen(null)} />}
       {offen === 'aufgabe' && <AufgabenTafel w={w} a={a} onZu={() => setOffen(null)} onZeigen={zeigen} onRat={raten} />}
-      {offen === 'bitte' && <BitteTafel w={w} onZu={() => setOffen(null)} onNein={() => { bitteAblehnen(w); setOffen(null); }} onGeben={() => { const t = bitteText(w); const g = w.bitte?.gold; if (bitteErfuellen(w)) { melden(`${t?.dank} +${g} Gold`, true); ton('stufe', 1); haptik('jubel'); sichern(); } setOffen(null); }} />}
-      {offen === 'buch' && <BuchTafel key={seite ?? 'alle'} w={w} seite={seite} onSeite={setSeite} onZu={() => setOffen(null)} onAntwort={(id, t) => { const erst = !w.gewusst.includes(id); const gut = antworten(w, id, t); if (gut && erst) { ton('stufe', 3); haptik('jubel'); melden(w.gewusst.length === SEITEN.length ? 'Du weißt alles, was in meinem Buch steht!' : 'Richtig! +40 Gold', true); sichern(); } else if (!gut) { ton('klick', -5); haptik('fehler'); } neu(); return gut; }} />}
+      {offen === 'bitte' && <BitteTafel w={w} onZu={() => setOffen(null)} onNein={() => { bitteAblehnen(w); setOffen(null); }} onGeben={() => { const t = bitteText(w); const g = w.bitte?.gold; if (bitteErfuellen(w)) { melden(`${t?.dank} +${g} ${geldName(w)}`, true); ton('stufe', 1); haptik('jubel'); sichern(); } setOffen(null); }} />}
+      {offen === 'buch' && <BuchTafel key={seite ?? 'alle'} w={w} seite={seite} onSeite={setSeite} onZu={() => setOffen(null)} onAntwort={(id, t) => { const erst = !w.gewusst.includes(id); const gut = antworten(w, id, t); if (gut && erst) { ton('stufe', 3); haptik('jubel'); melden(w.gewusst.length === SEITEN.length ? 'Du weißt alles, was in meinem Buch steht!' : `Richtig! +40 ${geldName(w)}`, true); sichern(); } else if (!gut) { ton('klick', -5); haptik('fehler'); } neu(); return gut; }} />}
       {offen === 'not' && w.not && <NotTafel w={w} onZu={() => setOffen(null)} onHin={zurNot} onTurm={() => gleichBauen('wachturm')} onHelfen={() => { const n = notHelfen(w); if (n) { melden(n.grund); ton('schlecht'); } else { ton('stufe'); haptik('jubel'); if (NOT[w.not!.art].hilfe?.bringt) melden('Ein Schiff voller Korn ist da', true); sichern(); setOffen(null); } neu(); }} />}
       {offen === 'stufe' && <StufeTafel w={w} onZu={w.zeit < 1 ? undefined : () => setOffen(null)} onWahl={(s) => { const neueStadt = w.zeit < 1; schwereSetzen(w, s); ton('gut'); sichern(); setOffen(neueStadt ? 'aufgabe' : null); if (!neueStadt) melden(`Ab jetzt: ${STUFE[s].name}`); }} />}
       {offen === 'info' && b && <BauInfo key={b.id} w={w} a={a} b={b} bild={bilder[b.art]} onZu={() => setOffen(null)} tun={{
@@ -546,6 +657,8 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         bauen: gleichBauen,
         oeffnen: (t) => setOffen(t),
       }} />}
+      {offen === 'laune' && <LauneTafel w={w} a={a} onFest={feiern} onZu={() => setOffen(null)} />}
+      {offen === 'welt' && <InselweltTafel key={nachbar ?? 'alle'} w={w} lage={hafen} fehler={hafenFehler} jetzt={Date.now()} wahl={nachbar} tun={weltTun} onZu={() => setOffen(null)} />}
       {offen === 'zeit' && <ZeitTafel w={w} bilder={zeitbilder} onStart={springen} onAnsicht={reisen} onZu={() => setOffen(null)} />}
       {offen === 'menue' && (
         <Tafel titel="Goldhafen" onZu={() => setOffen(null)}>
@@ -562,5 +675,6 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
       {fehler && <div className="absolute inset-0 z-30 grid place-items-center bg-[#12283a] p-6 text-center text-white"><div><p className="text-lg font-bold">Die 3-D-Ansicht lässt sich hier nicht starten.</p><button type="button" onClick={onZurueck} className="spielknopf mt-4">← Zurück</button></div></div>}
       <span className="sr-only">{WAREN.length} Waren, {INSELN.length} Inseln</span>
     </div>
+    </Zeitgeld.Provider>
   );
 }

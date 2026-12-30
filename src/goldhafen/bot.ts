@@ -3,6 +3,7 @@ import { ableiten, aufruesten, aufruestPreis, ausbauen, bauen, bereit, darfBauen
 import { allesGeschafft, aufgabe, aufgabePruefen } from './aufgaben';
 import { bitteErfuellen, bitteTakt } from './bitten';
 import { flicken, loeschen, notHelfen, schwereSetzen, type Schwere } from './gefahr';
+import { festFeiern, festOffen, staunen } from './laune';
 import { BAU, NEUSTOFF, STUFEN, WUNDER, type Art, type Stufe, type Ware } from './waren';
 
 /**
@@ -90,6 +91,9 @@ function zug(w: Welt, a: Abgeleitet) {
   if (knappes && jetzt?.tafel !== 'handel') for (const k of ['glas', 'stahl'] as Ware[]) if (l[k] < 15 && (w.gemacht[k] ?? 0) > 0) regel(k, 'kauf', 20);
   if (w.bitte && l[w.bitte.ware] > w.bitte.menge + 6) bitteErfuellen(w);
 
+  // Gefeiert wird, wenn genug übrig ist, und nie zweimal dasselbe hintereinander.
+  if (w.gold > 900 && w.festZeit <= 0 && !w.reif) { const f = festOffen(w).filter((q) => w.festAlt[0] !== q.id && q.gold < w.gold / 4 && (Object.entries(q.braucht) as [Ware, number][]).every(([k, m]) => l[k] > m + 14)).pop(); if (f) festFeiern(w, f.id); }
+  if (w.staunen) staunen(w);
   // Löschen, flicken, Suppe kochen: ein Handgriff je Zug, wie ein Kind, das nebenher noch baut.
   if (w.not && w.not.kommt <= 0) { const id = Object.keys(w.not.brennt)[0]; if (id) loeschen(w, +id); else if (w.not.art !== 'raub' && w.gold > 900) notHelfen(w); }
   const kaputt = w.bauten.find((b) => b.kaputt); if (kaputt && l.holz > 12) flicken(w, kaputt);

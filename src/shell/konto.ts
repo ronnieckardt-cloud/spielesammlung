@@ -324,3 +324,14 @@ export const rennenNeues = () => mitSitzung(server.rennenNeues);
 export const rennenFordern = (name: string, strecke: string, einsatz: number) => mitSitzung((s) => server.rennenFordern(s, name, strecke, einsatz));
 export const rennenAntworten = (id: string, ja: boolean) => mitSitzung((s) => server.rennenAntworten(s, id, ja));
 export const rennenMelden = (id: string, zeit: number | null) => mitSitzung((s) => server.rennenMelden(s, id, zeit));
+
+// ---------------------------------------------------------------------
+// Goldhafen: Inseln besuchen, Waren schicken und tauschen, sich verbünden
+// ---------------------------------------------------------------------
+
+export const hafenLage = () => mitSitzung(server.hafenLage);
+export const hafenPost = () => mitSitzung(server.hafenPost);
+export const hafenBesuch = (name: string) => mitSitzung((s) => server.hafenBesuch(s, name));
+export const hafenSchicken = (name: string, ware: string, menge: number, will: string | null = null, willMenge: number | null = null) => mitSitzung((s) => server.hafenSchicken(s, name, ware, menge, will, willMenge));
+export const hafenAntworten = (id: string, ja: boolean) => mitSitzung((s) => server.hafenAntworten(s, id, ja));
+export const hafenBund = (name: string, ja: boolean) => mitSitzung((s) => server.hafenBund(s, name, ja));

@@ -41,7 +41,10 @@ neuen Maschinen langsamer. Kaputt geht nichts.
 Reihenfolge der Umsetzung. Alles epochengerecht, ohne Schusswaffen und ohne Blut. Nichts, was jemand gebaut hat, geht je verloren.
 
 1. **Fertig:** drei Schwierigkeiten, Nöte, Räuber, Wachtürme, eigene Musik je Zeitalter, Vorspann.
-2. **Jules Buch (Lerneffekt):** kurze wahre Sätze zu jeder Epoche, aufgeschlagen von dem, was man gerade baut. Dazu Wirtschaft zum Erleben: Lieferkette, Engpass, Gewinn und Ausgaben, Vorrat, weite Wege. Preise beim Händler steigen und fallen mit Angebot und Nachfrage.
-3. **Freunde:** Wer dazukommt, bekommt seine eigene Insel in derselben Inselwelt. Besuchen, Waren schicken, handeln, einander bei einer Not helfen, **Allianzen** schließen.
-4. **Eroberung:** weitere Inseln im Meer. Zuerst die von Käpt’n Krähe, die man mit Schiffen und eigener Mannschaft einnimmt. Mannschaft und Schiffe je Zeitalter anders.
-5. **Feinde unter Freunden:** Wer sich gegenseitig den Wettstreit erklärt (beide müssen zustimmen), darf den anderen angreifen. Eingenommen werden **Außeninseln**, nie die Heimatstadt. Verbündete kann man nicht angreifen.
+2. **Fertig:** Jules Buch mit Geschichte und Wirtschaft, Preise nach Angebot und Nachfrage, viel mehr Einzelheiten in allen Zeitaltern.
+3. **Fertig: Freunde.** Jeder hat seine eigene Insel. Besuchen, schenken, tauschen, bei einer Not helfen, sich verbünden.
+4. **Fertig: Laune.** Ein Gesicht zeigt, wie es den Leuten geht. Feste je Zeitalter, vier seltene Naturwunder, jedes Wunderwerk hilft der Stadt.
+5. **Fertig: Was in ist.** Jedes Zeitalter hat gefragte Waren, die mehr bringen, und die Schiffe tragen mit jeder Zeit mehr. Bezahlt wird erst mit Gold, dann mit Scheinen, heute mit Hafencoins, deren Kurs schwankt, später mit Sterncoins.
+6. **Zwei frühere Zeitalter:** Steinzeit und Antike vor 1500. In der Steinzeit gibt es noch gar kein Geld, da wird Ware gegen Ware getauscht. Alte Städte rücken beim Laden um zwei Zeitalter weiter, niemand verliert etwas.
+7. **Eroberung**, erst danach, damit Mannschaft und Schiffe gleich für alle sieben Zeiten entstehen: vier weitere Inseln, zuerst die von Käpt’n Krähe. Es spritzt nur Wasser, gewonnen hat, wer die Fahne holt.
+8. **Feinde unter Freunden:** Wer sich gegenseitig den Wettstreit erklärt (beide müssen zustimmen), darf den anderen angreifen. Eingenommen werden nur **Außeninseln**, nie die Heimatstadt. Verbündete kann man nicht angreifen.

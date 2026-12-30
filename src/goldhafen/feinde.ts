@@ -1,6 +1,7 @@
 import { KARTE, MEER, N, hoehe, inselAn, nr } from './karte';
 import { einlagern, mitte, type Abgeleitet, type Bau, type Welt } from './logik';
 import { reichweite } from './gefahr';
+import { eimerPause, freuen } from './laune';
 import { BAU, WAREN, type Lager, type Ware } from './waren';
 
 /**
@@ -8,7 +9,7 @@ import { BAU, WAREN, type Lager, type Ware } from './waren';
  * Finger spritzen sie nass. Wer durchgeweicht ist, lässt alles fallen und flieht. Geschossen wird nur mit Wasser, und es wird nie jemand verletzt.
  */
 export type Raeuber = { x: number; y: number; /** Wie viel Wasser er noch aushält. */ mut: number; weg: number[]; schritt: number; heim: boolean; ware: Ware | null; menge: number; nass: number; weg_: boolean };
-/** `von` ist der Wachturm, 0 der Eimer des Spielers. */
+/** `von` ist der Wachturm oder das Haus, 0 der Eimer des Spielers, −1 und −2 sind Schiffe von Verbündeten. */
 export type Strahl = { von: number; x: number; y: number; alter: number };
 export type Raubzug = { /** Bootsplatz im Wasser und das Feld, auf dem sie an Land gehen. */ boot: { x: number; y: number }; land: number; leute: Raeuber[]; strahlen: Strahl[]; laden: Record<number, number>; beute: Lager; verjagt: number };
 
@@ -98,6 +99,15 @@ export function spritzen(w: Welt, x: number, y: number): 'nass' | 'verjagt' | nu
   return treffen(w, best) ? 'verjagt' : 'nass';
 }
 
+/** Wo das Schiff eines Verbündeten liegt: neben dem Räuberboot, ein Stück weiter draußen. */
+export function helferPlatz(z: Pick<Raubzug, 'boot' | 'land'>, i: number): { x: number; y: number } {
+  const [lx, ly] = [(z.land % N) + 0.5, Math.floor(z.land / N) + 0.5];
+  const [dx, dy] = [z.boot.x - lx, z.boot.y - ly];
+  const l = Math.hypot(dx, dy) || 1;
+  const s = i ? -3.4 : 3.4;
+  return { x: z.boot.x + (dx / l) * 1.6 - (dy / l) * s, y: z.boot.y + (dy / l) * 1.6 + (dx / l) * s };
+}
+
 /** Ein Rechenschritt des Überfalls. Gibt die Beute zurück, wenn alle wieder im Boot sind. */
 export function ueberfallTakt(w: Welt, a: Abgeleitet, dt: number): Lager | null {
   const z = w.raub;
@@ -137,11 +147,28 @@ export function ueberfallTakt(w: Welt, a: Abgeleitet, dt: number): Lager | null 
     z.strahlen.push({ von: b.id, x: best.x, y: best.y, alter: 0 });
     treffen(w, best);
   }
+  // Gut gelaunte Leute kommen selbst mit dem Eimer vor die Tür.
+  const pause = eimerPause(w);
+  if (pause && (z.laden[0] = (z.laden[0] ?? 0) + dt) >= pause) {
+    let [best, haus, nah]: [Raeuber | null, number, number] = [null, 0, 5];
+    for (const r of z.leute) if (!r.weg_ && r.mut > 0 && r.schritt >= 0) for (const b of w.bauten) if (b.art === 'haus' && b.insel === 0) { const m = mitte(b); const d = Math.hypot(r.x - m.x, r.y - m.y); if (d < nah) { best = r; haus = b.id; nah = d; } }
+    if (best) { z.laden[0] = 0; z.strahlen.push({ von: haus, x: best.x, y: best.y, alter: 0 }); treffen(w, best); } else z.laden[0] = pause;
+  }
+  // Verbündete liegen mit ihrem Schiff neben dem Räuberboot und spritzen, was in ihre Nähe kommt.
+  w.freunde.forEach((_, i) => {
+    const k = -1 - i;
+    if ((z.laden[k] = (z.laden[k] ?? 0) + dt) < 2.4) return;
+    const o = helferPlatz(z, i);
+    let [best, nah]: [Raeuber | null, number] = [null, 13];
+    for (const r of z.leute) { const d = Math.hypot(r.x - o.x, r.y - o.y); if (!r.weg_ && r.mut > 0 && r.schritt >= 0 && d < nah) { best = r; nah = d; } }
+    if (!best) { z.laden[k] = 2.4; return; }
+    z.laden[k] = 0; z.strahlen.push({ von: k, x: best.x, y: best.y, alter: 0 }); treffen(w, best);
+  });
   void a;
   if (z.leute.some((r) => !r.weg_)) return null;
   const beute = z.beute;
   // Wer sie mit leeren Händen heimschickt, bekommt etwas aus der Räuberkasse.
-  if (!Object.keys(beute).length) w.gold += 80 + z.leute.length * 25;
+  if (!Object.keys(beute).length) { w.gold += 80 + z.leute.length * 25; freuen(w, 9, 'Räuber verjagt'); }
   w.raub = null;
   return beute;
 }

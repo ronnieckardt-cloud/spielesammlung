@@ -118,6 +118,12 @@ export function aufruestKosten(art: Art, stufe: number, von: number, bis: number
   for (let e = von + 1; e <= bis; e++) braucht[NEUSTOFF[e]!] = art === 'haus' ? 1 : 2;
   return { gold: Math.round((art === 'haus' ? 15 * (stufe + 1) : BAU[art].gold * 0.2) * (bis - von)), braucht };
 }
+/** Was in welchem Zeitalter gerade in Mode ist: Dafür zahlt der Händler am meisten. So lohnt sich mit jeder Zeit etwas Neues. */
+export const GEFRAGT: readonly (readonly Ware[])[] = [['tuch', 'brot'], ['glas', 'schoko', 'gewuerz'], ['stahl', 'schoko', 'werkzeug'], ['technik', 'plastik', 'stahl'], ['energie', 'kristall', 'technik']];
+export const MODE = 1.3;
+/** Womit man bezahlt: erst Goldmünzen, dann Geldscheine, heute eine Kryptowährung (ausgedacht), später der ruhige Sterncoin. Gerechnet wird immer mit derselben Zahl. */
+export type Geldart = 'gold' | 'schein' | 'coin' | 'sterncoin';
+export const GELD: readonly { name: string; bild: Geldart }[] = [{ name: 'Gold', bild: 'gold' }, { name: 'Gold', bild: 'gold' }, { name: 'Taler', bild: 'schein' }, { name: 'Hafencoins', bild: 'coin' }, { name: 'Sterncoins', bild: 'sterncoin' }];
 /** Extrawunsch der Häuser, die mindestens so neu sind. Erfüllt gibt es mehr Steuern, sonst passiert nichts. */
 export const WUNSCH_STEUER = 0.15;
 export const WUENSCHE: readonly ({ ware: Ware; je: number } | { bau: Art } | 'strom' | null)[] = [null, { ware: 'schoko', je: 0.012 }, 'strom', { bau: 'sportpark' }, { ware: 'energie', je: 0.004 }];

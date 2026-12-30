@@ -1,12 +1,13 @@
 import { LOHN, SEITE, SEITEN, gemischt, type Seite } from './wissen';
 import { FLICKEN, NOT, STUFE, notText, type Schwere } from './gefahr';
 import { useState, type ReactNode } from 'react';
+import { WUNDERKRAFT } from './laune';
 import { INSELN } from './karte';
 import { KAPITEL, aufgabe, wohin, type Wohin } from './aufgaben';
 import { bitteText } from './bitten';
 import { bilanz, herstellerVon, ratschlag, type Rat } from './rat';
-import { MAX_SCHIFFE, aufruestPreis, beduerfnisse, bereit, beweglich, deckel, epocheHindernis, epocheReif, fleiss, kurs, freigeschaltet, kaufPreis, kosten, laderaum, liefert, saft, schiffPreis, verkaufPreis, veraltet, wuensche, type Abgeleitet, type Bau, type Regel, type Schiff, type Welt } from './logik';
-import { BAU, EPOCHEN, STUFEN, WARE, WUNDER, bekannteWaren, nameVon, type Art, type Epoche, type Lager, type Ware } from './waren';
+import { MAX_SCHIFFE, aufruestPreis, beduerfnisse, bereit, beweglich, deckel, epocheHindernis, epocheReif, fleiss, coinKurs, geldName, marktlage, freigeschaltet, gefragt, handelMenge, kaufPreis, kosten, laderaum, liefert, saft, schiffPreis, verkaufPreis, veraltet, wuensche, type Abgeleitet, type Bau, type Regel, type Schiff, type Welt } from './logik';
+import { BAU, EPOCHEN, GEFRAGT, STUFEN, WARE, WUNDER, bekannteWaren, nameVon, type Art, type Epoche, type Lager, type Ware } from './waren';
 import { Bild, Jule, WarenBild } from './Zeichen';
 
 /** Alles, was sich von unten hereinschiebt. Kennt nur die Welt und meldet Wünsche zurück. */
@@ -85,14 +86,15 @@ export function LagerTafel({ w, a, insel, onInsel, onZu }: { w: Welt; a: Abgelei
 export function HandelTafel({ w, onRegel, onZu }: { w: Welt; onRegel: (k: Ware, r: Regel | undefined) => void; onZu: () => void }) {
   return (
     <Tafel titel="Handel" onZu={onZu} kopf={<span className="text-xs font-bold opacity-75">{w.haendler.da ? 'Der Händler ist da!' : `Händler in ${Math.ceil(w.haendler.zeit)} s`}</span>}>
-      <p className="mb-2 text-xs font-semibold opacity-80">Sag einmal, was der Händler tun soll. Er macht es bei jedem Besuch, höchstens {w.bauten.some((b) => b.art === 'station') ? 40 : 20} Stück je Ware. Wer oft dasselbe verkauft, bekommt weniger dafür.</p>
+      <p className="mb-2 text-xs font-semibold opacity-80">Sag einmal, was der Händler tun soll. Er macht es bei jedem Besuch, höchstens {handelMenge(w)} Stück je Ware. Wer oft dasselbe verkauft, bekommt weniger dafür. Waren mit Herz sind gerade in Mode und bringen mehr.</p>
+      {w.epoche === 3 && <p className="mb-2 flex items-center gap-2 rounded-2xl bg-[#24405e] p-2.5 text-sm font-bold text-white"><Bild art="gold" gross={24} /><span className="min-w-0 flex-1">Der Kurs der {geldName(w)} schwankt. {coinKurs(w) > 1.02 ? 'Gerade gut zum Verkaufen.' : coinKurs(w) < 0.98 ? 'Gerade gut zum Einkaufen.' : ''}</span><span className="text-base font-black tabular-nums">{coinKurs(w) >= 1 ? '▲' : '▼'} {Math.round(coinKurs(w) * 100)} %</span></p>}
       <ul className="flex flex-col gap-1.5">
-        {bekannteWaren(w.epoche).reverse().map((k) => {
+        {bekannteWaren(w.epoche).reverse().sort((p, q) => Number(gefragt(w, q)) - Number(gefragt(w, p))).map((k) => {
           const r = w.regeln[k];
           const knopf = (art: Regel['art'], text: string, farbe: string) => <button type="button" aria-pressed={r?.art === art} onClick={() => onRegel(k, r?.art === art ? undefined : { art, grenze: r?.grenze ?? 20 })} className="touch-none rounded-xl bg-[#3b2a1a]/10 px-2 py-1.5 text-xs font-extrabold" style={r?.art === art ? { background: farbe, color: '#fff' } : undefined}>{text}</button>;
           return (
             <li key={k} className="rounded-2xl bg-white/55 px-2 py-1.5">
-              <div className="flex items-center gap-2"><WarenBild ware={k} gross={26} /><span className="min-w-0 flex-1 truncate text-sm font-bold">{WARE[k].name} <span className="opacity-60">({Math.floor(w.lager[0]![k])})</span></span>{Math.abs(kurs(w, k) - 1) > 0.07 && <span className="shrink-0 text-xs font-black" style={{ color: kurs(w, k) > 1 ? '#2f7d5b' : '#b8341f' }}>{kurs(w, k) > 1 ? '▲ teuer' : '▼ billig'}</span>}
+              <div className="flex items-center gap-2"><WarenBild ware={k} gross={26} /><span className="min-w-0 flex-1 truncate text-sm font-bold">{WARE[k].name} <span className="opacity-60">({Math.floor(w.lager[0]![k])})</span></span>{gefragt(w, k) && <span className="flex shrink-0 items-center gap-0.5 rounded-lg bg-[#a8472c] px-1.5 py-0.5 text-[11px] font-black text-white"><Bild art="herz" gross={11} />gefragt</span>}{Math.abs(marktlage(w, k) - 1) > 0.07 && <span className="shrink-0 text-xs font-black" style={{ color: marktlage(w, k) > 1 ? '#2f7d5b' : '#b8341f' }}>{marktlage(w, k) > 1 ? '▲ teuer' : '▼ billig'}</span>}
                 {knopf('verkauf', `Verkauf +${verkaufPreis(w, k)}`, '#2f7d5b')}{knopf('kauf', `Kauf −${kaufPreis(w, k)}`, '#a8472c')}</div>
               {r && <div className="mt-1.5 flex items-center justify-end gap-2 text-sm font-bold"><span>{r.art === 'verkauf' ? 'Behalte mindestens' : 'Kaufe, bis ich habe'}</span>
                 <button type="button" aria-label="weniger" onClick={() => onRegel(k, { ...r, grenze: Math.max(0, r.grenze - 5) })} className="size-10 touch-none rounded-xl bg-[#3b2a1a]/10 text-xl font-black">−</button><span className="w-8 text-center text-lg font-black tabular-nums">{r.grenze}</span>
@@ -285,7 +287,7 @@ export function BauInfo({ w, a, b, bild, tun, onZu }: { w: Welt; a: Abgeleitet; 
         <div className="flex gap-3">
           {bild && <img src={bild} alt="" className="h-24 shrink-0" />}
           <div className="min-w-0 flex-1 text-sm font-semibold">
-            <p>{plan ? 'Fertig! Aus aller Welt kommen Leute, um es zu sehen.' : q.sagt}</p>
+            <p>{plan ? `Fertig! Aus aller Welt kommen Leute, um es zu sehen. ${WUNDERKRAFT[b.art]}.` : q.sagt}</p>
             {q.arbeit && <p className="mt-2 flex flex-wrap items-center gap-1 font-bold">{(Object.entries(q.arbeit.rein ?? {}) as [Ware, number][]).map(([k, m]) => <span key={k} className="flex items-center">{m}×<WarenBild ware={k} /></span>)}{q.arbeit.rein && '→'}{raus ? <>1×<WarenBild ware={raus} /></> : <Bild art="strom" gross={18} />}<span className="opacity-70">etwa {((60 / q.arbeit.dauer) * (a.guete.get(b.id) ?? 1) * fleiss(w, b)).toFixed(1).replace('.', ',')} in der Minute</span></p>}
             {q.strom && <p className="mt-1 flex items-center gap-1 font-bold"><Bild art="strom" gross={16} />{liefert(a, b) ? `liefert Strom für ${Math.round(q.strom * (a.guete.get(b.id) ?? 1))}` : 'liefert gerade keinen Strom'}<span className="opacity-70">· {Math.round(w.strom.da)} da, {w.strom.will} nötig</span></p>}
             {q.gebiet && <p className="mt-1 font-bold">{q.gebiet.wort}: {PROZENT(a.guete.get(b.id) ?? 0)}</p>}
@@ -324,6 +326,7 @@ export function ZeitTafel({ w, bilder, onStart, onAnsicht, onZu }: { w: Welt; bi
               <div className="p-2.5">
                 <p className="leading-tight font-black">{q.name}</p>
                 <p className="text-xs font-semibold opacity-80">{q.sagt}</p>
+                <p className="mt-1 flex flex-wrap items-center gap-1 text-xs font-bold">Gefragt: {GEFRAGT[i]!.map((k) => <span key={k} className="inline-flex items-center gap-0.5"><WarenBild ware={k} gross={16} />{WARE[k].name}</span>)}</p>
                 {da ? (i === w.ansicht ? <p className="mt-1.5 flex items-center gap-1 text-sm font-black text-[#2f7d5b]"><Bild art="haken" gross={16} />So sieht deine Stadt gerade aus</p>
                   : <button type="button" onClick={() => onAnsicht(i as Epoche)} className={`${KNOPF} mt-2 w-full bg-[#24405e] p-2.5 text-sm text-white`}>Dorthin reisen</button>)
                   : <>
