@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { NUMMER, type Art as Stoff } from '../abenteuer/oberflaechen';
 import { INSELN, KARTE, MEER, N, berg, feldAn, hoehe, nr, rausch, ufer } from './karte';
 import { FELD } from './modelle3d';
+import type { Epoche } from './waren';
 
 /** Inseln, Meer und Straßen. */
 const c = (h: string) => new THREE.Color(h);
@@ -43,12 +44,17 @@ export function gelaendeBauen(): THREE.BufferGeometry {
   return g;
 }
 
+const BELAG: Record<Epoche, { hell: string; rand: string; art: Stoff; linie?: string }> = {
+  0: { hell: '#c2b191', rand: '#8d7d62', art: 'pflaster' }, 1: { hell: '#cfc3a4', rand: '#a3937a', art: 'platten' }, 2: { hell: '#94897a', rand: '#c9bda2', art: 'pflaster' },
+  3: { hell: '#5b5f61', rand: '#c3c3bb', art: 'asphalt', linie: '#eceae0' }, 4: { hell: '#e6ecea', rand: '#a9c7a0', art: 'platten', linie: '#5fe6e0' },
+};
 /** Straßen: je Feld eine Pflasterfläche, die an offenen Seiten etwas zurückspringt, dazu ein Randstein. */
-export function strassenBauen(wege: ReadonlySet<number>, vorschau = false): THREE.BufferGeometry {
+export function strassenBauen(wege: ReadonlySet<number>, e: Epoche = 0): THREE.BufferGeometry {
   const [p, n, f, u, a]: number[][] = [[], [], [], [], []] as unknown as number[][];
-  const [HELL, RAND] = [c('#c2b191'), c('#8d7d62')];
-  const flaeche = (x0: number, z0: number, x1: number, z1: number, h: number, k: THREE.Color) => {
-    for (const [x, z] of [[x0, z1], [x1, z1], [x1, z0], [x0, z1], [x1, z0], [x0, z0]] as const) { p!.push(x, hoch(x / FELD, z / FELD) + h, z); n!.push(0, 1, 0); f!.push(k.r, k.g, k.b); u!.push(x, z); a!.push(NUMMER[vorschau ? 'glatt' : 'pflaster']); }
+  const q = BELAG[e];
+  const [HELL, RAND] = [c(q.hell), c(q.rand)];
+  const flaeche = (x0: number, z0: number, x1: number, z1: number, h: number, k: THREE.Color, art: Stoff = q.art) => {
+    for (const [x, z] of [[x0, z1], [x1, z1], [x1, z0], [x0, z1], [x1, z0], [x0, z0]] as const) { p!.push(x, hoch(x / FELD, z / FELD) + h, z); n!.push(0, 1, 0); f!.push(k.r, k.g, k.b); u!.push(x, z); a!.push(NUMMER[art]); }
   };
   /** Am Strand fällt der Boden zwischen den Ecken ungleich ab. Die Straße liegt dort wie ein Steg etwas höher, sonst taucht sie im Sand unter. */
   const hoch = (x: number, y: number) => { const q = hoehe(x, y); return q > -0.02 ? 0 : Math.max(-0.75, q) * 0.8 + 0.06; };
@@ -57,8 +63,16 @@ export function strassenBauen(wege: ReadonlySet<number>, vorschau = false): THRE
     const da = (dx: number, dy: number) => wege.has(nr(x + dx, y + dy));
     const [l, r, o, un] = [da(-1, 0), da(1, 0), da(0, -1), da(0, 1)];
     const [x0, x1, z0, z1] = [x * FELD, (x + 1) * FELD, y * FELD, (y + 1) * FELD];
-    flaeche(x0 + (l ? 0 : 0.16), z0 + (o ? 0 : 0.16), x1 - (r ? 0 : 0.16), z1 - (un ? 0 : 0.16), 0.05, RAND);
+    flaeche(x0 + (l ? 0 : 0.16), z0 + (o ? 0 : 0.16), x1 - (r ? 0 : 0.16), z1 - (un ? 0 : 0.16), 0.05, RAND, e === 4 ? 'gras' : e > 1 ? 'platten' : q.art);
     flaeche(x0 + (l ? 0 : 0.36), z0 + (o ? 0 : 0.36), x1 - (r ? 0 : 0.36), z1 - (un ? 0 : 0.36), 0.075, HELL);
+    if (q.linie) {
+      // Mittellinie nur auf geraden Stücken, an Kreuzungen hört sie auf wie in echt.
+      const [mx, mz, art] = [(x0 + x1) / 2, (z0 + z1) / 2, e === 4 ? 'leuchte' : 'glatt'] as const;
+      const quer = l && r && !o && !un; const laengs = o && un && !l && !r;
+      const [lang, dick] = e === 4 ? [1.5, 0.05] : [0.75, 0.07];
+      if (quer) flaeche(mx - lang, mz - dick, mx + lang, mz + dick, 0.09, c(q.linie), art);
+      if (laengs) flaeche(mx - dick, mz - lang, mx + dick, mz + lang, 0.09, c(q.linie), art);
+    }
   }
   const g = new THREE.BufferGeometry();
   ([['position', p, 3], ['normal', n, 3], ['color', f, 3], ['aUv', u, 2], ['aArt', a, 1]] as const).forEach(([name, d, k]) => g.setAttribute(name, new THREE.Float32BufferAttribute(d!, k)));

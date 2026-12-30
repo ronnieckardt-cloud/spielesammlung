@@ -14,6 +14,14 @@ const W: Record<Ware, ReactNode> = {
   lehm: <><path d="M3 18q1-8 6-8 2-4 6-3 6 2 6 11z" fill="#a9623c" /><path d="M7 14q2-3 4-2" stroke="#d49a74" strokeWidth="1.600" fill="none" strokeLinecap="round" /></>,
   erz: <><path d="M4 17l3-8 6-3 6 4 1 7-6 3H8z" fill="#77706a" /><path d="M8 12l3 1-1 3zM14 9l3 2-3 1zM13 15l3 0-2 2z" fill="#d9804f" /></>,
   gewuerz: <><path d="M6 9h12l1 9q0 3-3 3H8q-3 0-3-3z" fill="#caa06a" /><path d="M6 9q6 4 12 0q-1-4-6-4t-6 4z" fill="#d2481f" /><circle cx="10" cy="7.500" r="1" fill="#f2a53a" /><circle cx="13.500" cy="8" r="1" fill="#f2a53a" /></>,
+  sand: <><path d="M2 19q5-11 9-11 5 0 11 11z" fill="#e6cf8f" /><path d="M7 14q2-4 5-4 2 0 4 3" stroke="#fff3cf" strokeWidth="1.500" fill="none" strokeLinecap="round" /><circle cx="9" cy="17" r=".8" fill="#b9994f" /><circle cx="14" cy="16" r=".8" fill="#b9994f" /></>,
+  glas: <><path d="M9 3h6v4l3 4v8q0 2-2 2H8q-2 0-2-2v-8l3-4z" fill="#8fdcd6" /><path d="M9 3h6v2H9z" fill="#4fa7a5" /><path d="M9 12v6" stroke="#eafffd" strokeWidth="1.800" strokeLinecap="round" /></>,
+  kohle: <><path d="M3 16l4-8 6-3 6 4 2 7-5 4H7z" fill="#2b2927" /><path d="M7 8l5 3 7-2M12 11l-1 8" stroke="#6b6763" strokeWidth="1.300" fill="none" /></>,
+  stahl: <><path d="M3 7l12-3 6 2-12 3z" fill="#c4d0d8" /><path d="M3 7l6 2v2l-2 .5v4l2 .5v2.500l-6-2v-2l2-.300v-4l-2-.700z" fill="#7d8f9b" /><path d="M9 9l12-3v2l-3 1v4l3-.500v2.500L9 18.500z" fill="#9fb0bb" /></>,
+  kupfer: <><path d="M2 15l4-5h9l-3 5z" fill="#f0a878" /><path d="M2 15h10v4H2z" fill="#c9703c" /><path d="M12 15l3-5v4l-3 5z" fill="#9c4f26" /><path d="M10 10l3-4h8l-3 4z" fill="#f0a878" /><path d="M15.500 10H18l3-4v4l-3 4h-2.500z" fill="#b8602f" /></>,
+  technik: <><rect x="6" y="6" width="12" height="12" rx="1.500" fill="#2f5f8a" /><rect x="9" y="9" width="6" height="6" rx="1" fill="#8ff0ea" /><path d="M9 6V3M15 6V3M9 21v-3M15 21v-3M6 9H3M6 15H3M21 9h-3M21 15h-3" stroke="#8d979c" strokeWidth="1.800" strokeLinecap="round" /></>,
+  kristall: <><path d="M12 2l4 6-4 14-4-14z" fill="#b48af0" /><path d="M12 2l4 6h-8z" fill="#dcc6ff" /><path d="M5 9l3 4-1 7-4-6zM19 9l-3 4 1 7 4-6z" fill="#8a5fd0" /></>,
+  energie: <><circle cx="12" cy="12" r="9" fill="#ffe08a" opacity=".55" /><path d="M12 3l2.200 6.200L21 12l-6.800 2.600L12 21l-2.200-6.400L3 12l6.800-2.800z" fill="#ffb52e" /><circle cx="12" cy="12" r="2.600" fill="#fff8dc" /></>,
 };
 export const WarenBild = ({ ware, gross = 22 }: { ware: Ware; gross?: number }) => <svg viewBox="0 0 24 24" width={gross} height={gross} aria-hidden="true" className="shrink-0">{W[ware]}</svg>;
 
@@ -31,6 +39,7 @@ const K = {
   haken: <path d="M4 13l5 5L20 6" stroke="currentColor" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />,
   kreuz: <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" strokeWidth="3.600" fill="none" strokeLinecap="round" />,
   schloss: <path d="M7 10V7a5 5 0 0110 0v3h2v11H5V10zM9.500 10h5V7a2.500 2.500 0 00-5 0z" fill="currentColor" fillRule="evenodd" />,
+  zeit: <><circle cx="12" cy="12" r="8.500" stroke="currentColor" strokeWidth="2.600" fill="none" /><path d="M12 7v5.500l3.500 2" stroke="currentColor" strokeWidth="2.600" fill="none" strokeLinecap="round" strokeLinejoin="round" /></>,
   hoch: <path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor" />,
 };
 export type Knopfbild = keyof typeof K;

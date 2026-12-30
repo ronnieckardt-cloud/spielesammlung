@@ -5,14 +5,14 @@ import type { Einstellungen } from '../core/types';
 import { kontoJetzt } from '../shell/konto';
 import { fortschrittLesen, fortschrittSchreiben, goldhafenLesen } from '../shell/speicher';
 import { tresorLesen } from '../shell/tresor';
-import { AUFGABEN, aufgabePruefen } from './aufgaben';
+import { AUFGABEN, aufgabePruefen, zeitaufgabe } from './aufgaben';
 import { INSELN, N, inselAn, nr } from './karte';
-import { START_KONTOR, abreissen, ableiten, ausbauen, bauen, bereit, darfBauen, einlagern, einwohner, gueteFuer, leeresAbgeleitet, linieSetzen, mitte, neueWelt, rand, schiffKaufen, takt, treibgutHolen, turmLiefern, wegeBauen, type Bau, type Ereignis, type Welt } from './logik';
+import { START_KONTOR, abreissen, ableiten, ausbauen, bauen, bereit, darfBauen, einlagern, einwohner, epocheHindernis, epocheStarten, gueteFuer, leeresAbgeleitet, linieSetzen, mitte, neueWelt, rand, schiffKaufen, takt, treibgutHolen, turmLiefern, wegeBauen, type Bau, type Ereignis, type Welt } from './logik';
 import { auspacken, einpacken, type Gespeichert } from './stand';
 import { sicherungBauen, type Lage } from './sicherung';
 import type { Blick, Geist, Szene } from './szene';
-import { AufgabenTafel, BauInfo, BauTafel, HandelTafel, KNOPF, LagerTafel, Preis, SchiffTafel, Tafel } from './Tafeln';
-import { BAU, TURMBAU, WARE, WAREN, type Art } from './waren';
+import { AufgabenTafel, BauInfo, BauTafel, HandelTafel, KNOPF, LagerTafel, Preis, SchiffTafel, Tafel, ZeitTafel } from './Tafeln';
+import { BAU, EPOCHEN, TURMBAU, WARE, WAREN, nameVon, type Art, type Epoche } from './waren';
 import { Bild, Jule, WarenBild, type Knopfbild } from './Zeichen';
 
 /**
@@ -22,12 +22,20 @@ import { Bild, Jule, WarenBild, type Knopfbild } from './Zeichen';
  */
 const FELD = 3;
 const XP_AUFGABE = 25;
-type Offen = 'bauen' | 'lager' | 'handel' | 'schiffe' | 'aufgabe' | 'menue' | 'info' | null;
+type Offen = 'bauen' | 'lager' | 'handel' | 'schiffe' | 'aufgabe' | 'menue' | 'info' | 'zeit' | null;
 type Werkzeug = { art: Art; x: number; y: number } | 'abriss' | null;
 /** Nur für Prüfungen am Rechner, auf einem echten Gerät nie gesetzt. */
 type Haken = { stand?: unknown; tafel?: Offen; blick?: Partial<Blick>; tempo?: number };
 
 const nachZeit = (g: unknown) => ((g as Gespeichert | null)?.welt?.['zeit'] as number | undefined) ?? -1;
+
+/** Höchstens sieben Waren oben: die Baustoffe immer, dazu das Neueste. Alles andere steht im Lager. */
+function obenWaren(w: Welt, insel: number) {
+  const da = (k: (typeof WAREN)[number]) => w.lager[insel]![k] > 0 || (w.gemacht[k] ?? 0) > 0;
+  const neu = (['energie', 'technik', 'stahl', 'glas'] as const).filter(da).slice(0, 3).reverse();
+  const alt = (['fisch', 'tuch', 'brot', 'gewuerz'] as const).filter((k) => k === 'fisch' || da(k));
+  return [...(['holz', 'werkzeug', 'ziegel'] as const), ...(neu.length ? alt.slice(-(4 - neu.length)) : alt), ...neu];
+}
 
 export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Einstellungen; onZurueck: () => void }) {
   const haken = useRef((globalThis as { __goldStart?: Haken }).__goldStart).current;
@@ -48,6 +56,10 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   const strasse = useRef<number[] | null>(null);
   const gewaehlt = useRef<number | null>(null);
   const [bilder, setBilder] = useState<Partial<Record<Art, string>>>({});
+  const [zeitbilder, setZeitbilder] = useState<string[]>([]);
+  /** Baumenü-Bilder je Zeitalter. Fotografiert wird erst nach dem Wandel, damit der nicht ruckelt. */
+  const album = useRef<Partial<Record<Epoche, Partial<Record<Art, string>>>>>({});
+  const fotografieren = useCallback((s: Szene | null, e: Epoche) => { if (s) setBilder((album.current[e] ??= s.bilder(e))); }, []);
   const tempo = useRef(haken?.tempo ?? 1);
   const [lager, setLager] = useState(0);
   const [meldung, setMeldung] = useState<{ text: string; nr: number; jule?: boolean } | null>(null);
@@ -65,7 +77,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   const ereignis = useCallback((e: Ereignis) => {
     const w = welt.w;
     if (e.art === 'haendler') { const g = w.haendler.geschaeft; const summe = g.reduce((s, q) => s + q.gold, 0); if (g.length) { melden(summe >= 0 ? `Händler: +${summe} Gold` : `Händler: ${summe} Gold für neue Waren`); ton('gut'); } else if (w.aufgabe === 9) melden('Der Händler ist da. Unter Handel sagst du, was er kaufen soll.'); }
-    else if (e.art === 'frei') { melden(`Neu im Baumenü: ${BAU[e.text as Art].name}`); ton('gut', 4); }
+    else if (e.art === 'frei') { melden(`Neu im Baumenü: ${nameVon(e.text as Art, w.ansicht)}`); ton('gut', 4); }
     else if (e.art === 'hilfe') melden('Ein Paket vom Festland: Holz, Werkzeug und etwas Gold', true);
   }, [melden, ton, welt]);
 
@@ -96,7 +108,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         await new Promise((r) => setTimeout(r, 40));
         if (weg || !leinwand.current) return;
         s = szeneBauen(leinwand.current, einstellungen.reducedMotion);
-        setBilder(s.bilder());
+        fotografieren(s, welt.w.ansicht); setZeitbilder(s.zeitbilder());
       } catch { if (!weg) setFehler(true); return; }
       szene.current = s;
       const messen = () => { const k = buehne.current?.getBoundingClientRect(); if (k && k.width > 0) s.groesseAendern(k.width, k.height); };
@@ -119,11 +131,12 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
           const q = aufgabePruefen(w, (k, m) => einlagern(w, 0, k, m));
           if (q) {
             const p = fortschrittLesen();
-            fortschrittSchreiben({ ...p, xp: p.xp + XP_AUFGABE * (w.fertig ? 10 : 1) });
+            fortschrittSchreiben({ ...p, xp: p.xp + XP_AUFGABE * (q.letzte ? 10 : 1) });
             ton('stufe'); haptik('jubel');
-            const naechste = AUFGABEN[w.aufgabe];
-            if (w.fertig) { s.feuerwerk(); const t = w.bauten.find((b) => b.art === 'leuchtturm'); if (t) { const m = mitte(t); blick.current = { x: m.x * FELD, z: m.y * FELD, weit: 95 }; } melden('Der Goldene Leuchtturm leuchtet! Ganz Goldhafen feiert dich.', true); }
-            else melden(`Geschafft! +${q.gold} Gold. Als Nächstes: ${naechste!.titel}`, true);
+            const naechste = q.art === 'zeit' ? zeitaufgabe(w)?.q : AUFGABEN[w.aufgabe];
+            if (q.letzte && q.art === 'zeit') { s.feuerwerk(); melden('Goldhafen reist zu den Sternen! Du hast alle Zeitalter gemeistert.', true); }
+            else if (q.letzte) { s.feuerwerk(); const t = w.bauten.find((b) => b.art === 'leuchtturm'); if (t) { const m = mitte(t); blick.current = { x: m.x * FELD, z: m.y * FELD, weit: 95 }; } melden('Der Goldene Leuchtturm leuchtet! Ganz Goldhafen feiert dich.', true); }
+            else melden(`Geschafft! +${q.q.gold} Gold.${naechste ? ` Als Nächstes: ${naechste.titel}` : ''}`, true);
             sichern();
           }
         }
@@ -145,7 +158,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
     const haken2 = globalThis as { __goldStand?: () => unknown };
     if (haken) haken2.__goldStand = () => ({ w: welt.w, a, blick: blick.current, werkzeug: werkzeug.current });
     return () => { weg = true; cancelAnimationFrame(bild); abmelden(); halter.current?.ende(); halter.current = null; szene.current?.aufraeumen(); szene.current = null; };
-  }, [a, einstellungen.reducedMotion, ereignis, haken, melden, neu, setOffen, sichern, ton, welt]);
+  }, [a, einstellungen.reducedMotion, ereignis, fotografieren, haken, melden, neu, setOffen, sichern, ton, welt]);
 
   // --- Finger ---
   const finger = useRef(new Map<number, { x: number; y: number }>());
@@ -269,11 +282,31 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   };
   const hin = (i: number) => { const k = welt.w.bauten.find((b) => b.art === 'kontor' && b.insel === i); const m = k ? mitte(k) : { x: INSELN[i]!.x, y: INSELN[i]!.y }; blick.current = { x: m.x * FELD, z: m.y * FELD, weit: k ? 72 : 105 }; if (!k) melden(`${INSELN[i]!.name}: ${INSELN[i]!.sagt}`); neu(); };
 
+  /** In ein anderes Zeitalter: Fenster zu, Kamera zum Kontor, damit man den Wandel sieht. */
+  const reisen = (e: Epoche) => {
+    welt.w.ansicht = e;
+    setOffen(null);
+    const k = welt.w.bauten.find((q) => q.art === 'kontor');
+    if (k) { const m = mitte(k); blick.current = { x: m.x * FELD, z: (m.y - 4) * FELD, weit: Math.max(80, blick.current.weit) }; }
+    window.setTimeout(() => { if (welt.w.ansicht === e) fotografieren(szene.current, e); }, einstellungen.reducedMotion ? 300 : 7500);
+    sichern();
+  };
+  const springen = () => {
+    const n = epocheStarten(welt.w, a);
+    if (n) { melden(n.grund); ton('schlecht'); return; }
+    const q = EPOCHEN[welt.w.epoche]!;
+    const p = fortschrittLesen();
+    fortschrittSchreiben({ ...p, xp: p.xp + XP_AUFGABE * 2 });
+    reisen(welt.w.epoche);
+    szene.current?.feuerwerk(); ton('stufe', 5); haptik('jubel');
+    melden(`${q.jahr}! Die ${q.name} beginnt.`, true);
+  };
+
   const w = welt.w;
   const z = werkzeug.current;
   const hier = insel();
   const plus = Math.round(w.einnahmen - w.ausgaben);
-  const auf = AUFGABEN[w.aufgabe];
+  const auf = zeitaufgabe(w)?.q ?? AUFGABEN[w.aufgabe];
   const [ist, soll] = auf?.stand(w) ?? [1, 1];
   const nein = z && z !== 'abriss' && z.art !== 'weg' ? darfBauen(w, a, z.art, z.x, z.y) : null;
   const gut = z && z !== 'abriss' && BAU[z.art].gebiet ? gueteFuer(a, z.art, z.x, z.y) : null;
@@ -300,7 +333,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
           <button type="button" aria-label="Menü" onClick={() => setOffen('menue')} className={`${GLAS} pointer-events-auto grid size-11 shrink-0 touch-none place-items-center`}><Bild art="zahnrad" gross={21} /></button>
         </div>
         <div className={`${GLAS} flex items-center justify-around gap-1 px-1.5 py-1 text-sm font-bold tabular-nums`}>
-          {(['holz', 'werkzeug', 'ziegel', 'fisch', 'tuch', 'brot', 'gewuerz'] as const).filter((k, i) => i < 4 || w.lager[hier]![k] > 0 || (w.gemacht[k] ?? 0) > 0).map((k) => <span key={k} className="flex items-center gap-0.5" aria-label={WARE[k].name}><WarenBild ware={k} gross={19} />{Math.floor(w.lager[hier]![k])}</span>)}
+          {obenWaren(w, hier).map((k) => <span key={k} className="flex items-center gap-0.5" aria-label={WARE[k].name}><WarenBild ware={k} gross={19} />{Math.floor(w.lager[hier]![k])}</span>)}
         </div>
         <div className="flex items-start gap-1.5">
           {auf && !z && (
@@ -308,7 +341,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
               <Jule gross={36} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-extrabold">{auf.titel}</span><span className="mt-0.5 flex items-center gap-2"><span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/25"><span className="block h-full rounded-full bg-[#ffd35c]" style={{ width: `${(ist / soll) * 100}%` }} /></span><span className="text-[11px] font-bold tabular-nums">{ist}/{soll}</span></span></span>
             </button>
           )}
-          {w.meiste[2]! > 0 && !z && <div className="ml-auto flex flex-col gap-1">{INSELN.map((q, i) => <button key={q.name} type="button" onClick={() => hin(i)} className={`${GLAS} pointer-events-auto touch-none px-2.5 py-2 text-xs font-extrabold`} style={{ opacity: w.lager[i] ? 1 : 0.75 }}>{q.kurz}</button>)}</div>}
+          {!z && <div className="ml-auto flex flex-col gap-1"><button type="button" onClick={() => setOffen('zeit')} aria-label={`Zeitalter, gerade ${EPOCHEN[w.ansicht]!.jahr}`} className={`${GLAS} pointer-events-auto flex h-11 touch-none items-center gap-1 px-2.5 text-sm font-extrabold`}><Bild art="zeit" gross={18} />{EPOCHEN[w.ansicht]!.jahr}</button>{w.meiste[2]! > 0 && INSELN.map((q, i) => <button key={q.name} type="button" onClick={() => hin(i)} className={`${GLAS} pointer-events-auto touch-none px-2.5 py-2 text-xs font-extrabold`} style={{ opacity: w.lager[i] ? 1 : 0.75 }}>{q.kurz}</button>)}</div>}
         </div>
       </div>
 
@@ -322,7 +355,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-3 pb-[max(.75rem,env(safe-area-inset-bottom))]">
           <div className={`${GLAS} flex max-w-full items-center gap-2 px-3 py-2 text-sm font-bold`}>
             {z === 'abriss' ? 'Tippe auf eine Straße oder ein Gebäude' : z.art === 'weg' ? <><Bild art="weg" gross={20} />Zieh mit dem Finger. Karte schieben: zwei Finger</>
-              : <span>{nein ? <span className="text-[#ffb3a0]">{nein.grund}</span> : <>{BAU[z.art].name} · zieh es an seinen Platz</>}{gut !== null && <span className="ml-2 rounded-lg px-1.5 py-0.5 font-black" style={{ background: gut > 0.75 ? '#2f7d5b' : gut > 0.4 ? '#b57a16' : '#a8341f' }}>{BAU[z.art].gebiet!.wort} {Math.round(gut * 100)} %</span>}</span>}
+              : <span>{nein ? <span className="text-[#ffb3a0]">{nein.grund}</span> : <>{nameVon(z.art, w.ansicht)} · zieh es an seinen Platz</>}{gut !== null && <span className="ml-2 rounded-lg px-1.5 py-0.5 font-black" style={{ background: gut > 0.75 ? '#2f7d5b' : gut > 0.4 ? '#b57a16' : '#a8341f' }}>{BAU[z.art].gebiet!.wort} {Math.round(gut * 100)} %</span>}</span>}
           </div>
           <div className="flex w-full max-w-md gap-2">
             <button type="button" onClick={() => { werkzeug.current = null; strasse.current = null; neu(); }} className={`${KNOPF} flex h-14 flex-1 items-center justify-center gap-2 bg-[#fbf3df] text-base text-[#3b2a1a] shadow-lg`}>{z === 'abriss' || z.art === 'weg' ? <><Bild art="haken" gross={20} />Fertig</> : <><Bild art="kreuz" gross={18} />Weg</>}</button>
@@ -332,6 +365,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         </div>
       ) : (
         <nav aria-label="Goldhafen" className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))]">
+          {!epocheHindernis(w) && <button type="button" onClick={() => setOffen('zeit')} className={`${KNOPF} flex items-center gap-1.5 border-2 border-white bg-[#e2ad3b] px-4 py-2.5 text-sm text-[#3b2a1a] shadow-lg`}><Bild art="zeit" gross={19} />Neues Zeitalter: {EPOCHEN[w.epoche + 1]!.jahr}</button>}
           {fertigeHaeuser.length > 0 && w.meiste[0]! >= 24 && <button type="button" onClick={() => zeigeBau(fertigeHaeuser[0]!)} className={`${KNOPF} flex items-center gap-1.5 bg-[#ffd35c] px-4 py-2 text-sm text-[#3b2a1a] shadow-lg`}><Bild art="hoch" gross={18} />{fertigeHaeuser.length} {fertigeHaeuser.length === 1 ? 'Haus will' : 'Häuser wollen'} höher</button>}
           <div className="grid w-full max-w-lg grid-cols-5 gap-1.5">
             {leiste.map(([k, name, bild]) => <button key={name} type="button" onClick={() => setOffen(k)} className={`${KNOPF} flex h-16 flex-col items-center justify-center gap-0.5 text-xs shadow-lg`} style={k === 'bauen' ? { background: '#e2ad3b', color: '#3b2a1a' } : { background: '#12283a', color: '#fff' }}><Bild art={bild} gross={25} />{name}</button>)}
@@ -343,11 +377,12 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
       {offen === 'lager' && <LagerTafel w={w} insel={w.lager[lager] ? lager : 0} onInsel={setLager} onZu={() => setOffen(null)} />}
       {offen === 'handel' && <HandelTafel w={w} onRegel={(k, r) => { if (r) w.regeln[k] = r; else delete w.regeln[k]; ton('klick'); neu(); }} onZu={() => setOffen(null)} />}
       {offen === 'schiffe' && <SchiffTafel w={w} onKaufen={() => { const n = schiffKaufen(w); if (n) melden(n.grund); else { ton('stufe'); sichern(); } neu(); }} onLinie={(s, q) => { linieSetzen(w, s, q); ton('klick'); neu(); }} onZu={() => setOffen(null)} />}
-      {offen === 'aufgabe' && <AufgabenTafel w={w} onZu={() => setOffen(null)} onZeigen={() => { if (auf?.bau === 'weg') waehlen('weg'); else if (auf?.bau) { setOffen('bauen'); setZeig(auf.bau); } else setOffen(auf?.tafel ?? null); }} />}
+      {offen === 'aufgabe' && <AufgabenTafel w={w} onZu={() => setOffen(null)} onZeigen={(q) => { if (q.bau === 'weg') waehlen('weg'); else if (q.bau) { setOffen('bauen'); setZeig(q.bau); } else setOffen(q.tafel ?? null); }} />}
       {offen === 'info' && b && <BauInfo key={b.id} w={w} a={a} b={b} bild={bilder[b.art]} onZu={() => setOffen(null)}
         onAusbauen={() => { const n = ausbauen(w, a, b); if (n) { melden(n.grund); ton('schlecht'); } else { ton('stufe'); haptik('gut'); sichern(); } neu(); }} onAlle={() => alleAusbauen(b.stufe)}
         onPause={() => { b.pause = !b.pause; neu(); }} onAbriss={() => { abreissen(w, a, b.x, b.y); ton('klick', -5); setOffen(null); sichern(); }}
         onTurm={() => { const vor = b.stufe; const n = turmLiefern(w, a, b); if (n) { melden(n.grund); ton('schlecht'); } else { ton(b.stufe > vor ? 'stufe' : 'gut'); if (b.stufe > vor && TURMBAU[b.stufe]) melden('Der Leuchtturm wächst!'); sichern(); } neu(); }} />}
+      {offen === 'zeit' && <ZeitTafel w={w} bilder={zeitbilder} onStart={springen} onAnsicht={reisen} onZu={() => setOffen(null)} />}
       {offen === 'menue' && (
         <Tafel titel="Goldhafen" onZu={() => setOffen(null)}>
           <ul className="flex flex-col gap-1.5 text-sm font-semibold"><li>Ein Finger schiebt die Karte, zwei Finger zoomen.</li><li>Tippe ein Haus an, dann siehst du, was den Leuten fehlt.</li><li>Rotes Ausrufezeichen: Hier fehlt eine Straße. Goldener Pfeil: Dieses Haus kannst du ausbauen.</li><li>Eine Kiste im Meer kannst du antippen und behalten.</li><li>Deine Stadt wird von selbst gespeichert, {lage === 'gesichert' ? 'auch in deinem Konto.' : lage === 'laeuft' ? 'gerade geht sie ins Konto.' : 'ins Konto kommt sie, sobald Netz da ist.'}</li></ul>

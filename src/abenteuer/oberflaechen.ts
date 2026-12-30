@@ -243,6 +243,10 @@ export function werkstoffeBauen() {
     uHeld: { value: new THREE.Vector4(0, 0, 1e6, 0) },
     uBoden: { value: null as THREE.Texture | null },
     uZeit: { value: 0 },
+    /** Wolkenschatten, die übers Land ziehen. 0 = keine. */
+    uWolken: { value: 0 },
+    /** 1 = lange Glasfronten zerfallen nachts in einzelne Zimmer, und nicht in jedem brennt Licht. */
+    uZimmer: { value: 0 },
     /** Wie nass die Stadt ist und wie stark es gerade regnet. */
     uNass: { value: 0 },
     uRegen: { value: 0 },
@@ -276,7 +280,7 @@ vec4 mvPosition = viewMatrix * weltP; gl_Position = projectionMatrix * mvPositio
 precision highp sampler2DArray;
 flat varying float vArt; varying vec2 vMuster; varying vec3 vWelt; varying vec3 vWeltN;
 uniform sampler2DArray uReihe; uniform float uKachel[${ARTEN.length}]; uniform float uNacht; uniform vec3 uHimmel; uniform vec4 uHeld; uniform sampler2D uBoden; uniform float uNass, uRegen;
-uniform float uZeit;
+uniform float uZeit, uWolken, uZimmer;
 float raster(vec2 p){ vec2 q = floor(mod(p, 4.)); float a = mod(q.x * 2. + q.y * 3., 4.); return (a * 4. + mod(q.x + q.y * 2., 4.) + .5) / 16.; }`)
         .replace('#include <map_fragment>', `
 int art = int(vArt + .5);
@@ -302,6 +306,7 @@ if (art == 3 || art == 4) { float fl = texture(uReihe, vec3(vMuster * .11 + .37,
 bool boden = vWeltN.y > .85 && vWelt.y < .3;
 if (boden) { vec3 k = texture2D(uBoden, vWelt.xz / 160. + .5).rgb; ton *= k.r; if (art == 9) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.24, 1.04, .72), k.g); }
 else ton *= mix(.74, 1., smoothstep(-.1, .95, vWelt.y));
+if (uWolken > 0.) ton *= 1. - uWolken * smoothstep(.5, .6, texture(uReihe, vec3(vWelt.xz * .0021 + uZeit * vec2(.0016, .0007), 11.)).r);
 diffuseColor.rgb *= ton;
 float pfuetze = 0.;
 if (uNass > .01 && vWeltN.y > .6) {
@@ -328,7 +333,9 @@ float glasig = art == 14 || art == 15 ? 1. : art == 16 ? .5 : 0.;`)
 { float kante = pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 3.);
   totalEmissiveRadiance += uHimmel * (glasig * (.1 + kante * .5) + kante * .06) * (1. - uNacht * .5);
   if (uNass > .01 && vWeltN.y > .3) totalEmissiveRadiance += uHimmel * (pfuetze * (.13 + kante * .8) + uNass * kante * .34) * (1. - uNacht * .55);
-  if (art == 15) totalEmissiveRadiance += vec3(1.5, .92, .42) * uNacht * (.75 + .25 * smoothstep(-1., 1., sin(vWelt.y * 2.)));
+  float licht = 1.;
+  if (art == 15 && uZimmer > 0.) { vec3 q = floor(vec3(vWelt.x * 1.03 + vWelt.z * .97, vWelt.y * 1.0, vWelt.x * .93 - vWelt.z * 1.07) * vec3(.72, .62, .72) + .013); float z = fract(sin(dot(q, vec3(12.9, 78.2, 37.7))) * 43758.5); licht = mix(1., z < .38 ? .06 : .5 + z * .55, uZimmer); }
+  if (art == 15) totalEmissiveRadiance += vec3(1.5, .92, .42) * uNacht * licht * (.75 + .25 * smoothstep(-1., 1., sin(vWelt.y * 2.)));
   if (art == 17) totalEmissiveRadiance += diffuseColor.rgb * (.45 + uNacht * 2.1); }`);
     };
     s.customProgramCacheKey = () => `stadt-${o.loch ? 1 : 0}-${o.wind ?? 0}`;
