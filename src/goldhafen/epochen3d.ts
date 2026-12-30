@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Bauer, ton } from '../abenteuer/bauer';
 import type { Art as Stoff } from '../abenteuer/oberflaechen';
+import { ruderboot } from './schiffe3d';
 import type { Art, Epoche } from './waren';
 
 /**
@@ -14,23 +15,23 @@ const [WEISS, STEIN, EISEN, GOLD, HOLZ, GLAS, LICHT, GRUEN] = ['#f6efdc', '#b9ae
 const PASTELL = ['#f0cf9a', '#e9b8a4', '#cfe0cc', '#f3e6b8', '#c9d8e6'];
 const KLINKER = ['#a5553d', '#8f4636', '#b87a52', '#9c6a55'];
 
-function kugel(b: Bauer, r: number, f: string, art: Stoff, x: number, y: number, z: number, s: [number, number, number] = [1, 1, 1], fein = 12, unten?: string) { b.rein(new THREE.SphereGeometry(r, fein, Math.max(4, Math.round(fein * 0.6))), f, art, [x, y, z], [0, 0, 0], s, unten); }
-function kuppel(b: Bauer, r: number, f: string, art: Stoff, x: number, y: number, z: number, hoch = 1, fein = 18) { b.rein(new THREE.SphereGeometry(r, fein, 8, 0, Math.PI * 2, 0, H), f, art, [x, y, z], [0, 0, 0], [1, hoch, 1]); }
-function reif(b: Bauer, r: number, d: number, f: string, art: Stoff, x: number, y: number, z: number, dreh: [number, number, number] = [H, 0, 0]) { b.rein(new THREE.TorusGeometry(r, d, 6, 26), f, art, [x, y, z], dreh); }
-function platz(b: Bauer, w: number, t: number, f: string, art: Stoff) { b.kasten(0, -0.12, 0, w * 3 - 0.25, 0.36, t * 3 - 0.25, f, art); }
-function baeumchen(b: Bauer, x: number, z: number, g = 1, f = GRUEN) { b.rolle(0.06 * g, 0.08 * g, 0.9 * g, '#6b4c30', 'rinde', [x, 0.45 * g, z], [0, 0, 0], 5); kugel(b, 0.5 * g, ton(f, 1.15), 'laub', x, 1.25 * g, z, [1, 1.05, 1], 8, ton(f, 0.6)); }
+export function kugel(b: Bauer, r: number, f: string, art: Stoff, x: number, y: number, z: number, s: [number, number, number] = [1, 1, 1], fein = 12, unten?: string) { b.rein(new THREE.SphereGeometry(r, fein, Math.max(4, Math.round(fein * 0.6))), f, art, [x, y, z], [0, 0, 0], s, unten); }
+export function kuppel(b: Bauer, r: number, f: string, art: Stoff, x: number, y: number, z: number, hoch = 1, fein = 18) { b.rein(new THREE.SphereGeometry(r, fein, 8, 0, Math.PI * 2, 0, H), f, art, [x, y, z], [0, 0, 0], [1, hoch, 1]); }
+export function reif(b: Bauer, r: number, d: number, f: string, art: Stoff, x: number, y: number, z: number, dreh: [number, number, number] = [H, 0, 0]) { b.rein(new THREE.TorusGeometry(r, d, 6, 26), f, art, [x, y, z], dreh); }
+export function platz(b: Bauer, w: number, t: number, f: string, art: Stoff) { b.kasten(0, -0.12, 0, w * 3 - 0.25, 0.36, t * 3 - 0.25, f, art); }
+export function baeumchen(b: Bauer, x: number, z: number, g = 1, f = GRUEN) { b.rolle(0.06 * g, 0.08 * g, 0.9 * g, '#6b4c30', 'rinde', [x, 0.45 * g, z], [0, 0, 0], 5); kugel(b, 0.5 * g, ton(f, 1.15), 'laub', x, 1.25 * g, z, [1, 1.05, 1], 8, ton(f, 0.6)); }
 function baeumchen2(b: Bauer, x: number, y: number, z: number, g: number) { b.rolle(0.06 * g, 0.08 * g, 0.9 * g, '#6b4c30', 'rinde', [x, y + 0.45 * g, z], [0, 0, 0], 5); kugel(b, 0.55 * g, ton(GRUEN, 1.15), 'laub', x, y + 1.2 * g, z, [1, 1, 1], 7, ton(GRUEN, 0.6)); }
-function hecke(b: Bauer, x: number, z: number, w: number, t: number, y = 0) { b.kasten(x, y + 0.22, z, w, 0.45, t, '#5f8f3a', 'laub'); }
+export function hecke(b: Bauer, x: number, z: number, w: number, t: number, y = 0) { b.kasten(x, y + 0.22, z, w, 0.45, t, '#5f8f3a', 'laub'); }
 /** Dach mit schrägen Seiten bis auf eine kleinere Fläche. */
-function stumpf(b: Bauer, x: number, y: number, z: number, w: number, t: number, w2: number, t2: number, h: number, f: string, art: Stoff) {
+export function stumpf(b: Bauer, x: number, y: number, z: number, w: number, t: number, w2: number, t2: number, h: number, f: string, art: Stoff) {
   const u = [[-w / 2, t / 2], [w / 2, t / 2], [w / 2, -t / 2], [-w / 2, -t / 2]] as const;
   const o = [[-w2 / 2, t2 / 2], [w2 / 2, t2 / 2], [w2 / 2, -t2 / 2], [-w2 / 2, -t2 / 2]] as const;
   for (let i = 0; i < 4; i++) { const k = (i + 1) % 4; b.viereck([x + u[i]![0], y, z + u[i]![1]], [x + u[k]![0], y, z + u[k]![1]], [x + o[k]![0], y + h, z + o[k]![1]], [x + o[i]![0], y + h, z + o[i]![1]], f, art); }
   b.viereck([x + o[0]![0], y + h, z + o[0]![1]], [x + o[1]![0], y + h, z + o[1]![1]], [x + o[2]![0], y + h, z + o[2]![1]], [x + o[3]![0], y + h, z + o[3]![1]], ton(f, 0.85), art);
 }
-function mansarde(b: Bauer, x: number, y: number, z: number, w: number, t: number, h: number, f: string, art: Stoff) { stumpf(b, x, y, z, w + 0.4, t + 0.4, w - 0.7, t - 0.7, h * 0.68, f, art); stumpf(b, x, y + h * 0.68, z, w - 0.6, t - 0.6, w * 0.35, 0.3, h * 0.32, ton(f, 1.08), art); }
+export function mansarde(b: Bauer, x: number, y: number, z: number, w: number, t: number, h: number, f: string, art: Stoff) { stumpf(b, x, y, z, w + 0.4, t + 0.4, w - 0.7, t - 0.7, h * 0.68, f, art); stumpf(b, x, y + h * 0.68, z, w - 0.6, t - 0.6, w * 0.35, 0.3, h * 0.32, ton(f, 1.08), art); }
 function gaube(b: Bauer, x: number, y: number, z: number, seite: 'x' | 'z', f: string) { const v = seite === 'z'; b.kasten(x, y, z, 0.62, 0.75, 0.62, WEISS, 'glatt'); b.kasten(x + (v ? 0 : 0.32), y, z + (v ? 0.32 : 0), v ? 0.36 : 0.05, 0.5, v ? 0.05 : 0.36, '#5f7f8d', 'fensterlicht'); b.kasten(x, y + 0.42, z, 0.8, 0.12, 0.8, f, 'glatt'); }
-function fenster(b: Bauer, x: number, y: number, z: number, seite: 'x' | 'z', w: number, h: number, rahmen: string, bogen = false) {
+export function fenster(b: Bauer, x: number, y: number, z: number, seite: 'x' | 'z', w: number, h: number, rahmen: string, bogen = false) {
   const v = seite === 'z';
   b.kasten(x, y, z, v ? w + 0.18 : 0.1, h + 0.18, v ? 0.1 : w + 0.18, rahmen, 'glatt');
   b.kasten(x + (v ? 0 : 0.04), y, z + (v ? 0.04 : 0), v ? w : 0.1, h, v ? 0.1 : w, bogen ? '#3d5560' : '#57788a', 'fensterlicht');
@@ -38,14 +39,14 @@ function fenster(b: Bauer, x: number, y: number, z: number, seite: 'x' | 'z', w:
   if (bogen) { for (const d of [-w / 6, w / 6]) b.kasten(x + (v ? d : 0.09), y, z + (v ? 0.09 : d), v ? 0.035 : 0.03, h, v ? 0.03 : 0.035, rahmen, 'glatt'); for (const d of [-h / 4, 0, h / 4]) b.kasten(x + (v ? 0 : 0.09), y + d, z + (v ? 0.09 : 0), v ? w : 0.03, 0.035, v ? 0.03 : w, rahmen, 'glatt'); }
   if (bogen) b.kasten(x + (v ? 0 : 0.05), y + h / 2 + 0.16, z + (v ? 0.05 : 0), v ? w + 0.34 : 0.14, 0.14, v ? 0.14 : w + 0.34, rahmen, 'glatt');
 }
-function tuer(b: Bauer, x: number, z: number, f: string, w = 0.85, h = 1.6) { b.kasten(x, h / 2, z, w + 0.26, h + 0.16, 0.12, WEISS, 'glatt'); b.kasten(x, h / 2, z + 0.05, w, h, 0.12, f, 'holz'); b.kasten(x, 0.07, z + 0.3, w + 0.5, 0.16, 0.5, STEIN, 'stein'); }
-function schlot(b: Bauer, x: number, z: number, h: number, r = 0.42, f = '#9a4f3a') { b.rolle(r * 0.66, r, h, f, 'ziegel', [x, h / 2, z], [0, 0, 0], 12); for (const y of [0.99, 0.93]) b.rolle(r * 0.84, r * 0.84, 0.16, ton(f, 0.7), 'stein', [x, h * y, z], [0, 0, 0], 12); }
-function solar(b: Bauer, x: number, y: number, z: number, n: number, m = 1) { for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { b.kasten(x + (i - (n - 1) / 2) * 0.86, y + 0.3, z + (j - (m - 1) / 2) * 1, 0.8, 0.05, 0.86, '#1f3f74', 'lack', 0, 0.5); b.kasten(x + (i - (n - 1) / 2) * 0.86, y + 0.1, z + (j - (m - 1) / 2) * 1, 0.06, 0.24, 0.06, '#8d979c', 'glatt'); } }
-function auto(b: Bauer, x: number, z: number, f: string, dreh = 0) { const [c, s] = [Math.cos(dreh), Math.sin(dreh)]; const q = (a: number, d: number): [number, number] => [x + a * c + d * s, z - a * s + d * c]; b.kasten(x, 0.42, z, 0.85, 0.42, 1.9, f, 'lack', dreh); const [ox, oz] = q(0, -0.1); b.kasten(ox, 0.78, oz, 0.76, 0.36, 1, '#2b3a44', 'glas', dreh); b.kasten(ox, 0.98, oz, 0.74, 0.06, 0.86, f, 'lack', dreh); for (const [i, k] of [[-0.42, -0.6], [0.42, -0.6], [-0.42, 0.6], [0.42, 0.6]] as const) { const [px, pz] = q(i, k); b.rolle(0.2, 0.2, 0.14, '#1d1f22', 'glatt', [px, 0.21, pz], [0, dreh, H], 9); } }
+export function tuer(b: Bauer, x: number, z: number, f: string, w = 0.85, h = 1.6) { b.kasten(x, h / 2, z, w + 0.26, h + 0.16, 0.12, WEISS, 'glatt'); b.kasten(x, h / 2, z + 0.05, w, h, 0.12, f, 'holz'); b.kasten(x, 0.07, z + 0.3, w + 0.5, 0.16, 0.5, STEIN, 'stein'); }
+export function schlot(b: Bauer, x: number, z: number, h: number, r = 0.42, f = '#9a4f3a') { b.rolle(r * 0.66, r, h, f, 'ziegel', [x, h / 2, z], [0, 0, 0], 12); for (const y of [0.99, 0.93]) b.rolle(r * 0.84, r * 0.84, 0.16, ton(f, 0.7), 'stein', [x, h * y, z], [0, 0, 0], 12); }
+export function solar(b: Bauer, x: number, y: number, z: number, n: number, m = 1) { for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { b.kasten(x + (i - (n - 1) / 2) * 0.86, y + 0.3, z + (j - (m - 1) / 2) * 1, 0.8, 0.05, 0.86, '#1f3f74', 'lack', 0, 0.5); b.kasten(x + (i - (n - 1) / 2) * 0.86, y + 0.1, z + (j - (m - 1) / 2) * 1, 0.06, 0.24, 0.06, '#8d979c', 'glatt'); } }
+export function auto(b: Bauer, x: number, z: number, f: string, dreh = 0) { const [c, s] = [Math.cos(dreh), Math.sin(dreh)]; const q = (a: number, d: number): [number, number] => [x + a * c + d * s, z - a * s + d * c]; b.kasten(x, 0.42, z, 0.85, 0.42, 1.9, f, 'lack', dreh); const [ox, oz] = q(0, -0.1); b.kasten(ox, 0.78, oz, 0.76, 0.36, 1, '#2b3a44', 'glas', dreh); b.kasten(ox, 0.98, oz, 0.74, 0.06, 0.86, f, 'lack', dreh); for (const [i, k] of [[-0.42, -0.6], [0.42, -0.6], [-0.42, 0.6], [0.42, 0.6]] as const) { const [px, pz] = q(i, k); b.rolle(0.2, 0.2, 0.14, '#1d1f22', 'glatt', [px, 0.21, pz], [0, dreh, H], 9); } }
 
 /** Der Körper eines Hauses, wie man ihn im jeweiligen Zeitalter baut. Gibt die Höhe bis unters Dach zurück. */
 type Block = { x?: number; z?: number; w: number; t: number; stock: number; f?: string; dach?: boolean; dachfarbe?: string; h?: number };
-function block(b: Bauer, e: Epoche, q: Block): number {
+export function block(b: Bauer, e: Epoche, q: Block): number {
   const [x, z, w, t] = [q.x ?? 0, q.z ?? 0, q.w, q.t];
   const [vz, vx] = [z + t / 2, x + w / 2];
   const nz = Math.max(1, Math.round(w / 1.3));
@@ -97,14 +98,14 @@ function block(b: Bauer, e: Epoche, q: Block): number {
 const GRUND: Record<Epoche, [string, Stoff]> = { 0: ['#b7a27a', 'pflaster'], 1: ['#cbbd9c', 'platten'], 2: ['#a59b88', 'pflaster'], 3: ['#bdbdb6', 'platten'], 4: ['#dfe6e4', 'platten'] };
 
 /** Geschwungener Barockgiebel mit Voluten, vorn auf ein Haus gesetzt. */
-function schweifgiebel(b: Bauer, y: number, z: number, w: number, h: number, f: string) {
+export function schweifgiebel(b: Bauer, y: number, z: number, w: number, h: number, f: string) {
   const form = (r: number) => { const s = new THREE.Shape(); const q = (a: number, c: number): [number, number] => [a * (w / 2 + r), c * (h + r)]; s.moveTo(...q(-1, -r / h)); s.lineTo(...q(-1, 0.06)); s.quadraticCurveTo(...q(-0.98, 0.34), ...q(-0.7, 0.36)); s.lineTo(...q(-0.7, 0.44)); s.quadraticCurveTo(...q(-0.66, 0.72), ...q(-0.38, 0.74)); s.lineTo(...q(-0.38, 0.8)); s.quadraticCurveTo(...q(-0.3, 1), ...q(0, 1)); s.quadraticCurveTo(...q(0.3, 1), ...q(0.38, 0.8)); s.lineTo(...q(0.38, 0.74)); s.quadraticCurveTo(...q(0.66, 0.72), ...q(0.7, 0.44)); s.lineTo(...q(0.7, 0.36)); s.quadraticCurveTo(...q(0.98, 0.34), ...q(1, 0.06)); s.lineTo(...q(1, -r / h)); return s; };
   b.rein(new THREE.ExtrudeGeometry(form(0.12), { depth: 0.24, bevelEnabled: false, curveSegments: 5 }), WEISS, 'glatt', [0, y, z - 0.14]); b.rein(new THREE.ExtrudeGeometry(form(0), { depth: 0.3, bevelEnabled: false, curveSegments: 5 }), f, 'putz', [0, y, z - 0.14]);
   fenster(b, 0, y + h * 0.3, z + 0.17, 'z', 0.5, h * 0.34, WEISS, true); b.rolle(0.17, 0.17, 0.08, WEISS, 'glatt', [0, y + h * 0.72, z + 0.18], [H, 0, 0], 12); b.rolle(0.11, 0.11, 0.1, '#3d5560', 'fensterlicht', [0, y + h * 0.72, z + 0.19], [H, 0, 0], 10);
   kugel(b, 0.15, GOLD, 'lack', 0, y + h + 0.2, z, [1, 1.2, 1], 7); for (const s of [-1, 1]) { b.rolle(0.07, 0.13, 0.3, STEIN, 'platten', [s * (w / 2 - 0.05), y + h * 0.12 + 0.25, z], [0, 0, 0], 6); kugel(b, 0.13, STEIN, 'platten', s * (w / 2 - 0.05), y + h * 0.12 + 0.48, z, [1, 1, 1], 6); }
 }
 /** Sandsteinportal mit gesprengtem Giebel. */
-function portal(b: Bauer, z: number, f: string) { const s = '#d9c79c'; for (const x of [-0.72, 0.72]) { b.kasten(x, 1.05, z + 0.12, 0.26, 2.1, 0.3, s, 'platten'); b.kasten(x, 2.12, z + 0.14, 0.38, 0.14, 0.42, s, 'platten'); } b.kasten(0, 2.28, z + 0.12, 1.9, 0.18, 0.44, s, 'platten'); for (const k of [-1, 1]) b.rein(new THREE.BoxGeometry(0.85, 0.14, 0.4), s, 'platten', [k * 0.52, 2.55, z + 0.12], [0, 0, k * -0.42]); kugel(b, 0.17, GOLD, 'lack', 0, 2.6, z + 0.2, [1, 1.2, 0.7], 7); b.kasten(0, 0.98, z + 0.06, 1.12, 1.96, 0.12, f, 'holz'); b.kasten(0, 0.98, z + 0.13, 0.05, 1.9, 0.04, ton(f, 0.6), 'holz'); for (let i = 0; i < 2; i++) b.kasten(0, 0.08 + i * 0.13, z + 0.55 - i * 0.18, 1.9 - i * 0.3, 0.15, 0.6, STEIN, 'platten'); }
+export function portal(b: Bauer, z: number, f: string) { const s = '#d9c79c'; for (const x of [-0.72, 0.72]) { b.kasten(x, 1.05, z + 0.12, 0.26, 2.1, 0.3, s, 'platten'); b.kasten(x, 2.12, z + 0.14, 0.38, 0.14, 0.42, s, 'platten'); } b.kasten(0, 2.28, z + 0.12, 1.9, 0.18, 0.44, s, 'platten'); for (const k of [-1, 1]) b.rein(new THREE.BoxGeometry(0.85, 0.14, 0.4), s, 'platten', [k * 0.52, 2.55, z + 0.12], [0, 0, k * -0.42]); kugel(b, 0.17, GOLD, 'lack', 0, 2.6, z + 0.2, [1, 1.2, 0.7], 7); b.kasten(0, 0.98, z + 0.06, 1.12, 1.96, 0.12, f, 'holz'); b.kasten(0, 0.98, z + 0.13, 0.05, 1.9, 0.04, ton(f, 0.6), 'holz'); for (let i = 0; i < 2; i++) b.kasten(0, 0.08 + i * 0.13, z + 0.55 - i * 0.18, 1.9 - i * 0.3, 0.15, 0.6, STEIN, 'platten'); }
 function haus(b: Bauer, e: Epoche, stufe: number, v: number) {
   platz(b, 2, 2, ...GRUND[e]);
   const T = 2.05;
@@ -165,7 +166,7 @@ function haus(b: Bauer, e: Epoche, stufe: number, v: number) {
 }
 
 /** Betriebe: eine Halle im Stil der Zeit. Davor steht, was dort gemacht wird. */
-function halle(b: Bauer, e: Epoche, f: string, w = 2) {
+export function halle(b: Bauer, e: Epoche, f: string, w = 2) {
   platz(b, w, 2, ...GRUND[e]);
   const br = w * 3 - 1.7;
   if (e === 1) { block(b, 1, { x: -0.2, z: -0.7, w: br, t: 3, stock: 1, f, h: 2.1, dachfarbe: '#8f4a34' }); b.kasten(-0.2, 1, 0.85, 1.4, 1.9, 0.14, '#6e4427', 'holz'); }
@@ -175,10 +176,12 @@ function halle(b: Bauer, e: Epoche, f: string, w = 2) {
 }
 function kisteB(b: Bauer, x: number, z: number, g: number) { b.kasten(x, g / 2, z, g, g, g, HOLZ, 'holz', x); }
 function kiste(b: Bauer, x: number, y: number, z: number, g: number, f: string, art: Stoff = 'holz') { b.kasten(x, y + g / 2, z, g, g, g, f, art, x); }
-function silo(b: Bauer, x: number, z: number, h: number, r: number, f: string) { b.rolle(r, r, h, f, 'lack', [x, h / 2, z], [0, 0, 0], 14); kuppel(b, r, ton(f, 0.9), 'lack', x, h, z, 0.6, 14); }
+export function silo(b: Bauer, x: number, z: number, h: number, r: number, f: string) { b.rolle(r, r, h, f, 'lack', [x, h / 2, z], [0, 0, 0], 14); kuppel(b, r, ton(f, 0.9), 'lack', x, h, z, 0.6, 14); }
 function staemme(b: Bauer, x: number, z: number) { for (let r = 0; r < 3; r++) for (let i = 0; i < 3 - r; i++) b.rolle(0.18, 0.18, 2.3, '#7d5a3a', 'rinde', [x, 0.2 + r * 0.31, z + (i - (2 - r) / 2) * 0.38], [0, 0, H], 7); }
 
-const BAUTEN: Record<Exclude<Art, 'weg' | 'haus' | 'leuchtturm'>, (b: Bauer, e: Epoche) => void> = {
+/** Diese stehen in `wunder3d.ts`. */
+type Woanders = 'steinbruch' | 'kakaogarten' | 'schokohaus' | 'dampfwerk' | 'oelpumpe' | 'raffinerie' | 'windrad' | 'solarpark' | 'sportpark' | 'leuchtturm' | 'schloss' | 'riesenrad' | 'fernsehturm' | 'sternenlift';
+const BAUTEN: Record<Exclude<Art, 'weg' | 'haus' | Woanders>, (b: Bauer, e: Epoche) => void> = {
   kontor(b, e) {
     b.kasten(0, -1.35, 0, 8.9, 2.7, 8.9, e < 3 ? '#a89c86' : '#b9bdbb', 'stein'); b.kasten(0, 0.02, 0, 8.7, 0.12, 8.7, ...GRUND[e]);
     const h = block(b, e, { x: -1.3, z: -1.7, w: 5.4, t: 4.2, stock: e === 4 ? 4 : e === 3 ? 4 : 2, f: e === 1 ? '#f0cf9a' : e === 3 ? '#f3f4f2' : undefined, dachfarbe: e === 1 ? '#4f7f86' : undefined });
@@ -204,7 +207,7 @@ const BAUTEN: Record<Exclude<Art, 'weg' | 'haus' | 'leuchtturm'>, (b: Bauer, e: 
     if (e === 4) { kuppel(b, 1.9, '#8fd6ea', 'glas', -0.5, 0.1, -0.6, 0.85, 22); reif(b, 1.95, 0.09, LICHT, 'leuchte', -0.5, 0.2, -0.6); for (let i = 0; i < 5; i++) kugel(b, 0.2, ['#ff9d5a', '#e8c23c', '#6fa9c9'][i % 3]!, 'lack', -1.3 + i * 0.4, 0.8 + (i % 2) * 0.3, 0.2, [1.7, 0.9, 0.6], 8); }
     else { const h = block(b, e, { x: -0.6, z: -0.9, w: 3.4, t: 2.8, stock: 1, f: e === 1 ? '#c9d8e6' : e === 2 ? '#8f4636' : '#e4eef2', h: 2 }); if (e === 3) solar(b, -0.6, h, -0.9, 3, 2); }
     for (const x of [-2.2, 0.9]) b.kasten(x, 0.75, 2, 0.1, 1.5, 0.1, e < 3 ? '#5d3c26' : '#dfe3e3', 'glatt'); b.kasten(-0.65, 1.45, 2, 3.3, 0.08, 0.08, e < 3 ? '#5d3c26' : '#dfe3e3', 'glatt'); for (let i = 0; i < 7; i++) kugel(b, 0.12, '#a9bcc4', 'lack', -1.9 + i * 0.42, 1.15, 2, [0.6, 2, 0.5], 6);
-    b.kapsel(0.4, 1.3, e < 3 ? '#b5503a' : e === 3 ? '#e8902c' : '#f4f6f5', 'lack', [2.1, 0.3, 1.2], [H, 0, 0], [1, 1, 0.75]);
+    ruderboot(b, 2.05, 0.1, 1.1, e < 3 ? '#b5503a' : e === 3 ? '#e8902c' : '#f4f6f5');
   },
   schaefer(b, e) { platz(b, 2, 2, '#8fa054', 'gras'); if (e === 4) { kuppel(b, 1.9, '#f4f6f5', 'lack', -0.5, 0, -0.8, 0.8); reif(b, 1.92, 0.07, '#b8f08a', 'leuchte', -0.5, 0.3, -0.8); b.kasten(-0.5, 0.6, 1.05, 1.1, 1.2, 0.3, '#a9dfe9', 'fensterlicht'); } else { const h = block(b, e, { x: -0.5, z: -1, w: 3.8, t: 2.6, stock: 1, f: e === 1 ? '#dfe0d2' : e === 2 ? '#a8482f' : '#7e4a34', h: 1.9, dachfarbe: e === 3 ? '#7fa84f' : e === 1 ? '#a08a4c' : undefined }); b.kasten(-0.5, 0.9, 0.36, 1.4, 1.7, 0.1, '#f0e6cf', 'holz'); if (e === 3) solar(b, -0.4, h, -1, 3, 1); if (e > 1) silo(b, 2.2, -1.9, 3.2, 0.55, e === 3 ? '#dfe4e4' : '#a5553d'); } for (const [x0, w] of [[-1.6, 2], [1.4, 2.2]] as const) { b.kasten(x0, 0.6, 2.6, w, 0.08, 0.06, '#f0e6cf', 'glatt'); b.kasten(x0, 0.32, 2.6, w, 0.08, 0.06, '#f0e6cf', 'glatt'); } b.rolle(0.5, 0.5, 0.8, '#d9bb6a', 'fell', [1.6, 0.5, 1], [0, 0.4, H], 12); },
   weberei(b, e) { halle(b, e, '#b06ab0'); const f = ['#c2452f', '#e2b13f', '#3f7fa5', '#f0e6cf']; if (e < 3) { for (const x of [-2.3, 2.4]) b.kasten(x, 1, 2.3, 0.1, 2, 0.1, '#5d3c26', 'holz'); f.forEach((q, i) => b.kasten(-1.65 + i * 1.15, 1.2, 2.3, 0.95, 1.35, 0.05, q, 'stoff')); } else f.forEach((q, i) => { b.rolle(0.28, 0.28, 1.5, q, 'stoff', [-1.7 + i * 0.8, 0.9, 2.1], [0, 0, 0], 12); b.rolle(0.34, 0.34, 0.12, '#dfe3e3', 'lack', [-1.7 + i * 0.8, 0.1, 2.1], [0, 0, 0], 12); }); },
@@ -264,7 +267,7 @@ const BAUTEN: Record<Exclude<Art, 'weg' | 'haus' | 'leuchtturm'>, (b: Bauer, e: 
   brunnen(b, e) { platz(b, 1, 1, ...GRUND[e]); if (e < 3) { b.rolle(1.1, 1.2, 0.5, WEISS, 'platten', [0, 0.25, 0], [0, 0, 0], 16); b.rolle(0.98, 0.98, 0.05, '#5fc0d8', 'glas', [0, 0.48, 0], [0, 0, 0], 16); b.rolle(0.14, 0.2, 1.1, WEISS, 'platten', [0, 0.9, 0], [0, 0, 0], 8); b.rolle(0.55, 0.2, 0.2, WEISS, 'platten', [0, 1.4, 0], [0, 0, 0], 12); if (e === 2) b.rolle(0.3, 0.12, 0.16, EISEN, 'lack', [0, 1.9, 0], [0, 0, 0], 10); kugel(b, 0.18, GOLD, 'lack', 0, e === 2 ? 2.1 : 1.65, 0, [1, 1.3, 1], 7); } else { b.kasten(0, 0.1, 0, 2.3, 0.12, 2.3, '#6fd0e6', 'glas'); for (const [x, z] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6], [0, 0]] as const) b.rolle(0.03, 0.09, x ? 1 : 1.9, e === 4 ? '#bff3f0' : '#e6f7fb', e === 4 ? 'leuchte' : 'glas', [x, x ? 0.6 : 1, z], [0, 0, 0], 6); } },
   garten(b, e) { platz(b, 2, 2, '#8bab4e', 'gras'); b.kasten(0, 0.08, 0, 5.4, 0.06, 0.8, e < 3 ? '#d3c096' : '#d9dcd8', 'platten'); b.kasten(0, 0.08, 0, 0.8, 0.06, 5.4, e < 3 ? '#d3c096' : '#d9dcd8', 'platten'); const f = ['#e0556a', '#f0c33e', '#8a5fc0', '#f2f0e4']; for (const [i, [x, z]] of ([[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]] as const).entries()) { if (e === 1) { hecke(b, x, z - 0.8, 2, 0.3); hecke(b, x, z + 0.8, 2, 0.3); b.rein(new THREE.ConeGeometry(0.5, 1.6, 8), '#4f7f35', 'laub', [x, 0.85, z]); } else baeumchen(b, x, z, e === 4 ? 1.3 : 1.1, e === 4 ? '#5fae8a' : GRUEN); for (let k = 0; k < 6; k++) kugel(b, 0.15, f[(i + k) % 4]!, e === 4 ? 'leuchte' : 'laub', x - 0.85 + (k % 3) * 0.85, 0.24, z + (k < 3 ? -0.45 : 0.45), [1, 1, 1], 4); } if (e === 2) { b.rolle(1.1, 1.1, 0.3, '#cfc3a6', 'platten', [0, 0.15, 0], [0, 0, 0], 8); for (let i = 0; i < 6; i++) b.rolle(0.05, 0.05, 1.7, '#f4f6f5', 'glatt', [Math.cos(i * 1.047) * 0.95, 1.1, Math.sin(i * 1.047) * 0.95], [0, 0, 0], 5); b.rein(new THREE.ConeGeometry(1.3, 0.8, 8), '#3f7f6c', 'schiefer', [0, 2.3, 0]); } if (e === 3) { b.kasten(0, 0.5, 0, 0.3, 1, 0.3, '#dfe3e3', 'lack'); b.rein(new THREE.TorusGeometry(0.55, 0.14, 8, 18), '#c2452f', 'lack', [0, 1.5, 0], [0, 0.6, 0]); } if (e === 4) { kugel(b, 0.5, '#bff3f0', 'leuchte', 0, 1.7, 0, [1, 1, 1], 12); reif(b, 0.85, 0.05, '#f4f6f5', 'lack', 0, 1.7, 0, [1.3, 0.3, 0]); } },
 };
-export function gebaeudeAb1700(b: Bauer, art: Art, e: Epoche, stufe: number, v: number) { if (art === 'haus') haus(b, e, stufe, v); else if (art !== 'weg' && art !== 'leuchtturm') BAUTEN[art](b, e); }
+export function gebaeudeAb1700(b: Bauer, art: Art, e: Epoche, stufe: number, v: number) { if (art === 'haus') haus(b, e, stufe, v); else (BAUTEN as Partial<Record<Art, (b: Bauer, e: Epoche) => void>>)[art]?.(b, e); }
 /** Flügel der Mühle und wie hoch sie sitzen. */
 export const NABE: Record<Epoche, [x: number, y: number, z: number]> = { 0: [0, 5.3, 1.75], 1: [0, 5.3, 1.75], 2: [-0.5, 5.3, 1.5], 3: [0, 10, 1.6], 4: [0, 6.9, 0.8] };
 export function fluegelAb1700(b: Bauer, e: Epoche) {
@@ -288,13 +291,6 @@ export function wagen(b: Bauer, e: Epoche) {
   if (e === 2) for (const s of [-0.55, 0.55]) b.kasten(s, 0.95, -0.5, 0.07, 0.5, 2, HOLZ, 'holz');
   for (const [x, z] of [[-0.55, -0.9], [0.55, -0.9], [-0.55, 1.5], [0.55, 1.5]] as const) rad(x, z, 0.34);
 }
-/** Dampfer, Containerschiff, Gleiter. Bug zeigt nach +z, Wasserlinie bei y = 0. */
-export function dampfer(b: Bauer, e: Epoche, haendler: boolean, rumpf: (b: Bauer, l: number, w: number, h: number, f: string, streif: string) => void) {
-  if (e === 4) { b.kapsel(1.3, 6.5, haendler ? '#ffe3a8' : '#f4f6f5', 'lack', [0, 1.5, 0], [H, 0, 0], [1.25, 1, 0.6]); kuppel(b, 1.2, '#7fd0e0', 'glas', 0, 2, 1.4, 0.8); b.kasten(0, 0.55, 0, 1.9, 0.12, 7, haendler ? '#ffb060' : LICHT, 'leuchte'); for (const s of [-1, 1]) { b.kasten(s * 2.1, 0.7, -0.6, 0.5, 0.35, 5, '#e6ecee', 'lack'); b.kasten(s * 1.5, 1.1, -0.6, 1.2, 0.14, 1.2, '#e6ecee', 'lack', 0); } b.kasten(0, 2.6, -2.6, 0.12, 1.6, 1.4, haendler ? '#ff9d5a' : '#5fe6e0', 'leuchte'); return; }
-  if (e === 2) { rumpf(b, 11, 3, 1.6, haendler ? '#5a2f2a' : '#23323c', '#e9dfc6'); b.kasten(0, 2.1, -0.6, 2, 1.2, 5, WEISS, 'glatt'); b.kasten(0, 2.1, -0.6, 2.05, 0.4, 4.6, '#57788a', 'fensterlicht'); b.kasten(0, 3.1, 0.9, 1.8, 0.9, 1.4, WEISS, 'glatt'); for (const z of [-0.6, -2.1]) { b.rolle(0.38, 0.42, 2.6, haendler ? '#e2ad3b' : '#c2452f', 'lack', [0, 3.9, z], [-0.08, 0, 0], 12); b.rolle(0.42, 0.42, 0.5, '#1f1d1c', 'lack', [0, 5, z - 0.08], [-0.08, 0, 0], 12); } for (const z of [3.4, -4]) b.rolle(0.05, 0.08, 4.6, '#5d3c26', 'holz', [0, 3.6, z], [0, 0, 0], 6); return; }
-  rumpf(b, 12.5, 3.3, 1.7, haendler ? '#7a2f34' : '#2f5f8a', '#e6e8ea'); const f = ['#c2452f', '#2f7fa5', '#e2a03b', '#4f8a5a', '#e6e8ea']; for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) for (let j = 0; j < 2 + (i % 2); j++) b.kasten((k - 0.5) * 1.25, 1.75 + j * 0.85, 3 - i * 1.65, 1.15, 0.8, 1.55, f[(i * 3 + k * 2 + j) % 5]!, 'schiefer'); b.kasten(0, 3.1, -4.6, 2.7, 3.6, 1.3, WEISS, 'glatt'); b.kasten(0, 4.4, -3.93, 2.6, 0.5, 0.08, '#33424b', 'glas'); b.rolle(0.3, 0.34, 1.2, '#c2452f', 'lack', [0.7, 5.3, -4.9], [0, 0, 0], 10);
-}
-
 /** Was sonst auf den Straßen fährt. */
 export function gefaehrt(b: Bauer, e: Epoche, v: number) {
   if (e < 2) { wagen(b, 1); if (e === 1) { b.kasten(0, 1.35, -0.2, 1, 0.9, 1.3, v ? '#2f5560' : '#7a2f34', 'lack'); b.kasten(0, 1.45, -0.2, 1.04, 0.4, 0.7, '#ffe2a0', 'fensterlicht'); b.kasten(0, 1.84, -0.2, 1.1, 0.08, 1.45, '#2b2522', 'stoff'); } return; }
@@ -309,8 +305,6 @@ export function flieger(b: Bauer, e: Epoche) {
   if (e === 3) { b.kapsel(0.42, 3, '#f4f6f6', 'lack', [0, 0.6, 0], [H, 0, 0]); b.kasten(0, 0.95, 0.5, 5.6, 0.1, 0.9, '#f4f6f6', 'lack'); b.kasten(0, 0.7, -1.9, 1.8, 0.08, 0.5, '#c2452f', 'lack'); b.kasten(0, 1.15, -1.95, 0.08, 0.9, 0.6, '#c2452f', 'lack'); b.kasten(0, 0.85, 0.9, 0.7, 0.4, 0.9, '#33424b', 'glas'); b.rolle(0.7, 0.7, 0.03, '#aab6bd', 'glas', [0, 0.6, 2.05], [H, 0, 0], 16); return; }
   kugel(b, 0.95, '#f4f6f5', 'lack', 0, 0.5, 0, [1, 0.6, 1.4], 16); kugel(b, 0.75, '#7fd0e0', 'glas', 0, 0.8, 0.35, [1, 0.6, 1.2], 14); for (const [x, z] of [[-1.5, -1], [1.5, -1], [-1.5, 1], [1.5, 1]] as const) { b.kasten(x / 2, 0.6, z / 2, Math.abs(x), 0.08, 0.14, '#dfe7e8', 'lack', x * z > 0 ? -0.58 : 0.58); reif(b, 0.55, 0.06, '#f4f6f5', 'lack', x, 0.65, z); b.rolle(0.5, 0.5, 0.03, LICHT, 'leuchte', [x, 0.65, z], [0, 0, 0], 14); }
 }
-/** Fischer fahren ab 1900 mit Motor. */
-export function kutter(b: Bauer, e: Epoche, rumpf: (b: Bauer, l: number, w: number, h: number, f: string, streif: string) => void) { if (e === 4) { b.kapsel(0.5, 1.8, '#f4f6f5', 'lack', [0, 0.35, 0], [H, 0, 0], [1.2, 1, 0.7]); kugel(b, 0.45, '#7fd0e0', 'glas', 0, 0.7, 0.4, [1, 0.8, 1.3], 10); b.kasten(0, 0.15, 0, 0.9, 0.06, 2.4, LICHT, 'leuchte'); return; } rumpf(b, 4.2, 1.5, 0.7, e === 2 ? '#7a2f34' : '#2f7fa5', '#f4f6f6'); b.kasten(0, 1.2, 0.3, 0.9, 1.1, 1, WEISS, 'glatt'); b.kasten(0, 1.35, 0.82, 0.8, 0.45, 0.06, '#33424b', 'glas'); b.kasten(0, 1.8, 0.3, 1.1, 0.1, 1.2, e === 2 ? '#3f6f5f' : '#c2452f', 'lack'); b.rolle(0.04, 0.05, 1.6, EISEN, 'glatt', [0, 1.4, -1.1], [0, 0, 0], 6); }
 /** Woher es raucht. Heute nur noch die Schmiede, in der Zukunft gar nichts mehr. */
 export const RAUCH_AB1700: Record<Epoche, Partial<Record<Art, [number, number, number]>>> = {
   0: {}, 1: { glashuette: [1.75, 3.1, 1.2], ziegelei: [2.1, 5.7, -1.8], schmiede: [2.2, 4.9, -1.9] },

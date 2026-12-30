@@ -6,7 +6,7 @@ import type { Epoche } from './waren';
 
 /** Inseln, Meer und Straßen. */
 const c = (h: string) => new THREE.Color(h);
-const [SAND, SANDNASS, TIEF, GRAS, GRASHELL, GRASWARM, LEHM, FELS, FELSHELL, SCHNEE] = ['#e6d2a0', '#c4a873', '#2f6d74', '#7fa045', '#97b552', '#b3b25a', '#a9653e', '#8c8577', '#b1a994', '#e8e6de'].map(c) as THREE.Color[];
+const [SAND, SANDNASS, TIEF, GRAS, GRASHELL, GRASWARM, LEHM, FELS, FELSHELL, SCHNEE, WALD] = ['#e6d2a0', '#c4a873', '#2f6d74', '#7fa045', '#97b552', '#b3b25a', '#a9653e', '#8c8577', '#b1a994', '#e8e6de', '#4f5f2c'].map(c) as THREE.Color[];
 const stufe = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 function farbe(x: number, y: number, z: THREE.Color): THREE.Color {
@@ -16,6 +16,10 @@ function farbe(x: number, y: number, z: THREE.Color): THREE.Color {
   if (gras <= 0) return z;
   const g = GRAS!.clone().lerp(GRASHELL!, rausch(x * 0.22, y * 0.22, 13)).lerp(GRASWARM!, stufe(0.55, 0.85, rausch(x * 0.13 + 7, y * 0.13, 14)) * 0.7);
   for (const q of INSELN) for (const [a, b, r] of q.lehm) g.lerp(LEHM!, stufe(1.05, 0.72, Math.hypot(x - a, y - b) / (r * (0.75 + 0.4 * rausch(x, y, 3)))));
+  // Waldboden: dunkler und erdiger, mit weichem Rand.
+  let w = 0;
+  for (const [a, b] of [[0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]] as const) if (feldAn(Math.floor(x + a), Math.floor(y + b)) === 'wald') w += 0.2;
+  if (w) g.lerp(WALD!, w * (0.55 + 0.35 * rausch(x * 0.9, y * 0.9, 21)));
   const h = berg(x, y);
   if (h > 0) g.lerp(FELS!, stufe(0.05, 0.8, h)).lerp(FELSHELL!, stufe(2, 5, h) * 0.7).lerp(SCHNEE!, stufe(5, 6.6, h));
   return z.lerp(g, gras);
@@ -112,7 +116,7 @@ void main(){
   float lauf = fract(-s * .55 + w1 * .9 - uZeit * .09);
   float schaum = smoothstep(.13, .0, abs(lauf - .5)) * smoothstep(-2.4, -.3, s) * smoothstep(.25, .55, texture(uReihe, vec3(q * .19 + uZeit * .01, 11.)).r + .12);
   schaum = max(schaum * .75, smoothstep(-.42, .05, s + w1 * .8 + sin(uZeit * .7 + q.x * .2) * .1) * .8);
-  float deck = mix(.42, .97, smoothstep(.0, .38, t)); deck = max(deck, schaum) * smoothstep(.5, .15, s);
+  float deck = mix(.42, 1., smoothstep(.0, .38, t)); deck = max(deck, schaum) * smoothstep(.5, .15, s);
   vec3 farbe = mix(f, vec3(.93, .97, .96), schaum) * uLicht + glanz * uLicht * .9;
   farbe = mix(farbe, uDunst, smoothstep(170., 420., weit));
   gl_FragColor = vec4(farbe, deck);

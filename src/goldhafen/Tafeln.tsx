@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { INSELN } from './karte';
-import { AUFGABEN, zeitaufgabe, type Aufgabe } from './aufgaben';
-import { LADERAUM, MAX_SCHIFFE, beduerfnisse, bereit, deckel, epocheHindernis, epocheReif, freigeschaltet, kaufPreis, kosten, schiffPreis, verkaufPreis, type Abgeleitet, type Bau, type Regel, type Schiff, type Welt } from './logik';
-import { BAU, EPOCHEN, STUFEN, TURMBAU, WARE, bekannteWaren, nameVon, type Art, type Epoche, type Lager, type Stufe, type Ware } from './waren';
+import { KAPITEL, aufgabe, type Aufgabe } from './aufgaben';
+import { bitteText } from './bitten';
+import { bilanz, herstellerVon, ratschlag, type Rat } from './rat';
+import { MAX_SCHIFFE, aufruestPreis, beduerfnisse, bereit, beweglich, deckel, epocheHindernis, epocheReif, fleiss, freigeschaltet, kaufPreis, kosten, laderaum, liefert, saft, schiffPreis, verkaufPreis, veraltet, wuensche, type Abgeleitet, type Bau, type Regel, type Schiff, type Welt } from './logik';
+import { BAU, EPOCHEN, STUFEN, WARE, WUNDER, bekannteWaren, nameVon, type Art, type Epoche, type Lager, type Ware } from './waren';
 import { Bild, Jule, WarenBild } from './Zeichen';
 
 /** Alles, was sich von unten hereinschiebt. Kennt nur die Welt und meldet Wünsche zurück. */
@@ -31,7 +33,7 @@ export function Preis({ w, insel, gold, braucht = {}, klein }: { w: Welt; insel:
 const GRUPPEN = [['wohnen', 'Stadt'], ['waren', 'Betriebe'], ['schoen', 'Schönes']] as const;
 export function BauTafel({ w, insel, bilder, onWahl, onZu, zeig }: { w: Welt; insel: number; bilder: Partial<Record<Art, string>>; onWahl: (a: Art) => void; onZu: () => void; zeig?: Art }) {
   const [gruppe, setGruppe] = useState(zeig ? BAU[zeig].gruppe : 'wohnen');
-  const arten = (Object.keys(BAU) as Art[]).filter((q) => BAU[q].gruppe === gruppe && (BAU[q].epoche ?? 0) <= w.epoche + 1).sort((p, q) => (BAU[q].epoche ?? 0) - (BAU[p].epoche ?? 0));
+  const arten = (Object.keys(BAU) as Art[]).filter((q) => BAU[q].gruppe === gruppe && (BAU[q].epoche ?? 0) <= w.epoche + 1 && !(BAU[q].einmal && w.bauten.some((b) => b.art === q))).sort((p, q) => (BAU[q].epoche ?? 0) - (BAU[p].epoche ?? 0));
   // Neues zuerst, aber was erst im nächsten Zeitalter kommt, ganz hinten.
   arten.sort((p, q) => Number((BAU[p].epoche ?? 0) > w.epoche) - Number((BAU[q].epoche ?? 0) > w.epoche));
   return (
@@ -47,7 +49,7 @@ export function BauTafel({ w, insel, bilder, onWahl, onZu, zeig }: { w: Welt; in
           return (
             <button key={k} type="button" disabled={!offen} onClick={() => onWahl(k)} className="druckbar relative flex flex-col items-center rounded-2xl border-2 bg-white/60 p-2 text-center" style={{ borderColor: zeig === k ? '#e2ad3b' : 'transparent', opacity: offen ? 1 : 0.6 }}>
               {k === 'weg' ? <span className="grid h-20 place-items-center text-[#8d7d62]"><Bild art="weg" gross={52} /></span> : bilder[k] && <img src={bilder[k]} alt="" className={`h-20 ${offen ? '' : 'opacity-40 grayscale'}`} />}
-              <span className="text-sm leading-tight font-black">{nameVon(k, w.ansicht)}</span>
+              <span className="text-sm leading-tight font-black">{nameVon(k, w.epoche)}</span>
               {offen ? <Preis w={w} insel={wo} gold={q.gold} braucht={q.braucht} klein /> : <span className="flex items-center gap-1 text-xs font-bold"><Bild art="schloss" gross={13} />{(q.epoche ?? 0) > w.epoche ? `Zeitalter ${EPOCHEN[q.epoche!]!.jahr}` : `ab ${q.ab!.leute} ${STUFEN[q.ab!.stufe]!.name}`}</span>}
               <span className="mt-0.5 text-[11px] leading-snug opacity-80">{q.sagt}</span>
             </button>
@@ -58,19 +60,21 @@ export function BauTafel({ w, insel, bilder, onWahl, onZu, zeig }: { w: Welt; in
   );
 }
 
-export function LagerTafel({ w, insel, onInsel, onZu }: { w: Welt; insel: number; onInsel: (i: number) => void; onZu: () => void }) {
+export function LagerTafel({ w, a, insel, onInsel, onZu }: { w: Welt; a: Abgeleitet; insel: number; onInsel: (i: number) => void; onZu: () => void }) {
   const l = w.lager[insel] ?? w.lager[0]!;
   const platz = deckel(w, insel);
+  const je = bilanz(w, a, w.lager[insel] ? insel : 0);
   return (
     <Tafel titel="Lager" onZu={onZu}>
       <div className="mb-3 flex gap-1.5">{INSELN.map((q, i) => w.lager[i] && <button key={q.name} type="button" onClick={() => onInsel(i)} aria-pressed={i === insel} className="touch-none rounded-xl bg-[#3b2a1a]/10 px-3 py-2 text-sm font-extrabold" style={i === insel ? { background: '#24405e', color: '#fff' } : undefined}>{q.kurz}</button>)}</div>
       <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
         {bekannteWaren(w.epoche).map((k) => (
           <li key={k} className="flex items-center gap-2"><WarenBild ware={k} gross={28} /><span className="min-w-0 flex-1"><span className="flex justify-between text-sm font-bold"><span className="truncate">{WARE[k].name}</span><span className="tabular-nums">{Math.floor(l[k])}</span></span>
+            {Math.abs(je[k] ?? 0) >= 0.1 && <span className="block text-right text-[11px] leading-none font-bold tabular-nums" style={{ color: je[k]! < 0 ? '#b8341f' : '#2f7d5b' }}>{je[k]! < 0 ? '▼' : '▲'} {Math.abs(je[k]!).toFixed(1).replace('.', ',')} je Minute</span>}
             <span className="block h-1.5 overflow-hidden rounded-full bg-[#3b2a1a]/15"><span className="block h-full rounded-full" style={{ width: `${Math.min(100, (l[k] / platz) * 100)}%`, background: l[k] >= platz - 1 ? '#c9402e' : '#2f7d5b' }} /></span></span></li>
         ))}
       </ul>
-      <p className="mt-3 text-xs font-semibold opacity-75">Platz für {platz} je Ware. Märkte und Speicherhäuser schaffen mehr.</p>
+      <p className="mt-3 text-xs font-semibold opacity-75">Der Pfeil zeigt, ob es mehr oder weniger wird. Platz für {platz} je Ware. Märkte und Speicherhäuser schaffen mehr.</p>
       <p className="mt-1 text-xs font-semibold opacity-75">Steuern +{Math.round(w.einnahmen)} · Kosten −{Math.round(w.ausgaben)} in der Minute</p>
     </Tafel>
   );
@@ -120,82 +124,115 @@ export function SchiffTafel({ w, onKaufen, onLinie, onZu }: { w: Welt; onKaufen:
         ))}
       </ul>
       {w.schiffe.length < MAX_SCHIFFE && <button type="button" onClick={onKaufen} disabled={!!kosten(w, 0, p.gold, p.braucht)} className={`${KNOPF} mt-3 flex w-full items-center justify-center gap-3 bg-[#e2ad3b] p-3 text-base`}>Schiff kaufen <Preis w={w} insel={0} gold={p.gold} braucht={p.braucht} /></button>}
-      <p className="mt-2 text-xs font-semibold opacity-75">Ein Schiff trägt {LADERAUM} Waren und teilt den Platz gerecht auf.</p>
+      <p className="mt-2 text-xs font-semibold opacity-75">Ein Schiff trägt {laderaum(w)} Waren und teilt den Platz gerecht auf.</p>
     </Tafel>
   );
 }
 
-export function AufgabenTafel({ w, onZeigen, onZu }: { w: Welt; onZeigen: (q: Aufgabe) => void; onZu: () => void }) {
-  const [q, z] = [AUFGABEN[w.aufgabe], zeitaufgabe(w)];
-  const karte = (r: Aufgabe, kopf: string, farbe: string) => {
-    const [ist, soll] = r.stand(w);
-    return (
-      <section key={kopf} className="rounded-2xl border-2 bg-white/55 p-3" style={{ borderColor: farbe }}>
-        <p className="text-xs font-extrabold opacity-70">{kopf}</p>
-        <h3 className="text-lg leading-tight font-black">{r.titel}</h3>
-        <p className="mt-1 text-[15px] leading-snug font-semibold">{r.sagt}</p>
-        <div className="mt-2.5 h-3.5 overflow-hidden rounded-full bg-[#3b2a1a]/15"><span className="block h-full rounded-full bg-[#2f7d5b]" style={{ width: `${(ist / soll) * 100}%` }} /></div>
-        <div className="mt-1.5 flex items-center gap-2 text-sm font-bold"><span className="flex-1">{ist} von {soll}</span>Lohn: <span className="inline-flex items-center gap-0.5"><Bild art="gold" gross={18} />{r.gold}</span>{(Object.entries(r.lohn ?? {}) as [Ware, number][]).map(([k, m]) => <span key={k} className="inline-flex items-center gap-0.5"><WarenBild ware={k} gross={18} />{m}</span>)}</div>
-        {(r.bau || r.tafel) && <button type="button" onClick={() => onZeigen(r)} className={`${KNOPF} mt-2.5 w-full bg-[#24405e] p-3 text-base text-white`}>{r.bau === 'weg' ? 'Straße ziehen' : r.bau ? 'Zeig mir das im Baumenü' : r.tafel === 'handel' ? 'Zum Handel' : 'Zu den Schiffen'}</button>}
-      </section>
-    );
-  };
+export function AufgabenTafel({ w, a, onZeigen, onRat, onZu }: { w: Welt; a: Abgeleitet; onZeigen: (q: Aufgabe) => void; onRat: (r: Rat) => void; onZu: () => void }) {
+  const k = KAPITEL[w.epoche]!;
+  const q = aufgabe(w);
+  const [ist, soll] = q?.stand(w, a) ?? [1, 1];
+  const rat = w.zeit > 30 ? ratschlag(w, a) : null;
+  const text = q && (q.alt ? (q.alt === 'haus' ? 'Zeig mir alte Häuser' : q.alt === 'betrieb' ? 'Zeig mir alte Betriebe' : 'Zeig sie mir') : q.bau === 'weg' ? 'Straße ziehen' : q.bau ? 'Jetzt bauen' : q.tafel === 'handel' ? 'Zum Handel' : q.tafel ? 'Zu den Schiffen' : null);
   return (
-    <Tafel titel={q || z ? 'Aufgaben' : 'Geschafft!'} onZu={onZu} kopf={<Jule gross={44} />}>
-      <div className="flex flex-col gap-2.5">
-        {z && karte(z.q, `Zeitalter ${EPOCHEN[z.e]!.jahr} · ${w.zeitaufgaben[z.e]! + 1} von 4`, '#e2ad3b')}
-        {q && karte(q, `Deine Stadt · ${w.aufgabe + 1} von ${AUFGABEN.length}`, z ? 'transparent' : '#e2ad3b')}
-        {!q && !z && <p className="text-base font-semibold">{w.epoche < 4 ? 'Der Goldene Leuchtturm steht, und jedes Schiff findet nach Goldhafen. Im nächsten Zeitalter warten neue Aufgaben!' : 'Vom ersten Strohdach bis zu den Sternen: Du hast alles geschafft! Bau deine Stadt weiter, so schön und so groß du willst.'}</p>}
-      </div>
+    <Tafel titel={`Kapitel ${w.epoche + 1}: ${EPOCHEN[w.epoche]!.name}`} onZu={onZu}>
+      <div className="mb-3 flex items-start gap-3"><Jule gross={64} e={w.epoche} /><p className="relative flex-1 rounded-2xl rounded-tl-none bg-white/75 p-3 text-[15px] leading-snug font-semibold"><span className="block text-xs font-extrabold opacity-60">{k.jule}</span>{!q ? k.ende : w.schritt === 0 ? k.anfang : q.sagt}</p></div>
+      {q ? (
+        <section className="rounded-2xl border-2 border-[#e2ad3b] bg-white/55 p-3">
+          <p className="text-xs font-extrabold opacity-70">Aufgabe {w.schritt + 1} von {k.aufgaben.length}</p>
+          <h3 className="text-lg leading-tight font-black">{q.titel}</h3>
+          {w.schritt === 0 && <p className="mt-1 text-[15px] leading-snug font-semibold">{q.sagt}</p>}
+          <div className="mt-2.5 h-3.5 overflow-hidden rounded-full bg-[#3b2a1a]/15"><span className="block h-full rounded-full bg-[#2f7d5b]" style={{ width: `${(ist / soll) * 100}%` }} /></div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm font-bold"><span className="flex-1 whitespace-nowrap">{ist} von {soll}</span>Lohn: <span className="inline-flex items-center gap-0.5"><Bild art="gold" gross={18} />{q.gold}</span>{(Object.entries(q.lohn ?? {}) as [Ware, number][]).map(([n, m]) => <span key={n} className="inline-flex items-center gap-0.5"><WarenBild ware={n} gross={18} />{m}</span>)}</div>
+          {text && <button type="button" onClick={() => onZeigen(q)} className={`${KNOPF} mt-2.5 w-full bg-[#24405e] p-3 text-base text-white`}>{text}</button>}
+        </section>
+      ) : w.epoche === 4 ? <p className="text-base font-semibold">Alle fünf Kapitel sind geschafft! Deine Stadt darf jetzt weiterwachsen, so schön und so groß du willst.</p> : null}
+      {rat && <section className="mt-3 flex items-center gap-2.5 rounded-2xl bg-[#24405e]/12 p-2.5"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#24405e] text-lg font-black text-white">!</span><p className="min-w-0 flex-1 text-sm leading-snug font-semibold"><span className="block text-xs font-extrabold opacity-60">Das fehlt gerade am meisten</span>{rat.sagt}</p>{(rat.bau || rat.haus || rat.tafel) && <button type="button" onClick={() => onRat(rat)} className={`${KNOPF} shrink-0 bg-[#24405e] px-3 py-2.5 text-sm text-white`}>Zeigen</button>}</section>}
+      <ol className="mt-3 flex flex-wrap gap-1.5" aria-label="Aufgaben dieses Kapitels">{k.aufgaben.map((r, i) => <li key={r.titel} title={r.titel} className="grid size-7 place-items-center rounded-full text-xs font-black" style={i < w.schritt ? { background: '#2f7d5b', color: '#fff' } : i === w.schritt ? { background: '#e2ad3b' } : { background: 'rgba(59,42,26,.12)', opacity: 0.7 }}>{i < w.schritt ? <Bild art="haken" gross={13} /> : i + 1}</li>)}</ol>
+    </Tafel>
+  );
+}
+
+/** Jemand aus der Stadt bittet um etwas. Ablehnen kostet nichts. */
+export function BitteTafel({ w, onGeben, onNein, onZu }: { w: Welt; onGeben: () => void; onNein: () => void; onZu: () => void }) {
+  const [t, q] = [bitteText(w), w.bitte];
+  if (!t || !q) return null;
+  const da = Math.floor(w.lager[0]![q.ware]);
+  return (
+    <Tafel titel={`${t.wer} braucht Hilfe`} onZu={onZu}>
+      <p className="rounded-2xl bg-white/70 p-3 text-base leading-snug font-semibold">„{t.sagt}“</p>
+      <div className="mt-3 flex items-center justify-between gap-2 text-base font-extrabold"><span className="flex items-center gap-1.5"><WarenBild ware={q.ware} gross={30} />{q.menge} {WARE[q.ware].name} <span className="text-sm font-bold opacity-70">(du hast {da})</span></span><span className="flex items-center gap-1"><Bild art="gold" gross={22} />+{q.gold}</span></div>
+      <div className="mt-3 flex gap-2"><button type="button" onClick={onNein} className={`${KNOPF} flex-1 bg-[#3b2a1a]/10 p-3 text-base`}>Diesmal nicht</button><button type="button" disabled={da < q.menge} onClick={onGeben} className={`${KNOPF} flex-[1.600] bg-[#2f7d5b] p-3 text-base text-white`}>{da < q.menge ? 'Noch nicht genug' : 'Hier, bitte!'}</button></div>
     </Tafel>
   );
 }
 
 const PROZENT = (n: number) => `${Math.round(n * 100)} %`;
-export function BauInfo({ w, a, b, bild, onAusbauen, onAlle, onPause, onTurm, onAbriss, onZu }: { w: Welt; a: Abgeleitet; b: Bau; bild?: string; onAusbauen: () => void; onAlle: () => void; onPause: () => void; onTurm: () => void; onAbriss: () => void; onZu: () => void }) {
+type InfoTun = { ausbauen: () => void; alle: () => void; pause: () => void; liefern: () => void; abriss: () => void; aufruesten: (alle: boolean) => void; versetzen: () => void; strasse: () => void; bauen: (q: Art) => void; oeffnen: (t: 'lager' | 'handel' | 'schiffe') => void };
+export function BauInfo({ w, a, b, bild, tun, onZu }: { w: Welt; a: Abgeleitet; b: Bau; bild?: string; tun: InfoTun; onZu: () => void }) {
   const [sicher, setSicher] = useState(false);
   const q = BAU[b.art];
   const s = STUFEN[b.stufe]!;
   const am = a.tuer.has(b.id) || q.ohneWeg;
   const naechste = STUFEN[b.stufe + 1];
-  const zeile = (k: string, bildchen: ReactNode, text: string, gut: boolean, teil?: number) => <li key={k} className="flex items-center gap-2 rounded-xl bg-white/55 px-2 py-1.5 text-sm font-bold">{bildchen}<span className="flex-1">{text}</span><span className="flex items-center gap-1 font-black" style={{ color: gut ? '#2f7d5b' : '#b8341f' }}>{teil !== undefined && !gut ? PROZENT(teil) : null}<Bild art={gut ? 'haken' : 'kreuz'} gross={15} /></span></li>;
+  /** Was fehlt, ist ein Knopf: Er führt gleich dorthin, wo man es baut. */
+  const zeile = (k: string, bildchen: ReactNode, text: string, gut: boolean, teil?: number, wo?: Art, stern = false) => {
+    const inhalt = <>{bildchen}<span className="min-w-0 flex-1 truncate">{text}</span><span className="flex shrink-0 items-center gap-1 font-black" style={{ color: gut ? '#2f7d5b' : stern ? '#8a5a10' : '#b8341f' }}>{teil !== undefined && !gut ? PROZENT(teil) : null}<Bild art={gut ? 'haken' : stern ? 'herz' : 'kreuz'} gross={15} /></span></>;
+    const art = 'flex w-full items-center gap-1.5 rounded-xl bg-white/55 px-2 py-1.5 text-left text-[13px] font-bold';
+    return <li key={k}>{!gut && wo && freigeschaltet(w, wo) ? <button type="button" onClick={() => tun.bauen(wo)} className={`druckbar ${art} shadow-[inset_0_0_0_1.500px_rgba(59,42,26,.25)]`}>{inhalt}</button> : <span className={art}>{inhalt}</span>}</li>;
+  };
   const alle = w.bauten.filter((r) => r.stufe === b.stufe && bereit(w, a, r)).length;
-  const turm = b.art === 'leuchtturm' ? TURMBAU[b.stufe] : undefined;
-  const satt = b.fertig >= 5 && q.arbeit && w.lager[b.insel]![q.arbeit.raus] >= deckel(w, b.insel) - 1;
+  const alte = w.bauten.filter((r) => veraltet(w, r) && (r.art === 'haus') === (b.art === 'haus')).length;
+  const plan = WUNDER[b.art];
+  const turm = plan?.[b.stufe];
+  const raus = q.arbeit?.raus;
+  const satt = b.fertig >= 5 && raus && w.lager[b.insel]![raus] >= deckel(w, b.insel) - 1;
   const hungert = q.arbeit?.rein && (Object.entries(q.arbeit.rein) as [Ware, number][]).find(([k, m]) => (b.vorrat[k] ?? 0) < m && w.lager[b.insel]![k] < 1);
+  const extra = b.art === 'haus' ? wuensche(w, a, b) : [];
+  const preis = veraltet(w, b) ? aufruestPreis(w, b) : null;
   return (
-    <Tafel titel={b.art === 'haus' ? s.einer : nameVon(b.art, w.ansicht)} onZu={onZu}>
-      {!am && <p className="mb-2 rounded-2xl bg-[#c9402e] p-2.5 text-sm font-bold text-white">Nicht angeschlossen! Zieh eine Straße bis zum Kontor oder zu einem Markt.</p>}
+    <Tafel titel={b.art === 'haus' ? s.einer : nameVon(b.art, b.zeit)} onZu={onZu} kopf={!plan && b.art !== 'weg' ? <span className="rounded-xl bg-[#24405e] px-2 py-1 text-xs font-extrabold text-white">{EPOCHEN[b.zeit]!.jahr}</span> : undefined}>
+      {!am && <div className="mb-2 flex items-center gap-2 rounded-2xl bg-[#c9402e] p-2.5 text-sm font-bold text-white"><span className="flex-1">Nicht angeschlossen! Hier fehlt eine Straße.</span><button type="button" onClick={tun.strasse} className={`${KNOPF} shrink-0 bg-white px-3 py-2 text-sm text-[#a8341f]`}>Straße bauen</button></div>}
       {b.art === 'haus' ? (
         <>
           <p className="mb-2 text-sm font-bold">{Math.round(b.leute)} von {s.platz} {s.name} wohnen hier.</p>
-          <ul className="grid gap-1.5 sm:grid-cols-2">{beduerfnisse(w, a, b).map((r) => ('ware' in r.bedarf ? zeile(r.bedarf.ware, <WarenBild ware={r.bedarf.ware} gross={24} />, WARE[r.bedarf.ware].name, r.erfuellt > 0.9, r.erfuellt) : zeile(r.bedarf.bau, <Bild art="lager" gross={22} />, `${nameVon(r.bedarf.bau, w.ansicht)} in der Nähe`, r.erfuellt > 0)))}</ul>
+          <ul className="grid grid-cols-2 gap-1.5">{beduerfnisse(w, a, b).map((r) => ('ware' in r.bedarf ? zeile(r.bedarf.ware, <WarenBild ware={r.bedarf.ware} gross={24} />, WARE[r.bedarf.ware].name, r.erfuellt > 0.9, r.erfuellt, herstellerVon(r.bedarf.ware)) : zeile(r.bedarf.bau, <Bild art="lager" gross={22} />, nameVon(r.bedarf.bau, w.epoche), r.erfuellt > 0, undefined, r.bedarf.bau)))}
+            {extra.map(({ wunsch, da }) => (wunsch === 'strom' ? zeile('strom', <Bild art="strom" gross={22} />, 'Strom', da, undefined, w.epoche > 2 ? 'windrad' : 'dampfwerk', true) : 'ware' in wunsch ? zeile(wunsch.ware, <WarenBild ware={wunsch.ware} gross={24} />, WARE[wunsch.ware].name, da, undefined, herstellerVon(wunsch.ware), true) : zeile(wunsch.bau, <Bild art="lager" gross={22} />, nameVon(wunsch.bau, w.epoche), da, undefined, wunsch.bau, true)))}</ul>
+          {extra.some((r) => !r.da) && <p className="mt-1.5 text-xs font-semibold opacity-75">Mit Herz: ein Extrawunsch. Er muss nicht sein, aber dann zahlen die Leute mehr.</p>}
+          {a.rauch.get(b.id)?.some((r) => liefert(a, r)) && <p className="mt-1.5 text-sm font-bold text-[#b8341f]">Der Rauch vom Kraftwerk stört. Hier zahlen die Leute weniger.</p>}
           {naechste && (bereit(w, a, b)
-            ? <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={onAusbauen} className={`${KNOPF} flex flex-col items-center gap-1 bg-[#e2ad3b] p-2.5`}><span className="flex items-center gap-1"><Bild art="hoch" gross={18} />{naechste.einer}</span><Preis w={w} insel={b.insel} gold={naechste.gold!} braucht={naechste.ausbau} klein /></button>
-              <button type="button" onClick={onAlle} className={`${KNOPF} bg-[#24405e] p-2.5 text-white`}>Alle ausbauen ({alle})</button></div>
-            : <p className="mt-3 rounded-2xl bg-white/55 p-2.5 text-sm font-semibold">{beduerfnisse(w, a, b).every((r) => r.erfuellt > 0.9) ? 'Fast! Gleich ist das Haus voll, dann kannst du es ausbauen.' : `Wenn alles grün ist, wird daraus ein ${naechste.einer}.`}</p>)}
+            ? <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={tun.ausbauen} className={`${KNOPF} flex flex-col items-center gap-1 bg-[#e2ad3b] p-2.5`}><span className="flex items-center gap-1"><Bild art="hoch" gross={18} />{naechste.einer}</span><Preis w={w} insel={b.insel} gold={naechste.gold!} braucht={naechste.ausbau} klein /></button>
+              <button type="button" onClick={tun.alle} className={`${KNOPF} bg-[#24405e] p-2.5 text-white`}>Alle ausbauen ({alle})</button></div>
+            : <p className="mt-3 rounded-2xl bg-white/55 p-2.5 text-sm font-semibold">{(naechste.epoche ?? 0) > w.epoche ? `${naechste.name} ziehen erst ab ${EPOCHEN[naechste.epoche!]!.jahr} ein.` : beduerfnisse(w, a, b).every((r) => r.erfuellt > 0.9) ? 'Fast! Gleich ist das Haus voll, dann kannst du es ausbauen.' : `Wenn alles grün ist, wird daraus ein ${naechste.einer}.`}</p>)}
         </>
       ) : turm ? (
         <>
-          <p className="mb-2 text-sm font-bold">Bauabschnitt {b.stufe + 2} von 5. Liefere, was gerade da ist, auch in kleinen Teilen.</p>
-          <ul className="flex flex-col gap-1.5">{(Object.entries(turm.braucht) as [Ware, number][]).map(([k, m]) => <li key={k} className="flex items-center gap-2 text-sm font-bold"><WarenBild ware={k} gross={26} /><span className="h-4 flex-1 overflow-hidden rounded-full bg-[#3b2a1a]/15"><span className="block h-full rounded-full bg-[#2f7d5b]" style={{ width: `${((b.vorrat[k] ?? 0) / m) * 100}%` }} /></span><span className="w-14 text-right tabular-nums">{b.vorrat[k] ?? 0}/{m}</span></li>)}</ul>
-          <button type="button" onClick={onTurm} className={`${KNOPF} mt-3 flex w-full items-center justify-center gap-2 bg-[#e2ad3b] p-3 text-base`}>Liefern <span className="text-sm">zuletzt</span> <Preis w={w} insel={0} gold={turm.gold} /></button>
+          <p className="mb-1 text-sm font-semibold">{q.sagt}</p>
+          <p className="mb-2 text-sm font-bold">Bauabschnitt {b.stufe + 2} von {plan!.length + 1}. Liefere, was gerade da ist, auch in kleinen Teilen.</p>
+          <ul className="flex flex-col gap-1.5">{(Object.entries(turm.braucht) as [Ware, number][]).map(([k, m]) => <li key={k} className="flex items-center gap-2 text-sm font-bold"><WarenBild ware={k} gross={26} /><span className="w-20 truncate">{WARE[k].name}</span><span className="h-4 flex-1 overflow-hidden rounded-full bg-[#3b2a1a]/15"><span className="block h-full rounded-full bg-[#2f7d5b]" style={{ width: `${((b.vorrat[k] ?? 0) / m) * 100}%` }} /></span><span className="w-14 text-right tabular-nums">{b.vorrat[k] ?? 0}/{m}</span></li>)}</ul>
+          <button type="button" onClick={tun.liefern} className={`${KNOPF} mt-3 flex w-full items-center justify-center gap-2 bg-[#e2ad3b] p-3 text-base`}>Liefern <span className="text-sm">zuletzt</span> <Preis w={w} insel={0} gold={turm.gold} /></button>
         </>
       ) : (
         <div className="flex gap-3">
           {bild && <img src={bild} alt="" className="h-24 shrink-0" />}
           <div className="min-w-0 flex-1 text-sm font-semibold">
-            <p>{b.art === 'leuchtturm' ? 'Er leuchtet über das ganze Meer.' : q.sagt}</p>
-            {q.arbeit && <><p className="mt-2 flex flex-wrap items-center gap-1 font-bold">{(Object.entries(q.arbeit.rein ?? {}) as [Ware, number][]).map(([k, m]) => <span key={k} className="flex items-center">{m}×<WarenBild ware={k} /></span>)}{q.arbeit.rein && '→'}1×<WarenBild ware={q.arbeit.raus} /><span className="opacity-70">etwa {(60 / q.arbeit.dauer * (a.guete.get(b.id) ?? 1)).toFixed(1).replace('.', ',')} in der Minute</span></p>
-              {q.gebiet && <p className="mt-1 font-bold">{q.gebiet.wort}: {PROZENT(a.guete.get(b.id) ?? 0)}</p>}
-              {hungert && <p className="mt-1 font-black text-[#b8341f]">Wartet auf {WARE[hungert[0]].name}</p>}{satt && <p className="mt-1 font-black text-[#b8341f]">Das Lager ist voll</p>}</>}
+            <p>{plan ? 'Fertig! Aus aller Welt kommen Leute, um es zu sehen.' : q.sagt}</p>
+            {q.arbeit && <p className="mt-2 flex flex-wrap items-center gap-1 font-bold">{(Object.entries(q.arbeit.rein ?? {}) as [Ware, number][]).map(([k, m]) => <span key={k} className="flex items-center">{m}×<WarenBild ware={k} /></span>)}{q.arbeit.rein && '→'}{raus ? <>1×<WarenBild ware={raus} /></> : <Bild art="strom" gross={18} />}<span className="opacity-70">etwa {((60 / q.arbeit.dauer) * (a.guete.get(b.id) ?? 1) * fleiss(w, b)).toFixed(1).replace('.', ',')} in der Minute</span></p>}
+            {q.strom && <p className="mt-1 flex items-center gap-1 font-bold"><Bild art="strom" gross={16} />{liefert(a, b) ? `liefert Strom für ${Math.round(q.strom * (a.guete.get(b.id) ?? 1))}` : 'liefert gerade keinen Strom'}<span className="opacity-70">· {Math.round(w.strom.da)} da, {w.strom.will} nötig</span></p>}
+            {q.gebiet && <p className="mt-1 font-bold">{q.gebiet.wort}: {PROZENT(a.guete.get(b.id) ?? 0)}</p>}
+            {hungert && <p className="mt-1 flex flex-wrap items-center gap-2 font-black text-[#b8341f]">Wartet auf {WARE[hungert[0]].name}{herstellerVon(hungert[0]) && freigeschaltet(w, herstellerVon(hungert[0])!) && <button type="button" onClick={() => tun.bauen(herstellerVon(hungert[0])!)} className={`${KNOPF} bg-[#24405e] px-2.5 py-1.5 text-xs text-white`}>Woher?</button>}</p>}{satt && <p className="mt-1 flex items-center gap-2 font-black text-[#b8341f]">Das Lager ist voll<button type="button" onClick={() => tun.oeffnen('handel')} className={`${KNOPF} bg-[#24405e] px-2.5 py-1.5 text-xs text-white`}>Verkaufen</button></p>}
+            {b.zeit >= 2 && q.arbeit && !q.strom && saft(w) < 0.95 && <p className="mt-1 font-black text-[#b8341f]">Zu wenig Strom, die Maschinen laufen langsamer.</p>}
             {q.unterhalt > 0 && <p className="mt-1 flex items-center gap-1 opacity-75">Kostet <Bild art="gold" gross={15} />{q.unterhalt} in der Minute</p>}
           </div>
         </div>
       )}
-      {b.art !== 'kontor' && b.art !== 'leuchtturm' && <div className="mt-3 flex gap-2">
-        {q.arbeit && <button type="button" onClick={onPause} className={`${KNOPF} flex-1 bg-[#3b2a1a]/10 p-2.5 text-sm`}>{b.pause ? 'Weiterarbeiten' : 'Pause machen'}</button>}
-        <button type="button" onClick={() => (sicher ? onAbriss() : setSicher(true))} className={`${KNOPF} flex-1 p-2.5 text-sm`} style={sicher ? { background: '#c9402e', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{sicher ? 'Ja, wirklich abreißen' : 'Abreißen'}</button>
+      {b.art === 'kontor' && <div className="mt-3 grid grid-cols-3 gap-2">{([['lager', 'Lager', 'lager'], ['handel', 'Handel', 'handel'], ['schiffe', 'Schiffe', 'schiff']] as const).map(([k, n, i]) => <button key={k} type="button" onClick={() => tun.oeffnen(k)} className={`${KNOPF} flex flex-col items-center gap-0.5 bg-[#24405e] p-2 text-sm text-white`}><Bild art={i} gross={22} />{n}</button>)}</div>}
+      {preis && <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={() => tun.aufruesten(false)} className={`${KNOPF} flex flex-col items-center gap-1 bg-[#4fb8e0] p-2.5`}><span className="flex items-center gap-1"><Bild art="neu" gross={18} />Aufrüsten: {EPOCHEN[w.epoche]!.jahr}</span><Preis w={w} insel={0} gold={preis.gold} braucht={preis.braucht} klein /></button><button type="button" onClick={() => tun.aufruesten(true)} className={`${KNOPF} bg-[#24405e] p-2.5 text-sm text-white`}>Alle {b.art === 'haus' ? 'Häuser' : 'Betriebe'} aufrüsten ({alte})</button></div>}
+      {beweglich(b) && <div className="mt-3 flex gap-2">
+        {q.arbeit && <button type="button" onClick={tun.pause} className={`${KNOPF} flex-1 bg-[#3b2a1a]/10 p-2.5 text-sm`}>{b.pause ? 'Weiterarbeiten' : 'Pause'}</button>}
+        <button type="button" onClick={tun.versetzen} className={`${KNOPF} flex flex-1 items-center justify-center gap-1 bg-[#3b2a1a]/10 p-2.5 text-sm`}><Bild art="ziehen" gross={16} />Umziehen</button>
+        <button type="button" onClick={() => (sicher ? tun.abriss() : setSicher(true))} className={`${KNOPF} flex-1 p-2.5 text-sm`} style={sicher ? { background: '#c9402e', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{sicher ? 'Ja, abreißen' : 'Abreißen'}</button>
       </div>}
     </Tafel>
   );
@@ -204,7 +241,9 @@ export function BauInfo({ w, a, b, bild, onAusbauen, onAlle, onPause, onTurm, on
 export function ZeitTafel({ w, bilder, onStart, onAnsicht, onZu }: { w: Welt; bilder: readonly string[]; onStart: () => void; onAnsicht: (e: Epoche) => void; onZu: () => void }) {
   return (
     <Tafel titel="Zeitalter" onZu={onZu}>
-      <p className="mb-3 text-sm font-semibold">Jeder Sprung verwandelt die ganze Stadt. Die Leute zahlen mehr Steuern, und die Wagen fahren schneller.</p>
+      {w.reif && <div className="mb-3 flex items-center gap-3 rounded-2xl bg-white/70 p-3"><Jule gross={56} e={w.epoche} /><p className="text-[15px] leading-snug font-bold">{KAPITEL[w.epoche]!.ende}</p></div>}
+      {w.reif && EPOCHEN[w.epoche + 1] && <button type="button" onClick={onStart} className={`${KNOPF} mb-3 flex w-full flex-col items-center gap-0.5 p-3 text-base`} style={{ background: epocheHindernis(w) ? 'rgba(59,42,26,.12)' : '#e2ad3b' }}>Kapitel {w.epoche + 2} beginnen: {EPOCHEN[w.epoche + 1]!.jahr}<Preis w={w} insel={0} gold={EPOCHEN[w.epoche + 1]!.gold} braucht={EPOCHEN[w.epoche + 1]!.braucht} klein /></button>}
+      <p className="mb-3 text-sm font-semibold">Jedes Zeitalter ist ein Kapitel mit eigenen Aufgaben. Deine Häuser bleiben stehen: Du entscheidest, welche du aufrüstest und welche alt bleiben dürfen.</p>
       <ol className="flex flex-col gap-2.5">
         {EPOCHEN.map((q, i) => {
           const [da, dran] = [i <= w.epoche, i === w.epoche + 1];
@@ -220,8 +259,9 @@ export function ZeitTafel({ w, bilder, onStart, onAnsicht, onZu }: { w: Welt; bi
                 {da ? (i === w.ansicht ? <p className="mt-1.5 flex items-center gap-1 text-sm font-black text-[#2f7d5b]"><Bild art="haken" gross={16} />So sieht deine Stadt gerade aus</p>
                   : <button type="button" onClick={() => onAnsicht(i as Epoche)} className={`${KNOPF} mt-2 w-full bg-[#24405e] p-2.5 text-sm text-white`}>Dorthin reisen</button>)
                   : <>
-                    <p className="mt-1.5 flex items-center gap-1.5 text-sm font-bold">{dran && epocheReif(w) ? <Bild art="haken" gross={15} /> : <Bild art="schloss" gross={15} />}{q.ab!.leute} {STUFEN[q.ab!.stufe]!.name}{dran && !epocheReif(w) && <span className="tabular-nums opacity-70">(bisher {w.meiste[q.ab!.stufe]})</span>}</p>
-                    {dran && <button type="button" onClick={onStart} className={`${KNOPF} mt-2 flex w-full flex-col items-center gap-0.5 p-2.5 text-base`} style={{ background: epocheHindernis(w) ? 'rgba(59,42,26,.12)' : '#e2ad3b' }}>Ins Zeitalter {q.jahr} springen<Preis w={w} insel={0} gold={q.gold} braucht={q.braucht} klein /></button>}
+                    <p className="mt-1 text-xs font-bold">Neu: {q.neu}</p>
+                    <p className="mt-1.5 flex items-center gap-1.5 text-sm font-bold">{dran && epocheReif(w) ? <><Bild art="haken" gross={15} />Kapitel {i} ist geschafft</> : <><Bild art="schloss" gross={15} />Erst Kapitel {i} schaffen{dran && <span className="tabular-nums opacity-70">({w.schritt} von {KAPITEL[i - 1]!.aufgaben.length})</span>}</>}</p>
+                    {dran && !w.reif && <button type="button" onClick={onStart} className={`${KNOPF} mt-2 flex w-full flex-col items-center gap-0.5 p-2.5 text-base`} style={{ background: epocheHindernis(w) ? 'rgba(59,42,26,.12)' : '#e2ad3b' }}>Kapitel {i + 1} beginnen<Preis w={w} insel={0} gold={q.gold} braucht={q.braucht} klein /></button>}
                   </>}
               </div>
             </li>
@@ -231,4 +271,3 @@ export function ZeitTafel({ w, bilder, onStart, onAnsicht, onZu }: { w: Welt; bi
     </Tafel>
   );
 }
-export const stufenName = (s: number) => STUFEN[s as Stufe]!.name;
