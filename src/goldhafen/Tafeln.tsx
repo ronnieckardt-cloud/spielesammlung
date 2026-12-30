@@ -7,7 +7,7 @@ import { aufgabe, kapitelNr, kapitelVon, wohin, type Wohin } from './aufgaben';
 import { bittePerlen, bitteText } from './bitten';
 import { bilanz, herstellerVon, ratschlag, type Rat } from './rat';
 import { MAX_SCHIFFE, MAX_TAUSCH, TAUSCH_REST, anfangSetzen, aufruestPreis, beduerfnisse, bereit, beweglich, deckel, epocheHindernis, epocheReif, fleiss, coinKurs, geldName, marktlage, naechsteEpoche, neuesteZeit, tauschRechnen, freigeschaltet, gefragt, handelMenge, kaufPreis, kosten, laderaum, liefert, saft, schiffPreis, verkaufPreis, veraltet, wuensche, type Abgeleitet, type Bau, type Regel, type Schiff, type Tausch, type Welt } from './logik';
-import { BAU, EPOCHEN, GEFRAGT, HAENDE, STUFEN, URWAREN, ZEITEN, gibtGeld, hausName, WARE, WAREN, WUNDER, bekannteWaren, nameVon, type Art, type Epoche, type Lager, type Ware } from './waren';
+import { BAU, EPOCHEN, GEFRAGT, HAENDE, STUFEN, URWAREN, ZEITEN, gibtGeld, hausName, WARE, WAREN, WUNDER, bekannteWaren, nameVon, sagtVon, type Art, type Epoche, type Lager, type Ware } from './waren';
 import { Bild, Jule, WarenBild } from './Zeichen';
 
 /** Alles, was sich von unten hereinschiebt. Kennt nur die Welt und meldet Wünsche zurück. */
@@ -58,7 +58,7 @@ export function BauTafel({ w, insel, bilder, onWahl, onZu, zeig }: { w: Welt; in
               {k === 'weg' ? <span className="grid h-20 place-items-center text-[#8d7d62]"><Bild art="weg" gross={52} /></span> : bilder[k] && <img src={bilder[k]} alt="" className={`h-20 ${offen ? '' : 'opacity-40 grayscale'}`} />}
               <span className="text-sm leading-tight font-black">{nameVon(k, w.epoche)}</span>
               {offen ? <Preis w={w} insel={wo} gold={q.gold} braucht={q.braucht} klein /> : <span className="flex items-center gap-1 text-xs font-bold"><Bild art="schloss" gross={13} />{(q.epoche ?? 0) > w.epoche ? `Zeitalter ${EPOCHEN[q.epoche!]!.jahr}` : `ab ${q.ab!.leute} ${STUFEN[q.ab!.stufe]!.name}`}</span>}
-              <span className="mt-0.5 text-[11px] leading-snug opacity-80">{q.sagt}</span>
+              <span className="mt-0.5 text-[11px] leading-snug opacity-80">{sagtVon(k, w.epoche)}</span>
             </button>
           );
         })}
@@ -123,7 +123,7 @@ export function HandelTafel({ w, onRegel, onTausch, onZu }: { w: Welt; onRegel: 
           const knopf = (art: Regel['art'], text: string, farbe: string) => <button type="button" aria-pressed={r?.art === art} onClick={() => onRegel(k, r?.art === art ? undefined : { art, grenze: r?.grenze ?? 20 })} className="touch-none rounded-xl bg-[#3b2a1a]/10 px-2 py-1.5 text-xs font-extrabold" style={r?.art === art ? { background: farbe, color: '#fff' } : undefined}>{text}</button>;
           return (
             <li key={k} className="rounded-2xl bg-white/55 px-2 py-1.5">
-              <div className="flex items-center gap-2"><WarenBild ware={k} gross={26} /><span className="min-w-0 flex-1 truncate text-sm font-bold">{WARE[k].name} <span className="opacity-60">({Math.floor(w.lager[0]![k])})</span></span>{gefragt(w, k) && <span className="flex shrink-0 items-center gap-0.5 rounded-lg bg-[#a8472c] px-1.5 py-0.5 text-[11px] font-black text-white"><Bild art="herz" gross={11} />gefragt</span>}{Math.abs(marktlage(w, k) - 1) > 0.07 && <span className="shrink-0 text-xs font-black" style={{ color: marktlage(w, k) > 1 ? '#2f7d5b' : '#b8341f' }}>{marktlage(w, k) > 1 ? '▲ teuer' : '▼ billig'}</span>}
+              <div className="flex items-center gap-2"><WarenBild ware={k} gross={26} /><span className="min-w-0 flex-1 truncate text-sm font-bold">{WARE[k].name} <span className="opacity-60">({Math.floor(w.lager[0]![k])})</span></span>{gefragt(w, k) && <span className="flex shrink-0 items-center gap-0.5 rounded-lg bg-[#a8472c] px-1.5 py-0.5 text-[11px] font-black text-white"><Bild art="herz" gross={11} /><span className="max-[430px]:sr-only">gefragt</span></span>}{Math.abs(marktlage(w, k) - 1) > 0.07 && <span className="shrink-0 text-xs font-black" style={{ color: marktlage(w, k) > 1 ? '#2f7d5b' : '#b8341f' }}>{marktlage(w, k) > 1 ? '▲ teuer' : '▼ billig'}</span>}
                 {knopf('verkauf', `Verkauf +${verkaufPreis(w, k)}`, '#2f7d5b')}{knopf('kauf', `Kauf −${kaufPreis(w, k)}`, '#a8472c')}</div>
               {r && <div className="mt-1.5 flex items-center justify-end gap-2 text-sm font-bold"><span>{r.art === 'verkauf' ? 'Behalte mindestens' : 'Kaufe, bis ich habe'}</span>
                 <button type="button" aria-label="weniger" onClick={() => onRegel(k, { ...r, grenze: Math.max(0, r.grenze - 5) })} className="size-10 touch-none rounded-xl bg-[#3b2a1a]/10 text-xl font-black">−</button><span className="w-8 text-center text-lg font-black tabular-nums">{r.grenze}</span>
@@ -309,7 +309,7 @@ export function BauInfo({ w, a, b, bild, tun, onZu }: { w: Welt; a: Abgeleitet; 
         </>
       ) : turm ? (
         <>
-          <p className="mb-1 text-sm font-semibold">{q.sagt}</p>
+          <p className="mb-1 text-sm font-semibold">{sagtVon(b.art, w.epoche)}</p>
           <p className="mb-2 text-sm font-bold">Bauabschnitt {b.stufe + 2} von {plan!.length + 1}. Liefere, was gerade da ist, auch in kleinen Teilen. Die Leute legen es dafür zurück.</p>
           <ul className="flex flex-col gap-1.5">{(Object.entries(turm.braucht) as [Ware, number][]).map(([k, m]) => <li key={k} className="flex items-center gap-2 text-sm font-bold"><WarenBild ware={k} gross={26} /><span className="w-20 truncate">{WARE[k].name}</span><span className="h-4 flex-1 overflow-hidden rounded-full bg-[#3b2a1a]/15"><span className="block h-full rounded-full bg-[#2f7d5b]" style={{ width: `${((b.vorrat[k] ?? 0) / m) * 100}%` }} /></span><span className="w-14 text-right tabular-nums">{b.vorrat[k] ?? 0}/{m}</span></li>)}</ul>
           <button type="button" onClick={tun.liefern} className={`${KNOPF} mt-3 flex w-full items-center justify-center gap-2 bg-[#e2ad3b] p-3 text-base`}>Liefern <span className="text-sm">zuletzt</span> <Preis w={w} insel={0} gold={turm.gold} /></button>
@@ -318,7 +318,7 @@ export function BauInfo({ w, a, b, bild, tun, onZu }: { w: Welt; a: Abgeleitet; 
         <div className="flex gap-3">
           {bild && <img src={bild} alt="" className="h-24 shrink-0" />}
           <div className="min-w-0 flex-1 text-sm font-semibold">
-            <p>{plan ? `Fertig! Aus aller Welt kommen Leute, um es zu sehen. ${WUNDERKRAFT[b.art]}.` : q.sagt}</p>
+            <p>{plan ? `Fertig! Aus aller Welt kommen Leute, um es zu sehen. ${WUNDERKRAFT[b.art]}.` : sagtVon(b.art, w.epoche)}</p>
             {q.arbeit && <p className="mt-2 flex flex-wrap items-center gap-1 font-bold">{(Object.entries(q.arbeit.rein ?? {}) as [Ware, number][]).map(([k, m]) => <span key={k} className="flex items-center">{m}×<WarenBild ware={k} /></span>)}{q.arbeit.rein && '→'}{raus ? <>1×<WarenBild ware={raus} /></> : <Bild art="strom" gross={18} />}<span className="opacity-70">etwa {((60 / q.arbeit.dauer) * (a.guete.get(b.id) ?? 1) * fleiss(w, b)).toFixed(1).replace('.', ',')} in der Minute</span></p>}
             {q.strom && <p className="mt-1 flex items-center gap-1 font-bold"><Bild art="strom" gross={16} />{liefert(a, b) ? `liefert Strom für ${Math.round(q.strom * (a.guete.get(b.id) ?? 1))}` : 'liefert gerade keinen Strom'}<span className="opacity-70">· {Math.round(w.strom.da)} da, {w.strom.will} nötig</span></p>}
             {q.gebiet && <p className="mt-1 font-bold">{q.gebiet.wort}: {PROZENT(a.guete.get(b.id) ?? 0)}</p>}

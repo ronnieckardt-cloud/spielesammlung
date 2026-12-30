@@ -18,7 +18,7 @@ import { FELD, epocheFuer, modellBauen, modellFuer, rauchVon, wandelbar, type Mo
 import { gelaendeBauen, meerBauen, strassenBauen } from './gelaende3d';
 import { NABE } from './epochen3d';
 import { PUMPE, RAD_NABE, RAD_R, ROTOR } from './wunder3d';
-import { BAU, EPOCHEN, WUNDER, type Art, type Epoche } from './waren';
+import { BAU, ZEITEN, WUNDER, type Art, type Epoche } from './waren';
 
 /**
  * Goldhafen — die Darstellung. Bekommt die fertige Welt gereicht und stellt sie dar, kennt keine einzige Spielregel.
@@ -437,7 +437,9 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
     Q.setFromEuler(new THREE.Euler(Math.sin(t * 0.9 + x) * 0.025, w, Math.sin(t * 0.7 + y) * 0.045, 'YXZ'));
     return M.compose(P.set(x * FELD, MEER + Math.sin(t * 1.1 + x) * 0.07, y * FELD), Q, G.set(gr, gr, gr));
   };
-  const SCHIFF_GR = [1, 0.92, 0.95, 0.95, 0.95];
+  const SCHIFF_GR: Record<Epoche, number> = { [-2]: 1.1, [-1]: 1, 0: 1, 1: 0.92, 2: 0.95, 3: 0.95, 4: 0.95 };
+  /** Wie viele Haushalte einen Wagen haben. */
+  const WAGEN: Record<Epoche, number> = { [-2]: 0.1, [-1]: 0.2, 0: 0.16, 1: 0.3, 2: 0.5, 3: 0.8, 4: 0.8 };
   let haendlerWeg: { x: number; y: number; w: number } | null = null;
 
   /** Kielwasser: ein helles V hinter allem, was fährt. */
@@ -739,8 +741,8 @@ if (!imBild(i)) return;
       const o = p.length > 1 ? seePos(p, s.weit) : null;
       const h = a.hafen[0];
       const i = w.schiffe.indexOf(s);
-      if (o && (s.laeuft || s.weit > 0)) S('schiff', ze).dazu(schaukeln(s.name, o.x + (s.weit < 2 ? i * 1.2 * (1 - s.weit / 2) : 0), o.y, o.w + (s.heim ? Math.PI : 0), dt, SCHIFF_GR[ze]!)), s.weit > 0 && s.liegt <= 0 && kielwasser(o.x, o.y, kurs.get(s.name) ?? 0, 11, 6);
-      else if (h != null) S('schiff', ze).dazu(schaukeln(s.name, (h % N) + 0.5 + i * 1.6, Math.floor(h / N) + 0.8, Math.PI / 2, dt, SCHIFF_GR[ze]!));
+      if (o && (s.laeuft || s.weit > 0)) S('schiff', ze).dazu(schaukeln(s.name, o.x + (s.weit < 2 ? i * 1.2 * (1 - s.weit / 2) : 0), o.y, o.w + (s.heim ? Math.PI : 0), dt, SCHIFF_GR[ze])), s.weit > 0 && s.liegt <= 0 && kielwasser(o.x, o.y, kurs.get(s.name) ?? 0, 11, 6);
+      else if (h != null) S('schiff', ze).dazu(schaukeln(s.name, (h % N) + 0.5 + i * 1.6, Math.floor(h / N) + 0.8, Math.PI / 2, dt, SCHIFF_GR[ze]));
     }
     // Der Händler kommt aus dem Süden und fährt auch wieder dorthin.
     const h = a.hafen[0];
@@ -748,15 +750,15 @@ if (!imBild(i)) return;
       const [hx, hy] = [(h % N) + 0.5 - 2.6, Math.floor(h / N) + 1.6];
       const z = w.haendler;
       const weit = z.da ? 0 : z.zeit < 12 ? z.zeit / 12 : z.zeit > 68 ? (80 - z.zeit) / 12 : 1.01;
-      if (weit <= 1) { const k = weit * weit; haendlerWeg = { x: hx + k * 26, y: hy + k * 30, w: weit < 0.02 ? Math.PI / 2 : z.zeit < 12 ? Math.atan2(-26, -30) : Math.atan2(26, 30) }; S('haendlerschiff', ze).dazu(schaukeln('haendler', haendlerWeg.x, haendlerWeg.y, haendlerWeg.w, dt, SCHIFF_GR[ze]! * 1.1)); if (weit > 0.03) kielwasser(haendlerWeg.x, haendlerWeg.y, kurs.get('haendler') ?? 0, 12, 6.5); }
+      if (weit <= 1) { const k = weit * weit; haendlerWeg = { x: hx + k * 26, y: hy + k * 30, w: weit < 0.02 ? Math.PI / 2 : z.zeit < 12 ? Math.atan2(-26, -30) : Math.atan2(26, 30) }; S('haendlerschiff', ze).dazu(schaukeln('haendler', haendlerWeg.x, haendlerWeg.y, haendlerWeg.w, dt, SCHIFF_GR[ze] * 1.1)); if (weit > 0.03) kielwasser(haendlerWeg.x, haendlerWeg.y, kurs.get('haendler') ?? 0, 12, 6.5); }
     }
     if (w.treibgut) { const i = w.treibgut.feld; S('treibgut').dazu(schaukeln('gut', (i % N) + 0.5, Math.floor(i / N) + 0.5, zeit * 0.3, dt, 1.7)); S('pfeil').dazu(stell(((i % N) + 0.5) * FELD, 3.2 + (ruhig ? 0 : Math.sin(zeit * 3) * 0.2), (Math.floor(i / N) + 0.5) * FELD, 0.67, 0.95)); M.compose(P.set(((i % N) + 0.5) * FELD, 3.4, (Math.floor(i / N) + 0.5) * FELD), Q.setFromEuler(new THREE.Euler(Math.PI, 0, 0)), G.set(1, 1, 1)); }
     // Verkehr: ein paar Wagen auf denselben Wegen, immer auf ihrer Seite.
-    const wagen = Math.min(26, Math.floor(hausWege.length * [0.16, 0.3, 0.5, 0.8, 0.8][ze]!));
+    const wagen = Math.min(26, Math.floor(hausWege.length * WAGEN[ze]));
     fahrten.length = Math.min(fahrten.length, wagen);
     for (let i = 0; i < wagen; i++) {
       const weg = hausWege[(i * 5 + 2) % hausWege.length]!;
-      const tempo = 0.9 + ze * 0.22 + (i % 3) * 0.1;
+      const tempo = 0.9 + Math.max(-1, ze) * 0.22 + (i % 3) * 0.1;
       const f = fahrten[i];
       if (!f) fahrten.push({ weg, tempo, t: (i * 11.7) % ((weg.length - 1) * 2 + 9) });
       // Nach einem Umbau führt der Weg vielleicht anders: Dann beginnt er von daheim.
@@ -769,7 +771,7 @@ if (!imBild(i)) return;
       const lang = f.weg.length - 1; const da = f.t < lang ? f.t : lang * 2 - f.t;
       if (!imBild(f.weg[Math.floor(da)]!)) return;
       // Um 1500 fährt niemand Kutsche: Da sind nur Planwagen und Reiter unterwegs.
-      const art = ze === 0 ? (i % 2 ? 'pkw2' : 'pkw3') : (['pkw0', 'pkw3', 'pkw1', 'pkw2', 'pkw0', 'pkw1', 'pkw3'] as const)[i % 7]!;
+      const art = ze === 0 || ze === -2 ? (i % 2 ? 'pkw2' : 'pkw3') : (['pkw0', 'pkw3', 'pkw1', 'pkw2', 'pkw0', 'pkw1', 'pkw3'] as const)[i % 7]!;
       L(art, ze).dazu(aufWeg(f.weg, da, f.t >= lang, 0.15, 0.95), lack(i * 7 + 3), (f.t * FELD) / 0.95);
     });
     // Hoch oben: Möwen am Hafen, ab 1700 ein Fluggerät der Zeit.
@@ -785,7 +787,7 @@ if (!imBild(i)) return;
       // Ein Schwarm Tauben kreist dicht beieinander über dem Markt und legt sich gemeinsam in die Kurve.
       const markt = w.bauten.find((q) => q.art === 'markt');
       if (markt) { const c = mitte(markt); const u0 = t * 0.34; for (let i = 0; i < 16; i++) vogel(i % 5 === 2 ? 'taubeWeiss' : 'taube', i, u0 - (i % 6) * 0.055 - Math.sin(i * 7.3) * 0.02, c.x * FELD, c.y * FELD, 15 + (i % 4) * 0.95 + Math.sin(t * 0.8 + i) * 0.4, 14.5 + Math.sin(u0 * 1.7) * 1.8 + ((i * 5) % 7) * 0.22, 1.05, schlag(i * 0.3, 14, 3.4, 0.22), 0.42 + Math.sin(u0 * 2) * 0.12); }
-      if (ze) for (let i = 0; i < [0, 2, 1, 1, 6][ze]!; i++) { const u = t * [0, 0.018, 0.035, 0.11, 0.1][ze]! * (1 + i * 0.13) + i * 2.1 + 0.6; const r = [0, 62, 70, 85, 40][ze]! + i * 9; const hoch = [0, 24, 26, 27, 19][ze]! + (i % 3) * 2.5; Q.setFromEuler(new THREE.Euler(0, ze === 1 ? 0.6 : Math.atan2(-Math.sin(u), Math.cos(u) * 0.7), ze === 3 ? 0.22 : 0, 'YXZ')); S('flieger', ze).dazu(M.compose(P.set(fx + Math.cos(u) * r, hoch + Math.sin(t * 0.5 + i) * 0.7, fy + Math.sin(u) * r * 0.7), Q, G.setScalar(ze === 4 ? 1.05 : 1.3))); }
+      if (ze > 0) for (let i = 0; i < [0, 2, 1, 1, 6][ze]!; i++) { const u = t * [0, 0.018, 0.035, 0.11, 0.1][ze]! * (1 + i * 0.13) + i * 2.1 + 0.6; const r = [0, 62, 70, 85, 40][ze]! + i * 9; const hoch = [0, 24, 26, 27, 19][ze]! + (i % 3) * 2.5; Q.setFromEuler(new THREE.Euler(0, ze === 1 ? 0.6 : Math.atan2(-Math.sin(u), Math.cos(u) * 0.7), ze === 3 ? 0.22 : 0, 'YXZ')); S('flieger', ze).dazu(M.compose(P.set(fx + Math.cos(u) * r, hoch + Math.sin(t * 0.5 + i) * 0.7, fy + Math.sin(u) * r * 0.7), Q, G.setScalar(ze === 4 ? 1.05 : 1.3))); }
     }
     for (const [k, q] of schwarm) if (istBewegt(k)) q.fertig();
     rauch.fertig(sonne, grund);
@@ -960,9 +962,8 @@ if (!imBild(i)) return;
     zeitbilder() {
       const r: string[] = [];
       atelier(480, 200, (auge, netze, knips) => {
-        for (let i = 0; i < EPOCHEN.length; i++) {
-          const e = i as Epoche;
-          netze([[geo('haus3a', e), -6.4, 0, 0], [geo('haus2b', e), 0, 0, -1], [geo('muehle', e), 6.6, 0, -1.5], [geo('fluegel', e), 6.6 + NABE[e][0], NABE[e][1], -1.5 + NABE[e][2]], [geo('karren', e), 3.2, 0, 3.2], [geo('mensch0', e), -2.6, 0, 3.6], [geo('mensch1', e), -1.7, 0, 3.8], [geo('mensch3', e), -1, 0, 3.9], [geo('haus1b', e), -12.6, 0, -1], [geo('haus0a', e), 12.8, 0, -1], [geo('baum0'), 10, 0, 2.5], [geo('baum1'), -9.6, 0, 2.6]]);
+        for (const e of ZEITEN) {
+          netze([[geo('haus3a', e), -6.4, 0, 0], [geo('haus2b', e), 0, 0, -1], ...(e < 0 ? [[geo(e === -2 ? 'jaeger' : 'olivenhain', e), 6.6, 0, -1.5] as [THREE.BufferGeometry, number, number, number]] : [[geo('muehle', e), 6.6, 0, -1.5], [geo('fluegel', e), 6.6 + NABE[e][0], NABE[e][1], -1.5 + NABE[e][2]]] as [THREE.BufferGeometry, number, number, number][]), [geo('karren', e), 3.2, 0, 3.2], [geo('mensch0', e), -2.6, 0, 3.6], [geo('mensch1', e), -1.7, 0, 3.8], [geo('mensch3', e), -1, 0, 3.9], [geo('haus1b', e), -12.6, 0, -1], [geo('haus0a', e), 12.8, 0, -1], [geo('baum0'), 10, 0, 2.5], [geo('baum1'), -9.6, 0, 2.6]]);
           auge.position.set(7, 9.5, 27); auge.lookAt(0, 3.7, 0);
           r.push(knips());
         }

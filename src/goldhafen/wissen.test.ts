@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { botSpielt } from './bot';
 import { ableiten, kaufPreis, leeresAbgeleitet, neueWelt, takt, verkaufPreis } from './logik';
 import { auspacken, einpacken } from './stand';
-import { WAREN } from './waren';
-import { LOHN, SEITEN, antworten, buchTakt, gemischt } from './wissen';
+import { WAREN, ZEITEN } from './waren';
+import { LOHN, SEITEN, antworten, buchTakt, gemischt, seitenVon } from './wissen';
 
 describe('Jules Buch', () => {
   it('hat nur Seiten, die auf ein Handy passen, und Fragen mit drei verschiedenen Antworten', () => {
@@ -21,7 +21,7 @@ describe('Jules Buch', () => {
     const offen = new Set<string>();
     let n = 0;
     botSpielt(320, undefined, (w) => { if (n++ % 6) return; w.buchZeit = 0; const q = buchTakt(w, 1); if (q) offen.add(q.id); }, 2);
-    expect(SEITEN.filter((q) => !offen.has(q.id)).map((q) => q.id)).toEqual([]);
+    expect(seitenVon(neueWelt(1)).filter((q) => !offen.has(q.id)).map((q) => q.id)).toEqual([]);
   });
   it('gibt für die richtige Antwort genau einmal Gold und bestraft die falsche nicht', () => {
     const w = neueWelt(1); const q = SEITEN[0]!; const g = w.gold;
@@ -49,7 +49,7 @@ describe('Angebot und Nachfrage', () => {
   it('macht auch mit Mode und schwankendem Kurs nie den Einkauf billiger als den Verkauf', () => {
     // Heute einkaufen, wenn der Hafencoin tief steht, und verkaufen, wenn er hoch steht: Auch das darf kein Goldesel sein.
     const w = neueWelt(1);
-    for (const e of [0, 1, 2, 3, 4] as const) for (const k of WAREN) {
+    for (const e of ZEITEN) for (const k of WAREN) {
       w.epoche = e; let [hoch, tief] = [0, Infinity];
       for (w.zeit = 0; w.zeit < 900; w.zeit += 5) { w.markt[k] = 1; hoch = Math.max(hoch, verkaufPreis(w, k)); tief = Math.min(tief, kaufPreis(w, k)); }
       expect(hoch, `${e} ${k}`).toBeLessThanOrEqual(tief);

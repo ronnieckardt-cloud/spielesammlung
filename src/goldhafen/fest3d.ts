@@ -2,15 +2,18 @@ import * as THREE from 'three';
 import { ton, type Bauer } from '../abenteuer/bauer';
 import { bewegt, haut } from './gelenk3d';
 import { strich } from './schiffe3d';
+import { saeule } from './antike3d';
+import { feuerstelle, schnitzpfahl } from './steinzeit3d';
 import type { Epoche } from './waren';
 
 /** Alles, was nur manchmal zu sehen ist: Wimpel, Festplatz und Wale. */
 type P = [number, number, number];
 const H = Math.PI / 2;
-const BUNT = ['#d9402e', '#f2c23c', '#2f7fb0', '#3f9a5a', '#e8742f', '#8a4fa0'];
+const BUNTE = ['#d9402e', '#f2c23c', '#2f7fb0', '#3f9a5a', '#e8742f', '#8a4fa0'];
 
 /** Zwei Masten links und rechts der Straße, dazwischen eine durchhängende Schnur. Bis 1700 Wimpel, ab 1900 Glühlampen dazu, 2200 schwebende Lichter. */
 export function wimpel(b: Bauer, e: Epoche) {
+  const BUNT = e === -2 ? ['#b5432a', '#efe6d0', '#3f7f8a', '#e8952a'] : e === -1 ? ['#a63a2c', '#d9a441', '#2f6590', '#f6efdc'] : BUNTE;
   const hoch = 4.1;
   const mast = e < 2 ? '#8a6240' : e < 4 ? '#3a4046' : '#eef2f2';
   for (const s of [-1, 1]) {
@@ -26,7 +29,8 @@ export function wimpel(b: Bauer, e: Epoche) {
     const p = ort((i + 0.7) / 9.4);
     if (e === 4) { b.kugel(0.11, i % 2 ? '#ff9ad5' : '#8ff0ea', 'leuchte', [p[0], p[1] - 0.1 + (i % 2) * 0.16, 0]); continue; }
     if (e >= 2 && i % 2) { b.rolle(0.03, 0.04, 0.07, '#3a4046', 'lack', [p[0], p[1] - 0.05, 0], [0, 0, 0], 6); b.kugel(0.085, i % 4 === 1 ? '#ffe08a' : '#ff9a6a', 'leuchte', [p[0], p[1] - 0.15, 0]); continue; }
-    const [f, w, h] = [BUNT[i % BUNT.length]!, 0.13, 0.36];
+    if (e === -1) { for (let j = 0; j < 4; j++) b.kugel(0.055, j % 2 ? '#6d8a36' : '#87a548', 'laub', [p[0] + (j - 1.5) * 0.08, p[1] - 0.03 - (j % 2) * 0.05, 0], [1, 0.7, 0.8]); if (i % 2) continue; }
+    const [f, w, h] = [BUNT[i % BUNT.length]!, e === -2 ? 0.06 : 0.13, e === -2 ? 0.42 : 0.36];
     // Beide Seiten, damit der Wimpel von überall Farbe zeigt.
     b.viereck([p[0] - w, p[1], 0], [p[0], p[1] - h, 0.05], [p[0], p[1] - h, 0.05], [p[0] + w, p[1], 0], f, 'stoff'); b.viereck([p[0] + w, p[1], 0], [p[0], p[1] - h, 0.05], [p[0], p[1] - h, 0.05], [p[0] - w, p[1], 0], f, 'stoff');
   }
@@ -34,6 +38,18 @@ export function wimpel(b: Bauer, e: Epoche) {
 
 /** Die Mitte des Festplatzes: Maibaum, Pavillon, Karussell, Bühne, Lichtbrunnen. Alles passt auf ein Feld. */
 export function festmitte(b: Bauer, e: Epoche) {
+  const BUNT = BUNTE;
+  if (e === -2) {
+    // Ein großes Feuer, ringsum Trommeln und bemalte Pfähle.
+    feuerstelle(b, 0, 0, 0.85, 1.9); for (let i = 0; i < 4; i++) { const w = i * H + 0.785; const [x, z] = [Math.cos(w) * 1.32, Math.sin(w) * 1.32]; if (i % 2) { b.rolle(0.24, 0.2, 0.5, '#8a6440', 'rinde', [x, 0.25, z], [0, 0, 0], 12); b.rolle(0.25, 0.25, 0.03, '#e9d9b8', 'fell', [x, 0.51, z], [0, 0, 0], 12); for (let j = 0; j < 6; j++) strich(b, [x + Math.cos(j * 1.05) * 0.24, 0.5, z + Math.sin(j * 1.05) * 0.24], [x + Math.cos(j * 1.05 + 0.5) * 0.21, 0.08, z + Math.sin(j * 1.05 + 0.5) * 0.21], 0.012, '#d6c08a', 'stoff', 3); } else schnitzpfahl(b, x, z, 2.6); }
+    return;
+  }
+  if (e === -1) {
+    // Rundtempelchen mit Kränzen, in der Mitte eine goldene Leier.
+    b.rein(new THREE.CylinderGeometry(1.42, 1.48, 0.2, 28), '#f4efe2', 'platten', [0, 0.1, 0]); for (let i = 0; i < 7; i++) { const w = i * 0.8976 + 0.45; saeule(b, Math.sin(w) * 1.15, 0.2, Math.cos(w) * 1.15, 2.2, 0.1, '#a63a2c'); for (let j = 0; j < 5; j++) { const u = w + 0.15 + j * 0.15; b.kugel(0.075, j % 2 ? '#6d8a36' : j === 2 ? '#d8536a' : '#87a548', 'laub', [Math.sin(u) * 1.17, 2.12 - Math.sin((j + 0.5) / 5 * Math.PI) * 0.22, Math.cos(u) * 1.17]); } }
+    b.rein(new THREE.TorusGeometry(1.18, 0.13, 6, 28), '#f4efe2', 'glatt', [0, 2.5, 0], [H, 0, 0]); b.rein(new THREE.ConeGeometry(1.5, 0.75, 20), '#c0603c', 'dach', [0, 2.95, 0]); b.kugel(0.14, '#e2ad3b', 'lack', [0, 3.38, 0]); b.rolle(0.3, 0.36, 0.5, '#d8ceb8', 'platten', [0, 0.45, 0], [0, 0, 0], 14);
+    bewegt(b, { art: 'y', p: [0, 0], tempo: 0.6, weite: 0 }, () => { b.rein(haut([[0, 0.2, 0.06], [0.16, 0.24, 0.07], [0.26, 0.18, 0.05]], 12), '#e2ad3b', 'lack', [0, 0.72, 0]); for (const s of [-1, 1]) { strich(b, [s * 0.17, 0.92, 0], [s * 0.32, 1.2, 0], 0.035, '#e2ad3b', 'lack', 6); strich(b, [s * 0.32, 1.2, 0], [s * 0.24, 1.62, 0], 0.032, '#e2ad3b', 'lack', 6); } strich(b, [-0.32, 1.5, 0], [0.32, 1.5, 0], 0.028, '#8a5a34', 'holz', 6); for (let i = -2; i < 3; i++) strich(b, [i * 0.05, 0.85, 0.03], [i * 0.07, 1.5, 0.03], 0.007, '#fff7df', 'glatt', 3); }); return;
+  }
   b.rein(new THREE.CylinderGeometry(1.42, 1.46, 0.12, 28), e < 2 ? '#b98a58' : e < 4 ? '#8f8a82' : '#e8eeee', e < 2 ? 'holz' : 'stein', [0, 0.06, 0]);
   if (e === 0) {
     b.rolle(0.07, 0.12, 7.2, '#e9dcc0', 'holz', [0, 3.6, 0], [0, 0, 0], 9);

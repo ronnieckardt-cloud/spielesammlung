@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Bauer, ton } from '../abenteuer/bauer';
 import * as E from './epochen3d';
+import * as A from './antike3d';
+import * as U from './steinzeit3d';
 import * as W from './wunder3d';
 import * as F from './feinde3d';
 import * as Fa from './fahrzeuge3d';
@@ -407,7 +409,8 @@ function pfeil(b: Bauer) { b.kasten(0, -0.35, 0, 0.5, 0.9, 0.3, '#ffc93c', 'leuc
 function ruf(b: Bauer) { b.rolle(0.3, 0.16, 0.95, '#e8482f', 'leuchte', [0, 0.45, 0], [0, 0, 0], 12); b.kugel(0.21, '#e8482f', 'leuchte', [0, -0.35, 0]); }
 
 /** Die vier Bauabschnitte eines Wunderwerks. */
-function stufen<K extends keyof typeof W.WUNDERBAU>(k: K) { return Object.fromEntries([0, 1, 2, 3].map((i) => [`${k}${i}`, (b: Bauer) => W.WUNDERBAU[k](b, i)])) as Record<`${K}${0 | 1 | 2 | 3}`, (b: Bauer) => void>; }
+const WUNDERBAU = { ...W.WUNDERBAU, steinkreis: U.steinkreis, gaerten: A.gaerten };
+function stufen<K extends keyof typeof WUNDERBAU>(k: K) { return Object.fromEntries([0, 1, 2, 3].map((i) => [`${k}${i}`, (b: Bauer) => WUNDERBAU[k](b, i)])) as Record<`${K}${0 | 1 | 2 | 3}`, (b: Bauer) => void>; }
 /** Was lebt oder rollt. Diese Netze tragen Gelenke, siehe `gelenk3d.ts`. */
 const LEBT = {
   mensch0: (b: Bauer, e: Epoche) => L.mensch(b, e, 0, null), mensch1: (b: Bauer, e: Epoche) => L.mensch(b, e, 1, null), mensch2: (b: Bauer, e: Epoche) => L.mensch(b, e, 2, null), mensch3: (b: Bauer, e: Epoche) => L.mensch(b, e, 3, null),
@@ -418,11 +421,14 @@ const LEBT = {
   wimpel: Fz.wimpel, festmitte: Fz.festmitte, wal: Fz.wal,
   schaf: Ti.schaf, schafFrisst: Ti.schafFrisst, lamm: Ti.lamm,
 };
+/** Vor 1500: Steinzeit und Antike haben ihre eigenen Baupläne. */
+function urzeit(b: Bauer, art: Art, e: Epoche) { (e === -2 ? U.BAUTEN[art] ?? A.BAUTEN[art] : A.BAUTEN[art])?.(b); }
 const BAUPLAENE = {
   haus0a: (b: Bauer) => siedler(b, 0), haus0b: (b: Bauer) => siedler(b, 1), haus1a: (b: Bauer) => buerger(b, 0), haus1b: (b: Bauer) => buerger(b, 1),
   haus2a: (b: Bauer) => haendler(b, 0), haus2b: (b: Bauer) => haendler(b, 1), haus3a: (b: Bauer) => kaufmann(b, 0), haus3b: (b: Bauer) => kaufmann(b, 1),
   kontor, markt, holz: holzfaeller, fischer, schaefer, weberei, kapelle, lehmgrube, ziegelei, hof, muehle, schule, mine, schmiede, plantage, theater, speicher, brunnen, garten,
   leuchtturm0: (b: Bauer) => leuchtturm(b, 0), leuchtturm1: (b: Bauer) => leuchtturm(b, 1), leuchtturm2: (b: Bauer) => leuchtturm(b, 2), leuchtturm3: (b: Bauer) => leuchtturm(b, 3), leuchtturm4: (b: Bauer) => leuchtturm(b, 4),
+  ...stufen('steinkreis'), ...stufen('gaerten'), jaeger: (b: Bauer) => urzeit(b, 'jaeger', -2), werkbank: (b: Bauer) => urzeit(b, 'werkbank', -2), toepferei: (b: Bauer) => urzeit(b, 'toepferei', -1), olivenhain: (b: Bauer) => urzeit(b, 'olivenhain', -1),
   ...stufen('schloss'), ...stufen('riesenrad'), ...stufen('fernsehturm'), ...stufen('sternenlift'), rad: W.rad3d, gondel: W.gondel, rotor: W.rotor, pumpe: W.pumpe, kabine: W.kabine,
   steinbruch: (b: Bauer) => W.NEUBAU.steinbruch(b, 0), kakaogarten: (b: Bauer) => W.NEUBAU.kakaogarten(b, 1), schokohaus: (b: Bauer) => W.NEUBAU.schokohaus(b, 1), dampfwerk: (b: Bauer) => W.NEUBAU.dampfwerk(b, 2), oelpumpe: (b: Bauer) => W.NEUBAU.oelpumpe(b, 3), raffinerie: (b: Bauer) => W.NEUBAU.raffinerie(b, 3), windrad: (b: Bauer) => W.NEUBAU.windrad(b, 3), solarpark: (b: Bauer) => W.NEUBAU.solarpark(b, 3), sportpark: (b: Bauer) => W.NEUBAU.sportpark(b, 3), wachturm: (b: Bauer) => W.NEUBAU.wachturm(b, 0),
   raubboot: (b: Bauer) => F.raubboot(b, 0), beutesack: F.beutesack,
@@ -444,9 +450,9 @@ const SPAETER: Partial<Record<Modell, (b: Bauer, e: Epoche) => void>> = {
   raubboot: F.raubboot,
   schiff: (b, e) => Sch.schiff(b, e, false), haendlerschiff: (b, e) => Sch.schiff(b, e, true), boot: Sch.boot,
 };
-const GEBAEUDE = new Set<string>(['kontor', 'markt', 'holz', 'fischer', 'schaefer', 'weberei', 'kapelle', 'lehmgrube', 'ziegelei', 'hof', 'muehle', 'schule', 'mine', 'schmiede', 'plantage', 'theater', 'speicher', 'brunnen', 'garten', 'sandgrube', 'glashuette', 'station', 'kohlemine', 'stahlwerk', 'kupfermine', 'technikwerk', 'kristallmine', 'kraftwerk', 'steinbruch', 'kakaogarten', 'schokohaus', 'dampfwerk', 'oelpumpe', 'raffinerie', 'windrad', 'solarpark', 'sportpark', 'wachturm'] satisfies Art[]);
+const GEBAEUDE = new Set<string>(['kontor', 'markt', 'holz', 'fischer', 'schaefer', 'weberei', 'kapelle', 'lehmgrube', 'ziegelei', 'hof', 'muehle', 'schule', 'mine', 'schmiede', 'plantage', 'theater', 'speicher', 'brunnen', 'garten', 'sandgrube', 'glashuette', 'station', 'kohlemine', 'stahlwerk', 'kupfermine', 'technikwerk', 'kristallmine', 'kraftwerk', 'steinbruch', 'kakaogarten', 'schokohaus', 'dampfwerk', 'oelpumpe', 'raffinerie', 'windrad', 'solarpark', 'sportpark', 'wachturm', 'jaeger', 'werkbank', 'toepferei', 'olivenhain'] satisfies Art[]);
 /** Was es noch gar nicht gab, sieht auch beim Zurückreisen aus wie in seinem ersten Zeitalter. */
-export const epocheFuer = (m: Modell, e: Epoche): Epoche => (GEBAEUDE.has(m) && m !== 'kontor' ? (Math.max(e, BAU[m as Art].epoche ?? 0) as Epoche) : e);
+export const epocheFuer = (m: Modell, e: Epoche): Epoche => (GEBAEUDE.has(m) && m !== 'kontor' ? (Math.min(BAU[m as Art].bis ?? 4, Math.max(e, BAU[m as Art].epoche ?? 0)) as Epoche) : e);
 const haus = (m: Modell) => /^haus(\d)([ab])$/.exec(m);
 export const wandelbar = (m: Modell) => GEBAEUDE.has(m) || !!haus(m) || lebt(m) || !!SPAETER[m];
 /** Was an einem Gebäude wächst, hängt als zweites Netz unter `userData.gruen`: Es braucht einen anderen Werkstoff. */
@@ -456,7 +462,7 @@ export function modellBauen(m: Modell, e: Epoche = 0, fern = false): THREE.Buffe
   // Auf schwachen Geräten fallen an Gebäuden alle Leisten, Sprossen und Schellen weg.
   if (fern && !lebt(m)) b.mindest = 0.11;
   const h = haus(m);
-  if (lebt(m)) { if (fern) inGrob(() => LEBT[m](b, e)); else LEBT[m](b, e); } else if (e === 0) BAUPLAENE[m](b); else if (h) E.gebaeudeAb1700(b, 'haus', e, Number(h[1]), h[2] === 'b' ? 1 : 0); else if (m in W.NEUBAU) W.NEUBAU[m as keyof typeof W.NEUBAU](b, e); else if (GEBAEUDE.has(m)) E.gebaeudeAb1700(b, m as Art, e, 0, 0); else (SPAETER[m] ?? BAUPLAENE[m])(b, e);
+  if (lebt(m)) { if (fern) inGrob(() => LEBT[m](b, e)); else LEBT[m](b, e); } else if (e < 0 && h) { if (e === -2) U.haus(b, h[2] === 'b' ? 1 : 0); else A.haus(b, Math.min(1, Number(h[1])), h[2] === 'b' ? 1 : 0); } else if (e < 0 && GEBAEUDE.has(m)) urzeit(b, m as Art, e); else if (e === 0) BAUPLAENE[m](b); else if (h) E.gebaeudeAb1700(b, 'haus', e, Number(h[1]), h[2] === 'b' ? 1 : 0); else if (m in W.NEUBAU) W.NEUBAU[m as keyof typeof W.NEUBAU](b, e); else if (GEBAEUDE.has(m)) E.gebaeudeAb1700(b, m as Art, e, 0, 0); else (SPAETER[m] ?? BAUPLAENE[m])(b, e);
   const wunder = /^(schloss)(\d)$/.exec(m);
   if (h) maschine(b, 'haus', e, Number(h[1]), h[2] === 'b' ? 1 : 0); else if (wunder) maschine(b, 'schloss', e, Number(wunder[2])); else if (GEBAEUDE.has(m)) maschine(b, m as Art, e);
   const schlote = schloteVon(b);
@@ -471,9 +477,11 @@ export function modellBauen(m: Modell, e: Epoche = 0, fern = false): THREE.Buffe
 export function modellFuer(art: Art, stufe = 0, id = 0): Modell {
   if (art === 'haus') return `haus${stufe as 0 | 1 | 2 | 3}${id % 2 ? 'b' : 'a'}`;
   if (art === 'leuchtturm') return `leuchtturm${stufe as 0 | 1 | 2 | 3 | 4}`;
-  if (art === 'schloss' || art === 'riesenrad' || art === 'fernsehturm' || art === 'sternenlift') return `${art}${Math.min(3, stufe) as 0 | 1 | 2 | 3}`;
+  if (art === 'schloss' || art === 'riesenrad' || art === 'fernsehturm' || art === 'sternenlift' || art === 'steinkreis' || art === 'gaerten') return `${art}${Math.min(3, stufe) as 0 | 1 | 2 | 3}`;
   return art === 'weg' ? 'brunnen' : art;
 }
 /** Woher es raucht, für Betriebe mit Schornstein. Meter vom Mittelpunkt. */
-export const rauchVon = (art: Art, e: Epoche) => (e ? E.RAUCH_AB1700[e] : RAUCH)[art];
+export const rauchVon = (art: Art, e: Epoche) => (e < 0 ? RAUCH_FRUEH : e ? E.RAUCH_AB1700[e] : RAUCH)[art];
+/** Vor 1500 merkt sich jeder Bauplan seine Rauchstellen selbst, hier steht nur, wo es raucht. */
+const RAUCH_FRUEH: Partial<Record<Art, [number, number, number]>> = Object.fromEntries((['markt', 'hof', 'fischer', 'jaeger', 'kontor', 'holz', 'toepferei', 'werkbank'] satisfies Art[]).map((k) => [k, [0, 3, 0]]));
 const RAUCH: Partial<Record<Art, [number, number, number]>> = { ziegelei: [1.9, 5.9, -1.7], schmiede: [-1.8, 5.9, -1.6], weberei: [-1.5, 4.2, -1.2], holz: [-1.8, 3.4, -1.4], fischer: [-1.5, 3.5, -1.3] };

@@ -71,6 +71,8 @@ export function stoffbahnen(b: Bauer, z: number) { bewegt(b, { art: 'tuch', p: [
 const kiste = (b: Bauer, x: number, y: number, z: number, g: number, e: Epoche) => { b.kasten(x, y + g / 2, z, g, g, g, e === 4 ? '#8ff0ea' : e === 3 ? '#c9925a' : HOLZ, e === 4 ? 'leuchte' : 'holz'); if (e < 3) for (const s of [-1, 1]) b.kasten(x, y + g / 2 + s * g * 0.4, z, g * 1.03, 0.05, g * 1.03, BALKEN, 'holz'); };
 
 export function maschine(b: Bauer, art: Art, e: Epoche, stufe = 0, v = 0) {
+  // Vor 1500 bringt jeder Bauplan seine Bewegung selbst mit.
+  if (e < 0) return;
   switch (art) {
     case 'kontor': moeweSitzt(b, 4.1, 0.08, 0.6, 1.2); moeweSitzt(b, 3.7, 0.08, 1.1, 2.6); fahne(b, -4, 3.9, 5.4, e); fahne(b, 3.4, 3.9, 5.4, e, ['#3f8f7a', '#f6efdc', '#e2ad3b']); break;
     case 'fischer': moeweSitzt(b, 0.6, 1.49, 2, 0.7); moeweSitzt(b, 2.3, 0, 2.3, -2.2); break;

@@ -6,9 +6,9 @@ import { KARTE } from './karte';
 import { ableiten, bauen, leeresAbgeleitet, mitte, neueWelt, type Abgeleitet, type Welt } from './logik';
 import { BAU, WAREN } from './waren';
 
-/** Eine Stadt, die der Testspieler auf „Gemütlich“ gebaut hat: groß genug, dass es etwas zu holen gibt. */
+/** Eine Stadt, die der Testspieler auf „Gemütlich“ gebaut hat: groß genug, dass es etwas zu holen gibt. Mittlere Laune, sonst verjagen die Leute die Räuber selbst mit Eimern. */
 const vorlage = botSpielt(26, undefined, undefined, 0).w;
-const stadt = (schwere: 1 | 2 = 2) => { const w = structuredClone(vorlage); schwereSetzen(w, schwere); w.gold = 5000; w.lager[0]!.holz = 60; w.lager[0]!.stein = 40; const a = ableiten(w, leeresAbgeleitet()); return { w, a }; };
+const stadt = (schwere: 1 | 2 = 2) => { const w = structuredClone(vorlage); schwereSetzen(w, schwere); w.gold = 5000; w.moral = 50; w.lager[0]!.holz = 60; w.lager[0]!.stein = 40; const a = ableiten(w, leeresAbgeleitet()); return { w, a }; };
 const laufen = (w: Welt, a: Abgeleitet, art: NotArt) => { w.not = { art, kommt: 0.01, rest: NOT[art].dauer, brennt: {} }; if (art === 'raub') ueberfallBeginnen(w, a); gefahrTakt(w, a, 0.05); };
 const summe = (w: Welt) => WAREN.reduce((s, k) => s + w.lager[0]![k], 0);
 const turmBauen = (w: Welt, a: Abgeleitet, x: number, y: number) => { for (let r = 0; r < 12; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (!bauen(w, a, 'wachturm', Math.round(x) + i, Math.round(y) + j)) return true; return false; };

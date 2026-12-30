@@ -165,7 +165,7 @@ export function block(b: Bauer, e: Epoche, q: Block): number {
   }
   return y + 0.2;
 }
-const GRUND: Record<Epoche, [string, Stoff]> = { 0: ['#b7a27a', 'pflaster'], 1: ['#cbbd9c', 'platten'], 2: ['#a59b88', 'pflaster'], 3: ['#bdbdb6', 'platten'], 4: ['#dfe6e4', 'platten'] };
+const GRUND: Record<Epoche, [string, Stoff]> = { [-2]: ['#9a8258', 'sand'], [-1]: ['#d6c9a8', 'platten'], 0: ['#b7a27a', 'pflaster'], 1: ['#cbbd9c', 'platten'], 2: ['#a59b88', 'pflaster'], 3: ['#bdbdb6', 'platten'], 4: ['#dfe6e4', 'platten'] };
 
 /** Geschwungener Barockgiebel mit Voluten, vorn auf ein Haus gesetzt. */
 export function schweifgiebel(b: Bauer, y: number, z: number, w: number, h: number, f: string) {
@@ -283,7 +283,7 @@ export function silo(b: Bauer, x: number, z: number, h: number, r: number, f: st
 function staemme(b: Bauer, x: number, z: number) { for (let r = 0; r < 3; r++) for (let i = 0; i < 3 - r; i++) b.rolle(0.18, 0.18, 2.3, '#7d5a3a', 'rinde', [x, 0.2 + r * 0.31, z + (i - (2 - r) / 2) * 0.38], [0, 0, H], 7); }
 
 /** Diese stehen in `wunder3d.ts`. */
-type Woanders = 'steinbruch' | 'kakaogarten' | 'schokohaus' | 'dampfwerk' | 'oelpumpe' | 'raffinerie' | 'windrad' | 'solarpark' | 'sportpark' | 'leuchtturm' | 'schloss' | 'riesenrad' | 'fernsehturm' | 'sternenlift' | 'wachturm';
+type Woanders = 'steinbruch' | 'kakaogarten' | 'schokohaus' | 'dampfwerk' | 'oelpumpe' | 'raffinerie' | 'windrad' | 'solarpark' | 'sportpark' | 'leuchtturm' | 'schloss' | 'riesenrad' | 'fernsehturm' | 'sternenlift' | 'wachturm' | 'jaeger' | 'werkbank' | 'toepferei' | 'olivenhain' | 'steinkreis' | 'gaerten';
 const BAUTEN: Record<Exclude<Art, 'weg' | 'haus' | Woanders>, (b: Bauer, e: Epoche) => void> = {
   kontor(b, e) {
     b.kasten(0, -1.35, 0, 8.9, 2.7, 8.9, e < 3 ? '#a89c86' : '#b9bdbb', 'stein'); b.kasten(0, 0.02, 0, 8.7, 0.12, 8.7, ...GRUND[e]);
@@ -375,7 +375,7 @@ const BAUTEN: Record<Exclude<Art, 'weg' | 'haus' | Woanders>, (b: Bauer, e: Epoc
 };
 export function gebaeudeAb1700(b: Bauer, art: Art, e: Epoche, stufe: number, v: number) { if (art === 'haus') haus(b, e, stufe, v); else (BAUTEN as Partial<Record<Art, (b: Bauer, e: Epoche) => void>>)[art]?.(b, e); }
 /** Flügel der Mühle und wie hoch sie sitzen. */
-export const NABE: Record<Epoche, [x: number, y: number, z: number]> = { 0: [0, 5.3, 1.75], 1: [0, 5.3, 1.75], 2: [-0.5, 5.3, 1.5], 3: [0, 10, 1.6], 4: [0, 6.9, 0.8] };
+export const NABE: Record<Epoche, [x: number, y: number, z: number]> = { [-2]: [0, 5.3, 1.75], [-1]: [0, 5.3, 1.75], 0: [0, 5.3, 1.75], 1: [0, 5.3, 1.75], 2: [-0.5, 5.3, 1.5], 3: [0, 10, 1.6], 4: [0, 6.9, 0.8] };
 export function fluegelAb1700(b: Bauer, e: Epoche) {
   const r = e === 3 ? 4.6 : e === 4 ? 2.6 : 2.2; const n = e === 2 ? 10 : 3;
   b.rolle(0.3, 0.3, 0.4, e === 2 ? EISEN : '#f6f8f8', 'lack', [0, 0, 0], [H, 0, 0], 12);
@@ -383,6 +383,8 @@ export function fluegelAb1700(b: Bauer, e: Epoche) {
   if (e !== 3) reif(b, r, 0.08, e === 4 ? LICHT : EISEN, e === 4 ? 'leuchte' : 'lack', 0, 0, 0.1, [0, 0, 0]);
 }
 export function laterne(b: Bauer, e: Epoche) {
+  if (e === -2) { b.rolle(0.045, 0.06, 1.7, '#6f5238', 'rinde', [0, 0.85, 0], [0, 0, 0], 6); b.rolle(0.13, 0.07, 0.22, '#5e4230', 'rinde', [0, 1.75, 0], [0, 0, 0], 8); bewegt(b, { art: 'hub', p: [0, 0], tempo: 6, weite: 0.05 }, () => b.rein(haut([[0, 0.05, 0.05], [0.12, 0.11, 0.11], [0.42, 0.01, 0.01]], 7), '#ffb03a', 'leuchte', [0, 1.8, 0])); return; }
+  if (e === -1) { b.rolle(0.16, 0.2, 0.1, '#b07a2c', 'lack', [0, 0.05, 0], [0, 0, 0], 10); b.rein(haut([[0.1, 0.05, 0.05], [1.5, 0.035, 0.035], [1.55, 0.07, 0.07], [1.62, 0.2, 0.2], [1.72, 0.24, 0.24], [1.74, 0.18, 0.18]], 11), '#b07a2c', 'lack', [0, 0, 0]); bewegt(b, { art: 'hub', p: [0, 0], tempo: 5, weite: 0.04 }, () => b.rein(haut([[0, 0.06, 0.06], [0.1, 0.12, 0.12], [0.36, 0.01, 0.01]], 7), '#ffb03a', 'leuchte', [0, 1.72, 0])); return; }
   if (e < 3) { b.rolle(0.05, 0.08, 2.2, '#2f3436', 'glatt', [0, 1.1, 0], [0, 0, 0], 6); b.kasten(0, 2.35, 0, 0.3, 0.4, 0.3, '#ffe2a0', 'leuchte'); b.rein(new THREE.ConeGeometry(0.28, 0.24, 6), '#2f3436', 'glatt', [0, 2.67, 0]); }
   else if (e === 3) { b.rolle(0.05, 0.07, 3.2, '#c9cdcb', 'lack', [0, 1.6, 0], [0, 0, 0], 6); b.kasten(0.35, 3.2, 0, 0.8, 0.08, 0.2, '#c9cdcb', 'lack'); b.kasten(0.45, 3.14, 0, 0.5, 0.05, 0.16, '#fff3cf', 'leuchte'); }
   else { b.rolle(0.04, 0.1, 1.5, '#f4f6f5', 'lack', [0, 0.75, 0], [0, 0, 0], 8); kugel(b, 0.2, LICHT, 'leuchte', 0, 1.75, 0, [1, 1, 1], 8); }
@@ -396,6 +398,7 @@ export function flieger(b: Bauer, e: Epoche) {
 }
 /** Woher es raucht. Heute nur noch die Schmiede, in der Zukunft gar nichts mehr. */
 export const RAUCH_AB1700: Record<Epoche, Partial<Record<Art, [number, number, number]>>> = {
+  [-2]: {}, [-1]: {},
   0: {}, 1: { glashuette: [1.75, 3.1, 1.2], ziegelei: [2.1, 5.7, -1.8], schmiede: [2.2, 4.9, -1.9] },
   2: { stahlwerk: [2.3, 7.8, -2.1], glashuette: [2.05, 6.7, -2], station: [3.1, 2.7, 0.95], kohlemine: [1.8, 6.6, -1.1], ziegelei: [2.05, 6.7, -2], schmiede: [2.05, 6.7, -2], weberei: [2.05, 6.7, -2], holz: [2.05, 6.7, -2], muehle: [2.2, 7.3, -1.9] }, 3: { schmiede: [2.35, 5.4, -1.6], stahlwerk: [2.3, 7.8, -2.1] }, 4: {},
 };

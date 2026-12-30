@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ton, type Bauer } from '../abenteuer/bauer';
+import { flechtzaun } from './steinzeit3d';
 import type { Epoche } from './waren';
 
 /** Was rings um ein Feld steht: Zaun, Vogelscheuche, Garben und Ballen. Alles nach der Mode der Zeit. */
@@ -7,6 +8,8 @@ const H = Math.PI / 2;
 
 /** Ein Stück Zaun, drei Meter entlang x. */
 export function feldzaun(b: Bauer, e: Epoche) {
+  if (e === -2) { flechtzaun(b, -1.5, 0, 1.5, 0, 0.55); return; }
+  if (e === -1) { for (let j = 0; j < 3; j++) for (let i = 0; i < 7; i++) b.kasten(-1.3 + i * 0.43 + (j % 2) * 0.12, 0.12 + j * 0.19, 0, 0.4, 0.18, 0.34 - j * 0.04, ton('#cfc3a4', 0.88 + ((i * 3 + j * 5) % 5) * 0.045), 'stein', ((i + j) % 3 - 1) * 0.08); return; }
   if (e < 2) {
     // Gespaltene Latten, von Hand gesetzt: kein Pfosten steht ganz gerade.
     for (const [x, k] of [[-1.45, 0.05], [-0.05, -0.06]] as const) b.rolle(0.045, 0.06, 0.95, '#7d6046', 'rinde', [x, 0.44, 0], [k, 0, k * 1.4], 5);

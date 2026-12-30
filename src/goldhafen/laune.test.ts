@@ -52,7 +52,8 @@ describe('Laune', () => {
   });
   it('kennt in jedem Zeitalter mindestens zwei neue Feste oder drei zum Anfang', () => {
     expect(FESTE.filter((f) => f.ab === 0).length).toBe(3);
-    for (const e of [1, 2, 3, 4]) expect(FESTE.filter((f) => f.ab === e).length).toBe(2);
+    for (const e of [-1, 1, 2, 3, 4]) expect(FESTE.filter((f) => f.ab === e).length, `${e}`).toBeGreaterThanOrEqual(2);
+    expect(FESTE.filter((f) => f.ab === -2).length).toBe(3);
     expect(new Set(FESTE.map((f) => f.id)).size).toBe(FESTE.length);
   });
   it('zeigt die Wunder reihum, nie während einer Not, und belohnt das Hinschauen nur einmal', () => {

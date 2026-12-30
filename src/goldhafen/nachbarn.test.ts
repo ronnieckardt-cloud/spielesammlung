@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HELFER_MAX, HILFT, ausladen, fairFuer, herIst, lageLesen, postLesen, sendungText, tauschWert, tauschbar, uebrig, verbuendete, verladen, type Nachbar } from './nachbarn';
 import { deckel, neueWelt } from './logik';
 import { NOT, type NotArt } from './gefahr';
-import { WAREN } from './waren';
+import { bekannteWaren } from './waren';
 
 const mia: Nachbar = { name: 'Mia', am: '', epoche: 1, leute: 80, da: false, bund: null, not: null };
 describe('Nachbarn', () => {
@@ -30,7 +30,7 @@ describe('Nachbarn', () => {
     const w = neueWelt(1); w.epoche = 4;
     expect(tauschbar(w, mia)).toContain('glas');
     expect(tauschbar(w, mia)).not.toContain('plastik');
-    expect(tauschbar(w, { ...mia, epoche: 4 })).toHaveLength(WAREN.length);
+    expect(tauschbar(w, { ...mia, epoche: 4 })).toEqual(bekannteWaren(4));
   });
   it('schlägt einen fairen Tausch vor', () => {
     for (const [p, m, q] of [['holz', 20, 'fisch'], ['tuch', 5, 'brot'], ['fisch', 10, 'werkzeug']] as const) { const v = tauschWert(p, m, q, fairFuer(p, m, q)); expect(v).toBeGreaterThan(0.6); expect(v).toBeLessThan(1.6); }

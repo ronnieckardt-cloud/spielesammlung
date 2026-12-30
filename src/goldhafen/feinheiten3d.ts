@@ -4,6 +4,8 @@ import type { Art as Stoff } from '../abenteuer/oberflaechen';
 import { bewegt, haut } from './gelenk3d';
 import { pflanzen, type GruenModell } from './gruen3d';
 import { strich } from './schiffe3d';
+import * as A from './antike3d';
+import * as U from './steinzeit3d';
 import type { Epoche } from './waren';
 
 /**
@@ -101,6 +103,20 @@ export function zier(b: Bauer, e: Epoche, v: 0 | 1 | 2 | 3) {
   const bunt = (y: number, r: number) => { for (let i = 0; i < 5; i++) pflanzen(b, (['blume1', 'blume0', 'blume2', 'lavendel', 'strauch'] as const)[i]!, i === 4 ? 0 : Math.cos(i * 1.7) * r * 0.45, y, i === 4 ? 0 : Math.sin(i * 1.7) * r * 0.45, i === 4 ? 0.42 : 0.7); };
   const fass = (x: number, y: number, z: number, liegt = false) => { const d: P = liegt ? [0, 0, H] : [0, 0, 0]; b.rein(haut([[-0.3, 0.19, 0.19], [-0.1, 0.245, 0.245], [0.1, 0.245, 0.245], [0.3, 0.19, 0.19]], 12), '#8a5a34', 'holz', [x, y, z], d); for (const o of [-0.2, 0.2]) b.rein(new THREE.TorusGeometry(0.23, 0.014, 4, 14), '#4c4640', 'lack', liegt ? [x - o, y, z] : [x, y + o, z], liegt ? [0, H, 0] : [H, 0, 0]); };
   const lehne = (f: string, gestell: string) => { for (let i = 0; i < 4; i++) k(0, 0.45, -0.12 + i * 0.1, 1.5, 0.035, 0.08, ton(f, 0.94 + (i % 2) * 0.1)); for (let i = 0; i < 3; i++) k(0, 0.62 + i * 0.13, -0.22 - i * 0.03, 1.5, 0.1, 0.035, ton(f, 0.95 + (i % 2) * 0.08), 'holz', 0, -0.16); for (const s of [-0.62, 0.62]) { strich(b, [s, 0, -0.18], [s, 0.95, -0.32], 0.03, gestell, 'lack', 5); strich(b, [s, 0, 0.2], [s, 0.44, 0.17], 0.03, gestell, 'lack', 5); strich(b, [s, 0.66, -0.26], [s, 0.66, 0.2], 0.026, gestell, 'lack', 5); strich(b, [s, 0.66, 0.2], [s, 0.42, 0.18], 0.022, gestell, 'lack', 5); } };
+  if (e === -2) {
+    if (v === 0) { U.topf(b, -0.3, 0, 0, 1.2); U.topf(b, 0.25, 0, 0.12, 0.9, '#8f6242'); U.korb(b, 0.75, 0, -0.05, 1, '#c9a55c'); }
+    else if (v === 1) U.gespannt(b, 0, 0, 0.1, '#b98a56');
+    else if (v === 2) { U.schnitzpfahl(b, 0, 0, 2.5); for (let i = 0; i < 5; i++) b.rein(new THREE.IcosahedronGeometry(0.15 + (i % 3) * 0.03, 0), '#a29b8a', 'stein', [Math.cos(i * 1.26) * 0.4, 0.08, Math.sin(i * 1.26) * 0.4], [i, i, 0]); }
+    else { U.scheite(b, 0, 0, 4, 1.1); }
+    return;
+  }
+  if (e === -1) {
+    if (v === 0) { A.amphore(b, -0.4, 0, 0, 1.1); A.amphore(b, 0, 0, 0.15, 0.95, '#d08a58'); A.amphore(b, 0.42, 0, -0.05, 1.05); }
+    else if (v === 1) { k(0, 0.44, 0, 1.6, 0.12, 0.5, '#f4efe2', 'platten'); for (const x of [-0.55, 0.55]) k(x, 0.2, 0, 0.2, 0.4, 0.42, '#d8ceb8', 'platten'); pflanzen(b, 'lavendel', 1.05, 0, 0, 0.9); pflanzen(b, 'lavendel', -1.05, 0, 0.05, 0.8); }
+    else if (v === 2) A.statue(b, 0, 0, 0, '#2f6590', 0.62);
+    else { b.rolle(0.24, 0.27, 1.3, '#d8ceb8', 'platten', [0, 0.65, 0], [0, 0, 0], 14); b.kugel(0.24, '#d8ceb8', 'platten', [0, 1.3, 0], [1, 0.4, 1]); for (let i = 0; i < 3; i++) k((i - 1) * 0.07, 0.95, 0.245, 0.025, 0.2, 0.02, '#a63a2c', 'glatt'); k(0, 0.7, 0.25, 0.2, 0.03, 0.02, '#a63a2c', 'glatt'); A.zypresse(b, 0.7, -0.1, 0.5); }
+    return;
+  }
   if (e === 0) {
     if (v === 0) { fass(-0.26, 0.3, 0); fass(0.3, 0.3, 0.06); fass(0.02, 0.86, 0.02); fass(0.72, 0.24, 0.28, true); }
     else if (v === 1) { k(-0.2, 0.26, 0, 0.62, 0.5, 0.52, '#a87b4f'); for (const s of [-1, 1]) { k(-0.2, 0.26 + s * 0.2, 0.27, 0.64, 0.07, 0.03, BALKEN); k(-0.2 + s * 0.28, 0.26, 0.27, 0.06, 0.5, 0.03, BALKEN); } for (const [x, y, z, d] of [[0.42, 0.2, 0.04, 0], [0.8, 0.17, 0.22, 1.1], [-0.2, 0.66, 0, 0.6]] as const) { b.rein(haut([[-0.2, 0.17, 0.15], [0, 0.22, 0.19], [0.16, 0.15, 0.13], [0.21, 0.05, 0.05], [0.27, 0.09, 0.08]], 10), '#d3c098', 'stoff', [x, y, z], [0, d, 0]); strich(b, [x - 0.05, y + 0.21, z], [x + 0.05, y + 0.21, z], 0.05, '#7a5234', 'stoff', 6); } }

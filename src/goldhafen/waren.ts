@@ -181,6 +181,12 @@ const NAMEN_FRUEH: Partial<Record<Art, readonly [string, string]>> = {
   schaefer: ['Schäferei', 'Schäferei'], weberei: ['Weberei', 'Webstube'], kapelle: ['Tempel', 'Tempel'], lehmgrube: ['Lehmgrube', 'Lehmgrube'], speicher: ['Vorratshaus', 'Vorratshaus'], brunnen: ['Brunnen', 'Brunnen'], garten: ['Garten', 'Säulengarten'],
 };
 export const nameVon = (art: Art, e: Epoche) => (e < 0 ? NAMEN_FRUEH[art]?.[e === STEINZEIT ? 0 : 1] : NAMEN[art]?.[e]) ?? BAU[art].name;
+/** Manches geht in der Steinzeit anders zu: keine Steuern, keine Karren, keine Straßen. */
+const SAGT_URZEIT: Partial<Record<Art, string>> = {
+  weg: 'Zieh mit dem Finger. Alles muss an einem Pfad liegen.', haus: 'Hier zieht eine Familie ein. Je mehr Leute, desto mehr Hände packen mit an.',
+  markt: 'Hier treffen sich alle. Hütten im Umkreis brauchen ihn, und die Träger bringen Waren auch hierher.',
+};
+export const sagtVon = (art: Art, e: Epoche) => (e === STEINZEIT ? SAGT_URZEIT[art] : undefined) ?? BAU[art].sagt;
 /** Wie ein Wohnhaus heißt und wer darin lebt. */
 export const hausName = (stufe: number, zeit: Epoche) => (zeit === STEINZEIT ? 'Hütte' : zeit === ANTIKE ? ['Lehmhaus', 'Stadtvilla'][stufe] : null) ?? STUFEN[stufe]!.einer;
 /** Zeitalter, in dem eine Ware erfunden wurde: Vorher taucht sie nirgends auf. Bernstein stellt niemand her, den spült das Meer an. */

@@ -126,7 +126,8 @@ export type LauneMeldung = 'festaus' | 'staunen' | null;
 export function launeTakt(w: Welt, a: Abgeleitet, dt: number): LauneMeldung {
   // Solange gefeiert wird, hält die Freude an.
   if (!w.fest) w.freude = Math.max(0, w.freude - dt / 11);
-  w.moral += (launeZiel(w, a) - w.moral) * Math.min(1, dt / 14);
+  // Wo noch niemand wohnt, kann auch niemand schlecht gelaunt sein.
+  if (einwohner(w) > 0) w.moral += (launeZiel(w, a) - w.moral) * Math.min(1, dt / 14);
   w.festZeit = Math.max(0, w.festZeit - (w.fest ? 0 : dt));
   if (w.fest && (w.fest.rest -= dt) <= 0) { w.fest = null; return 'festaus'; }
   if (w.staunen) { if ((w.staunen.rest -= dt) <= 0) w.staunen = null; return null; }

@@ -3,6 +3,7 @@ import { Bauer, ton } from '../abenteuer/bauer';
 import type { Art as Stoff } from '../abenteuer/oberflaechen';
 import { kugel, kuppel, reif } from './epochen3d';
 import { mensch } from './leute3d';
+import { haut } from './gelenk3d';
 import type { Epoche } from './waren';
 
 /** Schiffe aus fünf Jahrhunderten. Bug zeigt nach +z, Wasserlinie bei y = 0. Rümpfe und Segel sind gewölbte Flächen mit Planken und Nähten. */
@@ -201,10 +202,35 @@ function gleiter(b: Bauer, haendler: boolean) {
   for (let i = 0; i < 4; i++) { b.kapsel(0.32, 0.5, haendler ? '#ff9d5a' : '#e8eef0', 'lack', [0, 2.55 - i * 0.05, -3.9 + i * 0.95], [0, 0, H], [1, 1, 1]); b.kasten(0, 2.87 - i * 0.05, -3.9 + i * 0.95, 0.5, 0.03, 0.1, licht, 'leuchte'); }
   kuppel(b, 0.22, licht, 'leuchte', 0, 2.55, 3.1, 0.7, 10); matrose(b, 4, 0, 1.95, 1.7, 0, 0);
 }
-export function schiff(b: Bauer, e: Epoche, haendler: boolean) { [karavelle, indienfahrer, dampfschiff, containerschiff, gleiter][e]!(b, haendler); }
+/** Vor 5000 Jahren: ein großer Einbaum mit Auslegern aus Schilfbündeln, sechs Leute paddeln. In der Mitte liegt, was getauscht wird. */
+function urboot(b: Bauer, haendler: boolean, l = 7.2, leute = 3) {
+  const w = (u: number) => 0.62 * Math.pow(Math.max(0.02, Math.sin(Math.PI * (0.05 + u * 0.9))), 0.42); const heb = (u: number) => 0.75 * Math.pow(Math.abs(u - 0.5) * 2, 4);
+  const ort = (a: number, h: number, u: number): P => [a, h, (u - 0.5) * l];
+  flaeche(b, (u, v) => { const a = (v - 0.5) * Math.PI; return ort(Math.sin(a) * w(u), 0.55 - Math.cos(a) * 0.95 + heb(u), u); }, 18, 9, (i, j) => ton('#8a6440', 0.88 + ((i * 3 + j) % 4) * 0.07), 'rinde', 0); flaeche(b, (u, v) => { const a = (v - 0.5) * Math.PI * 0.94; return ort(Math.sin(a) * w(u) * 0.84, 0.56 - Math.cos(a) * 0.5 + heb(u), u); }, 18, 6, () => '#5a4028', 'holz', 0);
+  for (const s of [-1, 1]) for (let i = 0; i < 16; i++) { const [p, q] = [i / 16, (i + 1) / 16]; strich(b, ort(s * w(p) * 0.94, 0.57 + heb(p), p), ort(s * w(q) * 0.94, 0.57 + heb(q), q), 0.055, i % 4 === 1 ? '#b5432a' : '#b98f60', 'holz', 5); }
+  for (const s of [-1, 1]) { for (const z of [-1.3, 1.3]) strich(b, [0, 0.72, z], [s * 1.75, 0.3, z], 0.045, '#7d5a3a', 'rinde', 5); b.rein(new THREE.CylinderGeometry(0.15, 0.15, 3.6, 9), '#c9ad68', 'fell', [s * 1.75, 0.16, 0], [H, 0, 0]); for (const z of [-1.5, -0.5, 0.5, 1.5]) b.rein(new THREE.TorusGeometry(0.16, 0.025, 4, 10), '#8a6840', 'stoff', [s * 1.75, 0.16, z]); }
+  for (const s of [-1, 1]) kugel(b, 0.18, '#7d5a3a', 'rinde', 0, 0.8, s * l * 0.488, [0.75, 3.1, 0.6], 10);
+  // Am Bug ein geschnitzter Elchkopf.
+  strich(b, [0, 1.2, l * 0.47], [0, 2.05, l * 0.53], 0.12, '#8a6440', 'holz', 8, 0.09); kugel(b, 0.17, '#a37c50', 'holz', 0, 2.1, l * 0.55, [0.8, 0.9, 1.7], 10); for (const s of [-1, 1]) { strich(b, [s * 0.06, 2.2, l * 0.53], [s * 0.42, 2.55, l * 0.5], 0.03, '#efe6d0', 'glatt', 5); strich(b, [s * 0.26, 2.4, l * 0.515], [s * 0.3, 2.75, l * 0.5], 0.022, '#efe6d0', 'glatt', 4, 0.008); kugel(b, 0.03, '#1f1712', 'glatt', s * 0.12, 2.16, l * 0.6, [1, 1, 1], 6); }
+  if (haendler) for (const [z, f, y] of [[-0.55, '#8a5a34', 0.6], [0, '#d8c4a0', 0.6], [0.5, '#5e4230', 0.6], [-0.25, '#b98a56', 0.86]] as const) b.rolle(0.2, 0.2, 0.8, f, 'fell', [0, y, z], [0, 0, H], 9); else for (let i = 0; i < 6; i++) b.kugel(0.09, '#e8952a', 'lack', [(i % 3 - 1) * 0.2, 0.62, (i > 2 ? 0.2 : -0.1)]);
+  for (let i = 0; i < leute; i++) { const z = l * (-0.33 + (i * 0.66) / Math.max(1, leute - 1)); matrose(b, -2, 0, 0.42, z, (i % 3) as 0 | 1 | 2, 0); for (const s of i % 2 ? [1] : [-1]) { strich(b, [s * 0.25, 1.35, z + 0.25], [s * 0.98, 0.1, z - 0.05], 0.025, '#b98f60', 'holz', 5); b.rein(new THREE.SphereGeometry(0.15, 8, 6), '#a87b4f', 'holz', [s * 1.04, -0.02, z - 0.08], [0, 0, s * 0.5], [0.8, 1.5, 0.2]); } }
+}
+/** Römischer Frachtsegler: bauchig, hinten ein Schwanenhals, ein großes Segel und zwei Steuerruder. Ohne `haendler` mit Ruderreihen. */
+function frachtsegler(b: Bauer, haendler: boolean) {
+  const [f, streif, tuch, z] = haendler ? ['#8f5a34', '#2f6590', '#f3e3b8', '#a63a2c'] as const : ['#a87246', '#a63a2c', '#f8f1df', '#2f6590'] as const; const q: Rumpf = { l: 9, w: haendler ? 3.3 : 2.5, h: 1.05, bug: 1.05, heck: 1.25, f, streif, unten: '#4a3a2c', spitz: 2.3 }; rumpf(b, q);
+  // Schwanenhals am Heck, Auge am Bug
+  { const p: P[] = [[0, 1.9, -4.35], [0, 2.7, -4.75], [0, 3.35, -4.65], [0, 3.6, -4.3], [0, 3.45, -4]]; for (let i = 0; i < 4; i++) strich(b, p[i]!, p[i + 1]!, 0.16 - i * 0.02, '#f1e6cc', 'glatt', 8, 0.14 - i * 0.02); kugel(b, 0.17, '#f1e6cc', 'glatt', 0, 3.42, -3.92, [0.8, 0.9, 1.3], 9); b.rein(new THREE.ConeGeometry(0.06, 0.26, 6), '#e2ad3b', 'lack', [0, 3.36, -3.66], [H, 0, 0]); } strich(b, [0, 1.75, 4.1], [0, 2.75, 4.85], 0.12, f, 'holz', 7, 0.07); kugel(b, 0.13, '#e2ad3b', 'lack', 0, 2.82, 4.9); for (const s of [-1, 1]) { kugel(b, 0.2, '#fbfaf6', 'glatt', s * 0.62, 1.15, 3.35, [0.4, 0.8, 1.2], 9); kugel(b, 0.09, '#1f1712', 'glatt', s * 0.7, 1.15, 3.4, [0.5, 1, 1], 7); }
+  b.kasten(0, 1.75, -3.1, 1.7, 1.1, 1.4, '#f1e6cc', 'putz'); b.kasten(0, 2.36, -3.1, 1.95, 0.12, 1.65, '#c0603c', 'dach'); b.kasten(0, 1.6, -2.38, 0.5, 0.8, 0.05, '#7a4630', 'holz'); for (const s of [-1, 1]) { b.kasten(s * 0.86, 1.85, -3.1, 0.05, 0.3, 0.34, '#4d5f66', 'fensterlicht'); reling(b, s * 1.05, 1.45, -4.1, -2.4, streif); strich(b, [s * 1.35, 2, -3.7], [s * 1.6, -0.35, -4.5], 0.05, '#a87b4f', 'holz', 6); b.kasten(s * 1.6, -0.1, -4.45, 0.07, 0.9, 0.42, '#a87b4f', 'holz', 0, 0.3); }
+  mast(b, q, 0.4, 7, false, z); rahsegel(b, 2.7, 0.5, 5, 3.7, tuch, haendler ? z : undefined, haendler ? undefined : z); for (const s of [-1, 1]) strich(b, [s * 2.4, 6.4, 0.45], [s * 0.9, 1.5, -2.2], 0.014, '#3a2c20', 'stoff', 3); strich(b, [0, 8.1, 0.4], [0, 2.7, 4.8], 0.016, '#3a2c20', 'stoff', 3); strich(b, [0, 8.1, 0.4], [0, 3.2, -4.5], 0.016, '#3a2c20', 'stoff', 3);
+  for (let i = 0; i < 12; i++) { const [x, zz] = [(i % 4 - 1.5) * 0.42, 1.4 + Math.floor(i / 4) * 0.45]; b.rein(haut([[0, 0.05, 0.05], [0.18, 0.12, 0.12], [0.42, 0.15, 0.15], [0.56, 0.055, 0.055], [0.66, 0.05, 0.05], [0.7, 0.08, 0.08]], 9), i % 3 ? '#c26a40' : '#d08a58', 'glatt', [x, 0.78, zz]); }
+  if (!haendler) for (const s of [-1, 1]) for (let i = 0; i < 6; i++) strich(b, [s * 1, 0.95, -1.7 + i * 0.62], [s * 2.6, -0.1, -2 + i * 0.62], 0.032, '#c69a66', 'holz', 5, 0.06);
+  matrose(b, -1, 0.6, 0.86, -1.6, 0, 0.5); matrose(b, -1, -0.7, 0.86, -0.6, 2, 1.4); matrose(b, -1, 0.3, 1.1, 3.3, 2, 0.2);
+}
+export function schiff(b: Bauer, e: Epoche, haendler: boolean) { if (e === -2) { urboot(b, haendler); return; } if (e === -1) { frachtsegler(b, haendler); return; } [karavelle, indienfahrer, dampfschiff, containerschiff, gleiter][e]!(b, haendler); }
 
 /** Fischerboote: bis 1700 mit Segel und Netz, dann Kutter, zuletzt ein Gleitboot. */
 export function boot(b: Bauer, e: Epoche) {
+  if (e === -2) { urboot(b, false, 4.6, 2); return; }
   if (e === 4) { flaeche(b, (u, v) => { const k = Math.pow(Math.max(0, Math.sin(Math.pow(u, 0.7) * Math.PI)), 0.6); const a = v * Math.PI * 2; return [Math.cos(a) * 0.75 * k, 0.5 + Math.sin(a) * 0.42 * k + u * 0.15, -1.9 + u * 3.8]; }, 14, 12, (i, j) => (j === 0 || j === 5 ? '#5fe6e0' : i > 6 && j < 5 ? '#4f9fb4' : '#f6f8f8'), 'lack', -1); matrose(b, 4, 0, 0.55, -0.4, 0); reif(b, 0.5, 0.05, '#ffb060', 'leuchte', 0, 0.9, -1.4); return; }
   if (e > 1) {
     const f = e === 2 ? '#2f5f4f' : '#c2452f';
@@ -213,9 +239,9 @@ export function boot(b: Bauer, e: Epoche) {
     b.rolle(0.035, 0.05, 2.4, '#a8733f', 'holz', [0, 1.7, -0.9], [0, 0, 0], 6); for (const s of [-1, 1]) { strich(b, [0, 1.2, -0.9], [s * 1.5, 2.6, -1.1], 0.03, '#a8733f'); flaeche(b, (u, v) => [s * (0.3 + u * 1.2) , 2.45 * u + 0.75 * (1 - u) + 0.35 - v * 0.9 * u, -1.1 + Math.sin(u * 5 + v * 3) * 0.06], 5, 4, (i, j) => ((i + j) % 2 ? '#4f8a7a' : '#5f9f8c'), 'stoff'); }
     for (const [x, z] of [[0.4, -1.6], [-0.35, -1.9]] as const) { b.kasten(x, 0.68, z, 0.4, 0.3, 0.3, '#2f7fa5', 'glatt'); b.kasten(x, 0.84, z, 0.34, 0.05, 0.24, '#c9d6da', 'lack'); } matrose(b, e, -0.55, 0.5, -0.6, 2, -1.2); return;
   }
-  const q: Rumpf = { l: 4.4, w: 1.6, h: 0.5, bug: 0.5, heck: 0.25, f: e ? '#c9d0c0' : '#a8733f', streif: e ? '#2f6a78' : '#3f7fa5', unten: '#5a4632', planken: 7 };
+  const q: Rumpf = { l: 4.4, w: 1.6, h: 0.5, bug: 0.5, heck: 0.25, f: e > 0 ? '#c9d0c0' : e ? '#2f6590' : '#a8733f', streif: e > 0 ? '#2f6a78' : e ? '#f6efdc' : '#3f7fa5', unten: '#5a4632', planken: 7 };
   rumpf(b, q); for (const z of [-1.3, -0.3, 1]) b.kasten(0, 0.42, z, 1.15, 0.06, 0.24, '#c69a66', 'holz');
-  b.rolle(0.035, 0.055, 3.6, '#7a5234', 'holz', [0, 2.1, 0.7], [0, 0, 0], 6); const t = e ? '#f3ead2' : '#c98a4a';
+  b.rolle(0.035, 0.055, 3.6, '#7a5234', 'holz', [0, 2.1, 0.7], [0, 0, 0], 6); const t = e ? '#f3ead2' : '#c98a4a'; if (e < 0) for (const s of [-1, 1]) { kugel(b, 0.14, '#fbfaf6', 'glatt', s * 0.5, 0.62, 1.45, [0.4, 0.8, 1.2], 8); kugel(b, 0.06, '#1f1712', 'glatt', s * 0.55, 0.62, 1.48, [0.5, 1, 1], 6); }
   flaeche(b, (u, v) => [0.06 + Math.sin(u * Math.PI) * 0.3, 0.95 + v * (2.4 - u * 0.75), 0.62 - u * 1.75], 6, 6, (i) => (i % 2 ? t : ton(t, 0.95)), 'stoff'); strich(b, [0.05, 3.4, 0.65], [0.05, 2.55, -1.2], 0.03, '#5d3c26'); dreieck(b, [0, 0.95, 2.1], [0, 3.5, 0.7], [0, 0.95, 0.85], t, 0.2);
   flaeche(b, (u, v) => [0.85 + v * 0.12, 0.62 - v * 0.75, -1.5 + u * 1.3], 5, 4, (i, j) => ((i + j) % 2 ? '#b8a67c' : '#a08f68'), 'stoff'); for (let i = 0; i < 4; i++) kugel(b, 0.07, '#c9402e', 'lack', 0.92, 0.6, -1.4 + i * 0.36, [1, 1, 1], 6);
   b.rolle(0.2, 0.16, 0.24, '#a87b4f', 'holz', [-0.3, 0.42, 0.35], [0, 0, 0], 9); for (let i = 0; i < 4; i++) b.kapsel(0.045, 0.16, '#9fb8c4', 'lack', [-0.32 + (i % 2) * 0.09, 0.56, 0.3 + i * 0.04], [H, i, 0]); matrose(b, e, -0.12, 0.42, -1, 0, 0.5);

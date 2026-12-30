@@ -1,6 +1,6 @@
 # Goldhafen: der Spielplan
 
-Vom ersten Trampelpfad bis zum Aufzug in den Weltraum. Fünf Kapitel, eins je Zeitalter. Jedes erzählt dasselbe in neu:
+Vom ersten Trampelpfad bis zum Aufzug in den Weltraum. Sieben Kapitel, eins je Zeitalter. Jedes erzählt dasselbe in neu:
 **Rohstoff finden → etwas Neues daraus machen → die Stadt damit aufrüsten → ein Wunderwerk bauen → weiterreisen.**
 
 ## Was sich wie ein roter Faden durchzieht
@@ -12,7 +12,7 @@ Vom ersten Trampelpfad bis zum Aufzug in den Weltraum. Fünf Kapitel, eins je Ze
 - **Jede Zeit bringt einen Extrawunsch** der aufgerüsteten Häuser: Schokolade, Strom, Sportpark, Sternenenergie. Erfüllt gibt es mehr
   Steuern, unerfüllt passiert nichts Schlimmes.
 - **Ein Wunderwerk schließt das Kapitel ab.** Erst wenn es steht, geht es weiter.
-- **Jule führt durch alle Zeiten:** Kapitänin, Postmeisterin, Ingenieurin, Pilotin, Astronautin. Ihre Familie hat immer eine Jule.
+- **Jule führt durch alle Zeiten:** Flinke Jule, Baumeisterin, Kapitänin, Postmeisterin, Ingenieurin, Pilotin, Astronautin. Ihre Familie hat immer eine Jule.
 
 ## Die Kapitel
 
@@ -24,6 +24,17 @@ Vom ersten Trampelpfad bis zum Aufzug in den Weltraum. Fünf Kapitel, eins je Ze
 | Verkehr | Handkarren, Segler | Kutschen, Poststation, Ballon | Eisenbahn, Dampfer, Zeppelin | Autos, Flughafen, Containerschiffe | Gleiter, Raumhafen |
 | Entscheidung | Wohin mit den Wiesen: Schafe oder Korn? | Was nimmt welches Schiff mit? | Kraftwerk nah an der Kohle oder weit weg von den Häusern? | Kohle abschalten: Wind, Sonne oder beides? | Energie verkaufen oder behalten? |
 | Wunderwerk | Goldener Leuchtturm | Schloss | Riesenrad | Fernsehturm | Sternenlift |
+
+Davor, seit v161:
+
+| | Steinzeit: Das erste Feuer | Antike: Die ersten Münzen |
+|---|---|---|
+| Rohstoffe | Holz, Feuerstein, Fisch, Korn, Felle | dazu Wolle, Lehm, Oliven, Marmor |
+| Daraus wird | Werkzeug aus Stein | Krüge, Tuch, Bronzewerkzeug |
+| Bezahlt wird | gar nicht, Ware gegen Ware; Bernstein ist ein Schatz | Silbermünzen |
+| Verkehr | Trage, Ochsenkarren, Einbaum mit Auslegern | Eselskarren, Ochsenwagen, Streitwagen, Frachtsegler |
+| Entscheidung | Wie viele Betriebe schaffen meine Hände? | Was verkaufe ich, seit es Geld gibt? |
+| Wunderwerk | Steinkreis | Hängende Gärten |
 
 ## Strom
 
@@ -45,6 +56,6 @@ Reihenfolge der Umsetzung. Alles epochengerecht, ohne Schusswaffen und ohne Blut
 3. **Fertig: Freunde.** Jeder hat seine eigene Insel. Besuchen, schenken, tauschen, bei einer Not helfen, sich verbünden.
 4. **Fertig: Laune.** Ein Gesicht zeigt, wie es den Leuten geht. Feste je Zeitalter, vier seltene Naturwunder, jedes Wunderwerk hilft der Stadt.
 5. **Fertig: Was in ist.** Jedes Zeitalter hat gefragte Waren, die mehr bringen, und die Schiffe tragen mit jeder Zeit mehr. Bezahlt wird erst mit Gold, dann mit Scheinen, heute mit Hafencoins, deren Kurs schwankt, später mit Sterncoins.
-6. **Zwei frühere Zeitalter:** Steinzeit und Antike vor 1500. In der Steinzeit gibt es noch gar kein Geld, da wird Ware gegen Ware getauscht. Alte Städte rücken beim Laden um zwei Zeitalter weiter, niemand verliert etwas.
+6. **Fertig: Zwei frühere Zeitalter.** Steinzeit und Antike vor 1500. In der Steinzeit gibt es noch gar kein Geld, da wird Ware gegen Ware getauscht. Alte Städte bleiben, wo sie sind.
 7. **Eroberung**, erst danach, damit Mannschaft und Schiffe gleich für alle sieben Zeiten entstehen: vier weitere Inseln, zuerst die von Käpt’n Krähe. Es spritzt nur Wasser, gewonnen hat, wer die Fahne holt.
 8. **Feinde unter Freunden:** Wer sich gegenseitig den Wettstreit erklärt (beide müssen zustimmen), darf den anderen angreifen. Eingenommen werden nur **Außeninseln**, nie die Heimatstadt. Verbündete kann man nicht angreifen.

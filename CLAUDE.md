@@ -3463,20 +3463,21 @@ Drei Arten, je fünf Stufen, je drei Sterne; ein Stern öffnet die nächste Stuf
 
 ## Goldhafen — die Aufbau-Stadt (`src/goldhafen/`)
 
-Ronni: „Kannst du ein Spiel wie Anno 1503 bauen.“ Inseln besiedeln, Warenketten, Handel, fünf Zeitalter von 1500 bis 2200. Eigener Name, eigene
+Ronni: „Kannst du ein Spiel wie Anno 1503 bauen.“ Inseln besiedeln, Warenketten, Handel, sieben Zeitalter von der Steinzeit bis 2200. Eigener Name, eigene
 Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen`), **kein** `GameApi`-Spiel, erst beim Antippen geladen. Der Spielplan steht in `docs/goldhafen-plan.md`.
 
 | Datei | Zweck |
 |---|---|
 | `karte.ts` | drei Inseln, alles aus einer Funktion `ufer(x, y)` — rein |
 | `waren.ts` | Waren, Gebäude, Bedürfnisse, Wunderwerke: **alle Zahlen des Spiels** — rein |
-| `logik.ts`, `aufgaben.ts`, `bitten.ts`, `rat.ts`, `stand.ts`, `bot.ts` | Regeln, 62 Aufgaben in fünf Kapiteln, Bitten der Leute, Jules Rat, Spielstand, Testspieler — rein, getestet |
+| `logik.ts`, `aufgaben.ts`, `bitten.ts`, `rat.ts`, `stand.ts`, `bot.ts` | Regeln, 87 Aufgaben in sieben Kapiteln, Bitten der Leute, Jules Rat, Spielstand, Testspieler — rein, getestet |
 | `gefahr.ts`, `feinde.ts` | drei Schwierigkeiten, Nöte, Räuber und Wachtürme — rein, getestet |
 | `laune.ts`, `nachbarn.ts` | Laune der Stadt, Feste, Naturwunder; Freunde, Ladung, Angebote — rein, getestet |
 | `fest3d.ts`, `LauneTafel.tsx`, `Inselwelt.tsx` | Festplatz je Zeitalter, Wal; die Tafeln dazu |
 | `sicherung.ts` | Gerät, Tresor und Konto; `besserer` entscheidet, welche Stadt gilt (getestet) |
 | `modelle3d.ts`, `epochen3d.ts`, `wunder3d.ts`, `schiffe3d.ts`, `natur3d.ts`, `gelaende3d.ts`, `szene.ts` | three.js, benutzt `Bauer` und Oberflächen aus Florianville |
 | `blatt.ts`, `gruen3d.ts`, `feld3d.ts` | alle Blätter und Halme (eine gemalte Tafel, im Wind), Bäume, Blumen, Getreide in vier Reifestufen, Zäune |
+| `steinzeit3d.ts`, `antike3d.ts` | alle Gebäude der beiden frühen Zeitalter samt Steinkreis und Hängenden Gärten |
 | `feinheiten3d.ts`, `wehr3d.ts`, `tiere3d.ts` | Kleinkram je Zeitalter (Fallrohre, Blumenkästen, Straßenrand), Wachtürme mit Mannschaft, Schafe und Rehe |
 | `verkehr.ts` | wer hinter wem bremst — rein, getestet |
 | `gelenk3d.ts`, `leute3d.ts`, `fahrzeuge3d.ts`, `maschinen3d.ts` | alles, was sich bewegt: Menschen und Fahrzeuge je Zeitalter, Fahnen, Sägen, Kräne, Räder |
@@ -3494,6 +3495,12 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 - **Der Testspieler (`bot.ts`) schafft alles in gut zweieinhalb Stunden** und hat jede Sackgasse gefunden: Aufgaben, die den Vorrat zählten statt des Hergestellten, Baustoffe, die die eigene Industrie
   wegfraß, eine Einwohnerzahl, für die ein Markt nicht reicht. *Merksatz:* Was die Leute verbrauchen, darf nie als ein großer Haufen verlangt werden. `durchlauf.test.ts` spielt zweimal durch und sieht in jeder Minute nach.
 - Gold geht nie unter null, und ohne Gold und Werkzeug kommt ein Paket vom Festland.
+- **Steinzeit ist −2, Antike −1, 1500 bleibt 0.** So blieb jeder alte Spielstand gültig, ohne ihn umzurechnen (`anfang` fehlt dort und gilt als 0). Listen je Zeitalter sind deshalb `Record<Epoche, …>`, nie `[…][epoche]`:
+  Bei einem Feld merkt TypeScript den negativen Zugriff nicht, und die ganze Stadt blieb schwarz. Durchlaufen wird über `ZEITEN`.
+- **In der Steinzeit gibt es kein Geld** (`gibtGeld`): Bauen kostet nur Baustoffe, der Händler tauscht Ware gegen Ware (`tauschRechnen`, im Kreis wird niemand reicher), und statt Steuern zählen Hände (`packtAn`). Münzen kommen mit der Antike.
+- Neue Städte beginnen in der Steinzeit, bis zum ersten Schritt lässt sich auf 1500 stellen (`anfangSetzen`). Wer aus der Antike kommt, bekommt 1500 ein eigenes Kapitel (`kapitelVon`), sonst baute man alles ein zweites Mal.
+- `BAU.bis` sagt, bis wann ein Gebäude gebaut werden darf (Jäger, Ölhain). Stehen bleibt es trotzdem, in seinem alten Kleid (`epocheFuer`).
+- „Neue Stadt“ legt die alte beiseite, im Menü kommt sie zurück (`alteStaedte`, `wiederbelebt`).
 - **Bedienung:** Einer schiebt (mit Schwung), zwei zoomen. Beim Bauen zieht einer das Haus, am Rand wandert die Karte mit, und **die Straße kommt von selbst dazu** (`strassenVorschlag`). Umziehen ist umsonst. Was einem Haus
   fehlt, ist ein Knopf, der gleich dorthin führt. Wo man baut, schlägt `platzSuchen` vor.
 - Beim Lesen der Aufgabe, im Menü und während des Vorspanns steht die Zeit, bei allen anderen Fenstern nicht.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALLE_AUFGABEN, aufgabe, wohin } from './aufgaben';
+import { alleAufgaben, aufgabe, wohin } from './aufgaben';
 import { botSpielt, wieWeit } from './bot';
 import { einwohner, freigeschaltet } from './logik';
 import { bilanz, ratschlag } from './rat';
@@ -10,7 +10,7 @@ describe('Durchlauf', () => {
     const { w, zeiten, pleite } = botSpielt(240, undefined, undefined, 0);
     expect(wieWeit(w)).toContain('fertig');
     expect(w.epoche).toBe(4);
-    expect(zeiten).toHaveLength(ALLE_AUFGABEN);
+    expect(zeiten).toHaveLength(alleAufgaben(0));
     // Die ersten Schritte gehen schnell, das Ganze trägt über mehrere Abende.
     expect(zeiten[4]!.minute).toBeLessThan(6);
     // Keine Aufgabe zieht sich ewig.
