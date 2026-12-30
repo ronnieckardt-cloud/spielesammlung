@@ -53,16 +53,29 @@ const merken = (b: Bauer, von: number, werte: [number[], number[]]) => { const l
 /**
  * Was an Gebäuden läuft: Räder, Kräne, Hämmer, Fahnen. Alles, was `bau` hinzufügt, bewegt sich, solange der Betrieb arbeitet.
  * `x`, `y`, `z`: dreht um diese Achse durch den Punkt `p` (die beiden anderen Richtungen). `pendel`: schwingt um die z-Achse. `hub`: geht auf und ab
- * (`weite`) und dabei nach vorn (`p[1]`) oder zur Seite. `fahne`: weht von der Stange bei `p` = (x, z) weg. `tuch`: hängt an einer Leine in Höhe `p[0]`.
+ * (`weite`) und dabei nach vorn (`p[1]`) oder zur Seite. `wimpel`: eine Fahne, die nach vorn oder hinten weht statt zur Seite. `flamme`: züngelt über ihrem Fuß `y`, oben am stärksten. `schwing`: geht um die x-Achse vor und zurück wie ein Ruder, `p` = (y, z). `schaut`: dreht sich ein wenig hin und her, wie jemand, der sich umsieht. `fahne`: weht von der Stange bei `p` = (x, z) weg. `tuch`: hängt an einer Leine in Höhe `p[0]`.
  */
-export type Antrieb = { art: 'x' | 'y' | 'z' | 'pendel' | 'hub' | 'fahne' | 'tuch'; p: readonly [number, number]; tempo: number; weite?: number; versatz?: number };
-const CODE = { x: 99, z: 98, y: 97, hub: 96, fahne: 95, pendel: 94, tuch: 93 };
+export type Antrieb = { art: 'x' | 'y' | 'z' | 'pendel' | 'hub' | 'fahne' | 'tuch' | 'flamme' | 'schaut' | 'schwing' | 'wimpel'; p: readonly [number, number]; tempo: number; weite?: number; versatz?: number; y?: number };
+const CODE = { x: 99, z: 98, y: 97, hub: 96, fahne: 95, pendel: 94, tuch: 93, flamme: 91, schaut: 90, wimpel: 89, schwing: 0 };
 export function bewegt(b: Bauer, a: Antrieb, bau: () => void) {
   const von = b.zahl; bau();
-  merken(b, von, a.art === 'hub' ? [[a.weite ?? 0.3, a.p[1], a.p[0], a.versatz ?? 0], [0, a.tempo, 0, CODE.hub]] : [[a.p[0], a.p[1], a.art === 'y' ? a.weite ?? 0 : 0, a.versatz ?? 0], [a.weite ?? 0.1, a.tempo, 3.2, CODE[a.art]]]);
+  if (a.art === 'schwing') { merken(b, von, [[a.p[0], a.p[1], SEHR_TIEF, a.versatz ?? 0], [a.weite ?? 0.3, 0, a.tempo, 0]]); return; }
+  merken(b, von, a.art === 'hub' ? [[a.weite ?? 0.3, a.p[1], a.p[0], a.versatz ?? 0], [0, a.tempo, 0, CODE.hub]] : [[a.p[0], a.p[1], a.art === 'y' ? a.weite ?? 0 : a.y ?? 0, a.versatz ?? 0], [a.weite ?? 0.1, a.tempo, 3.2, CODE[a.art]]]);
 }
 
 /** Vogelflügel: dreht an der Schulter (|x| = `schulter`), die Hand ab `hand` hinkt nach. Der Weg der Figur ist hier die Phase des Schlags, `weite` Null heißt gleiten. */
+/** Eine Flamme: außen rot, innen gelb, jede Zunge flackert für sich, dazu ein paar Funken. `h` ist ihre Höhe. */
+export function flamme(b: Bauer, x: number, y: number, z: number, h: number, zungen = 5) {
+  for (let i = 0; i < zungen; i++) {
+    const w = i * 2.4; const d = i ? h * 0.17 : 0; const l = h * (i ? 0.62 + ((i * 5) % 3) * 0.14 : 1);
+    for (const [k, f] of i ? [[1, i % 2 ? '#ff6a00' : '#ff8c00']] as const : [[1, '#ff5000'], [0.72, '#ffae00'], [0.46, '#ffe94a']] as const)
+      bewegt(b, { art: 'flamme', p: [x, z], y, tempo: 7.5 + (i % 3) * 1.9, weite: 0.24, versatz: i * 1.7 + k }, () => b.rein(haut([[0, 0.05 * h * k, 0.05 * h * k], [l * 0.22 * k, 0.17 * h * k, 0.17 * h * k], [l * 0.6 * k, 0.09 * h * k, 0.09 * h * k, 0.03 * h], [l * k, 0.006, 0.006, -0.02 * h]], 7), f, 'leuchte', [x + Math.cos(w) * d + (1 - k) * 0.42 * h, y + (1 - k) * 0.02, z + Math.sin(w) * d + (1 - k) * 0.52 * h]));
+  }
+  if (h > 0.5) for (let i = 0; i < 5; i++) bewegt(b, { art: 'hub', p: [Math.cos(i * 2.4) * 0.3 * h, Math.sin(i * 2.4) * 0.3 * h], tempo: 2.2 + (i % 3) * 0.7, weite: h * (0.9 + (i % 2) * 0.5), versatz: i * 1.9 }, () => b.rein(new THREE.OctahedronGeometry(0.028 * Math.min(1.4, h)), '#ffd27a', 'leuchte', [x, y + 0.25 * h, z]));
+}
+/** Wer an einem Haus steht, ist kein Denkmal: Er sieht sich um. */
+export const schautSich = (b: Bauer, x: number, z: number, bau: () => void) => bewegt(b, { art: 'schaut', p: [x, z], tempo: 0.55 + ((Math.abs(x * 7 + z * 13) % 5) / 5) * 0.4, weite: 0.3, versatz: x * 3 + z * 5 }, bau);
+
 export function fluegelschlag(b: Bauer, a: { schulter: number; hand: number; weite: number }, bau: () => void) { const von = b.zahl; bau(); merken(b, von, [[a.schulter, a.hand, 0, 0], [a.weite, 0, 0, 92]]); }
 
 function drehen(v: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number, w: number, y: number, z: number) { const [a, b, c, s] = [v.getY(i) - y, v.getZ(i) - z, Math.cos(w), Math.sin(w)]; v.setY(i, y + a * c - b * s); v.setZ(i, z + a * s + b * c); }
@@ -110,7 +123,7 @@ export function gehstoff(vorlage: THREE.MeshLambertMaterial): THREE.MeshLambertM
     alt.call(vorlage, p, r);
     p.vertexShader = p.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec4 aGelenk, aKraft; attribute float aWeg;
+attribute vec4 aGelenk, aKraft; attribute float aWeg; uniform float uNacht;
 vec2 dreh(vec2 q, float w) { float c = cos(w), s = sin(w); return vec2(q.x * c - q.y * s, q.x * s + q.y * c); }`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
 float gw = 0., gk = 0., weg = aWeg;
@@ -123,7 +136,9 @@ if (gm == 99) gw = weg * aKraft.y;
 else if (gm == 98) objectNormal.xy = dreh(objectNormal.xy, weg * aKraft.y);
 else if (gm == 97) objectNormal.xz = dreh(objectNormal.xz, weg * aKraft.y);
 else if (gm == 94) objectNormal.xy = dreh(objectNormal.xy, aKraft.x * sin(weg * aKraft.y + aGelenk.w));
+else if (gm == 90) objectNormal.xz = dreh(objectNormal.xz, aKraft.x * (sin(weg * aKraft.y + aGelenk.w) + .5 * sin(weg * aKraft.y * 2.3 + aGelenk.w * 3.)));
 else if (gm == 92) { float s = sign(position.x); objectNormal.xy = dreh(objectNormal.xy, s * (aKraft.x * sin(weg) + .1 + step(aGelenk.y, abs(position.x)) * (aKraft.x * .85 * sin(weg - 1.05) - .16))); }
+else if (gm == 89) objectNormal = normalize(objectNormal + vec3(0., 0., cos(distance(position.xz, aGelenk.xy) * 3.2 - weg * aKraft.y) * .35));
 else if (gm == 95) objectNormal = normalize(objectNormal + vec3(cos(distance(position.xz, aGelenk.xy) * 3.2 - weg * aKraft.y) * .35, 0., 0.));
 else if (gm == 0) { float u = weg * aKraft.z + aGelenk.w; gw = aKraft.w + aKraft.x * sin(u); gk = aKraft.y * (aKraft.y > 0. ? max(0., -cos(u)) : 1.) * smoothstep(0., .1, aGelenk.z + .05 - position.y); }
 objectNormal.yz = dreh(objectNormal.yz, gw + gk);`)
@@ -132,13 +147,18 @@ if (gm == 98) transformed.xy = dreh(transformed.xy - aGelenk.xy, weg * aKraft.y)
 else if (gm == 97) { transformed.xz = dreh(transformed.xz - aGelenk.xy, weg * aKraft.y) + aGelenk.xy; transformed.y += aGelenk.z * sin(weg * aKraft.y * 2.7 + aGelenk.w); }
 else if (gm == 94) transformed.xy = dreh(transformed.xy - aGelenk.xy, aKraft.x * sin(weg * aKraft.y + aGelenk.w)) + aGelenk.xy;
 else if (gm == 92) { float s = sign(position.x); vec2 q = transformed.xy; if (abs(q.x) > aGelenk.y) q = dreh(q - vec2(s * aGelenk.y, 0.), s * (aKraft.x * .85 * sin(weg - 1.05) - .16)) + vec2(s * aGelenk.y, 0.); transformed.xy = dreh(q - vec2(s * aGelenk.x, 0.), s * (aKraft.x * sin(weg) + .1)) + vec2(s * aGelenk.x, 0.); }
+else if (gm == 90) transformed.xz = dreh(transformed.xz - aGelenk.xy, aKraft.x * (sin(weg * aKraft.y + aGelenk.w) + .5 * sin(weg * aKraft.y * 2.3 + aGelenk.w * 3.))) + aGelenk.xy;
+else if (gm == 91) { float h = max(0., position.y - aGelenk.z); float u = weg * aKraft.y + aGelenk.w; transformed.y += h * aKraft.x * (sin(u) + .6 * sin(u * 1.7 + 1.)); transformed.xz += h * aKraft.x * 1.1 * vec2(sin(u * .9 - h * 4.), cos(u * .73 - h * 3.3)); }
 else if (gm == 96) { float h = .5 - .5 * cos(weg * aKraft.y + aGelenk.w); transformed.y += aGelenk.x * h; transformed.z += aGelenk.y * h; transformed.x += aGelenk.z * h; }
 else if (gm == 93) transformed.z += sin(position.x * 1.9 - weg * aKraft.y + position.y) * aKraft.x * max(0., aGelenk.x - position.y);
+else if (gm == 89) { float d = distance(position.xz, aGelenk.xy); float q = d * 3.2 - weg * aKraft.y + position.y * .8; transformed.x += sin(q) * aKraft.x * d; transformed.y += cos(q * .7) * aKraft.x * d * .35; }
 else if (gm == 95) { float d = distance(position.xz, aGelenk.xy); float q = d * 3.2 - weg * aKraft.y + position.y * .8; transformed.z += sin(q) * aKraft.x * d; transformed.y += cos(q * .7) * aKraft.x * d * .35; }
 else {
 transformed.yz = dreh(transformed.yz - aGelenk.zy, gk) + aGelenk.zy;
 transformed.yz = dreh(transformed.yz - aGelenk.xy, gw) + aGelenk.xy; }`)
       .replace('#include <color_vertex>', `vColor = vec4(1.); vColor.rgb = color.rgb;
+// Leuchtendes strahlt nachts viel stärker. Eine Flamme würde davon rosa.
+if (aKraft.w > 90.5 && aKraft.w < 91.5) vColor.rgb *= 1. - .66 * uNacht;
 { vec3 eigen = vec3(.09, .2, .3);
 #ifdef USE_INSTANCING_COLOR
 eigen = instanceColor.rgb;

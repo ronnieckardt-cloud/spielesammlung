@@ -3,7 +3,7 @@ import { Bauer, ton } from '../abenteuer/bauer';
 import type { Art as Stoff } from '../abenteuer/oberflaechen';
 import { gefaehrt } from './fahrzeuge3d';
 import { pflanzen } from './gruen3d';
-import { bewegt, haut, schlotMerken } from './gelenk3d';
+import { bewegt, flamme, haut, schlotMerken } from './gelenk3d';
 import * as Fn from './feinheiten3d';
 import { felsberg, haufen } from './fels3d';
 import { stoffbahnen } from './maschinen3d';
@@ -383,8 +383,8 @@ export function fluegelAb1700(b: Bauer, e: Epoche) {
   if (e !== 3) reif(b, r, 0.08, e === 4 ? LICHT : EISEN, e === 4 ? 'leuchte' : 'lack', 0, 0, 0.1, [0, 0, 0]);
 }
 export function laterne(b: Bauer, e: Epoche) {
-  if (e === -2) { b.rolle(0.045, 0.06, 1.7, '#6f5238', 'rinde', [0, 0.85, 0], [0, 0, 0], 6); b.rolle(0.13, 0.07, 0.22, '#5e4230', 'rinde', [0, 1.75, 0], [0, 0, 0], 8); bewegt(b, { art: 'hub', p: [0, 0], tempo: 6, weite: 0.05 }, () => b.rein(haut([[0, 0.05, 0.05], [0.12, 0.11, 0.11], [0.42, 0.01, 0.01]], 7), '#ffb03a', 'leuchte', [0, 1.8, 0])); return; }
-  if (e === -1) { b.rolle(0.16, 0.2, 0.1, '#b07a2c', 'lack', [0, 0.05, 0], [0, 0, 0], 10); b.rein(haut([[0.1, 0.05, 0.05], [1.5, 0.035, 0.035], [1.55, 0.07, 0.07], [1.62, 0.2, 0.2], [1.72, 0.24, 0.24], [1.74, 0.18, 0.18]], 11), '#b07a2c', 'lack', [0, 0, 0]); bewegt(b, { art: 'hub', p: [0, 0], tempo: 5, weite: 0.04 }, () => b.rein(haut([[0, 0.06, 0.06], [0.1, 0.12, 0.12], [0.36, 0.01, 0.01]], 7), '#ffb03a', 'leuchte', [0, 1.72, 0])); return; }
+  if (e === -2) { b.rolle(0.045, 0.06, 1.7, '#6f5238', 'rinde', [0, 0.85, 0], [0, 0, 0], 6); b.rolle(0.13, 0.07, 0.22, '#5e4230', 'rinde', [0, 1.75, 0], [0, 0, 0], 8); flamme(b, 0, 1.8, 0, 0.46, 3); return; }
+  if (e === -1) { b.rolle(0.16, 0.2, 0.1, '#b07a2c', 'lack', [0, 0.05, 0], [0, 0, 0], 10); b.rein(haut([[0.1, 0.05, 0.05], [1.5, 0.035, 0.035], [1.55, 0.07, 0.07], [1.62, 0.2, 0.2], [1.72, 0.24, 0.24], [1.74, 0.18, 0.18]], 11), '#b07a2c', 'lack', [0, 0, 0]); flamme(b, 0, 1.72, 0, 0.42, 3); return; }
   if (e < 3) { b.rolle(0.05, 0.08, 2.2, '#2f3436', 'glatt', [0, 1.1, 0], [0, 0, 0], 6); b.kasten(0, 2.35, 0, 0.3, 0.4, 0.3, '#ffe2a0', 'leuchte'); b.rein(new THREE.ConeGeometry(0.28, 0.24, 6), '#2f3436', 'glatt', [0, 2.67, 0]); }
   else if (e === 3) { b.rolle(0.05, 0.07, 3.2, '#c9cdcb', 'lack', [0, 1.6, 0], [0, 0, 0], 6); b.kasten(0.35, 3.2, 0, 0.8, 0.08, 0.2, '#c9cdcb', 'lack'); b.kasten(0.45, 3.14, 0, 0.5, 0.05, 0.16, '#fff3cf', 'leuchte'); }
   else { b.rolle(0.04, 0.1, 1.5, '#f4f6f5', 'lack', [0, 0.75, 0], [0, 0, 0], 8); kugel(b, 0.2, LICHT, 'leuchte', 0, 1.75, 0, [1, 1, 1], 8); }

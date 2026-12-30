@@ -42,6 +42,8 @@ export type Szene = {
   wechseln: () => void;
   /** Blaue Pfeile über diesen Gebäuden: Die kann man gerade aufrüsten. */
   hervorheben: (ids: ReadonlySet<number>) => void;
+  /** Lebt die Stadt, oder steht alles still? */
+  beleben: (an: boolean) => void;
   aufraeumen: () => void;
 };
 
@@ -64,7 +66,8 @@ class Schwarm {
   }
   leeren() { this.zahl = 0; this.bei?.leeren(); }
   ablegen() { this.netz.dispose(); this.bei?.ablegen(); }
-  dazu(m: THREE.Matrix4, farbe?: THREE.Color, weg = 0) {
+  /** Ohne Weg läuft alles, was kein Lebewesen ist, nach der Uhr: Fahnen, Fackeln, Ruder. */
+  dazu(m: THREE.Matrix4, farbe?: THREE.Color, weg = this.geo.userData['uhr'] ? -1 : 0) {
     this.bei?.dazu(m, farbe);
     if (this.zahl >= this.netz.instanceMatrix.count) {
       const alt = this.netz;
@@ -347,7 +350,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       if (!sichtbar(m.x * FELD, m.y * FELD, WUNDER[b.art] ? 25 : 0)) continue;
       if (dunkel < 900 && b.art !== 'garten') saum.setMatrixAt(dunkel++, M.compose(P.set(m.x * FELD + 0.25, 0.035, m.y * FELD - 0.15), Q.identity(), G.set(BAU[b.art].b * FELD + 2.3, 1, BAU[b.art].t * FELD + 2.3)));
       if (b.kaputt) { Q.setFromEuler(new THREE.Euler(0.035, 0, b.id % 2 ? 0.05 : -0.05)); S(modellFuer(b.art, b.stufe, b.id), e, schlicht).dazu(M.compose(P.set(m.x * FELD, -0.05, m.y * FELD), Q, G.set(1, 0.95, 1)), RUINE, -2); continue; }
-      S(modellFuer(b.art, b.stufe, b.id), e, schlicht).dazu(stell(m.x * FELD, 0, m.y * FELD, 0, 0.7 + 0.3 * Math.min(1, s), Math.max(0.02, s)), undefined, b.pause || !a.tuer.has(b.id) ? -2 : -1);
+      S(modellFuer(b.art, b.stufe, b.id), e, schlicht).dazu(stell(m.x * FELD, 0, m.y * FELD, 0, 0.7 + 0.3 * Math.min(1, s), Math.max(0.02, s)), undefined, b.pause || (BAU[b.art].gruppe === 'waren' && !a.tuer.has(b.id)) ? -2 : -1);
     }
     for (const k of geboren.keys()) if (!da.has(k)) geboren.delete(k);
     const erstes = new Map<number, number>();
@@ -376,7 +379,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       if (!kante) continue;
       const [lx, lz] = [(x + 0.5 + kante[0] * 0.41) * FELD, (y + 0.5 + kante[1] * 0.41) * FELD];
       if (was) { if ((x + y) % 2) S(`zier${Math.floor(streu(x, y, 61) * 4)}` as Modell, zeitalter).dazu(stell(lx, 0.05, lz, Math.atan2(-kante[0], -kante[1]), 1)); continue; }
-      S('laterne', zeitalter).dazu(stell(lx, 0.05, lz, Math.atan2(kante[1], -kante[0]), 1));
+      S('laterne', zeitalter).dazu(stell(lx, 0.05, lz, Math.atan2(kante[1], -kante[0]), 1), undefined, -1);
       schein.setMatrixAt(lampen++, stell(lx, 0.13, lz));
     }
     schein.count = lampen; schein.instanceMatrix.needsUpdate = true;
@@ -973,6 +976,7 @@ if (!imBild(i)) return;
     feuerwerk(ort) { feuer = 0; feuerOrt = ort ?? null; },
     wechseln() { ersteRunde = true; fassung = -1; wandel = null; welle.visible = false; geboren.clear(); fahrten.length = 0; kurs.clear(); eigene.clear(); furche.clear(); hervor = new Set(); laufVor = 0; feuer = -1; funken.visible = false; },
     hervorheben(ids) { hervor = ids; },
+    beleben(an) { ruhig = !an; },
     aufraeumen() {
       nach.aufraeumen(); meer.aufraeumen(); w3.aufraeumen(); rauch.weg();
       for (const g of koerper.values()) { (g.userData['gruen'] as THREE.BufferGeometry | undefined)?.dispose(); g.dispose(); }

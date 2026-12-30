@@ -313,8 +313,9 @@ const GOLDHAFEN = 'goldhafen';
 export const goldhafenLesen = (): unknown => lesen<unknown>(GOLDHAFEN, null);
 export const goldhafenSchreiben = (stand: unknown): void => schreiben(GOLDHAFEN, stand);
 /** Was nur dieses Gerät angeht: Vorspann schon gesehen, Musik an oder aus. */
-export type GoldhafenGeraet = { film: boolean; musik: boolean };
-export function goldhafenGeraetLesen(): GoldhafenGeraet { const q = lesen<Partial<GoldhafenGeraet> | null>('goldhafen-geraet', null); return { film: q?.film === true, musik: q?.musik !== false }; }
+/** `belebt`: Bewegen sich Vögel, Feuer, Leute und Maschinen? Eigener Schalter, denn „weniger Bewegung“ übernimmt die App vom Gerät, und dann stand die ganze Stadt still. */
+export type GoldhafenGeraet = { film: boolean; musik: boolean; belebt: boolean };
+export function goldhafenGeraetLesen(): GoldhafenGeraet { const q = lesen<Partial<GoldhafenGeraet> | null>('goldhafen-geraet', null); return { film: q?.film === true, musik: q?.musik !== false, belebt: q?.belebt !== false }; }
 export const goldhafenGeraetSchreiben = (q: GoldhafenGeraet): void => schreiben('goldhafen-geraet', q);
 
 const LEAPCITY = 'leapcity';

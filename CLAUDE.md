@@ -3507,6 +3507,9 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 - Neue Gebäude: Eintrag in `BAU`, ein Modell in `BAUPLAENE` und in `epochen3d.ts` (Test). Kennungen bleiben für immer, sie stehen im Spielstand. Höchstens 17 m hoch, nur Wunderwerke dürfen höher.
 - **Beine, Räder und Maschinen bewegt die Grafikkarte.** `gelenkeAnhaengen` schreibt in jeden Eckpunkt, um welchen Punkt er sich wie dreht, `aWeg` sagt je Figur, wie weit sie gelaufen ist. Darum rutscht kein Fuß, und hundert Leute bleiben
   ein Zeichenaufruf. −1 heißt „läuft nach der Uhr“ (Gebäude), −2 steht still: Wer angehalten oder kaputt ist, dessen Maschinen stehen.
+- **„Weniger Bewegung“ friert die Stadt nicht mehr ein.** Die App übernimmt die Einstellung vom iPad, und dann standen Vögel, Feuer, Fahnen und Maschinen still, ohne dass jemand wusste, warum. Goldhafen hat dafür einen eigenen Schalter im Menü
+  (`belebt`, ab Werk an). *Merksatz:* Meldet jemand „nichts bewegt sich“, zuerst mit `reducedMotion: 'reduce'` nachsehen.
+- `Schwarm.dazu` ohne Weg heißt: läuft nach der Uhr (`uhr`), außer bei Lebewesen. Vorher standen Fackeln, Schiffsfahnen und Ruder still, weil dort die Null stand. Flammen baut `flamme`, wer am Haus steht, sieht sich um (`schautSich`).
 - Fahnen wehen alle nach +x und brauchen dort 1,4 m, ein Kran dreht sich ganz herum. Nichts darf über das eigene Grundstück hinausragen (Test).
 - **Rauch** sind flache Bilder, die ihre eigene Wölbung kennen: Nur so fällt Licht darauf. Jeder Schornstein meldet sich beim Bauen selbst (`schlotMerken`), eine Liste mit Koordinaten braucht es nicht mehr.
 - Im Bild-Prüfstand sind Bodenplatten schwarz, weil dort `uBoden` fehlt. In der Stadt stimmt es.

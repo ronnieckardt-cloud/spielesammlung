@@ -192,7 +192,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         const { szeneBauen } = await import('./szene');
         await new Promise((r) => setTimeout(r, 40));
         if (weg || !leinwand.current) return;
-        s = szeneBauen(leinwand.current, einstellungen.reducedMotion);
+        s = szeneBauen(leinwand.current, !goldhafenGeraetLesen().belebt);
         fotografieren(s, welt.w.ansicht); setZeitbilder(s.zeitbilder());
       } catch { if (!weg) setFehler(true); return; }
       szene.current = s;
@@ -666,7 +666,8 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
       {offen === 'zeit' && <ZeitTafel w={w} bilder={zeitbilder} onStart={springen} onAnsicht={reisen} onZu={() => setOffen(null)} />}
       {offen === 'menue' && (
         <Tafel titel="Goldhafen" onZu={() => setOffen(null)}>
-          <div className="grid grid-cols-2 gap-2"><button type="button" aria-pressed={geraet.musik} disabled={!einstellungen.sound} onClick={() => setGeraet({ ...geraet, musik: !geraet.musik })} className={`${KNOPF} p-3 text-base`} style={geraet.musik && einstellungen.sound ? { background: '#2f7d5b', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{einstellungen.sound ? (geraet.musik ? 'Musik ist an' : 'Musik ist aus') : 'Ton ist aus'}</button><button type="button" onClick={() => { setOffen(null); setFilm(true); }} className={`${KNOPF} bg-[#24405e] p-3 text-base text-white`}>Vorspann ansehen</button></div>
+          <div className="grid grid-cols-2 gap-2"><button type="button" aria-pressed={geraet.musik} disabled={!einstellungen.sound} onClick={() => setGeraet({ ...geraet, musik: !geraet.musik })} className={`${KNOPF} p-3 text-base`} style={geraet.musik && einstellungen.sound ? { background: '#2f7d5b', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{einstellungen.sound ? (geraet.musik ? 'Musik ist an' : 'Musik ist aus') : 'Ton ist aus'}</button><button type="button" onClick={() => { setOffen(null); setFilm(true); }} className={`${KNOPF} bg-[#24405e] p-3 text-base text-white`}>Vorspann ansehen</button>
+            <button type="button" aria-pressed={geraet.belebt} onClick={() => { setGeraet({ ...geraet, belebt: !geraet.belebt }); szene.current?.beleben(!geraet.belebt); ton('klick'); }} className={`${KNOPF} col-span-2 p-3 text-base`} style={geraet.belebt ? { background: '#2f7d5b', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{geraet.belebt ? 'Alles bewegt sich' : 'Alles steht still'}</button></div>
           <button type="button" onClick={() => { setSeite(null); setNeueSeite(null); setOffen('buch'); }} className={`${KNOPF} mt-2 flex w-full items-center justify-center gap-2 bg-[#2f6f5d] p-3 text-base text-white`}><Bild art="buch" gross={22} />Jules Buch <span className="text-sm tabular-nums">{w.buch.length}/{seitenVon(w).length}</span></button>
           <button type="button" onClick={() => setOffen('stufe')} className={`${KNOPF} mt-2 w-full bg-[#3b2a1a]/10 p-3 text-base`}>Schwierigkeit: {STUFE[w.schwere].name}</button>
           <button type="button" onClick={() => { if (!nochmal) { setNochmal(true); return; } halter.current?.neuanfang(); welt.w = neueWelt(Date.now(), [w.stadt, ...w.ersetzt].slice(0, 20), -2); welt.w.wer = w.wer; szene.current?.hervorheben(new Set()); ableiten(welt.w, a); sichern(); void halter.current?.jetzt(); hin(0); setOffen('stufe'); }} className={`${KNOPF} mt-2 w-full p-3 text-base`} style={nochmal ? { background: '#c9402e', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{nochmal ? 'Ja, die Stadt aufgeben und neu anfangen' : 'Neue Stadt anfangen'}</button>

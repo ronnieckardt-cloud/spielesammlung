@@ -470,6 +470,7 @@ export function modellBauen(m: Modell, e: Epoche = 0, fern = false): THREE.Buffe
   // Der höchste zuerst: Bei einer Fabrik ist das der Schlot, nicht der Kamin im Büro.
   if (schlote.length) g.userData['schlote'] = schlote.sort((p, q) => q[1] - p[1]);
   gelenkeAnhaengen(b, g);
+  if (!lebt(m)) g.userData['uhr'] = true;
   const gruen = bepflanzung(b);
   if (gruen) g.userData['gruen'] = gruen;
   return g;
