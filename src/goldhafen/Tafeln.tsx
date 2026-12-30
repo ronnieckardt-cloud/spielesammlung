@@ -73,7 +73,7 @@ export function LagerTafel({ w, a, insel, onInsel, onZu }: { w: Welt; a: Abgelei
   const je = bilanz(w, a, w.lager[insel] ? insel : 0);
   return (
     <Tafel titel="Lager" onZu={onZu}>
-      <div className="mb-3 flex gap-1.5">{INSELN.map((q, i) => w.lager[i] && <button key={q.name} type="button" onClick={() => onInsel(i)} aria-pressed={i === insel} className="touch-none rounded-xl bg-[#3b2a1a]/10 px-3 py-2 text-sm font-extrabold" style={i === insel ? { background: '#24405e', color: '#fff' } : undefined}>{q.kurz}</button>)}</div>
+      <div className="mb-3 flex flex-wrap gap-1.5">{INSELN.map((q, i) => w.lager[i] && <button key={q.name} type="button" onClick={() => onInsel(i)} aria-pressed={i === insel} className="touch-none rounded-xl bg-[#3b2a1a]/10 px-3 py-2 text-sm font-extrabold" style={i === insel ? { background: '#24405e', color: '#fff' } : undefined}>{q.kurz}</button>)}</div>
       <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
         {warenHier(w).map((k) => (
           <li key={k} className="flex items-center gap-2"><WarenBild ware={k} gross={28} /><span className="min-w-0 flex-1"><span className="flex justify-between text-sm font-bold"><span className="truncate">{WARE[k].name}</span><span className="tabular-nums">{Math.floor(l[k])}</span></span>

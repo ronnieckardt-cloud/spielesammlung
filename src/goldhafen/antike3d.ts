@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Bauer, ton } from '../abenteuer/bauer';
 import type { Art as Stoff } from '../abenteuer/oberflaechen';
 import { fels, felsberg, haufen } from './fels3d';
-import { bewegt, haut, schlotMerken } from './gelenk3d';
+import { bewegt, flamme, haut, schautSich, schlotMerken } from './gelenk3d';
 import { pflanzen } from './gruen3d';
 import { mensch } from './leute3d';
 import { fahne, stoffbahnen } from './maschinen3d';
@@ -46,7 +46,7 @@ export const amphore = (b: Bauer, x: number, y: number, z: number, g = 1, f = TO
 /** Kiefern und Zypressen machen das Mittelmeer. */
 const zypresse = (b: Bauer, x: number, z: number, h = 1, y = 0) => pflanzen(b, 'zypresse', x, y, z, 0.95 * h, 1.05 * h, x + z);
 export const olive = (b: Bauer, x: number, z: number, g = 1, y = 0) => pflanzen(b, 'olive', x, y, z, g, g, x * 5 + z);
-const wer = (b: Bauer, x: number, z: number, w: 0 | 1 | 2 | 3, dreh = 0, y = 0.06, x2: Parameters<typeof mensch>[4] = { steht: true }) => { const m = new Bauer(0, true); mensch(m, -1, w, x * 3 + z, x2); b.aufnehmen(m.eins(), x, y, z, 0.8, dreh); };
+const wer = (b: Bauer, x: number, z: number, w: 0 | 1 | 2 | 3, dreh = 0, y = 0.06, x2: Parameters<typeof mensch>[4] = { steht: true }) => { const m = new Bauer(0, true); mensch(m, -1, w, x * 3 + z, x2); schautSich(b, x, z, () => b.aufnehmen(m.eins(), x, y, z, 0.8, dreh)); };
 const ARBEITET: Parameters<typeof mensch>[4] = { steht: true, arme: [{ y: 1.4, knie: 1.14, ruhe: -0.75, beugt: -0.7 }, { y: 1.4, knie: 1.14, ruhe: -0.75, beugt: -0.7 }] };
 /** Statue auf einem Sockel. Marmor war bemalt, darum die Farbe am Umhang. */
 function statue(b: Bauer, x: number, z: number, y: number, umhang = ROT, g = 1) {
@@ -219,7 +219,7 @@ export const BAUTEN: Partial<Record<Art, (b: Bauer) => void>> = {
     b.kasten(0, y + 1.45, -0.5, 2.7, 2.9, 5, '#f3e2bb', 'putz'); b.kasten(0, y + 0.35, -0.5, 2.76, 0.7, 5.06, ROT, 'putz'); tuer(b, 0, y, 2.02, 1.15, 2.1, '#8a5a24'); b.kasten(0, y + 3.14, -0.3, 4.95, 0.3, 7.65, WEISS, 'glatt'); b.kasten(0, y + 3.42, -0.3, 4.9, 0.3, 7.6, BLAU, 'glatt'); for (let i = 0; i < 11; i++) b.kasten(-2.2 + i * 0.44, y + 3.42, 3.52, 0.17, 0.3, 0.05, WEISS, 'glatt'); for (let i = 0; i < 17; i++) b.kasten(2.47, y + 3.42, -3.9 + i * 0.45, 0.05, 0.3, 0.17, WEISS, 'glatt'); b.kasten(0, y + 3.25, -0.3, 4.98, 0.05, 7.68, GOLD, 'lack');
     ziegeldach(b, 0, y + 3.55, -0.3, 7.5, 4.9, 1.45, true, BLAU, '#c86a42'); const g = y + 3.75; b.rein(haut([[0, 0.12, 0.05], [0.35, 0.1, 0.05], [0.62, 0.13, 0.05], [0.74, 0.05, 0.04], [0.8, 0.075, 0.05], [0.96, 0.05, 0.04]], 10), GOLD, 'lack', [0, g, 3.52]); for (const s of [-1, 1]) for (const [d, k] of [[0.45, 0.72], [0.85, 0.5], [1.25, 0.32]] as const) b.rein(haut([[0, 0.12, 0.05], [0.35, 0.1, 0.05], [0.62, 0.13, 0.05], [0.8, 0.07, 0.05], [0.94, 0.04, 0.04]], 8), GOLD, 'lack', [s * d, g, 3.52], [0, 0, -s * 0.12], [k, k, 1]); for (const [x, h] of [[-2.55, 0], [0, 1.6], [2.55, 0]] as const) { b.rein(haut([[0, 0.05, 0.05], [0.18, 0.2, 0.05], [0.42, 0.09, 0.04], [0.55, 0.02, 0.02]], 8), GOLD, 'lack', [x, y + 3.75 + h, 3.55]); }
     // Feuerschale davor und Zypressen an den Seiten
-    b.rolle(0.2, 0.3, 0.7, STEIN, 'platten', [-1.6, 0.4, 4.1], [0, 0, 0], 10); b.rolle(0.34, 0.2, 0.18, '#b07a2c', 'lack', [-1.6, 0.84, 4.1], [0, 0, 0], 14); bewegt(b, { art: 'hub', p: [0, 0], tempo: 5, weite: 0.08 }, () => b.rein(haut([[0, 0.1, 0.1], [0.15, 0.17, 0.17], [0.5, 0.02, 0.02]], 8), '#ffb03a', 'leuchte', [-1.6, 0.9, 4.1])); wer(b, 0.3, 4.1, 1, 0.5); wer(b, 1.2, 4, 0, -0.5);
+    b.rolle(0.2, 0.3, 0.7, STEIN, 'platten', [-1.6, 0.4, 4.1], [0, 0, 0], 10); b.rolle(0.34, 0.2, 0.18, '#b07a2c', 'lack', [-1.6, 0.84, 4.1], [0, 0, 0], 14); flamme(b, -1.6, 0.9, 4.1, 0.75); wer(b, 0.3, 4.1, 1, 0.5); wer(b, 1.2, 4, 0, -0.5);
   },
   /** Kornspeicher mit Strebepfeilern, davor die großen Vorratsgefäße im Boden. */
   speicher(b) {
@@ -242,7 +242,7 @@ export const BAUTEN: Partial<Record<Art, (b: Bauer) => void>> = {
     for (const x of [-0.95, 0.95]) for (const z of [-0.95, 0.95]) saeule(b, x, 4.4, z, 1.9, 0.1, ROT); for (const s of [-1, 1]) { b.kasten(s * 1.05, 4.62, 0, 0.1, 0.4, 1.8, '#eee4cc', 'platten'); b.kasten(0, 4.62, s * 1.05, 1.8, 0.4, 0.1, '#eee4cc', 'platten'); } b.kasten(0, 6.36, 0, 2.3, 0.16, 2.3, WEISS, 'glatt'); b.rein(new THREE.CylinderGeometry(0.05, 1.8, 1, 4), ZIEGEL, 'dach', [0, 6.9, 0], [0, H / 2, 0]); for (let i = 0; i < 4; i++) strich(b, [Math.sin(i * H + H / 2) * 1.75, 6.44, Math.cos(i * H + H / 2) * 1.75], [0, 7.42, 0], 0.07, ton(ZIEGEL, 0.85), 'dach', 5); b.kugel(0.13, GOLD, 'lack', [0, 7.48, 0]);
     // Zwei Kolben, dazwischen das Strahlrohr
     for (const s of [-0.28, 0.28]) { b.rolle(0.13, 0.14, 0.5, '#b07a2c', 'lack', [0.35 + s, 4.65, 0.55], [0, 0, 0], 11); b.rolle(0.03, 0.03, 0.4, '#8a7038', 'lack', [0.35 + s, 5.05 + s * 0.3, 0.55], [0, 0, 0], 6); } strich(b, [0, 5.32 - 0.1, 0.55], [0.72, 5.3, 0.55], 0.035, HOLZ, 'holz', 5); strich(b, [0.35, 4.75, 0.6], [0.35, 5.15, 0.9], 0.06, '#c9953a', 'lack', 7); strich(b, [0.35, 5.15, 0.9], [0.35, 5.35, 1.65], 0.05, '#c9953a', 'lack', 7, 0.035); wer(b, -0.35, 0.1, 0, 0, 4.4, { steht: true, arme: [{ y: 1.4, knie: 1.14, beugt: -1.9, ruhe: -0.5 }, { y: 1.4, knie: 1.14, beugt: -0.6, ruhe: -0.9 }] }); amphore(b, -0.75, 4.4, -0.6, 0.8); amphore(b, -0.35, 4.4, -0.75, 0.7);
-    for (const s of [-1, 1]) { strich(b, [s * 0.62, 1.7, 0.95], [s * 0.62, 1.8, 1.2], 0.03, '#8a7038', 'lack', 4); bewegt(b, { art: 'hub', p: [0, 0], tempo: 6, weite: 0.05, versatz: s }, () => b.rein(haut([[0, 0.04, 0.04], [0.1, 0.08, 0.08], [0.3, 0.01, 0.01]], 6), '#ffb03a', 'leuchte', [s * 0.62, 1.82, 1.22])); }
+    for (const s of [-1, 1]) { strich(b, [s * 0.62, 1.7, 0.95], [s * 0.62, 1.8, 1.2], 0.03, '#8a7038', 'lack', 4); flamme(b, s * 0.62, 1.82, 1.22, 0.34, 3); }
   },
 };
 export { statue, zypresse, laube, ROT, BLAU, GOLD, WEISS, STEIN, TON };

@@ -5,6 +5,7 @@ import * as A from './antike3d';
 import * as U from './steinzeit3d';
 import * as W from './wunder3d';
 import * as F from './feinde3d';
+import * as Kr from './kraehe3d';
 import * as Fa from './fahrzeuge3d';
 import * as Fe from './feld3d';
 import * as L from './leute3d';
@@ -417,6 +418,7 @@ const LEBT = {
   mensch4: (b: Bauer, e: Epoche) => L.mensch(b, e, 0, null, { zwei: true }), mensch5: (b: Bauer, e: Epoche) => L.mensch(b, e, 1, null, { zwei: true }), mensch6: (b: Bauer, e: Epoche) => L.mensch(b, e, 2, null, { zwei: true }), mensch7: (b: Bauer, e: Epoche) => L.mensch(b, e, 3, null, { zwei: true }),
   axt: (b: Bauer, e: Epoche) => L.arbeiter(b, e, 'axt', null), hacke: (b: Bauer, e: Epoche) => L.arbeiter(b, e, 'hacke', null),
   raeuber0: (b: Bauer, e: Epoche) => F.raeuber(b, e, false, null), raeuber1: (b: Bauer, e: Epoche) => F.raeuber(b, e, true, null),
+  spritzer: (b: Bauer, e: Epoche) => Kr.kaempfer(b, e, 'spritzer', null), schild: (b: Bauer, e: Epoche) => Kr.kaempfer(b, e, 'schild', null), laeufer: (b: Bauer, e: Epoche) => Kr.kaempfer(b, e, 'laeufer', null),
   karren: (b: Bauer, e: Epoche) => Fa.karren(b, e, null), pkw0: (b: Bauer, e: Epoche) => Fa.gefaehrt(b, e, 0, null), pkw1: (b: Bauer, e: Epoche) => Fa.gefaehrt(b, e, 1, null), pkw2: (b: Bauer, e: Epoche) => Fa.gefaehrt(b, e, 2, null), pkw3: (b: Bauer, e: Epoche) => Fa.gefaehrt(b, e, 3, null), pflug: (b: Bauer, e: Epoche) => Fa.pflug(b, e, null), ladung: Fa.ladung,
   wimpel: Fz.wimpel, festmitte: Fz.festmitte, wal: Fz.wal,
   schaf: Ti.schaf, schafFrisst: Ti.schafFrisst, lamm: Ti.lamm,
@@ -432,6 +434,7 @@ const BAUPLAENE = {
   ...stufen('schloss'), ...stufen('riesenrad'), ...stufen('fernsehturm'), ...stufen('sternenlift'), rad: W.rad3d, gondel: W.gondel, rotor: W.rotor, pumpe: W.pumpe, kabine: W.kabine,
   steinbruch: (b: Bauer) => W.NEUBAU.steinbruch(b, 0), kakaogarten: (b: Bauer) => W.NEUBAU.kakaogarten(b, 1), schokohaus: (b: Bauer) => W.NEUBAU.schokohaus(b, 1), dampfwerk: (b: Bauer) => W.NEUBAU.dampfwerk(b, 2), oelpumpe: (b: Bauer) => W.NEUBAU.oelpumpe(b, 3), raffinerie: (b: Bauer) => W.NEUBAU.raffinerie(b, 3), windrad: (b: Bauer) => W.NEUBAU.windrad(b, 3), solarpark: (b: Bauer) => W.NEUBAU.solarpark(b, 3), sportpark: (b: Bauer) => W.NEUBAU.sportpark(b, 3), wachturm: (b: Bauer) => W.NEUBAU.wachturm(b, 0),
   raubboot: (b: Bauer) => F.raubboot(b, 0), beutesack: F.beutesack,
+  kraehentuch: Kr.kraehentuch, fahnenlast: Kr.fahnenlast, turmbanner: Kr.turmbanner, turmzu: Kr.turmzu, wasserbombe: (b: Bauer) => Kr.wasserbombe(b, 0), kraehenmast: (b: Bauer) => Kr.kraehenmast(b, 0), stadtmast: (b: Bauer) => Kr.stadtmast(b, 0), pfahlwand: (b: Bauer) => Kr.pfahlwand(b, 0), pfahlecke: (b: Bauer) => Kr.pfahlecke(b, 0), kraehentor: (b: Bauer) => Kr.kraehentor(b, 0), kraehenzelt: (b: Bauer) => Kr.kraehenzelt(b, 0), lagerplatz: (b: Bauer) => Kr.lagerplatz(b, 0),
   fluegel, totholz: Na.totholz, reh0: (b: Bauer) => Ti.reh(b, false), reh1: (b: Bauer) => Ti.reh(b, true), feldzaun: (b: Bauer) => Fe.feldzaun(b, 0), vogelscheuche: Fe.vogelscheuche, erntehaufen: (b: Bauer) => Fe.erntehaufen(b, 0), stumpf: stumpfBaum, zeitpfeil,
   zier0: (b: Bauer) => Fn.zier(b, 0, 0), zier1: (b: Bauer) => Fn.zier(b, 0, 1), zier2: (b: Bauer) => Fn.zier(b, 0, 2), zier3: (b: Bauer) => Fn.zier(b, 0, 3),
   schiff: (b: Bauer) => Sch.schiff(b, 0, false), haendlerschiff: (b: Bauer) => Sch.schiff(b, 0, true), boot: (b: Bauer) => Sch.boot(b, 0), treibgut, pfeil, ruf,
@@ -443,11 +446,11 @@ export type Modell = keyof typeof BAUPLAENE | keyof typeof LEBT | GruenModell;
 const lebt = (m: Modell): m is keyof typeof LEBT => Object.hasOwn(LEBT, m);
 export const MODELLE = [...Object.keys(BAUPLAENE), ...Object.keys(LEBT), ...Object.keys(GRUEN)] as Modell[];
 /** Was sich dreht oder fährt, braucht alle Seiten. Häuser stehen immer gleich zur Kamera, ihre Rückwand sieht nie jemand. */
-const RUNDUM = new Set<Modell>(['wimpel', 'festmitte', 'wal', 'feldzaun', 'vogelscheuche', 'erntehaufen', 'raubboot', 'beutesack', 'fluegel', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'totholz', 'reh0', 'reh1', 'stumpf', 'zeitpfeil', 'schaf', 'schafFrisst', 'lamm', 'zier0', 'zier1', 'zier2', 'zier3', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'pilz', 'flieger', 'brocken', 'moewe', 'taube', 'taubeWeiss', 'laterne']);
+const RUNDUM = new Set<Modell>(['lagerplatz', 'kraehentuch', 'fahnenlast', 'turmbanner', 'turmzu', 'wasserbombe', 'kraehenmast', 'stadtmast', 'pfahlwand', 'pfahlecke', 'kraehentor', 'kraehenzelt', 'wimpel', 'festmitte', 'wal', 'feldzaun', 'vogelscheuche', 'erntehaufen', 'raubboot', 'beutesack', 'fluegel', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'totholz', 'reh0', 'reh1', 'stumpf', 'zeitpfeil', 'schaf', 'schafFrisst', 'lamm', 'zier0', 'zier1', 'zier2', 'zier3', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'pilz', 'flieger', 'brocken', 'moewe', 'taube', 'taubeWeiss', 'laterne']);
 /** Ab 1700 sieht dasselbe Ding anders aus. Was hier fehlt (Bäume, Felder, Schafe, der Leuchtturm), bleibt in jeder Zeit gleich. */
 const SPAETER: Partial<Record<Modell, (b: Bauer, e: Epoche) => void>> = {
   feldzaun: Fe.feldzaun, erntehaufen: Fe.erntehaufen, zier0: (b, e) => Fn.zier(b, e, 0), zier1: (b, e) => Fn.zier(b, e, 1), zier2: (b, e) => Fn.zier(b, e, 2), zier3: (b, e) => Fn.zier(b, e, 3), fluegel: E.fluegelAb1700, laterne: E.laterne, flieger: E.flieger,
-  raubboot: F.raubboot,
+  raubboot: F.raubboot, kraehenmast: Kr.kraehenmast, stadtmast: Kr.stadtmast, pfahlwand: Kr.pfahlwand, pfahlecke: Kr.pfahlecke, kraehentor: Kr.kraehentor, kraehenzelt: Kr.kraehenzelt, lagerplatz: Kr.lagerplatz,
   schiff: (b, e) => Sch.schiff(b, e, false), haendlerschiff: (b, e) => Sch.schiff(b, e, true), boot: Sch.boot,
 };
 const GEBAEUDE = new Set<string>(['kontor', 'markt', 'holz', 'fischer', 'schaefer', 'weberei', 'kapelle', 'lehmgrube', 'ziegelei', 'hof', 'muehle', 'schule', 'mine', 'schmiede', 'plantage', 'theater', 'speicher', 'brunnen', 'garten', 'sandgrube', 'glashuette', 'station', 'kohlemine', 'stahlwerk', 'kupfermine', 'technikwerk', 'kristallmine', 'kraftwerk', 'steinbruch', 'kakaogarten', 'schokohaus', 'dampfwerk', 'oelpumpe', 'raffinerie', 'windrad', 'solarpark', 'sportpark', 'wachturm', 'jaeger', 'werkbank', 'toepferei', 'olivenhain'] satisfies Art[]);
@@ -470,6 +473,7 @@ export function modellBauen(m: Modell, e: Epoche = 0, fern = false): THREE.Buffe
   // Der höchste zuerst: Bei einer Fabrik ist das der Schlot, nicht der Kamin im Büro.
   if (schlote.length) g.userData['schlote'] = schlote.sort((p, q) => q[1] - p[1]);
   gelenkeAnhaengen(b, g);
+  if (!lebt(m)) g.userData['uhr'] = true;
   const gruen = bepflanzung(b);
   if (gruen) g.userData['gruen'] = gruen;
   return g;

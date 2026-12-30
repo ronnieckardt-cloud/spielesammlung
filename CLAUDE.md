@@ -3468,11 +3468,13 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 
 | Datei | Zweck |
 |---|---|
-| `karte.ts` | drei Inseln, alles aus einer Funktion `ufer(x, y)` — rein |
+| `karte.ts` | sieben Inseln, vier davon gehören Käpt’n Krähe, alles aus einer Funktion `ufer(x, y)` — rein |
 | `waren.ts` | Waren, Gebäude, Bedürfnisse, Wunderwerke: **alle Zahlen des Spiels** — rein |
 | `logik.ts`, `aufgaben.ts`, `bitten.ts`, `rat.ts`, `stand.ts`, `bot.ts` | Regeln, 87 Aufgaben in sieben Kapiteln, Bitten der Leute, Jules Rat, Spielstand, Testspieler — rein, getestet |
 | `gefahr.ts`, `feinde.ts` | drei Schwierigkeiten, Nöte, Räuber und Wachtürme — rein, getestet |
 | `laune.ts`, `nachbarn.ts` | Laune der Stadt, Feste, Naturwunder; Freunde, Ladung, Angebote — rein, getestet |
+| `eroberung.ts`, `feldherr.ts` | Krähes Lager, Mannschaft und Gefecht; ein Feldherr, der sie prüft — rein, getestet |
+| `kraehe3d.ts`, `schlacht3d.ts`, `Eroberungstafel.tsx` | Palisade, Tor, Zelte, Mannschaft je Zeitalter; das Gefecht im Bild; Fenster und Befehlsleiste |
 | `fest3d.ts`, `LauneTafel.tsx`, `Inselwelt.tsx` | Festplatz je Zeitalter, Wal; die Tafeln dazu |
 | `sicherung.ts` | Gerät, Tresor und Konto; `besserer` entscheidet, welche Stadt gilt (getestet) |
 | `modelle3d.ts`, `epochen3d.ts`, `wunder3d.ts`, `schiffe3d.ts`, `natur3d.ts`, `gelaende3d.ts`, `szene.ts` | three.js, benutzt `Bauer` und Oberflächen aus Florianville |
@@ -3507,6 +3509,9 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 - Neue Gebäude: Eintrag in `BAU`, ein Modell in `BAUPLAENE` und in `epochen3d.ts` (Test). Kennungen bleiben für immer, sie stehen im Spielstand. Höchstens 17 m hoch, nur Wunderwerke dürfen höher.
 - **Beine, Räder und Maschinen bewegt die Grafikkarte.** `gelenkeAnhaengen` schreibt in jeden Eckpunkt, um welchen Punkt er sich wie dreht, `aWeg` sagt je Figur, wie weit sie gelaufen ist. Darum rutscht kein Fuß, und hundert Leute bleiben
   ein Zeichenaufruf. −1 heißt „läuft nach der Uhr“ (Gebäude), −2 steht still: Wer angehalten oder kaputt ist, dessen Maschinen stehen.
+- **„Weniger Bewegung“ friert die Stadt nicht mehr ein.** Die App übernimmt die Einstellung vom iPad, und dann standen Vögel, Feuer, Fahnen und Maschinen still, ohne dass jemand wusste, warum. Goldhafen hat dafür einen eigenen Schalter im Menü
+  (`belebt`, ab Werk an). *Merksatz:* Meldet jemand „nichts bewegt sich“, zuerst mit `reducedMotion: 'reduce'` nachsehen.
+- `Schwarm.dazu` ohne Weg heißt: läuft nach der Uhr (`uhr`), außer bei Lebewesen. Vorher standen Fackeln, Schiffsfahnen und Ruder still, weil dort die Null stand. Flammen baut `flamme`, wer am Haus steht, sieht sich um (`schautSich`).
 - Fahnen wehen alle nach +x und brauchen dort 1,4 m, ein Kran dreht sich ganz herum. Nichts darf über das eigene Grundstück hinausragen (Test).
 - **Rauch** sind flache Bilder, die ihre eigene Wölbung kennen: Nur so fällt Licht darauf. Jeder Schornstein meldet sich beim Bauen selbst (`schlotMerken`), eine Liste mit Koordinaten braucht es nicht mehr.
 - Im Bild-Prüfstand sind Bodenplatten schwarz, weil dort `uBoden` fehlt. In der Stadt stimmt es.
@@ -3531,7 +3536,12 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 - `mensch4…7` sind dieselben vier Leute in anderer Kleidung und mit etwas in der Hand. `pkw2` ist der Omnibus jeder Zeit, `pkw3` einer allein (Reiter, Radfahrer, Schwebebrett).
 - **Der Vorspann** ist mit der Spielszene gedreht (`Blick.frei` stellt die Kamera frei, der Himmel entsteht erst dann). Neu drehen, am besten aus einer Kopie des Projekts: `goldhafen.mjs` je Format (rund 15 Minuten), Ton mit `ton.mjs`, dann
   `schneiden.mjs … goldhafen`. Er läuft beim ersten Mal, danach steht er im Menü. `shell/Vorspann.tsx` spielt auch den von LEAP CITY.
-- Prüfhaken: `__goldStart = { stand, tafel, blick, tempo }` (mit `stand` wird nichts gespeichert), `__goldStand()`, `__goldTag` (0…1, 0,5 = Nacht), `__goldQualitaet`, `__goldInfo = {}`.
+- **Krähes Inseln:** Knopf „Krähe“, Mannschaft und Strand wählen, dann mit dem Finger schicken. Wer steht, spritzt; wer läuft, nicht. Schilde ziehen das Wasser auf sich, Läufer drehen Türme zu und holen die Fahne. Die kommt erst
+  herunter, wenn am Mast keine trockene Wache mehr steht. Nasse kommen nach einer Weile trocken zurück, auf beiden Seiten.
+- Ein Gefecht rechnet unabhängig von der Stadt (`Gefecht`), die solange steht. Bezahlt wird beim Ablegen und in `w.unterwegs` gemerkt: Schließt jemand mittendrin die App, liegt alles wieder im Lager.
+- **Im Spiel läuft die Uhr des Gefechts langsamer (`GEMACH`)** als in den Tests. Der Feldherr gewinnt in 20 bis 40 Sekunden, ein Mensch will zwischendurch nachdenken.
+- Läufer allein konnten anfangs die Fahne stehlen, darum der Mast. Stur draufrennen scheitert auf der Kräheninsel auch mit zwanzig Leuten, mit nur Schilden oder nur Läufern schon ab der zweiten Insel (Test).
+- Prüfhaken: `__goldStart = { stand, tafel, blick, tempo, zug: { insel, strand, trupp } }` (mit `stand` wird nichts gespeichert), `__goldStand()`, `__goldTag` (0…1, 0,5 = Nacht), `__goldQualitaet`, `__goldInfo = {}`.
 - **Nicht geprüft:** Bildrate auf einem echten iPad, und hören kann ich die Musik nicht.
 
 ## Der Avatar

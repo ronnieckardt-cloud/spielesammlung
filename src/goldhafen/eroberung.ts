@@ -28,10 +28,12 @@ export const MAST = { holt: 4.5, ruhe: 2.1 };
 /** So viele Sekunden braucht man zum Trocknen: die eigenen Leute und Krähes Wachen. */
 export const TROCKNET = { wir: 24, sie: 34 };
 export const ZEITLIMIT = 240;
+/** So schnell läuft die Uhr des Gefechts im Spiel. Mit vollem Tempo war alles vorbei, ehe man einmal nachgedacht hatte. */
+export const GEMACH = 0.72;
 export const FAHRZEIT = 7;
 
 // --- Das Lager ---
-export type Festung = {
+export type Festung = { /** Felder mit Zelten. */ zelte: number[];
   insel: number; mast: { x: number; y: number }; /** Felder der Palisade. `quer`: Sie läuft von links nach rechts. */ wand: { feld: number; quer: boolean; ecke: boolean }[]; tor: number; luecke: number;
   tuerme: number[]; posten: number[]; /** Zwei Strände: vorn kurz und gut bewacht, hinten weit und ruhig. */ straende: Strand[]; /** Alles, was zum Lager gehört: Dort wachsen keine Bäume. */ felder: Set<number>;
 };
@@ -106,7 +108,9 @@ export function festung(insel: number): Festung {
   const plaetze = [auf(vorn, HALB + 1), auf(vorn, HALB + 1, 2), auf(vorn, 1, 1), auf(hinten, HALB + 1, stark % 2 ? 1 : -1), auf(vorn, 1, -1), auf(vorn, HALB + 1, -2), auf(hinten, 1), auf(vorn, 2), auf(vorn, HALB + 2), auf(hinten, HALB + 1), auf(vorn, 2, -1), auf(vorn, 2, 1), auf(vorn, HALB + 2, 1), auf(hinten, 2, 1), auf(vorn, HALB + 2, -1)];
   const zu = new Set([...wand.map((r) => r.feld), ...tuerme]);
   const posten = plaetze.filter((i, k) => fest(i, insel) && !zu.has(i) && plaetze.indexOf(i) === k);
-  const f: Festung = { insel, mast: { x: mx + 0.5, y: my + 0.5 }, wand, tor, luecke, tuerme, posten, straende, felder };
+  // In den Ecken stehen Zelte. Durch die läuft niemand hindurch.
+  const zelte = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => nr(mx + a! * (HALB - 1), my + b! * (HALB - 1))).filter((i) => fest(i, insel) && !zu.has(i) && !posten.includes(i)).slice(0, 3);
+  const f: Festung = { insel, zelte, mast: { x: mx + 0.5, y: my + 0.5 }, wand, tor, luecke, tuerme, posten, straende, felder };
   gebaut.set(insel, f);
   return f;
 }
@@ -176,7 +180,7 @@ export function gefechtBauen(o: { insel: number; strand: number; trupp: Trupp; m
   const frei = new Uint8Array(N * N);
   for (let i = 0; i < N * N; i++) if (fest(i, o.insel)) frei[i] = 1;
   for (const w of f.wand) frei[w.feld] = 0;
-  for (const t of f.tuerme) frei[t] = 0;
+  for (const t of [...f.tuerme, ...f.zelte]) frei[t] = 0;
   const g: Gefecht = {
     insel: o.insel, strand: o.strand, f, phase: 'fahrt', zeit: 0, route: o.hafen != null ? seeweg(o.hafen, nr(Math.floor(s.boot.x), Math.floor(s.boot.y))) : [],
     leute: [], wachen: [], tuerme: f.tuerme.map((i) => ({ feld: i, x: (i % N) + 0.5, y: Math.floor(i / N) + 0.5, lade: 0.4, zu: 0 })),
@@ -406,6 +410,15 @@ export function gefechtTakt(g: Gefecht, dt: number): Ruf[] {
 /** Wo die Schiffe gerade sind, 0 daheim bis 1 am Strand. */
 export const fahrtAnteil = (g: Gefecht) => (g.phase === 'fahrt' ? Math.min(1, g.zeit / FAHRZEIT) : 1);
 export const trocken = (g: Gefecht) => g.leute.filter((p) => !p.warNass && !p.hilft).length;
+/** Wo das vorderste Schiff gerade ist. Gezeigt werden nur die letzten Felder der Reise. */
+export function schiffBei(g: Gefecht): { x: number; y: number } {
+  const boot = g.f.straende[g.strand]!.boot;
+  const k = fahrtAnteil(g);
+  if (k >= 1 || g.route.length < 2) return boot;
+  let rest = Math.min(34, routeLang(g)) * (1 - k * k * (3 - 2 * k));
+  for (let i = g.route.length - 1; i > 0; i--) { const [ax, ay] = xy(g.route[i]!); const [bx, by] = xy(g.route[i - 1]!); const l = Math.hypot(bx - ax, by - ay); if (rest <= l) return { x: ax + 0.5 + ((bx - ax) * rest) / l, y: ay + 0.5 + ((by - ay) * rest) / l }; rest -= l; }
+  return boot;
+}
 export const routeLang = (g: Gefecht) => streckeLang(g.route);
 
 // --- Aus der Stadt hinaus und wieder zurück ---

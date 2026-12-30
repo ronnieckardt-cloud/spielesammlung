@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Bauer, ton } from '../abenteuer/bauer';
 import type { Art as Stoff } from '../abenteuer/oberflaechen';
 import { brocken, fels, haufen } from './fels3d';
-import { bewegt, haut, schlotMerken } from './gelenk3d';
+import { bewegt, flamme, haut, schautSich, schlotMerken } from './gelenk3d';
 import { pflanzen } from './gruen3d';
 import { mensch } from './leute3d';
 import { flaeche, strich } from './schiffe3d';
@@ -69,10 +69,10 @@ export function feuerstelle(b: Bauer, x: number, z: number, r = 0.6, gross = 1) 
   b.rolle(r * 0.9, r, 0.06, '#3a332c', 'sand', [x, 0.09, z], [0, 0, 0], 14);
   for (let i = 0; i < 9; i++) { const w = i * 0.698; fels(b, x + Math.cos(w) * r, 0.1, z + Math.sin(w) * r, [0.17, 0.13, 0.15], 300 + i, { farbe: '#8f887a', fein: 1, moos: 0 }); }
   for (let i = 0; i < 5; i++) { const w = i * 1.257; stamm(b, [x + Math.cos(w) * r * 0.75, 0.13, z + Math.sin(w) * r * 0.75], [x - Math.cos(w) * 0.05, 0.42 * gross, z - Math.sin(w) * 0.05], 0.06, i % 2 ? '#4a3628' : '#6f5238'); }
-  for (let i = 0; i < 6; i++) { const w = i * 1.05; const h = (0.55 + ((i * 5) % 3) * 0.2) * gross; const d = i ? 0.17 * gross : 0; bewegt(b, { art: 'hub', p: [0, 0], tempo: 5 + (i % 3) * 1.3, weite: 0.13 * gross, versatz: i * 1.7 }, () => b.rein(haut([[0, 0.03, 0.03], [h * 0.25, 0.13 * gross, 0.13 * gross], [h * 0.6, 0.075 * gross, 0.075 * gross, 0.03], [h, 0.008, 0.008, -0.02]], 7), ['#ffd45a', '#ff9a2c', '#ff6a1c'][i % 3]!, 'leuchte', [x + Math.cos(w) * d, 0.16, z + Math.sin(w) * d])); }
+  flamme(b, x, 0.16, z, 0.95 * gross, 6);
   schlotMerken(b, x, 1.1 * gross, z);
 }
-const wer = (b: Bauer, x: number, z: number, w: 0 | 1 | 2 | 3, dreh = 0, y = 0.05, x2: Parameters<typeof mensch>[4] = { steht: true }) => { const m = new Bauer(0, true); mensch(m, -2, w, x * 3 + z, x2); b.aufnehmen(m.eins(), x, y, z, 0.8, dreh); };
+const wer = (b: Bauer, x: number, z: number, w: 0 | 1 | 2 | 3, dreh = 0, y = 0.05, x2: Parameters<typeof mensch>[4] = { steht: true }) => { const m = new Bauer(0, true); mensch(m, -2, w, x * 3 + z, x2); schautSich(b, x, z, () => b.aufnehmen(m.eins(), x, y, z, 0.8, dreh)); };
 /** Scheite, sauber gestapelt. */
 const scheite = (b: Bauer, x: number, z: number, n = 4, lang = 1, dreh = 0) => { for (let r = 0; r < 3; r++) for (let i = 0; i < n - r; i++) { const o = (i - (n - r - 1) / 2) * 0.24; b.rolle(0.11, 0.12, lang, ['#7d5a3a', '#6b4c30', '#8a6844'][(i + r) % 3]!, 'rinde', [x + Math.sin(dreh) * o, 0.17 + r * 0.2, z + Math.cos(dreh) * o], [0, dreh, H], 7); } };
 /** Ein Zaun aus Pfählen und Weidenruten. */
@@ -245,7 +245,7 @@ export function hund(b: Bauer, x: number, z: number, dreh = 0, f = '#a8794a') {
   const m = new Bauer(0, true); const t = (g: THREE.BufferGeometry, k: string, p: P, d: P = [0, 0, 0]) => m.rein(g, k, 'fell', p, d);
   t(haut([[-0.36, 0.09, 0.1, 0, 0.5], [-0.2, 0.12, 0.13, 0, 0.48], [0.1, 0.13, 0.16, 0, 0.47], [0.28, 0.1, 0.13, 0, 0.52]], 10, 'z'), f, [0, 0, 0]); t(haut([[-0.08, 0.07, 0.09], [0.08, 0.1, 0.1], [0.16, 0.06, 0.06, 0, -0.02], [0.3, 0.04, 0.04, 0, -0.04]], 10, 'z'), f, [0, 0.74, 0.34]); t(haut([[0, 0.08, 0.09], [0.24, 0.07, 0.08]], 8), f, [0, 0.5, 0.26], [0.5, 0, 0]);
   for (const s of [-1, 1]) { t(new THREE.ConeGeometry(0.04, 0.12, 5), ton(f, 0.7), [s * 0.065, 0.87, 0.34]); m.kugel(0.014, '#1f1712', 'glatt', [s * 0.05, 0.77, 0.5]); for (const l of [-0.26, 0.2]) t(haut([[0, 0.035, 0.045, 0, 0.02], [0.2, 0.03, 0.035], [0.45, 0.05, 0.06]], 7), ton(f, 0.9), [s * 0.075, 0, l]); } m.kugel(0.024, '#1f1712', 'glatt', [0, 0.72, 0.64]);
-  t(haut([[0, 0.035, 0.035], [0.2, 0.045, 0.045, 0, -0.06], [0.36, 0.015, 0.015, 0, -0.02]], 7), f, [0, 0.55, -0.34], [-0.7, 0, 0]); b.aufnehmen(m.eins(), x, 0.04, z, 1, dreh);
+  t(haut([[0, 0.035, 0.035], [0.2, 0.045, 0.045, 0, -0.06], [0.36, 0.015, 0.015, 0, -0.02]], 7), f, [0, 0.55, -0.34], [-0.7, 0, 0]); schautSich(b, x, z, () => b.aufnehmen(m.eins(), x, 0.04, z, 1, dreh));
 }
 /** Steine und ein paar Findlinge für den Straßenrand. */
 export const findling = (b: Bauer) => brocken(b, '#a29b8a');

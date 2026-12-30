@@ -7,6 +7,8 @@ import { bereit, gebietFelder, mitte, routeFuer, saft, type Abgeleitet, type Bau
 import { istDa, reichweite } from './gefahr';
 import { festPlatz, walOrt } from './laune';
 import { helferPlatz } from './feinde';
+import { REIHE, erobert, festung, type Gefecht } from './eroberung';
+import { schlachtBauen, type Befehl } from './schlacht3d';
 import { blattstoff } from './blatt';
 import { gehstoff } from './gelenk3d';
 import type { GruenModell } from './gruen3d';
@@ -42,6 +44,10 @@ export type Szene = {
   wechseln: () => void;
   /** Blaue Pfeile über diesen Gebäuden: Die kann man gerade aufrüsten. */
   hervorheben: (ids: ReadonlySet<number>) => void;
+  /** Eine Eroberung ist im Gang, oder `null`. */
+  gefecht: (g: Gefecht | null, b?: Befehl) => void;
+  /** Lebt die Stadt, oder steht alles still? */
+  beleben: (an: boolean) => void;
   aufraeumen: () => void;
 };
 
@@ -64,7 +70,8 @@ class Schwarm {
   }
   leeren() { this.zahl = 0; this.bei?.leeren(); }
   ablegen() { this.netz.dispose(); this.bei?.ablegen(); }
-  dazu(m: THREE.Matrix4, farbe?: THREE.Color, weg = 0) {
+  /** Ohne Weg läuft alles, was kein Lebewesen ist, nach der Uhr: Fahnen, Fackeln, Ruder. */
+  dazu(m: THREE.Matrix4, farbe?: THREE.Color, weg = this.geo.userData['uhr'] ? -1 : 0) {
     this.bei?.dazu(m, farbe);
     if (this.zahl >= this.netz.instanceMatrix.count) {
       const alt = this.netz;
@@ -306,15 +313,18 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   let hausWege: number[][] = [];
   const fahrten: Fahrt[] = []; let laufVor = 0;
   const furche = new Map<number, { von: number; n: number; quer: boolean }>();
-  const beweglich = new Set<Modell>(['raeuber0', 'raeuber1', 'pflug', 'raubboot', 'beutesack', 'fluegel', 'mensch0', 'mensch1', 'mensch2', 'mensch3', 'mensch4', 'mensch5', 'mensch6', 'mensch7', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'schaf', 'schafFrisst', 'lamm', 'reh0', 'reh1', 'pkw0', 'pkw1', 'pkw2', 'pkw3', 'flieger', 'moewe', 'taube', 'taubeWeiss', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt', 'hacke', 'faellbaum', 'stumpf', 'zeitpfeil', 'wimpel', 'festmitte', 'wal']);
+  const beweglich = new Set<Modell>(['spritzer', 'schild', 'laeufer', 'kraehentuch', 'fahnenlast', 'turmbanner', 'turmzu', 'wasserbombe', 'raeuber0', 'raeuber1', 'pflug', 'raubboot', 'beutesack', 'fluegel', 'mensch0', 'mensch1', 'mensch2', 'mensch3', 'mensch4', 'mensch5', 'mensch6', 'mensch7', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'schaf', 'schafFrisst', 'lamm', 'reh0', 'reh1', 'pkw0', 'pkw1', 'pkw2', 'pkw3', 'flieger', 'moewe', 'taube', 'taubeWeiss', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt', 'hacke', 'faellbaum', 'stumpf', 'zeitpfeil', 'wimpel', 'festmitte', 'wal']);
   /** Weit herausgezoomt laufen einfachere Figuren herum. Bei rund sechzig Metern sieht man keinen Unterschied mehr. */
   let fern = false;
   const L = (m: Modell, e: Epoche = 0) => S(m, e, fern);
   const istBewegt = (k: string) => beweglich.has(k.split(/[@~]/)[0] as Modell);
 
+  /** Wo Krähe sein Lager hat, wächst kein Baum. */
+  let gerodet: ReadonlySet<number> = new Set();
   function waldBauen(w: Welt, a: Abgeleitet) {
     for (const q of wald.values()) q.leeren();
-    for (const b of baeume) if (!a.belegt[b.feld] && !w.wege.has(b.feld)) b.in.dazu(b.mat, b.farbe);
+    gerodet = new Set(REIHE.flatMap((i) => (erobert(w, i) ? [] : [...festung(i).felder])));
+    for (const b of baeume) if (!gerodet.has(b.feld) && !a.belegt[b.feld] && !w.wege.has(b.feld)) b.in.dazu(b.mat, b.farbe);
     for (const q of wald.values()) q.fertig();
   }
   /** Häuser, Felder und Laternen stehen nur im Speicher der Grafikkarte, wenn sie im Bild sein können. Wer die Kamera schiebt, bekommt alle paar Meter eine neue Auswahl. */
@@ -335,6 +345,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
     let dunkel = 0;
     const da = new Set<string>();
     waechst = 0;
+    schlacht.lager(w, a, zeitalter, schlicht);
     for (const b of w.bauten) {
       const e = epocheVon(b);
       const key = `${b.id}-${b.stufe}-${e}`;
@@ -347,7 +358,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       if (!sichtbar(m.x * FELD, m.y * FELD, WUNDER[b.art] ? 25 : 0)) continue;
       if (dunkel < 900 && b.art !== 'garten') saum.setMatrixAt(dunkel++, M.compose(P.set(m.x * FELD + 0.25, 0.035, m.y * FELD - 0.15), Q.identity(), G.set(BAU[b.art].b * FELD + 2.3, 1, BAU[b.art].t * FELD + 2.3)));
       if (b.kaputt) { Q.setFromEuler(new THREE.Euler(0.035, 0, b.id % 2 ? 0.05 : -0.05)); S(modellFuer(b.art, b.stufe, b.id), e, schlicht).dazu(M.compose(P.set(m.x * FELD, -0.05, m.y * FELD), Q, G.set(1, 0.95, 1)), RUINE, -2); continue; }
-      S(modellFuer(b.art, b.stufe, b.id), e, schlicht).dazu(stell(m.x * FELD, 0, m.y * FELD, 0, 0.7 + 0.3 * Math.min(1, s), Math.max(0.02, s)), undefined, b.pause || !a.tuer.has(b.id) ? -2 : -1);
+      S(modellFuer(b.art, b.stufe, b.id), e, schlicht).dazu(stell(m.x * FELD, 0, m.y * FELD, 0, 0.7 + 0.3 * Math.min(1, s), Math.max(0.02, s)), undefined, b.pause || (BAU[b.art].gruppe === 'waren' && !a.tuer.has(b.id)) ? -2 : -1);
     }
     for (const k of geboren.keys()) if (!da.has(k)) geboren.delete(k);
     const erstes = new Map<number, number>();
@@ -376,7 +387,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       if (!kante) continue;
       const [lx, lz] = [(x + 0.5 + kante[0] * 0.41) * FELD, (y + 0.5 + kante[1] * 0.41) * FELD];
       if (was) { if ((x + y) % 2) S(`zier${Math.floor(streu(x, y, 61) * 4)}` as Modell, zeitalter).dazu(stell(lx, 0.05, lz, Math.atan2(-kante[0], -kante[1]), 1)); continue; }
-      S('laterne', zeitalter).dazu(stell(lx, 0.05, lz, Math.atan2(kante[1], -kante[0]), 1));
+      S('laterne', zeitalter).dazu(stell(lx, 0.05, lz, Math.atan2(kante[1], -kante[0]), 1), undefined, -1);
       schein.setMatrixAt(lampen++, stell(lx, 0.13, lz));
     }
     schein.count = lampen; schein.instanceMatrix.needsUpdate = true;
@@ -451,6 +462,8 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   /** `lang` ist die Länge des Schiffs, das V beginnt am Bug und läuft weit nach hinten. */
   const kielwasser = (x: number, y: number, dreh: number, lang: number, breit: number) => { if (wellen >= 40) return; const z = lang * 1.7; gischt.setMatrixAt(wellen++, M.compose(P.set(x * FELD + Math.sin(dreh) * (lang * 0.5 - z / 2), MEER + 0.09, y * FELD + Math.cos(dreh) * (lang * 0.5 - z / 2)), Q.setFromAxisAngle(HOCH, dreh), G.set(breit * (1 + (ruhig ? 0 : Math.sin(zeit * 2.3 + x) * 0.05)), 1, z))); };
   const AXT = new THREE.Euler();
+  let laeuftGerade: Gefecht | null = null; let befehl: Befehl = { wer: 'alle', ziel: null };
+  const schlacht = schlachtBauen({ szene, kamera, tropfen, S, L, stell, sichtbar, schaukeln, kielwasser, seePos });
   /**
    * Ein Schaf läuft ein Stück, bleibt stehen, rupft Gras, schaut auf und läuft weiter. Wohin, steht schon fest: Jeder Abschnitt hat seinen Platz auf der Wiese,
    * deshalb braucht es dafür keinen gemerkten Zustand.
@@ -676,6 +689,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
     const ze = zeitalter;
     wellen = 0; rauch.beginne();
     gefahr(w, a, dt);
+    schlacht.bewegen(w, laeuftGerade, befehl, zeitalter, zeit, dt, ruhig);
     schoenes(w, a, b, dt);
     for (const b of w.bauten) {
       const m = mitte(b);
@@ -718,7 +732,7 @@ if (!imBild(i)) return;
       if (n % 2) schafWandert(i, 1, n);
     });
     // Rehe äsen, schauen kurz auf und gehen erst weg, wenn dort gebaut wird.
-    for (const i of rehe) if (imBild(i) && !a.belegt[i] && !w.wege.has(i) && ![1, -1, N, -N].some((d) => w.wege.has(i + d) || a.belegt[i + d])) for (let k = 0; k < 1 + (i % 2); k++) { const t = (ruhig ? 0 : zeit * 0.11) + i * 0.7 + k * 2.3; S(Math.sin(t * 5) > 0.35 ? 'reh1' : 'reh0').dazu(stell(((i % N) + 0.5 + Math.sin(t * 0.5) * 0.25 + k * 0.35) * FELD, 0, (Math.floor(i / N) + 0.5 + Math.cos(t * 0.4) * 0.25) * FELD, i + k * 2 + Math.sin(t * 0.5) * 0.6, k ? 0.8 : 1)); }
+    for (const i of rehe) if (imBild(i) && !gerodet.has(i) && !a.belegt[i] && !w.wege.has(i) && ![1, -1, N, -N].some((d) => w.wege.has(i + d) || a.belegt[i + d])) for (let k = 0; k < 1 + (i % 2); k++) { const t = (ruhig ? 0 : zeit * 0.11) + i * 0.7 + k * 2.3; S(Math.sin(t * 5) > 0.35 ? 'reh1' : 'reh0').dazu(stell(((i % N) + 0.5 + Math.sin(t * 0.5) * 0.25 + k * 0.35) * FELD, 0, (Math.floor(i / N) + 0.5 + Math.cos(t * 0.4) * 0.25) * FELD, i + k * 2 + Math.sin(t * 0.5) * 0.6, k ? 0.8 : 1)); }
     // Leute: aus dem Haus zum Markt und wieder heim.
     // Bei Sturm, Schnupfen und wenn Räuber da sind, bleiben die meisten daheim.
     const leute = Math.floor(Math.min(70, Math.floor(hausWege.length * 1.6)) * (w.not && w.not.kommt <= 0 && w.not.art !== 'ernte' && w.not.art !== 'strom' ? 0.35 : 1));
@@ -973,8 +987,10 @@ if (!imBild(i)) return;
     feuerwerk(ort) { feuer = 0; feuerOrt = ort ?? null; },
     wechseln() { ersteRunde = true; fassung = -1; wandel = null; welle.visible = false; geboren.clear(); fahrten.length = 0; kurs.clear(); eigene.clear(); furche.clear(); hervor = new Set(); laufVor = 0; feuer = -1; funken.visible = false; },
     hervorheben(ids) { hervor = ids; },
+    beleben(an) { ruhig = !an; },
+    gefecht(g, b) { laeuftGerade = g; if (b) befehl = b; },
     aufraeumen() {
-      nach.aufraeumen(); meer.aufraeumen(); w3.aufraeumen(); rauch.weg();
+      schlacht.aufraeumen(); nach.aufraeumen(); meer.aufraeumen(); w3.aufraeumen(); rauch.weg();
       for (const g of koerper.values()) { (g.userData['gruen'] as THREE.BufferGeometry | undefined)?.dispose(); g.dispose(); }
       saumBild.dispose(); gischtBild.dispose(); gischt.dispose(); scheinBild.dispose(); saum.dispose(); schein.dispose(); scheinStoff.dispose();
       for (const s of [...schwarm.values(), ...wald.values()]) s.ablegen();

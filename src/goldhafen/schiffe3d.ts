@@ -3,7 +3,7 @@ import { Bauer, ton } from '../abenteuer/bauer';
 import type { Art as Stoff } from '../abenteuer/oberflaechen';
 import { kugel, kuppel, reif } from './epochen3d';
 import { mensch } from './leute3d';
-import { haut } from './gelenk3d';
+import { bewegt, haut, schautSich } from './gelenk3d';
 import type { Epoche } from './waren';
 
 /** Schiffe aus fünf Jahrhunderten. Bug zeigt nach +z, Wasserlinie bei y = 0. Rümpfe und Segel sind gewölbte Flächen mit Planken und Nähten. */
@@ -100,14 +100,14 @@ function mast(b: Bauer, q: Rumpf, z: number, h: number, korb = true, wimpel = '#
     for (let k = 1; k < 9; k++) { const m = k / 9; const [x, y] = [s * (w + (0.07 - w) * m), u + 0.3 + (o - u - 0.3) * m]; strich(b, [x, y, z - 0.12 - 0.45 * (1 - m)], [x, y, z - 0.12 + 0.15 * (1 - m)], 0.01, '#3a2c20', 'stoff', 3); }
   }
   if (korb) { b.rolle(0.26, 0.19, 0.2, '#8a5a34', 'holz', [0, o, z], [0, 0, 0], 10); reif(b, 0.26, 0.02, '#5d3c26', 'holz', 0, o + 0.1, z); }
-  flaeche(b, (a, v) => [Math.sin(a * 6) * 0.12 * a, u + h + 0.02 + (v - 0.5) * 0.3 * (1 - a * 0.85), z + a * 1.2], 8, 2, () => wimpel, 'stoff');
+  bewegt(b, { art: 'wimpel', p: [0, z], tempo: 5, weite: 0.16 }, () => flaeche(b, (a, v) => [Math.sin(a * 6) * 0.12 * a, u + h + 0.02 + (v - 0.5) * 0.3 * (1 - a * 0.85), z + a * 1.2], 8, 2, () => wimpel, 'stoff'));
 }
 const heckfenster = (b: Bauer, z: number, y: number, w: number, n: number, gold: string) => { for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * (w / n); b.kasten(x, y, z, (w / n) * 0.72, 0.42, 0.06, gold, 'lack'); b.kasten(x, y, z - 0.03, (w / n) * 0.5, 0.32, 0.06, '#ffd98a', 'fensterlicht'); b.kasten(x, y, z - 0.065, 0.02, 0.32, 0.02, gold, 'lack'); } };
 function reling(b: Bauer, x: number, y: number, z0: number, z1: number, f: string) { const n = Math.max(2, Math.round(Math.abs(z1 - z0) / 0.32)); for (let i = 0; i <= n; i++) b.rolle(0.025, 0.035, 0.32, f, 'holz', [x, y + 0.16, z0 + ((z1 - z0) * i) / n], [0, 0, 0], 5); b.kasten(x, y + 0.34, (z0 + z1) / 2, 0.08, 0.05, Math.abs(z1 - z0) + 0.1, f, 'holz'); }
 function fracht(b: Bauer, y: number, z: number, e: Epoche) { b.kasten(0, y + 0.1, z, 1, 0.2, 1.1, '#6b4a30', 'holz'); for (let i = -2; i < 3; i++) b.kasten(i * 0.2, y + 0.21, z, 0.05, 0.03, 1.1, '#3a2c20', 'holz'); if (e < 2) { for (const [x, d] of [[0.62, 0.75], [-0.66, 0.6], [0.7, -0.7]] as const) { b.rolle(0.16, 0.16, 0.4, '#8a5a34', 'holz', [x, y + 0.2, z + d], [0, 0, 0], 9); b.rolle(0.175, 0.175, 0.05, '#3b4146', 'glatt', [x, y + 0.27, z + d], [0, 0, 0], 9); } b.kasten(-0.6, y + 0.2, z - 0.72, 0.42, 0.4, 0.42, '#c79a62', 'holz', 0.3); b.kugel(0.18, '#d8c79f', 'stoff', [0.35, y + 0.34, z], [1, 0.9, 1]); } }
 
 /** Die Mannschaft: ein kleiner Bauer für sich, damit man Leute an Deck stellen und verkleinern kann. */
-function matrose(b: Bauer, e: Epoche, x: number, y: number, z: number, wer: 0 | 1 | 2, dreh = 0) { const m = new Bauer(0, true); mensch(m, e, wer, x * 5 + z * 3); b.aufnehmen(m.eins(), x, y, z, 0.66, dreh); }
+function matrose(b: Bauer, e: Epoche, x: number, y: number, z: number, wer: 0 | 1 | 2, dreh = 0, rudert = false) { const m = new Bauer(0, true); mensch(m, e, wer, x * 5 + z * 3); const tu = () => b.aufnehmen(m.eins(), x, y, z, 0.66, dreh); if (rudert) bewegt(b, { art: 'schwing', p: [y + 0.55, z], tempo: 2.6, weite: 0.16, versatz: 1.2 }, tu); else schautSich(b, x, z, tu); }
 
 /** 1500: rundliche Karavelle mit hohem Heck, drei Masten und einem Lateinersegel hinten. */
 function karavelle(b: Bauer, haendler: boolean) {
@@ -213,7 +213,7 @@ function urboot(b: Bauer, haendler: boolean, l = 7.2, leute = 3) {
   // Am Bug ein geschnitzter Elchkopf.
   strich(b, [0, 1.2, l * 0.47], [0, 2.05, l * 0.53], 0.12, '#8a6440', 'holz', 8, 0.09); kugel(b, 0.17, '#a37c50', 'holz', 0, 2.1, l * 0.55, [0.8, 0.9, 1.7], 10); for (const s of [-1, 1]) { strich(b, [s * 0.06, 2.2, l * 0.53], [s * 0.42, 2.55, l * 0.5], 0.03, '#efe6d0', 'glatt', 5); strich(b, [s * 0.26, 2.4, l * 0.515], [s * 0.3, 2.75, l * 0.5], 0.022, '#efe6d0', 'glatt', 4, 0.008); kugel(b, 0.03, '#1f1712', 'glatt', s * 0.12, 2.16, l * 0.6, [1, 1, 1], 6); }
   if (haendler) for (const [z, f, y] of [[-0.55, '#8a5a34', 0.6], [0, '#d8c4a0', 0.6], [0.5, '#5e4230', 0.6], [-0.25, '#b98a56', 0.86]] as const) b.rolle(0.2, 0.2, 0.8, f, 'fell', [0, y, z], [0, 0, H], 9); else for (let i = 0; i < 6; i++) b.kugel(0.09, '#e8952a', 'lack', [(i % 3 - 1) * 0.2, 0.62, (i > 2 ? 0.2 : -0.1)]);
-  for (let i = 0; i < leute; i++) { const z = l * (-0.33 + (i * 0.66) / Math.max(1, leute - 1)); matrose(b, -2, 0, 0.42, z, (i % 3) as 0 | 1 | 2, 0); for (const s of i % 2 ? [1] : [-1]) { strich(b, [s * 0.25, 1.35, z + 0.25], [s * 0.98, 0.1, z - 0.05], 0.025, '#b98f60', 'holz', 5); b.rein(new THREE.SphereGeometry(0.15, 8, 6), '#a87b4f', 'holz', [s * 1.04, -0.02, z - 0.08], [0, 0, s * 0.5], [0.8, 1.5, 0.2]); } }
+  for (let i = 0; i < leute; i++) { const z = l * (-0.33 + (i * 0.66) / Math.max(1, leute - 1)); matrose(b, -2, 0, 0.42, z, (i % 3) as 0 | 1 | 2, 0, true); for (const s of i % 2 ? [1] : [-1]) bewegt(b, { art: 'schwing', p: [1.25, z + 0.25], tempo: 2.6, weite: 0.42 }, () => { strich(b, [s * 0.25, 1.35, z + 0.25], [s * 0.98, 0.1, z - 0.05], 0.025, '#b98f60', 'holz', 5); b.rein(new THREE.SphereGeometry(0.15, 8, 6), '#a87b4f', 'holz', [s * 1.04, -0.02, z - 0.08], [0, 0, s * 0.5], [0.8, 1.5, 0.2]); }); }
 }
 /** Römischer Frachtsegler: bauchig, hinten ein Schwanenhals, ein großes Segel und zwei Steuerruder. Ohne `haendler` mit Ruderreihen. */
 function frachtsegler(b: Bauer, haendler: boolean) {
@@ -223,7 +223,7 @@ function frachtsegler(b: Bauer, haendler: boolean) {
   b.kasten(0, 1.75, -3.1, 1.7, 1.1, 1.4, '#f1e6cc', 'putz'); b.kasten(0, 2.36, -3.1, 1.95, 0.12, 1.65, '#c0603c', 'dach'); b.kasten(0, 1.6, -2.38, 0.5, 0.8, 0.05, '#7a4630', 'holz'); for (const s of [-1, 1]) { b.kasten(s * 0.86, 1.85, -3.1, 0.05, 0.3, 0.34, '#4d5f66', 'fensterlicht'); reling(b, s * 1.05, 1.45, -4.1, -2.4, streif); strich(b, [s * 1.35, 2, -3.7], [s * 1.6, -0.35, -4.5], 0.05, '#a87b4f', 'holz', 6); b.kasten(s * 1.6, -0.1, -4.45, 0.07, 0.9, 0.42, '#a87b4f', 'holz', 0, 0.3); }
   mast(b, q, 0.4, 7, false, z); rahsegel(b, 2.7, 0.5, 5, 3.7, tuch, haendler ? z : undefined, haendler ? undefined : z); for (const s of [-1, 1]) strich(b, [s * 2.4, 6.4, 0.45], [s * 0.9, 1.5, -2.2], 0.014, '#3a2c20', 'stoff', 3); strich(b, [0, 8.1, 0.4], [0, 2.7, 4.8], 0.016, '#3a2c20', 'stoff', 3); strich(b, [0, 8.1, 0.4], [0, 3.2, -4.5], 0.016, '#3a2c20', 'stoff', 3);
   for (let i = 0; i < 12; i++) { const [x, zz] = [(i % 4 - 1.5) * 0.42, 1.4 + Math.floor(i / 4) * 0.45]; b.rein(haut([[0, 0.05, 0.05], [0.18, 0.12, 0.12], [0.42, 0.15, 0.15], [0.56, 0.055, 0.055], [0.66, 0.05, 0.05], [0.7, 0.08, 0.08]], 9), i % 3 ? '#c26a40' : '#d08a58', 'glatt', [x, 0.78, zz]); }
-  if (!haendler) for (const s of [-1, 1]) for (let i = 0; i < 6; i++) strich(b, [s * 1, 0.95, -1.7 + i * 0.62], [s * 2.6, -0.1, -2 + i * 0.62], 0.032, '#c69a66', 'holz', 5, 0.06);
+  if (!haendler) for (const s of [-1, 1]) for (let i = 0; i < 6; i++) bewegt(b, { art: 'schwing', p: [0.95, -1.7 + i * 0.62], tempo: 2.4, weite: 0.3, versatz: i * 0.12 }, () => strich(b, [s * 1, 0.95, -1.7 + i * 0.62], [s * 2.6, -0.1, -2 + i * 0.62], 0.032, '#c69a66', 'holz', 5, 0.06));
   matrose(b, -1, 0.6, 0.86, -1.6, 0, 0.5); matrose(b, -1, -0.7, 0.86, -0.6, 2, 1.4); matrose(b, -1, 0.3, 1.1, 3.3, 2, 0.2);
 }
 export function schiff(b: Bauer, e: Epoche, haendler: boolean) { if (e === -2) { urboot(b, haendler); return; } if (e === -1) { frachtsegler(b, haendler); return; } [karavelle, indienfahrer, dampfschiff, containerschiff, gleiter][e]!(b, haendler); }
