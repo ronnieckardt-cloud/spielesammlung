@@ -8,6 +8,9 @@ import { istDa, reichweite } from './gefahr';
 import { blattstoff } from './blatt';
 import { gehstoff } from './gelenk3d';
 import type { GruenModell } from './gruen3d';
+import { SCHAF_TAKT } from './tiere3d';
+import { ortVon, unterwegs, verkehrTakt, type Fahrt } from './verkehr';
+import { TiefenPass } from '../leapcity/tiefe';
 import { rauchBauen } from './rauch3d';
 import { FELD, epocheFuer, modellBauen, modellFuer, rauchVon, wandelbar, type Modell } from './modelle3d';
 import { gelaendeBauen, meerBauen, strassenBauen } from './gelaende3d';
@@ -75,6 +78,8 @@ class Schwarm {
 /** Kleidung und Lack in den Farben der Zeit. Jede Figur behält ihre. */
 const KLEIDER = ['#7a3f34', '#3f6178', '#5f7a3f', '#b8862f', '#6a4a6e', '#2f6a62', '#a85a3a', '#45507a', '#8a6a48', '#a34a5a', '#4a6f8f', '#c2a25a'].map((f) => new THREE.Color(f));
 const LACKE = ['#a8322a', '#2f6a9a', '#e6e4dc', '#2b2f36', '#d99a2a', '#3f7a5a', '#8d979c', '#7a2f4a', '#e8742f'].map((f) => new THREE.Color(f));
+/** Die meisten Schafe sind cremeweiß, ab und zu ist ein braunes oder schwarzes dabei. */
+const WOLLE = ['#f1ebdc', '#e9e0cc', '#f5f1e6', '#ded2ba', '#efe7d6', '#f1ebdc', '#e6dcc6', '#8a6a4c', '#f3eee0', '#4a403a', '#e9e0cc'].map((f) => new THREE.Color(f));
 const kleid = (i: number) => KLEIDER[(i * 7 + (i >> 2)) % KLEIDER.length]!;
 const lack = (i: number) => LACKE[(i * 5 + (i >> 3)) % LACKE.length]!;
 const KARREN_GR = 1;
@@ -187,7 +192,11 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
     himmel.frustumCulled = false; himmel.renderOrder = -5; szene.add(himmel);
   };
 
-  const nach = nachbearbeitungBauen(renderer, szene, kamera, (s) => { sonne.castShadow = s >= 2; }, ruhig, '__goldQualitaet', { staerke: 0.22, schwelle: 1.25, vignette: 0.22, fluessig: true });
+  /** Das Gerät ist mit dem vollen Bild überfordert: Gebäude ohne Kleinteile. */
+  let schlicht = false; let schaden = '';
+  // In Ecken, unter Traufen und zwischen Häusern kommt wenig Himmel an, dort wird es dunkler. Erst das stellt die Häuser fest auf den Boden.
+  const ECKEN = { ort: new THREE.Vector3(0, 1, 0), farbe: new THREE.Color(0, 0, 0), kraft: 0, dunkel: 0.9 };
+  const nach = nachbearbeitungBauen(renderer, szene, kamera, (s) => { sonne.castShadow = s >= 2; if (schlicht !== s < 2) { schlicht = s < 2; schaden = '-'; } }, ruhig, '__goldQualitaet', { staerke: 0.22, schwelle: 1.25, vignette: 0.22, fluessig: true, nachSzene: () => new TiefenPass(kamera, ECKEN) });
 
   // --- Bäume: feste Plätze, wer überbaut wird, fehlt einfach ---
   const baeume: { feld: number; in: Schwarm; mat: THREE.Matrix4; farbe?: THREE.Color }[] = [];
@@ -264,8 +273,9 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   let waechst = 0;
   let ersteRunde = true;
   let hausWege: number[][] = [];
+  const fahrten: Fahrt[] = []; let laufVor = 0;
   const furche = new Map<number, { von: number; n: number; quer: boolean }>();
-  const beweglich = new Set<Modell>(['raeuber0', 'raeuber1', 'pflug', 'raubboot', 'beutesack', 'fluegel', 'mensch0', 'mensch1', 'mensch2', 'mensch3', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'schaf', 'reh0', 'reh1', 'pkw0', 'pkw1', 'flieger', 'moewe', 'taube', 'taubeWeiss', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt', 'hacke', 'faellbaum', 'stumpf', 'zeitpfeil']);
+  const beweglich = new Set<Modell>(['raeuber0', 'raeuber1', 'pflug', 'raubboot', 'beutesack', 'fluegel', 'mensch0', 'mensch1', 'mensch2', 'mensch3', 'mensch4', 'mensch5', 'mensch6', 'mensch7', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'schaf', 'schafFrisst', 'lamm', 'reh0', 'reh1', 'pkw0', 'pkw1', 'pkw2', 'pkw3', 'flieger', 'moewe', 'taube', 'taubeWeiss', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt', 'hacke', 'faellbaum', 'stumpf', 'zeitpfeil']);
   /** Weit herausgezoomt laufen einfachere Figuren herum. Bei rund sechzig Metern sieht man keinen Unterschied mehr. */
   let fern = false;
   const L = (m: Modell, e: Epoche = 0) => S(m, e, fern);
@@ -284,7 +294,6 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   /** Fünf Felder Rand: Schatten und schnelle Wagen sollen nicht am Bildrand aufspringen. */
   const imBild = (i: number) => sichtbar(((i % N) + 0.5) * FELD, (Math.floor(i / N) + 0.5) * FELD, 5);
   const [RUINE, DUERR] = [new THREE.Color(0.42, 0.38, 0.36), new THREE.Color(0.74, 0.58, 0.44)];
-  let schaden = '';
   /** Das Korn wächst: Saat, grüne Halme, lange reif, dann ein Stoppelfeld. Jeder Hof ist woanders im Jahr. */
   const KORN = [0, 1, 1, 2, 2, 2, 2, 3];
   const ZAUN = [[0, -1, 0], [0, 1, 0], [-1, 0, Math.PI / 2], [1, 0, Math.PI / 2]] as const;
@@ -306,8 +315,8 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       const m = mitte(b);
       if (!sichtbar(m.x * FELD, m.y * FELD, WUNDER[b.art] ? 25 : 0)) continue;
       if (dunkel < 900 && b.art !== 'garten') saum.setMatrixAt(dunkel++, M.compose(P.set(m.x * FELD + 0.25, 0.035, m.y * FELD - 0.15), Q.identity(), G.set(BAU[b.art].b * FELD + 2.3, 1, BAU[b.art].t * FELD + 2.3)));
-      if (b.kaputt) { Q.setFromEuler(new THREE.Euler(0.035, 0, b.id % 2 ? 0.05 : -0.05)); S(modellFuer(b.art, b.stufe, b.id), e).dazu(M.compose(P.set(m.x * FELD, -0.05, m.y * FELD), Q, G.set(1, 0.95, 1)), RUINE, -2); continue; }
-      S(modellFuer(b.art, b.stufe, b.id), e).dazu(stell(m.x * FELD, 0, m.y * FELD, 0, 0.7 + 0.3 * Math.min(1, s), Math.max(0.02, s)), undefined, b.pause || !a.tuer.has(b.id) ? -2 : -1);
+      if (b.kaputt) { Q.setFromEuler(new THREE.Euler(0.035, 0, b.id % 2 ? 0.05 : -0.05)); S(modellFuer(b.art, b.stufe, b.id), e, schlicht).dazu(M.compose(P.set(m.x * FELD, -0.05, m.y * FELD), Q, G.set(1, 0.95, 1)), RUINE, -2); continue; }
+      S(modellFuer(b.art, b.stufe, b.id), e, schlicht).dazu(stell(m.x * FELD, 0, m.y * FELD, 0, 0.7 + 0.3 * Math.min(1, s), Math.max(0.02, s)), undefined, b.pause || !a.tuer.has(b.id) ? -2 : -1);
     }
     for (const k of geboren.keys()) if (!da.has(k)) geboren.delete(k);
     const erstes = new Map<number, number>();
@@ -335,7 +344,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
       const kante = ([[0, -1], [-1, 0], [0, 1], [1, 0]] as const).find(([p, q]) => !w.wege.has(nr(x + p, y + q)));
       if (!kante) continue;
       const [lx, lz] = [(x + 0.5 + kante[0] * 0.41) * FELD, (y + 0.5 + kante[1] * 0.41) * FELD];
-      if (was) { if ((x + y) % 2) S(was === 3 ? 'zier0' : 'zier1', zeitalter).dazu(stell(lx, 0.05, lz, Math.atan2(-kante[0], -kante[1]), 1)); continue; }
+      if (was) { if ((x + y) % 2) S(`zier${Math.floor(streu(x, y, 61) * 4)}` as Modell, zeitalter).dazu(stell(lx, 0.05, lz, Math.atan2(-kante[0], -kante[1]), 1)); continue; }
       S('laterne', zeitalter).dazu(stell(lx, 0.05, lz, Math.atan2(kante[1], -kante[0]), 1));
       schein.setMatrixAt(lampen++, stell(lx, 0.13, lz));
     }
@@ -409,6 +418,31 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   /** `lang` ist die Länge des Schiffs, das V beginnt am Bug und läuft weit nach hinten. */
   const kielwasser = (x: number, y: number, dreh: number, lang: number, breit: number) => { if (wellen >= 40) return; const z = lang * 1.7; gischt.setMatrixAt(wellen++, M.compose(P.set(x * FELD + Math.sin(dreh) * (lang * 0.5 - z / 2), MEER + 0.09, y * FELD + Math.cos(dreh) * (lang * 0.5 - z / 2)), Q.setFromAxisAngle(HOCH, dreh), G.set(breit * (1 + (ruhig ? 0 : Math.sin(zeit * 2.3 + x) * 0.05)), 1, z))); };
   const AXT = new THREE.Euler();
+  /**
+   * Ein Schaf läuft ein Stück, bleibt stehen, rupft Gras, schaut auf und läuft weiter. Wohin, steht schon fest: Jeder Abschnitt hat seinen Platz auf der Wiese,
+   * deshalb braucht es dafür keinen gemerkten Zustand.
+   */
+  function schafWandert(i: number, kind: 0 | 1, nr: number) {
+    const dauer = (kind ? 6 : 15) + (nr % 4) * 1.7;
+    const uhr = ruhig ? 0.6 * dauer : zeit + i * 5.3 + kind * 3;
+    const k = Math.floor(uhr / dauer);
+    const t = (uhr / dauer) % 1;
+    const wo = (q: number): [number, number] => { const [x, z] = [0.5 + (streu(i, q, 41) - 0.5) * 0.74, 0.5 + (streu(i, q, 42) - 0.5) * 0.74]; return kind ? [x + (streu(i, q, 43) - 0.5) * 0.3, z + 0.18] : [x, z]; };
+    const [[x0, z0], [x1, z1], [xa, za]] = [wo(k), wo(k + 1), wo(k - 1)];
+    const lang = Math.hypot(x1 - x0, z1 - z0) * FELD;
+    const geht = Math.min(0.7, lang / (kind ? 1.5 : 0.75) / dauer);
+    const s = Math.min(1, t / geht);
+    const [vor, ziel] = [Math.atan2(x0 - xa, z0 - za), Math.atan2(x1 - x0, z1 - z0)];
+    const um = Math.atan2(Math.sin(ziel - vor), Math.cos(ziel - vor));
+    const dreh = vor + um * THREE.MathUtils.smoothstep(s, 0, 0.3);
+    // Die Schrittzahl geht auf, sonst zuckten die Beine beim Anhalten.
+    const weg = s < 1 ? (Math.max(1, Math.round((lang * SCHAF_TAKT) / Math.PI)) * Math.PI / SCHAF_TAKT) * s : 0;
+    const huepft = kind && s < 1 ? Math.abs(Math.sin(s * lang * 4)) * 0.16 : 0;
+    const frisst = !kind && s === 1 && Math.sin(uhr * 0.55 + nr) > -0.55;
+    const m = stell(((i % N) + x0 + (x1 - x0) * s) * FELD, huepft, (Math.floor(i / N) + z0 + (z1 - z0) * s) * FELD, dreh, kind ? 1.05 : 1.12 + (nr % 3) * 0.06);
+    if (kind) S('lamm', 0, fern).dazu(m, undefined, weg * 0.775); else S(frisst ? 'schafFrisst' : 'schaf', 0, fern).dazu(m, WOLLE[(i * 7 + nr) % WOLLE.length]!, frisst ? 1 + uhr * 3 : weg);
+  }
+
   /** Wo gearbeitet wird, sieht man es: Holzfäller fällen, im Bruch wird gehackt, auf dem Feld gejätet, Räder drehen sich. */
   function arbeiten(w: Welt, b: Bau, m: { x: number; y: number }, laeuft: boolean) {
     const [x, z] = [m.x * FELD, m.y * FELD];
@@ -574,8 +608,10 @@ const [bx, bz] = [m.x * FELD, m.y * FELD];
       const n = schafe.get(id) ?? 0;
       if (n > 6 || i % 3) return;
       schafe.set(id, n + 1);
-      const t = ruhig ? 0 : zeit * 0.08 + i;
-      if (imBild(i)) S('schaf').dazu(stell(((i % N) + 0.5 + Math.sin(t) * 0.32) * FELD, 0, (Math.floor(i / N) + 0.5 + Math.cos(t * 1.3) * 0.32) * FELD, t + 1.6));
+if (!imBild(i)) return;
+      schafWandert(i, 0, n);
+      // Zu jedem zweiten Schaf gehört ein Lamm, das um die Mutter herumspringt.
+      if (n % 2) schafWandert(i, 1, n);
     });
     // Rehe äsen, schauen kurz auf und gehen erst weg, wenn dort gebaut wird.
     for (const i of rehe) if (imBild(i) && !a.belegt[i] && !w.wege.has(i) && ![1, -1, N, -N].some((d) => w.wege.has(i + d) || a.belegt[i + d])) for (let k = 0; k < 1 + (i % 2); k++) { const t = (ruhig ? 0 : zeit * 0.11) + i * 0.7 + k * 2.3; S(Math.sin(t * 5) > 0.35 ? 'reh1' : 'reh0').dazu(stell(((i % N) + 0.5 + Math.sin(t * 0.5) * 0.25 + k * 0.35) * FELD, 0, (Math.floor(i / N) + 0.5 + Math.cos(t * 0.4) * 0.25) * FELD, i + k * 2 + Math.sin(t * 0.5) * 0.6, k ? 0.8 : 1)); }
@@ -587,13 +623,13 @@ const [bx, bz] = [m.x * FELD, m.y * FELD];
       const lang = weg.length - 1;
       const t = (lauf * (0.42 + (i % 5) * 0.05) + i * 7.3) % (lang * 2 + 5);
       if (t > lang * 2) continue;
-      const wer = [0, 1, 2, 1, 3, 0, 1][i % 7]!;
+      const wer = [0, 5, 2, 1, 7, 4, 1, 6, 3, 5, 0, 6, 4][i % 13]!;
       if (!imBild(weg[Math.floor(t < lang ? t : lang * 2 - t)]!)) continue;
       const gr = 1.12 + (i % 4) * 0.03;
       const tritt = ruhig ? 0 : (t * FELD) / gr;
       aufWeg(weg, t < lang ? t : lang * 2 - t, t >= lang, 0.24 + (i % 3) * 0.03, gr);
       // Bei jedem Schritt hebt sich der Körper ein wenig.
-      M.elements[13]! += ruhig ? 0 : Math.abs(Math.cos((tritt * 4.2) / (wer === 3 ? 0.68 : 1))) * 0.035;
+      M.elements[13]! += ruhig ? 0 : Math.abs(Math.cos((tritt * 4.2) / (wer % 4 === 3 ? 0.68 : 1))) * 0.035;
       L(`mensch${wer}` as Modell, ze).dazu(M, kleid(i), tritt);
     }
     for (const s of w.schiffe) {
@@ -614,15 +650,26 @@ const [bx, bz] = [m.x * FELD, m.y * FELD];
     }
     if (w.treibgut) { const i = w.treibgut.feld; S('treibgut').dazu(schaukeln('gut', (i % N) + 0.5, Math.floor(i / N) + 0.5, zeit * 0.3, dt, 1.7)); S('pfeil').dazu(stell(((i % N) + 0.5) * FELD, 3.2 + (ruhig ? 0 : Math.sin(zeit * 3) * 0.2), (Math.floor(i / N) + 0.5) * FELD, 0.67, 0.95)); M.compose(P.set(((i % N) + 0.5) * FELD, 3.4, (Math.floor(i / N) + 0.5) * FELD), Q.setFromEuler(new THREE.Euler(Math.PI, 0, 0)), G.set(1, 1, 1)); }
     // Verkehr: ein paar Wagen auf denselben Wegen, immer auf ihrer Seite.
-    const wagen = ze === 0 ? 0 : Math.min(26, Math.floor(hausWege.length * [0, 0.25, 0.45, 0.8, 0.8][ze]!));
+    const wagen = Math.min(26, Math.floor(hausWege.length * [0.16, 0.3, 0.5, 0.8, 0.8][ze]!));
+    fahrten.length = Math.min(fahrten.length, wagen);
     for (let i = 0; i < wagen; i++) {
       const weg = hausWege[(i * 5 + 2) % hausWege.length]!;
-      const lang = weg.length - 1;
-      const t = (lauf * (0.9 + ze * 0.22 + (i % 3) * 0.1) + i * 11.7) % (lang * 2 + 9);
-      if (t > lang * 2) continue;
-      if (!imBild(weg[Math.floor(t < lang ? t : lang * 2 - t)]!)) continue;
-      L(i % 2 ? 'pkw1' : 'pkw0', ze).dazu(aufWeg(weg, t < lang ? t : lang * 2 - t, t >= lang, 0.15, 0.95), lack(i * 7 + 3), (t * FELD) / 0.95);
+      const tempo = 0.9 + ze * 0.22 + (i % 3) * 0.1;
+      const f = fahrten[i];
+      if (!f) fahrten.push({ weg, tempo, t: (i * 11.7) % ((weg.length - 1) * 2 + 9) });
+      // Nach einem Umbau führt der Weg vielleicht anders: Dann beginnt er von daheim.
+      else if (f.weg !== weg) { if (f.weg.length !== weg.length || f.weg.some((q, k) => q !== weg[k])) f.t = (weg.length - 1) * 2 + 1; f.weg = weg; f.tempo = tempo; }
     }
+    const vorne = w.bauten.flatMap((b) => (b.karre && b.karre.weit > 0 && b.karre.weg.length > 1 ? [ortVon(b.karre.weg, b.karre.weit, b.karre.heim, 0.14)] : []));
+    verkehrTakt(fahrten, ruhig ? 0 : Math.max(0, Math.min(0.5, lauf - laufVor)), vorne); laufVor = lauf;
+    fahrten.forEach((f, i) => {
+      if (!unterwegs(f)) return;
+      const lang = f.weg.length - 1; const da = f.t < lang ? f.t : lang * 2 - f.t;
+      if (!imBild(f.weg[Math.floor(da)]!)) return;
+      // Um 1500 fährt niemand Kutsche: Da sind nur Planwagen und Reiter unterwegs.
+      const art = ze === 0 ? (i % 2 ? 'pkw2' : 'pkw3') : (['pkw0', 'pkw3', 'pkw1', 'pkw2', 'pkw0', 'pkw1', 'pkw3'] as const)[i % 7]!;
+      L(art, ze).dazu(aufWeg(f.weg, da, f.t >= lang, 0.15, 0.95), lack(i * 7 + 3), (f.t * FELD) / 0.95);
+    });
     // Hoch oben: Möwen am Hafen, ab 1700 ein Fluggerät der Zeit.
     if (a.hafen[0] != null) {
       const [hx, hy] = [(a.hafen[0] % N) * FELD, Math.floor(a.hafen[0] / N) * FELD];
@@ -700,7 +747,7 @@ const [bx, bz] = [m.x * FELD, m.y * FELD];
 
   return {
     zeichnen(w, a, b, geist, gewaehlt, dt, lauf) {
-      zeit += dt; ohneZeichen = !!b.frei; fern = !b.frei && b.weit > 62;
+      zeit += dt; ohneZeichen = !!b.frei; fern = !b.frei && b.weit > (schlicht ? 40 : 62);
       w3.uni.uZeit.value = ruhig ? 0 : zeit;
       // Ein Tag dauert acht Minuten, die Nacht ist kurz und nie wirklich dunkel. Fenster und Leuchtturm leuchten dann.
       const uhr = ruhig ? 0.2 : (((globalThis as { __goldTag?: number }).__goldTag ?? lauf / 480 + 0.12) % 1);

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { ton, type Bauer } from '../abenteuer/bauer';
+import { Bauer, ton } from '../abenteuer/bauer';
 import type { Art as Stoff } from '../abenteuer/oberflaechen';
-import { EIGEN, HAAR, HAUT, haut, istGrob, teil, type Gelenk, type Phase, type Schnitt } from './gelenk3d';
+import { bewegt, EIGEN, HAAR, HAUT, haut, istGrob, teil, type Gelenk, type Phase, type Schnitt } from './gelenk3d';
 import { mensch } from './leute3d';
 import { pflanzen } from './gruen3d';
+import { strich } from './schiffe3d';
 import type { Epoche } from './waren';
 
 /** Was auf Straßen und Feldern fährt, je Zeitalter: Handkarren, Pferdewagen, Kutsche, Oldtimer, Lieferwagen, Schwebewagen. Vorn ist +z. */
@@ -54,6 +55,8 @@ export function pferd(b: Bauer, ph: Phase, x: number, z: number, f = '#6e4426', 
   const gurt = new THREE.TorusGeometry(0.27, 0.014, 4, 14); gurt.scale(0.88, 1.03, 2.4); t(gurt, '#3a2519', 'fell', undefined, [x, 1.09, z + 0.12]);
 }
 
+/** Augen, Nase und Mund. Ohne sie starrt einen beim Heranzoomen eine Puppe an. */
+const gesicht = (b: Bauer, x: number, y: number, z: number, g: number) => { for (const s of [-1, 1]) { b.rein(new THREE.SphereGeometry(0.017 * g, 6, 5), '#fbfaf6', 'glatt', [x + s * 0.041 * g, y + 0.03 * g, z - 0.008], [0, 0, 0], [1.15, 0.85, 0.6]); b.rein(new THREE.SphereGeometry(0.0105 * g, 5, 4), '#2a201b', 'glatt', [x + s * 0.041 * g, y + 0.029 * g, z + 0.003]); } b.rein(new THREE.ConeGeometry(0.018 * g, 0.05 * g, 5), '#c98f6c', 'glatt', [x, y, z + 0.008], [-0.35, 0, 0]); b.kasten(x, y - 0.055 * g, z - 0.004, 0.05 * g, 0.009, 0.01, '#a4574a', 'glatt'); };
 /** Jemand sitzt: Oberkörper, Kopf und Hut, die Beine nach vorn. */
 function fahrer(b: Bauer, e: Epoche, ph: Phase, x: number, y: number, z: number, hut: string, gr = 0.92) {
   const f = (k: string) => (ph === null ? k : k === HAUT ? '#e2ad86' : k === HAAR ? '#4a3020' : '#4f7f9f');
@@ -64,6 +67,7 @@ function fahrer(b: Bauer, e: Epoche, ph: Phase, x: number, y: number, z: number,
     const arm = haut([[0, 0.055, 0.055], [0.5, 0.04, 0.04]], 7, 'z'); arm.scale(gr, gr, gr); b.rein(arm, f(EIGEN), 'stoff', [x + s * 0.2 * gr, y + 0.47 * gr, z], [0.62, -s * 0.25, 0]);
   }
   h([[0.58, 0.045, 0.045], [0.66, 0.07, 0.085, 0, 0.012], [0.76, 0.1, 0.112], [0.87, 0.095, 0.108], [0.94, 0.03, 0.03]], f(HAUT), 'glatt', 10);
+  if (!istGrob()) gesicht(b, x, y + 0.78 * gr, z + 0.108 * gr, gr);
   h([[0.72, 0.105, 0.07, 0, -0.045], [0.88, 0.102, 0.112, 0, -0.012], [0.96, 0.04, 0.045, 0, -0.01]], f(HAAR), 'fell');
   if (e < 3) { const g = new THREE.CylinderGeometry(0.2, 0.21, 0.014, 14); g.scale(gr, gr, gr); b.rein(g, hut, 'stoff', [x, y + 0.88 * gr, z]); h([[0.88, 0.115, 0.12], [e === 2 ? 1.04 : 1, 0.1, 0.105], [e === 2 ? 1.05 : 1.01, 0.03, 0.03]], hut); }
 }
@@ -108,13 +112,89 @@ export function karren(b: Bauer, e: Epoche, ph: Phase) {
     for (const z of [-0.92, 0.98]) for (const s of [-1, 1]) { rad(b, ph, s * 0.47, z, 0.29, 'reifen', 0.17); kotfluegel(b, s * 0.5, 0.3, z, 0.33, '#22272a', 0.1); }
     return;
   }
-  b.rein(haut([[-1.4, 0.34, 0.3, 0, 0.95], [-1.25, 0.52, 0.48, 0, 0.95], [0.4, 0.55, 0.52, 0, 0.95], [1, 0.48, 0.4, 0, 0.85], [1.42, 0.2, 0.14, 0, 0.7]], 18, 'z', 3), '#f4f7f7', 'lack'); b.rein(haut([[0.45, 0.46, 0.36, 0, 1.12], [0.95, 0.42, 0.28, 0, 1.02], [1.3, 0.26, 0.12, 0, 0.86]], 14, 'z', 3), '#4fb4c8', 'glas');
-  for (const s of [-1, 1]) { b.kasten(s * 0.545, 0.92, -0.45, 0.02, 0.5, 1.2, EIGEN, 'lack'); b.rein(haut([[-1.2, 0.05, 0.02], [0, 0.09, 0.03], [1, 0.05, 0.02]], 8, 'z'), LICHT, 'leuchte', [s * 0.36, 0.36, 0]); }
-  b.kasten(0, 0.42, -0.1, 0.8, 0.06, 2, '#33424b', 'lack'); lampen(b, 0.22, 0.75, 1.32, '#eafcff', 0.06);
+  // Schwebelaster: eine Kanzel aus Glas, dahinter der Kasten zwischen zwei Schwebekufen.
+  b.rein(haut([[-1.44, 0.4, 0.36, 0, 0.98], [-1.34, 0.52, 0.5, 0, 0.98], [0.42, 0.54, 0.54, 0, 0.98], [0.52, 0.5, 0.5, 0, 0.96]], 20, 'z', 4), '#f4f7f7', 'lack'); b.rein(haut([[0.5, 0.47, 0.3, 0, 0.72], [1, 0.46, 0.24, 0, 0.68], [1.4, 0.32, 0.12, 0, 0.62], [1.5, 0.16, 0.05, 0, 0.6]], 18, 'z', 3), '#f4f7f7', 'lack');
+  b.rein(haut([[0.5, 0.45, 0.42, 0, 1.06], [0.84, 0.43, 0.36, 0, 1], [1.18, 0.34, 0.2, 0, 0.88], [1.38, 0.2, 0.08, 0, 0.76]], 18, 'z', 2.8), '#3f9fb4', 'glas'); for (const s of [-1, 1]) strich(b, [s * 0.16, 1.41, 0.52], [s * 0.12, 0.86, 1.34], 0.018, '#f4f7f7', 'lack', 5); b.rein(new THREE.TorusGeometry(0.5, 0.03, 5, 22), '#33424b', 'lack', [0, 0.98, 0.49], [0, 0, 0], [1.02, 1.02, 1]);
+  for (const s of [-1, 1]) {
+    b.kasten(s * 0.545, 0.98, -0.45, 0.02, 0.56, 1.5, EIGEN, 'lack'); for (const z of [-1.05, -0.45, 0.15]) b.kasten(s * 0.552, 0.98, z, 0.02, 0.7, 0.03, '#cfd8da', 'lack'); b.kasten(s * 0.56, 1.3, -0.45, 0.02, 0.03, 1.6, LICHT, 'leuchte'); b.kasten(s * 0.56, 0.98, -0.75, 0.02, 0.2, 0.34, '#f4f7f7', 'lack'); b.kasten(s * 0.565, 0.98, -0.75, 0.02, 0.09, 0.22, LICHT, 'leuchte');
+    b.rein(haut([[-1.35, 0.06, 0.05], [-1.15, 0.14, 0.1], [0.9, 0.14, 0.1], [1.2, 0.05, 0.04]], 12, 'z', 3), '#33424b', 'lack', [s * 0.42, 0.38, 0]); b.rein(haut([[-1.1, 0.09, 0.02], [0.9, 0.09, 0.02]], 8, 'z'), LICHT, 'leuchte', [s * 0.42, 0.285, 0]); for (const z of [-0.8, 0.5]) { b.rolle(0.09, 0.09, 0.03, '#dfe7e8', 'lack', [s * 0.42, 0.49, z], [0, 0, 0], 10); strich(b, [s * 0.42, 0.4, z], [s * 0.38, 0.72, z], 0.045, '#cfd8da', 'lack', 6); }
+    b.kasten(s * 0.4, 0.98, -1.42, 0.05, 0.4, 0.04, '#ff6a8a', 'leuchte');
+  }
+  for (const z of [-0.95, 0]) { b.rein(haut([[0, 0.2, 0.2], [0.05, 0.16, 0.16], [0.07, 0.06, 0.06]], 14), '#33424b', 'lack', [0, 1.5, z]); b.rein(new THREE.TorusGeometry(0.19, 0.012, 4, 16), LICHT, 'leuchte', [0, 1.52, z], [H, 0, 0]); } lampen(b, 0.24, 0.68, 1.4, '#eafcff', 0.055); b.kasten(0, 0.62, 1.49, 0.3, 0.02, 0.03, LICHT, 'leuchte');
 }
 
-/** Was sonst auf den Straßen fährt. `v` sind zwei Bauarten. */
-export function gefaehrt(b: Bauer, e: Epoche, v: 0 | 1, ph: Phase) {
+/** Das große Gefährt jeder Zeit: Planwagen, Postkutsche, Omnibus, Gelenkbus im Kleinen, Schwebebahn ohne Schiene. */
+function omnibus(b: Bauer, e: Epoche, ph: Phase) {
+  if (e < 2) {
+    for (const s of [-1, 1]) pferd(b, ph, s * 0.36, 1.95, s > 0 ? '#6e4426' : e ? '#3b2a20' : '#8a5f3a');
+    b.kasten(0, 0.72, 0.4, 0.14, 0.1, 3, DUNKEL, 'holz');
+    if (!e) {
+      // Planwagen: Bretterkasten, darüber die Plane auf Bögen.
+      b.kasten(0, 0.92, -0.2, 1.06, 0.1, 2.3, HOLZ, 'holz'); for (const s of [-1, 1]) { for (const y of [1.06, 1.24]) b.kasten(s * 0.54, y, -0.2, 0.06, 0.16, 2.3, ton(HOLZ, y > 1.1 ? 1.05 : 0.88), 'holz'); for (const z of [-1.2, -0.45, 0.3, 0.9]) b.kasten(s * 0.58, 1.12, z, 0.05, 0.44, 0.09, DUNKEL, 'holz'); }
+      b.rein(haut([[-1.42, 0.44, 0.5, 0, 1.58], [-1.38, 0.56, 0.62, 0, 1.56], [-0.8, 0.58, 0.68, 0, 1.56], [-0.2, 0.57, 0.65, 0, 1.56], [0.4, 0.58, 0.68, 0, 1.56], [0.86, 0.57, 0.64, 0, 1.58], [0.92, 0.45, 0.5, 0, 1.6]], 20, 'z', 2.6, 0.012), '#efe4c8', 'stoff'); for (const z of [-1.4, -0.8, -0.2, 0.4, 0.9]) b.rein(new THREE.TorusGeometry(0.585, 0.018, 4, 16, Math.PI), '#c9b07c', 'holz', [0, 1.62, z], [0, 0, 0], [1, 1.06, 1]);
+      b.rolle(0.36, 0.36, 0.02, '#4a3a2a', 'stoff', [0, 1.62, 0.93], [H, 0, 0], 16); for (const s of [-1, 1]) { b.rein(haut([[0, 0.12, 0.12], [0.1, 0.15, 0.15], [0.26, 0.15, 0.15], [0.36, 0.12, 0.12]], 10), '#8a5a34', 'holz', [s * 0.7, 0.72, 0.15]); strich(b, [s * 0.62, 0.9, -1], [s * 0.66, 0.5, -1.1], 0.02, '#c9b07c', 'stoff', 4); }
+      b.kasten(0, 1.12, 1.06, 0.9, 0.07, 0.34, DUNKEL, 'holz'); fahrer(b, 0, ph, 0, 1.16, 1.02, '#c9a458');
+    } else {
+      // Postkutsche: gelb, mit Gepäck auf dem Dach und einem Posthorn auf dem Schlag.
+      b.rein(haut([[-1.28, 0.34, 0.36, 0, 1.36], [-1.16, 0.52, 0.56, 0, 1.36], [-0.4, 0.56, 0.62, 0, 1.33], [0.42, 0.52, 0.56, 0, 1.36], [0.54, 0.36, 0.38, 0, 1.38]], 20, 'z', 4), '#e2ad3b', 'lack'); b.kasten(0, 1.96, -0.38, 1.12, 0.07, 1.86, '#2b2522', 'fell'); for (const s of [-1, 1]) { b.kasten(s * 0.55, 2.08, -0.38, 0.03, 0.03, 1.8, '#d9b45a', 'lack'); for (const z of [-0.85, 0.08]) { b.kasten(s * 0.545, 1.56, z, 0.03, 0.44, 0.44, '#2b2522', 'lack'); b.kasten(s * 0.555, 1.56, z, 0.03, 0.36, 0.36, '#ffe2a0', 'fensterlicht'); } b.kasten(s * 0.562, 1.32, -0.38, 0.03, 1, 0.46, '#c98f22', 'lack'); b.kasten(s * 0.57, 1.6, -0.38, 0.03, 0.36, 0.34, '#ffe2a0', 'fensterlicht'); b.rein(new THREE.TorusGeometry(0.09, 0.022, 5, 12), '#2b2522', 'lack', [s * 0.585, 1.15, -0.38], [0, H, 0]); b.kasten(s * 0.6, 0.72, -0.38, 0.24, 0.04, 0.34, DUNKEL, 'holz'); b.rein(new THREE.CylinderGeometry(0.06, 0.04, 0.2, 6), '#ffd98a', 'leuchte', [s * 0.58, 1.72, 0.55]); }
+      for (const [x, z, w, h, t, f] of [[-0.2, -0.9, 0.6, 0.34, 0.5, '#8a5a34'], [0.28, -0.35, 0.44, 0.28, 0.6, '#6e3f2a'], [-0.25, -0.2, 0.4, 0.24, 0.5, '#4a5a4a']] as const) { b.kasten(x, 2 + h / 2, z, w, h, t, f, 'fell'); for (const s of [-1, 1]) b.kasten(x + s * w * 0.28, 2 + h / 2, z, 0.04, h + 0.015, t + 0.015, '#d9b45a', 'lack'); } b.rolle(0.13, 0.13, 0.5, '#b5563f', 'stoff', [0.2, 2.12, -1], [0, 0, H], 10);
+      b.kasten(0, 1.35, 0.86, 0.9, 0.08, 0.4, '#7a2f34', 'stoff'); b.kasten(0, 1.02, 1.12, 0.86, 0.06, 0.42, DUNKEL, 'holz', 0, -0.35); fahrer(b, 1, ph, -0.18, 1.39, 0.82, '#2b2522'); fahrer(b, 1, ph, 0.22, 1.39, 0.82, '#4a3324', 0.86);
+    }
+    for (const [z, r] of [[-1.02, 0.54], [0.78, 0.42]] as const) { b.rolle(0.035, 0.035, 1.24, DUNKEL, 'holz', [0, r, z], [0, 0, H], 6); for (const s of [-1, 1]) rad(b, ph, s * 0.68, z, r, 'holz', 0.12); } return;
+  }
+  if (e === 2) {
+    // Doppeldecker mit offenem Oberdeck und Wendeltreppe hinten.
+    b.rein(haut([[-1.5, 0.5, 0.5, 0, 0.98], [-1.46, 0.54, 0.54, 0, 0.98], [0.72, 0.54, 0.54, 0, 0.98], [0.76, 0.5, 0.5, 0, 0.98]], 20, 'z', 7), '#3f6a55', 'lack'); b.rein(haut([[0.76, 0.3, 0.27, 0, 0.78], [1.5, 0.26, 0.24, 0, 0.76], [1.54, 0.24, 0.22, 0, 0.76]], 14, 'z', 4), '#2f4f40', 'lack'); b.kasten(0, 0.78, 1.56, 0.42, 0.42, 0.05, '#d9b45a', 'lack'); for (let i = 0; i < 6; i++) b.kasten(-0.15 + i * 0.06, 0.78, 1.59, 0.02, 0.36, 0.02, '#2b2522', 'glatt'); b.kasten(0, 1.02, -0.36, 1.1, 0.05, 2.2, '#f3ead4', 'lack'); b.kasten(0, 0.62, -0.36, 1.1, 0.03, 2.2, '#d9b45a', 'lack');
+    for (const s of [-1, 1]) { for (let i = 0; i < 4; i++) { b.kasten(s * 0.54, 1.24, -1.18 + i * 0.52, 0.03, 0.34, 0.42, '#f3ead4', 'lack'); b.kasten(s * 0.55, 1.24, -1.18 + i * 0.52, 0.03, 0.28, 0.36, '#bcd8dc', 'fensterlicht'); } b.kasten(s * 0.54, 1.78, -0.36, 0.04, 0.4, 2.2, '#3f6a55', 'lack'); b.kasten(s * 0.565, 1.78, -0.36, 0.02, 0.26, 1.7, '#f3ead4', 'glatt'); b.kasten(s * 0.578, 1.78, -0.36, 0.012, 0.1, 1.3, '#a8322a', 'glatt'); b.kasten(s * 0.54, 2.02, -0.36, 0.035, 0.035, 2.24, '#d9b45a', 'lack'); }
+    b.kasten(0, 1.56, -0.36, 1.12, 0.07, 2.26, '#f3ead4', 'lack'); b.kasten(0, 1.78, 0.74, 1.08, 0.4, 0.04, '#3f6a55', 'lack'); for (let i = 0; i < 3; i++) { const z = -1 + i * 0.6; for (const s of [-1, 1]) { b.kasten(s * 0.25, 1.75, z, 0.4, 0.05, 0.26, HOLZ, 'holz'); b.kasten(s * 0.25, 1.88, z - 0.13, 0.4, 0.24, 0.04, HOLZ, 'holz'); } } fahrer(b, 2, ph, -0.25, 1.78, -0.4, '#c9402e', 0.86); fahrer(b, 2, ph, 0.25, 1.78, 0.2, '#2b2522', 0.86); fahrer(b, 2, ph, 0.22, 1.78, -1, '#4a5a7a', 0.86);
+    strich(b, [0.5, 0.5, -1.62], [-0.45, 1.6, -1.62], 0.035, '#33383c', 'lack', 5); for (let i = 0; i < 6; i++) b.kasten(0.44 - i * 0.17, 0.58 + i * 0.19, -1.62, 0.18, 0.03, 0.26, '#33383c', 'lack'); fahrer(b, 2, ph, 0, 0.98, 0.78, '#2b2522', 0.84); lampen(b, 0.4, 0.9, 1.4, '#ffe9b0', 0.09);
+    for (const z of [-0.95, 1.1]) for (const s of [-1, 1]) { rad(b, ph, s * 0.5, z, 0.36, 'draht', 0.12); kotfluegel(b, s * 0.52, 0.38, z, 0.42, '#1f2426'); } return;
+  }
+  if (e === 3) {
+    b.rein(haut([[-1.72, 0.48, 0.58, 0, 1.0], [-1.66, 0.55, 0.66, 0, 1.0], [1.58, 0.55, 0.66, 0, 1.0], [1.7, 0.5, 0.58, 0, 0.98]], 22, 'z', 7), '#f4f6f6', 'lack'); for (const s of [-1, 1]) b.kasten(s * 0.555, 0.68, 0, 0.02, 0.26, 3.2, EIGEN, 'lack'); for (const s of [-1, 1]) { b.kasten(s * 0.55, 1.2, 0, 0.02, 0.5, 3, SCHEIBE, 'glas'); for (let i = 0; i < 6; i++) b.kasten(s * 0.562, 1.2, -1.25 + i * 0.5, 0.015, 0.5, 0.035, '#1d2226', 'lack'); b.kasten(s * 0.58, 1.3, 1.62, 0.12, 0.2, 0.05, '#1d2226', 'lack'); b.kasten(s * 0.4, 0.66, -1.72, 0.1, 0.2, 0.03, '#ff4a30', 'leuchte'); }
+    for (const z of [-0.35, 1.15]) { b.kasten(0.562, 0.92, z, 0.02, 1, 0.46, '#5f7f8d', 'glas'); b.kasten(0.575, 0.92, z, 0.012, 1, 0.025, '#1d2226', 'lack'); } b.kasten(0, 1.16, 1.68, 0.94, 0.62, 0.06, SCHEIBE, 'glas', 0, -0.06); b.kasten(0, 1.55, 1.64, 0.8, 0.13, 0.06, '#17191c', 'lack'); b.kasten(0, 1.55, 1.675, 0.6, 0.07, 0.02, '#ffb02c', 'leuchte'); b.kasten(0, 1.55, -1.68, 0.4, 0.11, 0.03, '#ffb02c', 'leuchte');
+    b.kasten(0, 1.72, -0.6, 0.8, 0.12, 1, '#dfe3e2', 'lack'); b.kasten(0, 1.72, 0.7, 0.7, 0.09, 0.7, '#1f3f74', 'lack'); lampen(b, 0.4, 0.55, 1.7, '#fff6da', 0.075); b.kasten(0, 0.4, 1.7, 0.9, 0.1, 0.05, '#1d2226', 'glatt'); for (const z of [-1.05, 1]) for (const s of [-1, 1]) { rad(b, ph, s * 0.5, z, 0.27, 'reifen', 0.15); kotfluegel(b, s * 0.555, 0.28, z, 0.32, '#1d2226', 0.05); } return;
+  }
+  // Schwebebahn ohne Schiene: drei Glaskapseln, verbunden durch weiche Bälge.
+  for (const [z, spitz] of [[1.15, 1], [0, 0], [-1.15, -1]] as const) {
+    b.rein(haut([[-0.54, spitz < 0 ? 0.24 : 0.5, spitz < 0 ? 0.2 : 0.46, 0, 1.02], [-0.42, spitz < 0 ? 0.42 : 0.54, spitz < 0 ? 0.4 : 0.52, 0, 1.02], [0, 0.55, 0.54, 0, 1.02], [0.42, spitz > 0 ? 0.42 : 0.54, spitz > 0 ? 0.4 : 0.52, 0, 1.02], [0.54, spitz > 0 ? 0.24 : 0.5, spitz > 0 ? 0.2 : 0.46, 0, 1.02]], 22, 'z', 3), '#f4f7f7', 'lack', [0, 0, z]);
+    for (const s of [-1, 1]) { b.rein(haut([[-0.38, 0.02, 0.14], [0, 0.02, 0.2], [0.38, 0.02, 0.14]], 10, 'z', 4), '#3f9fb4', 'glas', [s * 0.54, 1.12, z]); b.kasten(s * 0.545, 0.72, z, 0.03, 0.05, 0.8, EIGEN, 'lack'); b.rein(haut([[-0.4, 0.06, 0.04], [-0.3, 0.12, 0.08], [0.3, 0.12, 0.08], [0.4, 0.06, 0.04]], 10, 'z', 3), '#33424b', 'lack', [s * 0.36, 0.42, z]); b.rein(haut([[-0.32, 0.08, 0.015], [0.32, 0.08, 0.015]], 7, 'z'), LICHT, 'leuchte', [s * 0.36, 0.34, z]); } b.kasten(0, 1.57, z, 0.5, 0.03, 0.7, '#7fb04f', 'gras');
+  }
+  for (const z of [-0.575, 0.575]) for (let i = 0; i < 3; i++) b.rein(new THREE.TorusGeometry(0.46, 0.03, 5, 20), '#4a5a62', 'stoff', [0, 1.02, z - 0.05 + i * 0.05]);
+  b.rein(haut([[0, 0.3, 0.16], [0.2, 0.22, 0.1]], 12, 'z', 3), '#3f9fb4', 'glas', [0, 1.12, 1.62]); lampen(b, 0.2, 0.88, 1.66, '#eafcff', 0.05); b.kasten(0, 1.34, 1.6, 0.4, 0.06, 0.05, '#ffd27a', 'leuchte'); for (const s of [-1, 1]) b.kasten(s * 0.18, 0.95, -1.7, 0.12, 0.03, 0.04, '#ff6a8a', 'leuchte');
+}
+
+/** Einer allein unterwegs: Reiter, Reiter, Radfahrer, Roller, Schwebebrett. */
+function zweirad(b: Bauer, e: Epoche, ph: Phase) {
+  if (e < 2) {
+    pferd(b, ph, 0, 0, e ? '#e6dcc8' : '#7a4a28', false); const f = (k: string) => (ph === null ? k : k === HAUT ? '#e2ad86' : '#4f7f9f');
+    b.rein(haut([[-0.34, 0.19, 0.06], [-0.1, 0.25, 0.05], [0.16, 0.2, 0.07]], 12, 'z', 3), '#5a2f1e', 'fell', [0, 1.38, 0]); b.rein(haut([[-0.42, 0.262, 0.2], [0.2, 0.258, 0.2]], 14, 'z'), e ? '#33508a' : '#8c3b2c', 'stoff', [0, 1.18, 0]); fahrer(b, e, ph, 0, 1.42, -0.06, e ? '#2b2522' : '#c9a458', 1.02);
+    // Die Beine liegen am Pferd an, statt nach vorn zu zeigen.
+    for (const s of [-1, 1]) { b.rein(haut([[0, 0.075, 0.085], [-0.42, 0.06, 0.07, 0, 0.06], [-0.44, 0.065, 0.075, 0, 0.06], [-0.78, 0.045, 0.055, 0, -0.02]], 9), e ? '#e0d5bb' : '#4a4038', 'stoff', [s * 0.27, 1.45, 0.08]); b.rein(haut([[-0.4, 0.066, 0.078, 0, 0.06], [-0.8, 0.05, 0.06, 0, -0.02]], 9), '#2e231b', 'fell', [s * 0.27, 1.45, 0.08]); b.kasten(s * 0.27, 0.62, 0.12, 0.09, 0.06, 0.22, '#2e231b', 'fell'); strich(b, [s * 0.1, 1.72, 0.36], [s * 0.09, 1.68, 0.98], 0.012, '#3a2519', 'fell', 4); }
+    if (!e) for (const s of [-1, 1]) b.rein(haut([[-0.16, 0.06, 0.12], [0, 0.09, 0.15], [0.16, 0.06, 0.12]], 9, 'z', 3), '#a87b4f', 'stoff', [s * 0.29, 1.12, -0.4]); else b.rein(haut([[1.95, 0.15, 0.1, 0, -0.08], [1.5, 0.3, 0.12, 0, -0.26], [1.25, 0.34, 0.12, 0, -0.4]], 14, 'y', 2, 0.05), f(EIGEN), 'stoff', [0, 0.02, -0.06]);
+    return;
+  }
+  if (e === 4) {
+    b.rein(haut([[-0.72, 0.1, 0.02, 0, 0.36], [-0.5, 0.19, 0.035, 0, 0.32], [0.5, 0.19, 0.035, 0, 0.32], [0.75, 0.08, 0.02, 0, 0.4]], 14, 'z', 3), EIGEN, 'lack'); b.rein(haut([[-0.5, 0.13, 0.012, 0, 0.275], [0.5, 0.13, 0.012, 0, 0.275]], 10, 'z', 3), LICHT, 'leuchte'); for (const z of [-0.42, 0.42]) b.rein(new THREE.TorusGeometry(0.13, 0.03, 6, 14), '#33424b', 'lack', [0, 0.28, z], [H, 0, 0]);
+    const m = new Bauer(0, true); mensch(m, 4, 2, 0, { steht: true, arme: [{ y: 1.4, knie: 1.14, beugt: -0.5, weite: 0, takt: 1, ruhe: 0.5 }, { y: 1.4, knie: 1.14, beugt: -0.6, weite: 0, takt: 1, ruhe: -0.7 }] }); b.aufnehmen(m.eins(), 0, 0.35, 0, 0.92, 0.9, '#ffffff'); return;
+  }
+  // Fahrrad um 1900 oder Lastenrad von heute: Der Fahrer sitzt aufrecht, die Pedale drehen sich nicht sichtbar mit.
+  const alt = e === 2; const f = alt ? '#1f2426' : EIGEN; const r = 0.33; for (const z of [-0.52, alt ? 0.55 : 0.95]) rad(b, ph, 0, z, r, alt ? 'draht' : 'reifen', 0.05);
+  const st = (p: V, q: V, d = 0.02) => strich(b, p, q, d, f, 'lack', 6); st([0, 0.33, -0.52], [0, 0.3, 0.02]); st([0, 0.3, 0.02], [0, 0.86, -0.16]); st([0, 0.33, -0.52], [0, 0.74, -0.12], 0.014); st([0, 0.74, -0.12], [0, 0.82, 0.38]); st([0, 0.3, 0.02], [0, 0.72, 0.4], 0.026); st([0, 1.02, 0.34], [0, 0.33, alt ? 0.55 : 0.52], 0.02); strich(b, [-0.24, 1.04, 0.3], [0.24, 1.04, 0.3], 0.016, CHROM, 'lack', 6); for (const s of [-1, 1]) strich(b, [s * 0.24, 1.04, 0.3], [s * 0.27, 1.02, 0.16], 0.022, '#2b1f18', 'fell', 6); b.rein(haut([[-0.14, 0.09, 0.03], [0.02, 0.07, 0.03], [0.14, 0.025, 0.02]], 9, 'z'), '#4a2f1e', 'fell', [0, 0.9, -0.17]); b.rein(new THREE.SphereGeometry(0.05, 8, 6), '#fff3cf', 'leuchte', [0, 0.9, alt ? 0.46 : 0.5]);
+  if (!alt) { b.kasten(0, 0.56, 0.62, 0.42, 0.34, 0.5, '#b98555', 'holz'); b.kasten(0, 0.72, 0.62, 0.36, 0.04, 0.44, '#4a3a2a', 'holz'); for (let i = 0; i < 4; i++) b.kugel(0.075, ['#c9402e', '#7fa84f', '#e2ad3b', '#7fa84f'][i]!, 'glatt', [-0.1 + (i % 2) * 0.2, 0.78, 0.52 + Math.floor(i / 2) * 0.2]); strich(b, [0, 0.33, 0.95], [0, 0.42, 0.4], 0.024, f, 'lack', 5); } else { b.kasten(0, 0.78, -0.5, 0.2, 0.02, 0.34, EISENRAD, 'lack'); b.kasten(0, 0.9, -0.5, 0.26, 0.2, 0.3, '#b58a4c', 'fell'); }
+  const k = (c: string) => (ph === null ? c : c === HAUT ? '#e2ad86' : c === HAAR ? '#4a3020' : '#b5563f'); const y0 = 0.93; const t = (q: Schnitt[], c: string, art: Stoff = 'stoff', n = 10, p: V = [0, 0, 0], d: V = [0, 0, 0]) => b.rein(haut(q, n), c, art, p, d);
+  t([[0, 0.15, 0.12, 0, -0.14], [0.2, 0.135, 0.105, 0, -0.1], [0.44, 0.17, 0.11, 0, -0.03], [0.56, 0.13, 0.085, 0, 0], [0.61, 0.05, 0.05, 0, 0.01]], alt ? k(EIGEN) : '#3d5f7a', 'stoff', 12, [0, y0, 0]);
+  for (const s of [-1, 1]) { const w: Gelenk = { y: y0, z: -0.12, knie: 0.5, weite: 0.24, beugt: 0, ruhe: 0, takt: 3, versatz: s > 0 ? 0 : Math.PI }; const bein = (p: V, q: V, d: number, d2: number, c: string) => { const [a, z2] = [new THREE.Vector3(...p), new THREE.Vector3(...q)]; const l = a.distanceTo(z2); const g = new THREE.CylinderGeometry(d2, d, l, 8); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), z2.clone().sub(a).normalize())); const m = a.add(z2).multiplyScalar(0.5); teil(b, ph, w, g, c, 'stoff', [m.x, m.y, m.z]); }; const kx = s * 0.12; bein([kx * 0.7, y0 + 0.02, -0.12], [kx, 0.72, 0.28], 0.085, 0.062, alt ? '#5a4a3c' : '#2b3440'); bein([kx, 0.72, 0.28], [kx, 0.3, 0.1], 0.058, 0.04, alt ? '#e9dfc8' : '#2b3440'); teil(b, ph, w, new THREE.BoxGeometry(0.075, 0.06, 0.2), alt ? '#2e231b' : '#f0efe9', 'glatt', [kx, 0.26, 0.14]); strich(b, [s * 0.17, y0 + 0.5, 0], [s * 0.25, y0 + 0.24, 0.1], 0.05, alt ? k(EIGEN) : '#3d5f7a', 'stoff', 7, 0.042); strich(b, [s * 0.25, y0 + 0.24, 0.1], [s * 0.26, y0 + 0.13, 0.22], 0.036, k(HAUT), 'glatt', 7, 0.032); }
+  t([[0.58, 0.045, 0.045, 0, 0.01], [0.66, 0.07, 0.085, 0, 0.03], [0.76, 0.1, 0.112, 0, 0.02], [0.87, 0.095, 0.108, 0, 0.02], [0.94, 0.03, 0.03, 0, 0.02]], k(HAUT), 'glatt', 12, [0, y0, 0]); t([[0.72, 0.105, 0.07, 0, -0.025], [0.88, 0.102, 0.112, 0, 0.008], [0.96, 0.04, 0.045, 0, 0.01]], k(HAAR), 'fell', 12, [0, y0, 0]);
+  if (!istGrob()) gesicht(b, 0, y0 + 0.78, 0.136, 1);
+  if (alt) { t([[0.87, 0.12, 0.13, 0, 0.01], [0.93, 0.13, 0.145, 0, 0.02], [0.97, 0.05, 0.06, 0, 0.01]], '#6e5a44', 'stoff', 12, [0, y0, 0]); } else { t([[0.86, 0.118, 0.15, 0, 0.01], [0.93, 0.11, 0.135, 0, 0.005], [1, 0.05, 0.07, 0, 0]], '#e2453c', 'lack', 14, [0, y0, 0]); for (const s of [-1, 0, 1]) b.kasten(s * 0.05, y0 + 0.96, 0.01, 0.018, 0.05, 0.2, '#22272a', 'glatt'); }
+}
+const EISENRAD = '#33383c';
+
+/** Was sonst auf den Straßen fährt. `v` sind vier Bauarten: zwei kleine, der Omnibus und einer allein. */
+export function gefaehrt(b: Bauer, e: Epoche, v: 0 | 1 | 2 | 3, ph: Phase) {
+  if (v === 2) { omnibus(b, e, ph); return; }
+  if (v === 3) { zweirad(b, e, ph); return; }
   if (e < 2) {
     // Kutsche: bauchiger Kasten zwischen großen Hinterrädern, Kutscher auf dem Bock.
     pferd(b, ph, 0, 1.75, v ? '#3b2a20' : '#b9a892');
@@ -150,9 +230,14 @@ export function gefaehrt(b: Bauer, e: Epoche, v: 0 | 1, ph: Phase) {
     if (v) return;
     for (const s of [-1, 1]) b.kasten(s * 0.3, 1.11, -0.35, 0.025, 0.025, 0.7, CHROM, 'lack'); return;
   }
-  b.rein(haut([[-1.05, 0.12, 0.08, 0, 0.72], [-0.7, 0.4, 0.24, 0, 0.68], [0.1, 0.46, 0.27, 0, 0.64], [0.75, 0.36, 0.18, 0, 0.58], [1.12, 0.1, 0.05, 0, 0.5]], 18, 'z', 2.6), EIGEN, 'lack'); b.rein(haut([[-0.62, 0.2, 0.06, 0, 0.9], [-0.25, 0.33, 0.22, 0, 0.9], [0.25, 0.32, 0.22, 0, 0.86], [0.72, 0.16, 0.06, 0, 0.72]], 16, 'z', 2.4), '#4fb4c8', 'glas');
-  for (const s of [-1, 1]) { b.rein(haut([[-0.8, 0.1, 0.03], [-0.5, 0.13, 0.05], [0.5, 0.13, 0.05], [0.8, 0.1, 0.03]], 10, 'z'), '#33424b', 'lack', [s * 0.42, 0.42, 0]); b.rein(haut([[-0.7, 0.07, 0.015], [0.7, 0.07, 0.015]], 8, 'z'), LICHT, 'leuchte', [s * 0.42, 0.365, 0]); if (v) b.rein(haut([[-1.1, 0.015, 0.1, 0, 0.14], [-0.75, 0.02, 0.16]], 7, 'z'), EIGEN, 'lack', [s * 0.36, 0.86, 0]); }
-  b.kasten(0, 0.62, -1.02, 0.5, 0.04, 0.05, '#ff6a8a', 'leuchte'); lampen(b, 0.18, 0.56, 1.02, '#eafcff', 0.05);
+  // Gleiter: flacher Körper mit gläserner Kanzel, zwei Schweberinge an jeder Seite.
+  b.rein(haut([[-1.14, 0.1, 0.05, 0, 0.7], [-0.95, 0.34, 0.16, 0, 0.67], [-0.4, 0.42, 0.21, 0, 0.62], [0.3, 0.41, 0.2, 0, 0.59], [0.85, 0.3, 0.13, 0, 0.55], [1.16, 0.08, 0.04, 0, 0.51]], 22, 'z', 2.5), EIGEN, 'lack'); b.rein(haut([[-0.9, 0.35, 0.03, 0, 0.53], [0.8, 0.31, 0.03, 0, 0.46], [1.12, 0.12, 0.02, 0, 0.48]], 14, 'z', 3), '#eef2f3', 'lack');
+  b.rein(haut([[-0.7, 0.14, 0.04, 0, 0.84], [-0.35, 0.31, 0.2, 0, 0.84], [0.1, 0.33, 0.23, 0, 0.8], [0.5, 0.25, 0.14, 0, 0.72], [0.76, 0.1, 0.03, 0, 0.66]], 20, 'z', 2.3), '#3f9fb4', 'glas'); b.rein(haut([[-0.72, 0.03, 0.03, 0, 0.88], [-0.35, 0.035, 0.03, 0, 1.03], [0.1, 0.035, 0.03, 0, 1.015], [0.5, 0.03, 0.025, 0, 0.855], [0.78, 0.02, 0.02, 0, 0.67]], 7, 'z'), '#f4f7f7', 'lack');
+  for (const s of [-1, 1]) {
+    for (const z of [-0.62, 0.52]) { b.rein(new THREE.TorusGeometry(0.2, 0.05, 7, 18), '#33424b', 'lack', [s * 0.46, 0.44, z], [H, 0, 0], [1, 1.15, 1]); b.rein(new THREE.TorusGeometry(0.17, 0.016, 5, 18), LICHT, 'leuchte', [s * 0.46, 0.4, z], [H, 0, 0], [1, 1.15, 1]); if (ph === null) bewegt(b, { art: 'y', p: [s * 0.46, z], tempo: 11 * s, weite: 0 }, () => { for (const d of [0, H]) b.rein(new THREE.BoxGeometry(0.3, 0.012, 0.04), '#dfe7e8', 'lack', [s * 0.46, 0.45, z], [0, d, 0.2]); }); }
+    b.rein(haut([[-0.95, 0.012, 0.03, 0, 0.6], [0.2, 0.012, 0.035, 0, 0.57], [0.85, 0.012, 0.02, 0, 0.52]], 6, 'z'), '#f4f7f7', 'lack', [s * 0.4, 0, 0]); if (v) b.rein(haut([[-1.16, 0.012, 0.08, 0, 0.2], [-0.72, 0.018, 0.17]], 7, 'z', 3), EIGEN, 'lack', [s * 0.33, 0.86, 0], [0, 0, -s * 0.25]); b.kasten(s * 0.2, 0.69, -1.02, 0.2, 0.03, 0.05, '#ff6a8a', 'leuchte');
+  }
+  if (!v) { b.kasten(0, 1.05, -0.2, 0.34, 0.025, 0.03, LICHT, 'leuchte'); b.rein(haut([[-1.02, 0.42, 0.012, 0, 0.94], [-0.88, 0.42, 0.018, 0, 0.94]], 8, 'z', 4), '#f4f7f7', 'lack'); for (const s of [-1, 1]) b.kasten(s * 0.3, 0.84, -0.95, 0.025, 0.2, 0.08, '#f4f7f7', 'lack'); } lampen(b, 0.17, 0.55, 1.07, '#eafcff', 0.045);
 }
 
 /** Was auf dem Karren liegt, passend zu dessen Ladefläche. Ab 1900 sitzt das meiste im geschlossenen Kasten. */
