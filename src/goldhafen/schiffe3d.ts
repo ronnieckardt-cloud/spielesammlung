@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Bauer, ton } from '../abenteuer/bauer';
 import type { Art as Stoff } from '../abenteuer/oberflaechen';
 import { kugel, kuppel, reif } from './epochen3d';
-import { mensch } from './natur3d';
+import { mensch } from './leute3d';
 import type { Epoche } from './waren';
 
 /** Schiffe aus fünf Jahrhunderten. Bug zeigt nach +z, Wasserlinie bei y = 0. Rümpfe und Segel sind gewölbte Flächen mit Planken und Nähten. */
@@ -106,16 +106,7 @@ function reling(b: Bauer, x: number, y: number, z0: number, z1: number, f: strin
 function fracht(b: Bauer, y: number, z: number, e: Epoche) { b.kasten(0, y + 0.1, z, 1, 0.2, 1.1, '#6b4a30', 'holz'); for (let i = -2; i < 3; i++) b.kasten(i * 0.2, y + 0.21, z, 0.05, 0.03, 1.1, '#3a2c20', 'holz'); if (e < 2) { for (const [x, d] of [[0.62, 0.75], [-0.66, 0.6], [0.7, -0.7]] as const) { b.rolle(0.16, 0.16, 0.4, '#8a5a34', 'holz', [x, y + 0.2, z + d], [0, 0, 0], 9); b.rolle(0.175, 0.175, 0.05, '#3b4146', 'glatt', [x, y + 0.27, z + d], [0, 0, 0], 9); } b.kasten(-0.6, y + 0.2, z - 0.72, 0.42, 0.4, 0.42, '#c79a62', 'holz', 0.3); b.kugel(0.18, '#d8c79f', 'stoff', [0.35, y + 0.34, z], [1, 0.9, 1]); } }
 
 /** Die Mannschaft: ein kleiner Bauer für sich, damit man Leute an Deck stellen und verkleinern kann. */
-function matrose(b: Bauer, e: Epoche, x: number, y: number, z: number, wer: 0 | 1 | 2, dreh = 0) {
-  const m = new Bauer(0, true); mensch(m, e, wer);
-  const g = m.eins(); const n = g.attributes['position']!.count;
-  // Farben und Muster stecken in den Ecken: Das fertige Netz wird Dreieck für Dreieck nach Farbe wieder eingesammelt.
-  const c = g.attributes['color']!;
-  const topf = new Map<string, number[]>();
-  for (let i = 0; i < n; i += 3) { const k = `#${new THREE.Color(c.getX(i), c.getY(i), c.getZ(i)).getHexString()}`; topf.set(k, [...(topf.get(k) ?? []), i, i + 1, i + 2]); }
-  for (const [k, q] of topf) { const h = new THREE.BufferGeometry(); for (const a of ['position', 'normal']) { const v = g.attributes[a]!; h.setAttribute(a, new THREE.Float32BufferAttribute(q.flatMap((i) => [v.getX(i), v.getY(i), v.getZ(i)]), 3)); } b.rein(h, k, 'stoff', [x, y, z], [0, dreh, 0], [0.62, 0.62, 0.62]); }
-  g.dispose();
-}
+function matrose(b: Bauer, e: Epoche, x: number, y: number, z: number, wer: 0 | 1 | 2, dreh = 0) { const m = new Bauer(0, true); mensch(m, e, wer, x * 5 + z * 3); b.aufnehmen(m.eins(), x, y, z, 0.66, dreh); }
 
 /** 1500: rundliche Karavelle mit hohem Heck, drei Masten und einem Lateinersegel hinten. */
 function karavelle(b: Bauer, haendler: boolean) {

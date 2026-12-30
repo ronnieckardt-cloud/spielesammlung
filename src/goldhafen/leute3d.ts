@@ -1,0 +1,141 @@
+import * as THREE from 'three';
+import type { Bauer } from '../abenteuer/bauer';
+import type { Art as Stoff } from '../abenteuer/oberflaechen';
+import { EIGEN, HAAR, HAUT, haut, teil, type Gelenk, type Phase, type Schnitt } from './gelenk3d';
+import type { Epoche } from './waren';
+
+/**
+ * Die Leute von Goldhafen: runde Körper aus Querschnitten, in der Kleidung ihrer Zeit. Knapp 1,85 Meter hoch, schauen nach +z.
+ * `ph = null` baut die laufende Fassung (die Grafikkarte bewegt Arme und Beine), eine Zahl friert den Schritt an dieser Stelle ein.
+ */
+export type Wer = 0 | 1 | 2 | 3;
+type Extra = { hut?: boolean; ringel?: readonly [string, string]; arme?: readonly [links: Gelenk, rechts: Gelenk]; steht?: boolean; z?: number };
+const H = Math.PI / 2;
+const HAUTTON = ['#efbf9a', '#c98f68', '#8d5a3c', '#e2ad86'];
+const HAARTON = ['#4a3020', '#8f5a2c', '#2b221c', '#c9a05a'];
+/** Oberteil, Unterteil, Akzent. `EIGEN` heißt: jede Figur bekommt ihre eigene Farbe. */
+const KLEID: readonly (readonly (readonly [string, string, string])[])[] = [
+  [[EIGEN, '#5a4a38', '#7a4f2e'], [EIGEN, '#8d3f30', '#f1e8d3'], [EIGEN, '#4a4038', '#7a4f2e'], [EIGEN, '#6b5a44', '#f1e8d3']],
+  [[EIGEN, '#e0d5bb', '#e2ad3b'], [EIGEN, '#f1e6d2', '#f7efe0'], [EIGEN, '#cfc2a4', '#e2ad3b'], [EIGEN, '#e0d5bb', '#f7efe0']],
+  [['#2c3036', '#4a4a4c', EIGEN], [EIGEN, EIGEN, '#f4ecd9'], [EIGEN, '#3f3b38', '#c9b48a'], [EIGEN, '#33363c', '#f4f6f6']],
+  [[EIGEN, '#33425c', '#f4f6f6'], [EIGEN, '#4a5a7a', '#f4f6f6'], [EIGEN, '#5a5348', '#33424b'], [EIGEN, '#3a4a68', '#f2c83c']],
+  [['#eef2f3', '#c3d0d4', '#5fe6e0'], [EIGEN, '#d9d2ea', '#ff9ac8'], ['#33424b', '#dbe4e6', '#ffd27a'], [EIGEN, '#e6ecee', '#5fe6e0']],
+];
+
+export function mensch(b: Bauer, e: Epoche, wer: Wer, ph: Phase, x: Extra = {}) {
+  const g = wer === 3 ? 0.68 : 1;
+  const frau = wer === 1;
+  const dz = x.z ?? 0;
+  const lauf = ph === null;
+  const echt = (f: string) => (lauf ? f : f === EIGEN ? ['#4f7f9f', '#b5563f', '#6f8a4a', '#d49a2f', '#7a4f7a'][(wer + e * 2) % 5]! : f === HAUT ? HAUTTON[(wer + e) % 4]! : f === HAAR ? HAARTON[(wer + e * 3) % 4]! : f);
+  const [ober, unter, akzent] = KLEID[e]![wer]!.map(echt) as [string, string, string];
+  const [hf, haar] = [echt(HAUT), echt(HAAR)];
+  // Dunkler Saum nur bei festen Farben: Eigene Farben kommen erst beim Zeichnen dazu.
+  const t = (geo: THREE.BufferGeometry, f: string, art: Stoff = 'stoff', gel?: Gelenk, p: readonly [number, number, number] = [0, 0, 0], dreh: readonly [number, number, number] = [0, 0, 0], s: readonly [number, number, number] = [1, 1, 1]) => { geo.scale(g, g, g); teil(b, ph, gel && dz ? { ...gel, z: dz } : gel, geo, f, art, [p[0] * g, p[1] * g, p[2] * g + dz], dreh, s); };
+  const h = (q: readonly Schnitt[], f: string, art: Stoff = 'stoff', gel?: Gelenk, n = 9, falten = 0, ecke = 2) => t(haut(q, n, 'y', ecke, falten), f, art, gel);
+  const kugel = (r: number, f: string, px: number, py: number, pz: number, s: readonly [number, number, number] = [1, 1, 1], art: Stoff = 'glatt', gel?: Gelenk, n = 8) => t(new THREE.SphereGeometry(r, n, Math.max(4, n - 3)), f, art, gel, [px, py, pz], [0, 0, 0], s);
+  const takt = 4.2 / g;
+  const lang = frau && e < 3;
+  const lampe: Stoff = 'leuchte';
+
+  for (const s of [-1, 1] as const) {
+    // --- Bein ---
+    const bein: Gelenk = x.steht ? { y: 0.92 * g } : { y: 0.92 * g, knie: 0.5 * g, weite: lang ? 0.3 : 0.44, beugt: lang ? 0.36 : 0.6, takt, versatz: s > 0 ? 0 : Math.PI };
+    const o = s * 0.088;
+    const knick = e === 1 && !frau;
+    if (!lang) {
+      const w = e === 3 ? 1.08 : e === 4 ? 0.92 : 1;
+      h([[0.94, 0.095 * w, 0.115 * w, o], [0.72, 0.086 * w, 0.1 * w, o], [0.52, 0.068 * w, 0.078 * w, o], [knick ? 0.46 : 0.32, 0.066 * w, 0.078 * w, o, knick ? 0 : -0.012], [knick ? 0.44 : 0.09, 0.05 * (e === 3 ? 1.3 : 1), 0.056 * (e === 3 ? 1.3 : 1), o]], unter, 'stoff', bein, 8);
+      if (knick) h([[0.5, 0.054, 0.062, o], [0.32, 0.054, 0.066, o, -0.014], [0.09, 0.036, 0.042, o]], '#f3eee0', 'stoff', bein, 8);
+      if (e === 0 || (e === 2 && wer === 2)) h([[0.3, 0.07, 0.082, o, -0.01], [0.08, 0.055, 0.065, o]], '#4a3324', 'fell', bein, 8);
+    } else h([[0.6, 0.06, 0.07, o], [0.09, 0.04, 0.045, o]], '#efe6d6', 'stoff', bein, 6);
+    const schuh = e === 4 ? '#f4f7f8' : e === 3 ? '#f0efe9' : '#2e231b';
+    t(haut([[-0.075, 0.034, 0.032, o, 0.05], [-0.03, 0.05, 0.05, o, 0.052], [0.06, 0.053, 0.045, o, 0.046], [0.14, 0.05, 0.032, o, 0.034], [0.185, 0.028, 0.018, o, 0.024]], 8, 'z'), schuh, 'glatt', bein);
+    if (e > 2) t(haut([[-0.08, 0.036, 0.014, o, 0.014], [0.06, 0.057, 0.014, o, 0.014], [0.19, 0.032, 0.014, o, 0.014]], 7, 'z'), e === 4 ? akzent : '#fcfcfa', e === 4 ? lampe : 'glatt', bein);
+    if (e === 1 && !frau) t(new THREE.BoxGeometry(0.045, 0.03, 0.015), '#e2ad3b', 'lack', bein, [o, 0.088, 0.105]);
+
+    // --- Arm ---
+    const arm: Gelenk = x.arme ? x.arme[s < 0 ? 0 : 1] : x.steht ? { y: 1.4 * g } : { y: 1.4 * g, knie: 1.14 * g, weite: 0.42, beugt: -0.38, takt, versatz: s > 0 ? Math.PI : 0 };
+    const gel: Gelenk = { ...arm };
+    const kurz = (e === 3 && wer !== 0) || (e === 0 && wer === 2);
+    const [sx, puff] = [s * 0.2, e === 1 && frau ? 1.25 : e === 2 && frau ? 1.5 : 1];
+    const ae: Schnitt[] = [[1.435, 0.03, 0.035, sx - s * 0.02], [1.4, 0.062 * puff, 0.066 * puff, sx + s * 0.005], [1.3, 0.06 * puff, 0.064 * puff, sx + s * 0.018], [1.16, 0.05, 0.054, sx + s * 0.03]];
+    if (x.ringel) for (let i = 0; i < 5; i++) h([[1.43 - i * 0.1, i ? 0.066 - i * 0.004 : 0.04, i ? 0.07 - i * 0.004 : 0.045, sx + s * (i * 0.012 - 0.005)], [1.33 - i * 0.1, 0.064 - i * 0.004, 0.068 - i * 0.004, sx + s * ((i + 1) * 0.012 - 0.005)]], x.ringel[i % 2]!, 'stoff', gel, 7);
+    else h(kurz ? ae : [...ae, [0.94, e === 0 && frau ? 0.06 : 0.043, 0.046, sx + s * 0.045], [0.91, e === 1 ? 0.066 : 0.042, e === 1 ? 0.07 : 0.045, sx + s * 0.046]], ober, 'stoff', gel, 8);
+    if (kurz) h([[1.2, 0.041, 0.044, sx + s * 0.027], [1.1, 0.038, 0.042, sx + s * 0.034], [0.92, 0.028, 0.032, sx + s * 0.046]], hf, 'glatt', gel, 7);
+    if (e === 1) h([[0.93, 0.045, 0.05, sx + s * 0.046], [0.87, 0.06, 0.066, sx + s * 0.05]], '#fbf6ea', 'stoff', gel, 8, 0.12);
+    if (e === 4) h([[1.02, 0.05, 0.053, sx + s * 0.04], [0.99, 0.05, 0.053, sx + s * 0.042]], akzent, lampe, gel, 8);
+    t(haut([[0.93, 0.026, 0.03, sx + s * 0.047], [0.86, 0.03, 0.042, sx + s * 0.05, 0.004], [0.8, 0.022, 0.034, sx + s * 0.048, 0.01], [0.765, 0.01, 0.018, sx + s * 0.045, 0.014]], 7), e === 4 && wer === 2 ? '#33424b' : hf, 'glatt', gel);
+  }
+
+  // --- Rumpf ---
+  const [taille, huefte, brust] = frau ? [0.118, 0.165, 0.158] : [0.15, 0.152, 0.186];
+  const rumpf: Schnitt[] = [[0.86, huefte * 0.92, 0.112], [0.95, huefte, 0.122], [1.08, taille, 0.104], [1.2, (taille + brust) / 2 + 0.008, 0.118, 0, 0.004], [1.3, brust, frau ? 0.128 : 0.122, 0, frau ? 0.018 : 0.006], [1.4, brust * 1.02, 0.1], [1.455, 0.1, 0.075], [1.48, 0.06, 0.058]];
+  if (x.ringel) for (let i = 0; i < 6; i++) { const y0 = 0.86 + i * 0.1; const br = (y: number) => 0.158 + Math.max(0, y - 1.1) * 0.12; h([[y0, br(y0), 0.122], [y0 + 0.1, i === 5 ? 0.09 : br(y0 + 0.1), i === 5 ? 0.07 : 0.124]], x.ringel[i % 2]!, 'stoff', undefined, 12); }
+  else h(rumpf, ober, 'stoff', undefined, 12);
+  // Knöpfe, Westen, Kragen: vorn sitzt, was die Zeit verrät.
+  const vorn = (f: string, y0: number, y1: number, br: number, art: Stoff = 'stoff', raus = 0.006) => h([[y0, br, 0.012, 0, 0.12 + raus], [(y0 + y1) / 2, br, 0.012, 0, 0.118 + raus], [y1, br * 0.9, 0.012, 0, 0.094 + raus]], f, art, undefined, 6, 0, 4);
+  if (e === 0) {
+    if (frau) { h([[1.02, 0.128, 0.114], [0.9, 0.185, 0.17], [0.5, 0.25, 0.25], [0.08, 0.32, 0.33]], ober, 'stoff', undefined, 18, 0.07); h([[1, 0.09, 0.02, 0, 0.118], [0.6, 0.15, 0.02, 0, 0.24], [0.22, 0.17, 0.02, 0, 0.305]], akzent, 'stoff', undefined, 8, 0, 3); h([[1.05, 0.126, 0.112], [0.99, 0.13, 0.118]], akzent, 'stoff', undefined, 12); h([[1.47, 0.085, 0.08], [1.4, 0.16, 0.13, 0, 0.012], [1.33, 0.13, 0.135, 0, 0.012]], '#f4ecd9', 'stoff', undefined, 12); }
+    else { h([[1.04, 0.158, 0.118], [0.9, 0.178, 0.142], [0.68, 0.205, 0.172]], ober, 'stoff', undefined, 14, 0.06); h([[1.02, 0.163, 0.124], [0.96, 0.168, 0.13]], akzent, 'fell', undefined, 12); t(new THREE.BoxGeometry(0.05, 0.05, 0.02), '#d9b45a', 'lack', undefined, [0, 0.99, 0.128]); t(new THREE.SphereGeometry(0.06, 7, 5), akzent, 'fell', undefined, [0.16, 0.9, 0.06], [0, 0, 0], [0.8, 1.1, 0.7]); kugel(0.03, '#efe3c8', 0, 1.42, 0.085, [1.5, 1, 0.5], 'stoff', undefined, 6); }
+  } else if (e === 1) {
+    if (frau) { h([[1.04, 0.124, 0.11], [0.96, 0.24, 0.16], [0.82, 0.36, 0.25], [0.4, 0.42, 0.34], [0.07, 0.45, 0.4]], ober, 'stoff', undefined, 20, 0.05); h([[0.98, 0.08, 0.02, 0, 0.15], [0.7, 0.16, 0.02, 0, 0.29], [0.1, 0.24, 0.02, 0, 0.395]], unter, 'stoff', undefined, 8, 0, 3); for (const y of [0.18, 0.36]) h([[y, 0.225, 0.024, 0, 0.375 + (0.3 - y) * 0.05], [y + 0.07, 0.215, 0.018, 0, 0.36]], akzent, 'stoff', undefined, 12, 0.1, 3); for (let i = 0; i < 4; i++) kugel(0.022, akzent, 0, 1.12 + i * 0.07, 0.13, [1.8, 0.8, 0.6], 'stoff', undefined, 5); h([[1.44, 0.115, 0.09, 0, 0.01], [1.38, 0.15, 0.118, 0, 0.018]], '#fbf6ea', 'stoff', undefined, 14, 0.12); }
+    else { h([[1.06, 0.158, 0.118], [0.9, 0.2, 0.16, 0, -0.012], [0.56, 0.255, 0.215, 0, -0.03]], ober, 'stoff', undefined, 18, 0.05); vorn('#efe3c4', 0.8, 1.42, 0.062, 'stoff', 0.012); h([[0.86, 0.062, 0.02, 0, 0.145], [0.62, 0.075, 0.02, 0, 0.185]], '#efe3c4', 'stoff', undefined, 6, 0, 4); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) kugel(0.011, akzent, s * 0.075, 0.86 + i * 0.11, 0.138, [1, 1, 0.6], 'lack', undefined, 5); h([[1.5, 0.05, 0.03, 0, 0.055], [1.4, 0.05, 0.022, 0, 0.12], [1.28, 0.035, 0.014, 0, 0.142]], '#fbf6ea', 'stoff', undefined, 8, 0.15); }
+  } else if (e === 2) {
+    if (frau) { h([[1.06, 0.122, 0.108], [0.94, 0.175, 0.17, 0, -0.03], [0.82, 0.2, 0.27, 0, -0.1], [0.45, 0.235, 0.3, 0, -0.075], [0.07, 0.275, 0.35, 0, -0.06]], ober, 'stoff', undefined, 18, 0.06); h([[0.96, 0.13, 0.13, 0, -0.14], [0.84, 0.17, 0.16, 0, -0.24], [0.68, 0.16, 0.12, 0, -0.26]], ober, 'stoff', undefined, 12, 0.1); h([[0.2, 0.268, 0.34, 0, -0.062], [0.09, 0.285, 0.36, 0, -0.06]], akzent, 'stoff', undefined, 20, 0.08); h([[1.52, 0.055, 0.056], [1.43, 0.09, 0.075, 0, 0.012]], akzent, 'stoff', undefined, 10); for (let i = 0; i < 5; i++) kugel(0.011, akzent, 0, 1.08 + i * 0.065, 0.128 + (i > 2 ? 0.012 : 0), [1, 1, 0.7], 'lack', undefined, 5); }
+    else if (wer === 0) { h([[1.08, 0.156, 0.114], [0.9, 0.182, 0.14, 0, -0.015], [0.55, 0.2, 0.165, 0, -0.035]], ober, 'stoff', undefined, 14); vorn('#f7f4ec', 1.2, 1.44, 0.045, 'stoff', 0.012); vorn(akzent, 1.05, 1.24, 0.05, 'stoff', 0.01); for (const s of [-1, 1]) kugel(0.03, akzent, s * 0.026, 1.45, 0.092, [1.1, 0.7, 0.5], 'stoff', undefined, 6); t(new THREE.CylinderGeometry(0.004, 0.004, 0.13, 4), '#e2ad3b', 'lack', undefined, [0.05, 1.12, 0.135], [0, 0, H]); }
+    else if (wer === 2) { vorn('#efe6d2', 1.12, 1.46, 0.05, 'stoff', 0.008); for (const s of [-1, 1]) h([[0.9, 0.014, 0.01, s * 0.085, 0.125], [1.2, 0.014, 0.01, s * 0.095, 0.126], [1.42, 0.016, 0.02, s * 0.1, 0.085]], '#5a3a26', 'fell', undefined, 5); h([[0.96, 0.158, 0.128], [0.9, 0.158, 0.126]], '#3a2a20', 'fell', undefined, 12); }
+    else { h([[1.49, 0.075, 0.07], [1.42, 0.17, 0.115, 0, -0.01], [1.3, 0.16, 0.03, 0, -0.12]], akzent, 'stoff', undefined, 12); kugel(0.03, '#c9402e', 0, 1.36, 0.12, [1.6, 1, 0.6], 'stoff', undefined, 6); h([[1, 0.155, 0.12], [0.84, 0.18, 0.148]], unter, 'stoff', undefined, 14, 0.08); }
+  } else if (e === 3) {
+    if (wer === 0) { h([[1.06, 0.158, 0.114], [0.86, 0.168, 0.128]], ober, 'stoff', undefined, 12); vorn('#f4f6f6', 0.92, 1.45, 0.035, 'stoff', 0.008); h([[1.5, 0.085, 0.09, 0, -0.012], [1.42, 0.11, 0.095, 0, -0.02]], ober, 'stoff', undefined, 10); t(new THREE.BoxGeometry(0.28, 0.2, 0.08), '#5a4030', 'fell', undefined, [-0.2, 0.86, -0.02], [0, 0.3, 0]); }
+    else { h([[1, frau ? 0.14 : 0.155, 0.112], [0.84, frau ? 0.172 : 0.165, 0.13]], ober, 'stoff', undefined, 12); if (wer !== 1) vorn(akzent, 1.2, 1.32, 0.07, 'glatt', 0.008); t(haut([[0.98, 0.115, 0.055, 0, -0.17], [1.12, 0.13, 0.075, 0, -0.18], [1.32, 0.12, 0.066, 0, -0.17], [1.42, 0.07, 0.035, 0, -0.145]], 10, 'y', 3), wer === 3 ? '#d8402f' : frau ? '#c98a3f' : '#3d464c', 'stoff'); for (const s of [-1, 1]) h([[1.02, 0.016, 0.012, s * 0.11, 0.118], [1.3, 0.018, 0.012, s * 0.1, 0.126], [1.44, 0.02, 0.05, s * 0.095, 0.03]], '#2b3236', 'stoff', undefined, 5); }
+    if (frau) h([[0.96, 0.166, 0.128], [0.91, 0.168, 0.13]], '#7a4f2e', 'fell', undefined, 12);
+  } else {
+    h([[0.98, 0.16, 0.124], [0.84, 0.17, 0.134]], ober, 'stoff', undefined, 12); vorn(akzent, 0.9, 1.42, 0.012, lampe, 0.01); h([[1.51, 0.075, 0.07], [1.45, 0.1, 0.085]], ober === EIGEN ? '#eef2f3' : ober, 'lack', undefined, 12); h([[1.452, 0.106, 0.09], [1.435, 0.12, 0.098]], akzent, lampe, undefined, 12); h([[0.98, 0.166, 0.13], [0.945, 0.168, 0.132]], akzent, lampe, undefined, 12);
+    if (wer === 0) h([[1.44, 0.17, 0.05, 0, -0.085], [1.1, 0.2, 0.03, 0, -0.18], [0.5, 0.26, 0.035, 0, -0.28]], '#3f7f8a', 'stoff', undefined, 12, 0.05); if (wer === 2) t(haut([[1.05, 0.1, 0.05, 0, -0.16], [1.36, 0.1, 0.05, 0, -0.16]], 10, 'y', 4), '#eef2f3', 'lack');
+  }
+
+  // --- Kopf: Hals, Gesicht mit Kinn, Nase, Ohren, Augen ---
+  h([[1.44, 0.056, 0.06], [1.56, 0.05, 0.054, 0, 0.005]], hf, 'glatt', undefined, 8);
+  h([[1.515, 0.03, 0.035, 0, 0.05], [1.54, 0.064, 0.074, 0, 0.026], [1.59, 0.089, 0.1, 0, 0.01], [1.66, 0.1, 0.113, 0, 0.002], [1.73, 0.101, 0.115, 0, -0.004], [1.79, 0.08, 0.092, 0, -0.008], [1.825, 0.035, 0.04, 0, -0.01]], hf, 'glatt', undefined, 12);
+  t(new THREE.ConeGeometry(0.019, 0.055, 5), hf, 'glatt', undefined, [0, 1.645, 0.118], [-0.35, 0, 0]);
+  for (const s of [-1, 1]) { kugel(0.021, hf, s * 0.101, 1.645, -0.004, [0.5, 1.2, 0.9], 'glatt', undefined, 6); kugel(0.017, '#fbfaf6', s * 0.041, 1.672, 0.102, [1.15, 0.85, 0.6], 'glatt', undefined, 6); kugel(0.0105, '#2a201b', s * 0.041, 1.671, 0.112, [1, 1, 0.6], 'glatt', undefined, 5); t(new THREE.BoxGeometry(0.04, 0.009, 0.012), haar, 'fell', undefined, [s * 0.042, 1.7, 0.111], [0, s * 0.2, s * -0.08]); }
+  t(new THREE.BoxGeometry(0.05, 0.009, 0.01), '#a4574a', 'glatt', undefined, [0, 1.588, 0.108]);
+  const maennlich = !frau && wer !== 3;
+  const schopf = (f: string, weit = 1, tief = 1.6) => h([[tief, 0.09 * weit, 0.05, 0, -0.062], [1.68, 0.11 * weit, 0.098, 0, -0.03], [1.75, 0.112 * weit, 0.12, 0, -0.012], [1.81, 0.092 * weit, 0.102, 0, -0.01], [1.85, 0.04, 0.045, 0, -0.012]], f, 'fell', undefined, 12);
+  if (e === 1) { schopf(maennlich ? '#efe9dc' : haar, 1.06); if (maennlich) { for (const s of [-1, 1]) kugel(0.035, '#efe9dc', s * 0.115, 1.625, -0.01, [0.8, 1, 1.2], 'fell', undefined, 7); h([[1.62, 0.03, 0.03, 0, -0.12], [1.42, 0.022, 0.022, 0, -0.145], [1.34, 0.008, 0.008, 0, -0.15]], '#efe9dc', 'fell', undefined, 7); kugel(0.03, '#2b2522', 0, 1.6, -0.135, [1.6, 0.8, 0.6], 'stoff', undefined, 6); } }
+  else schopf(haar, 1, e === 3 && wer === 2 ? 1.55 : 1.6);
+  if (maennlich && (e === 2 || e === 0) && wer === 0) { h([[1.6, 0.093, 0.05, 0, 0.062], [1.545, 0.07, 0.055, 0, 0.05], [1.48, 0.03, 0.03, 0, 0.07]], haar, 'fell', undefined, 10); t(new THREE.BoxGeometry(0.06, 0.013, 0.02), haar, 'fell', undefined, [0, 1.612, 0.112]); }
+  if (frau && e === 3) { h([[1.76, 0.032, 0.036, 0, -0.13], [1.68, 0.042, 0.042, 0, -0.17], [1.5, 0.03, 0.03, 0, -0.175], [1.42, 0.01, 0.01, 0, -0.16]], haar, 'fell', undefined, 8); }
+  if (frau && e === 4) kugel(0.062, haar, 0, 1.86, -0.05, [1, 0.9, 1], 'fell', undefined, 9);
+
+  if (x.hut === false) return;
+  const krempe = (r: number, y: number, f: string, kipp = 0, dick = 0.012) => t(new THREE.CylinderGeometry(r, r * 1.02, dick, 18), f, 'stoff', undefined, [0, y, -0.005], [kipp, 0, 0]);
+  if (e === 0) {
+    if (frau) { h([[1.55, 0.085, 0.07, 0, -0.07], [1.66, 0.118, 0.112, 0, -0.03], [1.76, 0.118, 0.126, 0, -0.012], [1.83, 0.08, 0.09, 0, -0.02], [1.855, 0.03, 0.03, 0, -0.02]], akzent, 'stoff', undefined, 12); h([[1.6, 0.05, 0.035, 0, -0.13], [1.4, 0.09, 0.02, 0, -0.15]], akzent, 'stoff', undefined, 8); }
+    else if (wer !== 3) { krempe(0.27, 1.78, '#c9a458', -0.08, 0.016); h([[1.78, 0.125, 0.135, 0, -0.01], [1.9, 0.11, 0.115, 0, -0.012], [1.94, 0.06, 0.06, 0, -0.012]], '#c09a4f', 'fell', undefined, 12); h([[1.785, 0.13, 0.14, 0, -0.01], [1.815, 0.128, 0.137, 0, -0.01]], '#7a3f2a', 'stoff', undefined, 12); }
+    else h([[1.74, 0.118, 0.128, 0, -0.01], [1.82, 0.108, 0.115, 0, -0.012], [1.9, 0.05, 0.05, 0, -0.03]], '#8a4a2f', 'stoff', undefined, 10);
+  }
+  if (e === 1) {
+    if (frau) { h([[1.8, 0.105, 0.115, 0, -0.02], [1.94, 0.095, 0.1, 0, -0.03], [2, 0.05, 0.05, 0, -0.03]], haar, 'fell', undefined, 12); for (const s of [-1, 1]) for (const y of [1.66, 1.58]) kugel(0.028, haar, s * 0.108, y, -0.045, [0.9, 1.1, 0.9], 'fell', undefined, 6); kugel(0.035, akzent, 0.07, 1.96, 0.05, [1.3, 0.8, 1], 'stoff', undefined, 6); }
+    else { for (let i = 0; i < 3; i++) { const w = i * 2.094 + Math.PI; t(haut([[-0.17, 0.012, 0.03, 0, 0.02], [0, 0.018, 0.062, 0, 0.035], [0.17, 0.012, 0.03, 0, 0.02]], 6, 'z', 3), '#2b2522', 'stoff', undefined, [Math.cos(w) * 0.135, 1.8, Math.sin(w) * 0.135 - 0.01], [0, -w, 0]); } h([[1.79, 0.12, 0.13, 0, -0.01], [1.87, 0.105, 0.112, 0, -0.012], [1.9, 0.05, 0.05, 0, -0.012]], '#2b2522', 'stoff', undefined, 12); kugel(0.022, akzent, -0.1, 1.86, 0.09, [1, 1, 0.6], 'lack', undefined, 6); }
+  }
+  if (e === 2) {
+    if (frau) { krempe(0.24, 1.835, '#4a3a4a', -0.12); h([[1.84, 0.11, 0.115], [1.92, 0.095, 0.1], [1.93, 0.03, 0.03]], '#4a3a4a', 'stoff', undefined, 12); for (const [q, f] of [[0, '#d8536a'], [1, '#f0c33e'], [2, '#f6f0e4']] as const) kugel(0.035, f, 0.11 - q * 0.03, 1.875, 0.05 + q * 0.03, [1, 0.8, 1], 'stoff', undefined, 6); }
+    else if (wer === 0) { krempe(0.165, 1.785, '#1f1d1c'); h([[1.785, 0.115, 0.122, 0, -0.008], [2, 0.108, 0.115, 0, -0.008], [2.04, 0.118, 0.125, 0, -0.008], [2.045, 0.04, 0.04, 0, -0.008]], '#1f1d1c', 'stoff', undefined, 14); h([[1.79, 0.119, 0.126, 0, -0.008], [1.83, 0.117, 0.124, 0, -0.008]], akzent, 'stoff', undefined, 14); }
+    else { h([[1.78, 0.12, 0.128, 0, -0.01], [1.83, 0.145, 0.155, 0, -0.005], [1.865, 0.06, 0.07, 0, -0.01]], wer === 3 ? '#33425c' : '#6e5a44', 'stoff', undefined, 12); if (wer === 2) t(haut([[0.06, 0.1, 0.01, 0, 1.795], [0.17, 0.075, 0.008, 0, 1.775]], 8, 'z'), '#5a4836', 'stoff'); }
+  }
+  if (e === 3 && wer === 3) { h([[1.75, 0.116, 0.125, 0, -0.008], [1.83, 0.095, 0.105, 0, -0.01], [1.86, 0.03, 0.03, 0, -0.01]], '#d8402f', 'stoff', undefined, 12); t(haut([[0.09, 0.09, 0.009, 0, 1.765], [0.21, 0.065, 0.008, 0, 1.75]], 8, 'z'), '#d8402f', 'stoff'); }
+  if (e === 4) { t(haut([[1.65, 0.103, 0.1, 0, 0.018], [1.7, 0.104, 0.102, 0, 0.018]], 12, 'y', 3), wer === 1 ? '#ffb0d4' : '#7fe9ec', 'glas'); for (const s of [-1, 1]) kugel(0.026, akzent, s * 0.108, 1.675, 0, [0.5, 1, 1], lampe, undefined, 7); }
+}
+
+/** Leute mit Werkzeug: Beide Hände schwingen Axt oder Hacke. In der laufenden Fassung zählt der Weg als Zeit, ein Schlag dauert 2π. */
+export function arbeiter(b: Bauer, e: Epoche, was: 'axt' | 'hacke' | 'netz', ph: Phase) {
+  const schwung = (v: number): Gelenk => ({ y: 1.4, knie: 1.14, weite: 0.72, beugt: -0.42, takt: 1, versatz: v, ruhe: -1.72 });
+  mensch(b, e, was === 'hacke' ? 2 : 0, ph, { arme: [schwung(0), schwung(0)], steht: true });
+  const g: Gelenk = { ...schwung(0), knie: undefined, beugt: 0, ruhe: -2.02 };
+  // Das Werkzeug hängt an der Hand: Am ruhenden Arm gebaut, dreht es sich mit ihm.
+  teil(b, ph, g, new THREE.CylinderGeometry(0.018, 0.022, 1.15, 6), '#a87b4f', 'holz', [0, 0.8, 0.4], [H, 0, 0]);
+  if (was === 'axt') teil(b, ph, g, haut([[-0.07, 0.016, 0.05], [0.02, 0.014, 0.06], [0.12, 0.004, 0.1]], 6, 'z', 3), '#b4bec2', 'lack', [0, 0.78, 0.93], [H, 0, 0]);
+  else teil(b, ph, g, new THREE.BoxGeometry(0.09, 0.3, 0.025), '#8d979c', 'lack', [0, 0.66, 0.95], [0.2, 0, 0]);
+}

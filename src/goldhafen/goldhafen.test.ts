@@ -213,7 +213,8 @@ describe('Zeitalter', () => {
         // Wunderwerke dürfen in den Himmel wachsen, alles andere nicht: Es verdeckte sonst die Reihe dahinter.
         if (!WUNDER[art]) expect(k.max.y, wo).toBeLessThan(17.5);
         if (e && art !== 'kontor') { const [b, t] = [BAUTEN[art].b * 1.5 + 0.5, BAUTEN[art].t * 1.5 + 0.5]; expect(Math.max(-k.min.x / b, k.max.x / b, -k.min.z / t, k.max.z / t), wo).toBeLessThan(1); }
-        expect(g.attributes['position']!.count / 3, wo).toBeLessThan(12500);
+        // Ein Wunderwerk steht nur einmal in der Stadt, das darf etwas mehr kosten.
+        expect(g.attributes['position']!.count / 3, wo).toBeLessThan(WUNDER[art] ? 14000 : 12500);
       }
     }
   });

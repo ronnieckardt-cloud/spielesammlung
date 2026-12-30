@@ -3474,6 +3474,10 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 | `gefahr.ts`, `feinde.ts` | drei Schwierigkeiten, Nöte, Räuber und Wachtürme — rein, getestet |
 | `sicherung.ts` | Gerät, Tresor und Konto; `besserer` entscheidet, welche Stadt gilt (getestet) |
 | `modelle3d.ts`, `epochen3d.ts`, `wunder3d.ts`, `schiffe3d.ts`, `natur3d.ts`, `gelaende3d.ts`, `szene.ts` | three.js, benutzt `Bauer` und Oberflächen aus Florianville |
+| `blatt.ts`, `gruen3d.ts`, `feld3d.ts` | alle Blätter und Halme (eine gemalte Tafel, im Wind), Bäume, Blumen, Getreide in vier Reifestufen, Zäune |
+| `gelenk3d.ts`, `leute3d.ts`, `fahrzeuge3d.ts`, `maschinen3d.ts` | alles, was sich bewegt: Menschen und Fahrzeuge je Zeitalter, Fahnen, Sägen, Kräne, Räder |
+| `fels3d.ts`, `rauch3d.ts`, `voegel3d.ts` | geschichtete Felsen mit Moos, Rauch, Möwen und Tauben |
+| `wissen.ts` | Jules Buch: Geschichte und Wirtschaft zum Nachlesen, je Seite eine Frage — rein, getestet |
 | `musik.ts` (rein), `klang.ts` | jedes Zeitalter hat sein eigenes Lied, dazu zwei gemeinsame und eins für den Abend |
 | `film/`, `werkzeuge/film/goldhafen*` | Vorspann: Schnittplan, Regie, Ton |
 | `Tafeln.tsx`, `Zeichen.tsx`, `GoldhafenSeite.tsx` | Fenster, Bilder, Finger und Schleife |
@@ -3490,13 +3494,20 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
   fehlt, ist ein Knopf, der gleich dorthin führt. Wo man baut, schlägt `platzSuchen` vor.
 - Beim Lesen der Aufgabe, im Menü und während des Vorspanns steht die Zeit, bei allen anderen Fenstern nicht.
 - Neue Gebäude: Eintrag in `BAU`, ein Modell in `BAUPLAENE` und in `epochen3d.ts` (Test). Kennungen bleiben für immer, sie stehen im Spielstand. Höchstens 17 m hoch, nur Wunderwerke dürfen höher.
+- **Beine, Räder und Maschinen bewegt die Grafikkarte.** `gelenkeAnhaengen` schreibt in jeden Eckpunkt, um welchen Punkt er sich wie dreht, `aWeg` sagt je Figur, wie weit sie gelaufen ist. Darum rutscht kein Fuß, und hundert Leute bleiben
+  ein Zeichenaufruf. −1 heißt „läuft nach der Uhr“ (Gebäude), −2 steht still: Wer angehalten oder kaputt ist, dessen Maschinen stehen.
+- Fahnen wehen alle nach +x und brauchen dort 1,4 m, ein Kran dreht sich ganz herum. Nichts darf über das eigene Grundstück hinausragen (Test).
+- **Rauch** sind flache Bilder, die ihre eigene Wölbung kennen: Nur so fällt Licht darauf. Jeder Schornstein meldet sich beim Bauen selbst (`schlotMerken`), eine Liste mit Koordinaten braucht es nicht mehr.
+- Im Bild-Prüfstand sind Bodenplatten schwarz, weil dort `uBoden` fehlt. In der Stadt stimmt es.
+- Ab `weit` 62 gibt es einfachere Figuren (`inGrob`), und Bewegtes wird nur gebaut, wenn es im Bild ist. Rund 0,8 bis 1,9 Millionen Dreiecke auf Stufe 2.
+- **Preise folgen dem Markt** (`kurs`): Wer viel von einer Ware verkauft, drückt ihren Preis, mit der Zeit erholt er sich. Genau das erklärt Jules Buch.
 - Städte von vor den Kapiteln rücken beim Laden dorthin vor, wo sie hingehören (`vorspulen`).
 - **Drei Schwierigkeiten** (`STUFE`): Gemütlich kennt keine Nöte, Normal und Stürmisch schon. Alte Städte stehen auf Gemütlich. Alles, was schiefgeht, hängt an **einer** Uhr (`gefahrTakt`), kündigt sich 30 s vorher an und
   zerstört nie etwas: Beschädigtes steht still, bis man es repariert oder 150 s vergehen. Missernte, Sturm, Feuer, Schnupfen, Stromausfall, und jedes zweite Mal Räuber.
 - **Räuber** laufen vom Strand zum Lager und tragen je Kopf höchstens fünf Stück weg. Tippen und Wachtürme spritzen sie nass, dann lassen sie alles fallen. Nur Wasser, niemand wird verletzt. Mit drei Türmen verliert man
   weniger als ein Drittel (Test).
 - **Was ein Wunderwerk gerade braucht, verbrauchen die Leute nicht als Extrawunsch** (`fuersWunder`). Sonst äßen sie die Schokolade fürs Riesenrad schneller auf, als sie entsteht: Der Testspieler hing dort 48 Minuten fest.
-- Es werden nur Gebäude gezeichnet, die im Bild sein können (`sicht`). Über einer Million Dreiecke je Bild war es vorher.
+- Es werden nur Gebäude gezeichnet, die im Bild sein können (`sicht`).
 - **Der Vorspann** ist mit der Spielszene gedreht (`Blick.frei` stellt die Kamera frei, der Himmel entsteht erst dann). Neu drehen, am besten aus einer Kopie des Projekts: `goldhafen.mjs` je Format (rund 15 Minuten), Ton mit `ton.mjs`, dann
   `schneiden.mjs … goldhafen`. Er läuft beim ersten Mal, danach steht er im Menü. `shell/Vorspann.tsx` spielt auch den von LEAP CITY.
 - Prüfhaken: `__goldStart = { stand, tafel, blick, tempo }` (mit `stand` wird nichts gespeichert), `__goldStand()`, `__goldTag` (0…1, 0,5 = Nacht), `__goldQualitaet`, `__goldInfo = {}`.
