@@ -1,6 +1,6 @@
-import { einwohner, kosten, saft, wuensche, wunderFertig, type Abgeleitet, type Welt } from './logik';
+import { einwohner, geldWeg, kosten, saft, wuensche, wunderFertig, type Abgeleitet, type Welt } from './logik';
 import { KARTE, N, drin, nr } from './karte';
-import { BAU, type Art, type Epoche, type Lager, type Ware } from './waren';
+import { BAU, nameVon, type Art, type Epoche, type Lager, type Ware } from './waren';
 
 /**
  * Die Laune der ganzen Stadt, Feste und kleine Wunder — rein.
@@ -8,8 +8,13 @@ import { BAU, type Art, type Epoche, type Lager, type Ware } from './waren';
  * Gute Laune macht alles ein wenig schneller, und wer seine Stadt mag, hilft gegen Räuber mit. Schlechte Laune bremst nur sanft: Eine Stadt, der es schlecht geht, noch weiter
  * herunterzuziehen, wäre eine Sackgasse. Alles Schöne, was gerade passiert ist, landet in einem Topf (`freude`), der langsam leer wird.
  */
-export type Fest = { id: string; name: string; ab: Epoche; sagt: string; gold: number; braucht: Lager };
+export type Fest = { id: string; name: string; ab: Epoche; /** Danach feiert man es nicht mehr, weil es die Zutaten nicht mehr gibt. */ bis?: Epoche; sagt: string; gold: number; braucht: Lager };
 export const FESTE: readonly Fest[] = [
+  { id: 'sonnwend', name: 'Sonnwendfeuer', ab: -2, sagt: 'Am längsten Tag des Jahres brennt das Feuer, bis die Sonne wieder aufgeht.', gold: 30, braucht: { holz: 10, fisch: 8 } },
+  { id: 'trommeln', name: 'Trommelnacht', ab: -2, bis: -1, sagt: 'Aus Fell und Holz werden Trommeln, und alle stampfen im Takt.', gold: 20, braucht: { fell: 5, holz: 4 } },
+  { id: 'kornfest', name: 'Fest des ersten Korns', ab: -2, bis: -1, sagt: 'Auf heißen Steinen backen Fladen, für jeden einer.', gold: 20, braucht: { korn: 8 } },
+  { id: 'lampenfest', name: 'Fest der Öllampen', ab: -1, bis: -1, sagt: 'In jeder Straße flackern kleine Lampen aus Ton.', gold: 60, braucht: { krug: 5, oliven: 6 } },
+  { id: 'wettspiele', name: 'Wettspiele', ab: -1, bis: -1, sagt: 'Laufen, Springen, Speerwurf. Wer gewinnt, bekommt einen Kranz aus Olivenzweigen.', gold: 90, braucht: { oliven: 8, tuch: 3 } },
   { id: 'fischfest', name: 'Fischerfest', ab: 0, sagt: 'Gebratener Fisch am Hafen, und die Netze werden mit Bändern geschmückt.', gold: 40, braucht: { fisch: 14 } },
   { id: 'maitanz', name: 'Maitanz', ab: 0, sagt: 'Ein hoher Baum mit bunten Bändern, und alle tanzen darum herum.', gold: 80, braucht: { holz: 10, tuch: 4 } },
   { id: 'erntedank', name: 'Erntedank', ab: 0, sagt: 'Kornkränze an jeder Tür und frisches Brot für alle.', gold: 60, braucht: { korn: 6, brot: 6 } },
@@ -42,6 +47,8 @@ export type Staunen = { art: StaunArt; rest: number; gesehen: boolean };
 
 /** Was jedes fertige Wunderwerk der Stadt für immer schenkt. */
 export const WUNDERKRAFT: Partial<Record<Art, string>> = {
+  steinkreis: 'Auf allen Feldern wächst mehr',
+  gaerten: 'Alle sind ein wenig fröhlicher',
   leuchtturm: 'Schiffe finden schneller heim',
   schloss: 'Die Leute zahlen etwas mehr Steuern',
   riesenrad: 'Ihr könnt öfter Feste feiern',
@@ -63,6 +70,7 @@ export function launeGruende(w: Welt, a: Abgeleitet): Grund[] {
   dazu('Blumen, Brunnen und Parks', teil((b) => ((a.schoen.get(b.id) ?? 0) > 0 ? 1 : 0)) * 10);
   dazu('Erfüllte Extrawünsche', teil((b) => { const q = wuensche(w, a, b); return q.length ? q.filter((k) => k.da).length / q.length : 0; }) * 8);
   dazu('Stolz auf die Wunderwerke', Math.min(20, w.bauten.filter((b) => BAU[b.art].wunder && wunderFertig(b)).length * 4));
+  if (hatWunder(w, 'gaerten')) dazu('Ein Spaziergang in den Hängenden Gärten', 5);
   dazu('Rauch über den Häusern', -teil((b) => (a.rauch.has(b.id) ? 1 : 0)) * 10);
   dazu(w.fest ? `${FEST.get(w.fest.id)?.name ?? 'Fest'}: Alle feiern` : `Freude: ${w.freudeVon || 'Schönes erlebt'}`, w.freude);
   if (w.not && w.not.kommt <= 0) dazu('Sorgen in der Not', -12);
@@ -81,14 +89,14 @@ export const eimerPause = (w: Welt) => (w.moral >= 82 ? 2.2 : w.moral >= 66 ? 3.
 /** Freude hat ein Dach: Zehn Feste hintereinander machen niemanden zehnmal so froh. */
 export function freuen(w: Welt, wie: number, von: string) { w.freude = Math.min(34, w.freude + wie); w.freudeVon = von; }
 
-export const festOffen = (w: Welt) => FESTE.filter((f) => f.ab <= w.epoche);
+export const festOffen = (w: Welt) => FESTE.filter((f) => f.ab <= w.epoche && (f.bis ?? 4) >= w.epoche);
 /** Dasselbe Fest gleich noch einmal ist nur halb so schön. */
 export const festKraft = (w: Welt, id: string) => { const i = w.festAlt.indexOf(id); return Math.round((i === 0 ? 0.5 : i === 1 ? 0.75 : i > 1 ? 1 : 1.25) * 24); };
 export function festHindernis(w: Welt, id: string): { grund: string } | null {
   const f = FEST.get(id);
-  if (!f || f.ab > w.epoche) return { grund: 'Das kennt hier noch niemand' };
+  if (!f || !festOffen(w).includes(f)) return { grund: 'Das kennt hier noch niemand' };
   if (w.fest) return { grund: 'Es wird schon gefeiert' };
-  if (!w.bauten.some((b) => b.art === 'markt')) return { grund: 'Dafür braucht ihr einen Marktplatz' };
+  if (!w.bauten.some((b) => b.art === 'markt')) return { grund: `Dafür fehlt ein Platz in der Mitte: ${nameVon('markt', w.epoche)}` };
   if (einwohner(w) < FEST_LEUTE) return { grund: `Ab ${FEST_LEUTE} Leuten lohnt sich ein Fest` };
   if (w.not) return { grund: 'Erst muss die Not vorbei sein' };
   if (w.festZeit > 0) return { grund: `Alle ruhen sich noch aus: ${Math.ceil(w.festZeit)} s` };
@@ -98,7 +106,7 @@ export function festFeiern(w: Welt, id: string): { grund: string } | null {
   const n = festHindernis(w, id);
   if (n) return n;
   const f = FEST.get(id)!;
-  w.gold -= f.gold;
+  geldWeg(w, f.gold);
   for (const [k, m] of Object.entries(f.braucht) as [Ware, number][]) w.lager[0]![k] -= m;
   freuen(w, festKraft(w, id), f.name);
   w.festAlt = [id, ...w.festAlt.filter((q) => q !== id)].slice(0, FESTE.length);

@@ -14,7 +14,11 @@ export function besserer(a: Gespeichert, b: Gespeichert): Gespeichert {
   if (a.stadt !== b.stadt) { if (a.ersetzt?.includes(b.stadt)) return a; if (b.ersetzt?.includes(a.stadt)) return b; }
   return zeit(b) > zeit(a) + 0.5 ? b : a;
 }
-const aufheben = (g: Gespeichert) => { void tresorLesen<Gespeichert[]>('goldhafen-alte').then((q) => tresorSchreiben('goldhafen-alte', [g, ...(Array.isArray(q) ? q : []).filter((r) => r.stadt !== g.stadt)].slice(0, 5))); };
+/** Beiseitegelegte Städte, die neueste vorn. */
+export const alteStaedte = async (): Promise<Gespeichert[]> => { const q = await tresorLesen<Gespeichert[]>('goldhafen-alte'); return (Array.isArray(q) ? q : []).filter((g) => g && typeof g === 'object' && Array.isArray(g.bauten) && !!g.welt); };
+const aufheben = async (g: Gespeichert, ohne?: number) => { await tresorSchreiben('goldhafen-alte', [g, ...(await alteStaedte()).filter((r) => r.stadt !== g.stadt && r.stadt !== ohne)].slice(0, 5)); };
+/** Eine alte Stadt bekommt beim Zurückholen eine neue Kennung und löst die jetzige ab. Sonst wüsste ein zweites Gerät nicht, welche von beiden gerade gilt. */
+export const wiederbelebt = (g: Gespeichert, jetzige: Gespeichert, kennung: number): Gespeichert => ({ ...g, stadt: kennung, ersetzt: [...new Set([jetzige.stadt, g.stadt, ...(jetzige.ersetzt ?? []), ...(g.ersetzt ?? [])])].slice(0, 20) });
 export type Lage = 'laeuft' | 'gesichert' | 'offen';
 
 /** `holen` packt die laufende Stadt ein, `setzen` tauscht sie aus. */
@@ -47,11 +51,11 @@ export function sicherungBauen(holen: () => Gespeichert, setzen: (g: Gespeichert
     } catch { if (!weg) melden('offen'); } finally { laeuft = false; }
   }
   /** Die Stadt eines anderen kommt zu den alten, nicht in das fremde Konto. */
-  const fremdesBeiseite = () => { const [k, g] = [kontoJetzt(), holen()]; if (k && g.wer && g.wer !== k.benutzerId) { aufheben(g); setzen(null); } };
+  const fremdesBeiseite = () => { const [k, g] = [kontoJetzt(), holen()]; if (k && g.wer && g.wer !== k.benutzerId) { void aufheben(g); setzen(null); } };
   const vergleichen = (hier: Gespeichert, dort: Gespeichert) => {
     if (!dort || typeof dort !== 'object' || !dort.welt || !Array.isArray(dort.bauten)) return;
     if (besserer(hier, dort) !== dort) return;
-    if (hier.stadt !== dort.stadt && hier.bauten.length > 2) aufheben(hier);
+    if (hier.stadt !== dort.stadt && hier.bauten.length > 2) void aufheben(hier);
     setzen(dort);
   };
   const abmelden = kontoBeobachten(() => {
@@ -62,7 +66,9 @@ export function sicherungBauen(holen: () => Gespeichert, setzen: (g: Gespeichert
     sichern() { ablegen(holen()); if (Date.now() - zuletzt > 45000) void hochladen(); },
     jetzt: hochladen,
     /** Vor einem Neuanfang: Die alte Stadt bleibt aufgehoben, hier und im Konto. */
-    neuanfang() { aufheben(holen()); vorher = true; },
+    neuanfang() { void aufheben(holen()); vorher = true; },
+    /** Zwei Städte tauschen die Plätze: Die jetzige wird aufgehoben, die alte geht weiter. */
+    async zurueckholen(g: Gespeichert) { const jetzige = holen(); await aufheben(jetzige, g.stadt); vorher = true; setzen(wiederbelebt(g, jetzige, Date.now())); void hochladen(); },
     ende() { ablegen(holen()); if (kontoJetzt() && fassung !== null) void spielstandSichern('goldhafen', holen(), fassung, vorher).catch(() => {}); weg = true; abmelden(); },
   };
 }

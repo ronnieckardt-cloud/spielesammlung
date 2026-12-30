@@ -2,7 +2,7 @@ import { INSELN, KARTE, LAND_AB, N, drin, feldAn, inselAn, nr } from './karte';
 import { STUFE, gefahrTakt, istDa, notFaktor, type Not, type NotMeldung, type Schwere } from './gefahr';
 import type { Raubzug } from './feinde';
 import { hatWunder, launeTakt, launeTempo, type Staunen } from './laune';
-import { ARTEN, BAU, EPOCHEN, GEFRAGT, GELD, MODE, EPOCHE_TEMPO, STUFEN, WARE, WAREN, WUENSCHE, WUNDER, WUNSCH_STEUER, ZEIT_ARBEIT, ZEIT_STEUER, aufruestKosten, bedarfBis, stromBedarf, type Art, type Epoche, type Gebiet, type Lager, type Stufe, type Ware } from './waren';
+import { ANTIKE, ARTEN, BAU, EPOCHEN, GEFRAGT, GELD, HAENDE, MODE, EPOCHE_TEMPO, STEINZEIT, STUFEN, WARE, WAREN, WUENSCHE, WUNDER, WUNSCH_STEUER, ZEITEN, ZEIT_ARBEIT, ZEIT_STEUER, aufruestKosten, bedarfVon, gibtGeld, stromBedarf, stufeAb, wuenscheVon, type Art, type Epoche, type Gebiet, type Lager, type Stufe, type Ware } from './waren';
 
 /**
  * Goldhafen — alle Regeln, ohne React und ohne three.js.
@@ -22,6 +22,8 @@ export type Bau = {
 };
 export type Schiff = { name: string; von: number; nach: number; hin: Ware[]; zurueck: Ware[]; ladung: Lager; weit: number; heim: boolean; liegt: number; laeuft: boolean };
 export type Regel = { art: 'kauf' | 'verkauf'; grenze: number };
+/** Ein Tausch ohne Geld: Das eine geben wir, das andere wollen wir. */
+export type Tausch = { gibt: Ware; nimmt: Ware };
 export type Haendler = { zeit: number; da: boolean; geschaeft: { ware: Ware; menge: number; gold: number }[] };
 export type Welt = {
   zeit: number; gold: number; naechste: number; bauten: Bau[]; wege: Set<number>;
@@ -31,9 +33,10 @@ export type Welt = {
   verkauft: number; /** Was je hergestellt wurde. Aufgaben zählen das, nicht den Vorrat: Den essen die Leute sofort auf. */ gemacht: Partial<Record<Ware, number>>; fertig: boolean; einnahmen: number; ausgaben: number; takt: number; /** Straßenfelder, die wirklich am Kontor hängen. */ angebunden: number;
   /** Kennung dieser Stadt und welche sie abgelöst hat, damit nach einem Neuanfang nicht die alte zurückkommt. */ stadt: number; ersetzt: number[]; wer?: string;
   /** Erreichtes Zeitalter und das, in dem man die Stadt gerade ansieht. */ epoche: Epoche; ansicht: Epoche;
+  /** In welchem Zeitalter diese Stadt begonnen hat: seit der Steinzeit oder erst 1500. */ anfang: Epoche; /** Steinzeit: was der Händler tauschen soll, und wie viele Hände da sind und gebraucht werden. */ tausch: Tausch[]; haende: { da: number; will: number };
   /** Strom: geliefert und gebraucht. */ strom: { da: number; will: number };
   /** Jemand aus der Stadt braucht etwas. `bitteNr` zählt, damit alle drankommen. */ bitte: { nr: number; ware: Ware; menge: number; gold: number } | null; bitteZeit: number; bitteNr: number;
-  verkauftJe: Partial<Record<Ware, number>>;
+  verkauftJe: Partial<Record<Ware, number>>; /** So viel war schon getauscht, bevor es Münzen gab. */ vorMuenzen?: number;
   /** Gemütlich, Normal oder Stürmisch, und was gerade schiefgeht (`gefahr.ts`, `feinde.ts`). */ schwere: Schwere; not: Not | null; notZeit: number; notNr: number; raub: Raubzug | null; raubNr: number;
   /** Laune der ganzen Stadt, 0 bis 100, und der Topf mit allem Schönen, was gerade war (`laune.ts`). */ moral: number; freude: number; freudeVon: string; fest: { id: string; rest: number } | null; festZeit: number; /** Zuletzt gefeiert, das Neueste vorn. */ festAlt: string[];
   staunen: Staunen | null; staunZeit: number; staunNr: number; /** Verbündete, die bei einem Überfall helfen (`nachbarn.ts`). */ freunde: string[];
@@ -52,6 +55,8 @@ export const KARREN_TEMPO = 2.6;
 export const SCHIFF_TEMPO = 2.4;
 /** Schiffe werden mit der Zeit größer. */
 export const laderaum = (w: Welt) => 24 + w.epoche * 6;
+/** Einzahlen und ausgeben. In der Steinzeit gibt es kein Geld, da kostet alles nur Baustoffe. */
+export function geldWeg(w: Welt, m: number) { if (gibtGeld(w.epoche)) w.gold -= m; }
 export const MAX_SCHIFFE = 4;
 /** Bezahlt wird nur mit Dingen, die niemand isst oder trägt: Mit Tuch im Preis kam der Testspieler nie zu einem Schiff, die Bürger waren immer schneller. */
 export const schiffPreis = (schonDa: number) => ({ gold: 300 + schonDa * 400, braucht: { holz: 20, werkzeug: 6 } as Lager });
@@ -70,11 +75,11 @@ export const START_KONTOR = { x: 0, y: 0 };
   }
 }
 
-export function neueWelt(stadt = 0, ersetzt: number[] = []): Welt {
+export function neueWelt(stadt = 0, ersetzt: number[] = [], anfang: Epoche = 0): Welt {
   const w: Welt = {
-    zeit: 0, gold: 1200, naechste: 1, bauten: [], wege: new Set(), lager: INSELN.map((_, i) => (i === 0 ? { ...leer(), holz: 36, werkzeug: 16, fisch: 12 } : null)),
+    zeit: 0, gold: gibtGeld(anfang) ? 1200 : 0, naechste: 1, bauten: [], wege: new Set(), lager: INSELN.map((_, i) => (i === 0 ? { ...leer(), holz: 36, werkzeug: 16, fisch: 12 } : null)),
     versorgt: INSELN.map(() => ({})), meiste: [0, 0, 0, 0], schiffe: [], regeln: {}, haendler: { zeit: 60, da: false, geschaeft: [] },
-    treibgut: null, treibZeit: 50, schritt: 0, reif: false, hilfeZeit: 0, verkauft: 0, gemacht: {}, fertig: false, einnahmen: 0, ausgaben: 0, takt: 1, angebunden: 0, stadt, ersetzt, epoche: 0, ansicht: 0, strom: { da: 0, will: 0 }, bitte: null, bitteZeit: 200, bitteNr: 0, verkauftJe: {}, moral: 50, freude: 0, freudeVon: '', fest: null, festZeit: 0, festAlt: [], staunen: null, staunZeit: 200, staunNr: 0, freunde: [], schwere: 1, not: null, notZeit: STUFE[1].erste, notNr: 0, raub: null, raubNr: 0, markt: {}, buch: [], gewusst: [], buchZeit: 90,
+    treibgut: null, treibZeit: 50, schritt: 0, reif: false, hilfeZeit: 0, verkauft: 0, gemacht: {}, fertig: false, einnahmen: 0, ausgaben: 0, takt: 1, angebunden: 0, stadt, ersetzt, epoche: anfang, ansicht: anfang, anfang, tausch: [], haende: { da: 0, will: 0 }, strom: { da: 0, will: 0 }, bitte: null, bitteZeit: 200, bitteNr: 0, verkauftJe: {}, moral: 50, freude: 0, freudeVon: '', fest: null, festZeit: 0, festAlt: [], staunen: null, staunZeit: 200, staunNr: 0, freunde: [], schwere: 1, not: null, notZeit: STUFE[1].erste, notNr: 0, raub: null, raubNr: 0, markt: {}, buch: [], gewusst: [], buchZeit: 90,
   };
   setzen(w, 'kontor', START_KONTOR.x, START_KONTOR.y);
   return w;
@@ -111,16 +116,16 @@ export function platzGeht(art: Art, x: number, y: number): boolean {
 export type Nein = { grund: string } | null;
 const nein = (grund: string): Nein => ({ grund });
 export function freigeschaltet(w: Welt, art: Art): boolean {
-  const ab = BAU[art].ab;
-  return (BAU[art].epoche ?? 0) <= w.epoche && (!ab || w.meiste[ab.stufe]! >= ab.leute);
+  const { ab, frueh, bis } = BAU[art];
+  return (BAU[art].epoche ?? 0) <= w.epoche && (bis ?? 4) >= w.epoche && ((frueh && w.epoche < 0) || !ab || w.meiste[ab.stufe]! >= ab.leute);
 }
 export function kosten(w: Welt, insel: number, gold: number, braucht: Lager = {}): Nein {
-  if (w.gold < gold) return nein(`Dafür ${w.epoche < 2 ? 'fehlt' : 'fehlen'} ${geldName(w)}: ${gold}`);
+  if (gibtGeld(w.epoche) && w.gold < gold) return nein(`Dafür ${w.epoche < 2 ? 'fehlt' : 'fehlen'} ${geldName(w)}: ${gold}`);
   for (const [k, m] of Object.entries(braucht) as [Ware, number][]) if ((w.lager[insel]?.[k] ?? 0) < m) return nein(`Es fehlt ${WARE[k].name}: ${Math.floor(w.lager[insel]?.[k] ?? 0)} von ${m}`);
   return null;
 }
 function zahlen(w: Welt, insel: number, gold: number, braucht: Lager = {}) {
-  w.gold -= gold;
+  geldWeg(w, gold);
   for (const [k, m] of Object.entries(braucht) as [Ware, number][]) w.lager[insel]![k] -= m;
 }
 export function darfBauen(w: Welt, a: Abgeleitet, art: Art, x: number, y: number): Nein {
@@ -186,7 +191,7 @@ export function bauen(w: Welt, a: Abgeleitet, art: Art, x: number, y: number): N
 /** Mehrere Straßenfelder auf einmal, damit beim Ziehen nicht jedes Feld einzeln neu gerechnet wird. */
 export function wegeBauen(w: Welt, a: Abgeleitet, felder: readonly number[]): number {
   let n = 0;
-  for (const i of felder) if (!darfBauen(w, a, 'weg', i % N, Math.floor(i / N))) { w.gold -= BAU.weg.gold; w.wege.add(i); n++; }
+  for (const i of felder) if (!darfBauen(w, a, 'weg', i % N, Math.floor(i / N))) { geldWeg(w, BAU.weg.gold); w.wege.add(i); n++; }
   if (n) ableiten(w, a);
   return n;
 }
@@ -402,14 +407,17 @@ export function takt(w: Welt, a: Abgeleitet, dt: number): Ereignis[] {
   // Niemand soll feststecken: Wer weder Gold noch Werkzeug hat, bekommt ein Paket vom Festland.
   w.hilfeZeit = Math.max(0, w.hilfeZeit - dt);
   const l = w.lager[0]!;
-  if (w.hilfeZeit === 0 && w.gold < 90 && (l.werkzeug < 2 || l.holz < 3)) { w.hilfeZeit = 240; w.gold += 150; einlagern(w, 0, 'werkzeug', 6); einlagern(w, 0, 'holz', 12); e.push({ art: 'hilfe' }); }
+  if (w.hilfeZeit === 0 && (w.gold < 90 || !gibtGeld(w.epoche)) && (l.werkzeug < 2 || l.holz < 3)) { w.hilfeZeit = 240; geldWeg(w, -150); einlagern(w, 0, 'werkzeug', 6); einlagern(w, 0, 'holz', 12); e.push({ art: 'hilfe' }); }
   return e;
 }
 
 /** Wie viel vom nötigen Strom da ist, 0 bis 1. */
 export const saft = (w: Welt) => (w.strom.will > 0 ? Math.min(1, w.strom.da / w.strom.will) : 1);
 /** Aufgerüstete Betriebe sind schneller. Ohne Strom fallen sie auf das Tempo von früher zurück, nie darunter. */
-export const fleiss = (w: Welt, b: Bau) => (1 + ZEIT_ARBEIT * b.zeit * (b.zeit >= 2 && stromBedarf(b.art) ? saft(w) : 1)) * STUFE[w.schwere].tempo * notFaktor(w, b) * launeTempo(w);
+export const fleiss = (w: Welt, b: Bau) => (1 + ZEIT_ARBEIT * b.zeit * (b.zeit >= 2 && stromBedarf(b.art) ? saft(w) : 1)) * STUFE[w.schwere].tempo * notFaktor(w, b) * launeTempo(w) * packtAn(w) * (FELDFRUCHT.has(b.art) && hatWunder(w, 'steinkreis') ? 1.15 : 1);
+/** Steinzeit: Reichen die Hände nicht für alle Betriebe, geht jede Arbeit langsamer. Danach arbeitet man für Lohn, dafür steht der Unterhalt. */
+export const packtAn = (w: Welt) => (w.epoche === STEINZEIT && w.haende.will > 0 ? Math.max(0.3, Math.min(1, w.haende.da / w.haende.will)) : 1);
+const FELDFRUCHT = new Set<Art>(['hof', 'plantage', 'kakaogarten', 'olivenhain']);
 /** Läuft dieses Kraftwerk gerade? */
 export function liefert(a: Abgeleitet, b: Bau): boolean {
   const q = BAU[b.art];
@@ -467,13 +475,13 @@ function betriebTakt(w: Welt, a: Abgeleitet, b: Bau, dt: number) {
 }
 
 /** Was einem Haus gerade fehlt, nach Bedürfnis. */
-export function beduerfnisse(w: Welt, a: Abgeleitet, b: Bau): { bedarf: ReturnType<typeof bedarfBis>[number]; erfuellt: number }[] {
+export function beduerfnisse(w: Welt, a: Abgeleitet, b: Bau): { bedarf: ReturnType<typeof bedarfVon>[number]; erfuellt: number }[] {
   const da = a.bedient.get(b.id);
-  return bedarfBis(b.stufe as Stufe).map((q) => ({ bedarf: q, erfuellt: 'ware' in q ? w.versorgt[b.insel]![q.ware] ?? 0 : da?.has(q.bau) ? 1 : 0 }));
+  return bedarfVon(b.stufe as Stufe, b.zeit).map((q) => ({ bedarf: q, erfuellt: 'ware' in q ? w.versorgt[b.insel]![q.ware] ?? 0 : da?.has(q.bau) ? 1 : 0 }));
 }
 export const zufrieden = (w: Welt, a: Abgeleitet, b: Bau) => beduerfnisse(w, a, b).every((q) => q.erfuellt > 0.9);
 /** Kann dieses Haus eine Stufe höher? Material zählt hier noch nicht. */
-export const bereit = (w: Welt, a: Abgeleitet, b: Bau) => b.art === 'haus' && b.stufe < 3 && (STUFEN[b.stufe + 1]!.epoche ?? 0) <= w.epoche && a.tuer.has(b.id) && b.leute >= STUFEN[b.stufe]!.platz - 0.5 && zufrieden(w, a, b);
+export const bereit = (w: Welt, a: Abgeleitet, b: Bau) => b.art === 'haus' && b.stufe < 3 && (STUFEN[b.stufe + 1]!.epoche ?? STEINZEIT) <= w.epoche && a.tuer.has(b.id) && b.leute >= STUFEN[b.stufe]!.platz - 0.5 && zufrieden(w, a, b);
 export function ausbauen(w: Welt, a: Abgeleitet, b: Bau): Nein {
   if (!bereit(w, a, b)) return nein('Hier fehlt noch etwas zum Glück');
   const q = STUFEN[b.stufe + 1]!;
@@ -481,12 +489,15 @@ export function ausbauen(w: Welt, a: Abgeleitet, b: Bau): Nein {
   if (n) return n;
   zahlen(w, b.insel, q.gold!, q.ausbau);
   b.stufe++;
+  b.zeit = Math.max(b.zeit, stufeAb(b.stufe)) as Epoche;
   a.fassung++;
   return null;
 }
+/** Bis in welches Zeitalter sich ein Gebäude höchstens aufrüsten lässt: Eine Jägerhütte bleibt eine Jägerhütte. */
+export const neuesteZeit = (w: Welt, b: Bau) => Math.min(w.epoche, BAU[b.art].bis ?? 4) as Epoche;
 /** Holt ein Gebäude in die Gegenwart, über alle Zeitalter dazwischen hinweg. */
-export const veraltet = (w: Welt, b: Bau) => b.zeit < w.epoche && !BAU[b.art].wunder;
-export const aufruestPreis = (w: Welt, b: Bau) => aufruestKosten(b.art, b.stufe, b.zeit, w.epoche);
+export const veraltet = (w: Welt, b: Bau) => b.zeit < neuesteZeit(w, b) && !BAU[b.art].wunder;
+export const aufruestPreis = (w: Welt, b: Bau) => aufruestKosten(b.art, b.stufe, b.zeit, neuesteZeit(w, b));
 export function aufruesten(w: Welt, a: Abgeleitet, b: Bau): Nein {
   if (!veraltet(w, b)) return nein('Moderner geht es gerade nicht');
   const { gold, braucht } = aufruestPreis(w, b);
@@ -494,16 +505,16 @@ export function aufruesten(w: Welt, a: Abgeleitet, b: Bau): Nein {
   const n = kosten(w, 0, gold, braucht);
   if (n) return n;
   zahlen(w, 0, gold, braucht);
-  b.zeit = w.epoche;
+  b.zeit = neuesteZeit(w, b);
   a.fassung++;
   return null;
 }
 /** Erfüllte Extrawünsche eines Hauses und alle, die es hat. */
-export function wuensche(w: Welt, a: Abgeleitet, b: Bau): { wunsch: NonNullable<(typeof WUENSCHE)[number]>; da: boolean }[] {
-  return WUENSCHE.slice(1, b.zeit + 1).flatMap((q) => (q ? [{ wunsch: q, da: q === 'strom' ? saft(w) > 0.9 : 'ware' in q ? (w.versorgt[b.insel]![q.ware] ?? 0) > 0.7 : !!a.bedient.get(b.id)?.has(q.bau) }] : []));
+export function wuensche(w: Welt, a: Abgeleitet, b: Bau): { wunsch: ReturnType<typeof wuenscheVon>[number]; da: boolean }[] {
+  return wuenscheVon(b.zeit).map((q) => ({ wunsch: q, da: q === 'strom' ? saft(w) > 0.9 : 'ware' in q ? (w.versorgt[b.insel]![q.ware] ?? 0) > 0.7 : !!a.bedient.get(b.id)?.has(q.bau) }));
 }
 /** Woran der Sprung ins nächste Zeitalter noch hängt, `null` heißt: Es kann losgehen. Nach dem letzten gibt es keins mehr. */
-export const naechsteEpoche = (w: Welt) => EPOCHEN[w.epoche + 1];
+export const naechsteEpoche = (w: Welt) => EPOCHEN[(w.epoche + 1) as Epoche] as (typeof EPOCHEN)[Epoche] | undefined;
 export const epocheReif = (w: Welt) => w.reif && !!naechsteEpoche(w);
 export function epocheHindernis(w: Welt): Nein {
   const q = naechsteEpoche(w);
@@ -518,6 +529,8 @@ export function epocheStarten(w: Welt, a: Abgeleitet): Nein {
   zahlen(w, 0, q.gold, q.braucht);
   w.epoche = (w.epoche + 1) as Epoche;
   w.ansicht = w.epoche; w.schritt = 0; w.reif = false; w.bitte = null;
+  // Die ersten Münzen prägt die Stadt selbst.
+  if (w.epoche === ANTIKE) { w.vorMuenzen = w.verkauft; w.gold = STUFE[w.schwere].muenzen; w.tausch = []; }
   a.fassung++;
   return null;
 }
@@ -533,8 +546,8 @@ export function turmLiefern(w: Welt, a: Abgeleitet, b: Bau): Nein {
     if ((b.vorrat[k] ?? 0) < m) voll = false;
   }
   if (!voll) return gab ? null : nein('Davon ist gerade nichts im Lager');
-  if (w.gold < q.gold) return nein(`Dafür ${w.epoche < 2 ? 'fehlt' : 'fehlen'} ${geldName(w)}: ${q.gold}`);
-  w.gold -= q.gold;
+  if (gibtGeld(w.epoche) && w.gold < q.gold) return nein(`Dafür ${w.epoche < 2 ? 'fehlt' : 'fehlen'} ${geldName(w)}: ${q.gold}`);
+  geldWeg(w, q.gold);
   b.vorrat = {};
   b.stufe++;
   a.fassung++;
@@ -549,29 +562,30 @@ export function fuersWunder(w: Welt, insel: number): Set<Ware> {
   return r;
 }
 /** Alles, was die Leute verbrauchen. */
-const ESSBAR = [...STUFEN.flatMap((s) => s.bedarf), ...WUENSCHE].flatMap((q) => (q && q !== 'strom' && 'ware' in q ? [q] : []));
+const ESSBAR: readonly Ware[] = [...new Set([...STUFEN.flatMap((s) => s.bedarf), { ware: 'fell' as Ware }, ...ZEITEN.flatMap((e) => WUENSCHE[e])].flatMap((q) => (q !== 'strom' && 'ware' in q ? [q.ware] : [])))];
 function leuteTakt(w: Welt, a: Abgeleitet, dt: number, e: Ereignis[]) {
   const [min, zahl] = [dt / 60, [0, 0, 0, 0]];
   w.strom.da = istDa(w, 'strom') ? 0 : w.bauten.reduce((s, b) => s + (liefert(a, b) ? BAU[b.art].strom! * (a.guete.get(b.id) ?? 1) : 0), hatWunder(w, 'sternenlift') ? 60 : 0);
   w.strom.will = w.bauten.reduce((s, b) => s + (b.zeit >= 2 && a.tuer.has(b.id) && !b.pause ? stromBedarf(b.art) : 0), 0);
   let [ein, aus] = [0, 0];
+  let haende = 0;
   INSELN.forEach((_, insel) => {
     const l = w.lager[insel];
     if (!l) return;
     const will: Partial<Record<Ware, number>> = {};
     const spart = fuersWunder(w, insel);
     for (const b of w.bauten) if (b.art === 'haus' && b.insel === insel) {
-      for (const q of bedarfBis(b.stufe as Stufe)) if ('ware' in q) will[q.ware] = (will[q.ware] ?? 0) + b.leute * q.je * min;
-      for (const q of WUENSCHE.slice(1, b.zeit + 1)) if (q && q !== 'strom' && 'ware' in q && !spart.has(q.ware)) will[q.ware] = (will[q.ware] ?? 0) + b.leute * q.je * min;
+      for (const q of bedarfVon(b.stufe as Stufe, b.zeit)) if ('ware' in q) will[q.ware] = (will[q.ware] ?? 0) + b.leute * q.je * min;
+      for (const q of wuenscheVon(b.zeit)) if (q !== 'strom' && 'ware' in q && !spart.has(q.ware)) will[q.ware] = (will[q.ware] ?? 0) + b.leute * q.je * min;
     }
-    for (const q of ESSBAR) {
-      const m = will[q.ware] ?? 0;
-      const n = Math.min(m, l[q.ware]);
-      l[q.ware] -= n;
-      const ziel = m > 0 ? n / m : l[q.ware] >= 1 ? 1 : 0;
-      const alt = w.versorgt[insel]![q.ware] ?? 0;
+    for (const k of ESSBAR) {
+      const m = will[k] ?? 0;
+      const n = Math.min(m, l[k]);
+      l[k] -= n;
+      const ziel = m > 0 ? n / m : l[k] >= 1 ? 1 : 0;
+      const alt = w.versorgt[insel]![k] ?? 0;
       // Träge: Kommt ein Karren zehn Sekunden zu spät, zieht deshalb noch niemand aus.
-      w.versorgt[insel]![q.ware] = alt + (ziel - alt) * Math.min(1, dt / 9);
+      w.versorgt[insel]![k] = alt + (ziel - alt) * Math.min(1, dt / 9);
     }
   });
   for (const b of w.bauten) {
@@ -583,12 +597,16 @@ function leuteTakt(w: Welt, a: Abgeleitet, dt: number, e: Ereignis[]) {
       b.leute += Math.max(-dt * 0.2, Math.min(dt * 0.3, ziel - b.leute));
       for (let s = 0; s <= b.stufe; s++) zahl[s]! += b.leute;
       const wunsch = wuensche(w, a, b).filter((r) => r.da).length * WUNSCH_STEUER;
+      haende += b.leute * (1 + wunsch);
       const rauch = a.rauch.get(b.id)?.some((r) => liefert(a, r)) ? 0.25 : 0;
       ein += b.leute * STUFEN[b.stufe]!.steuer * (0.6 + 0.4 * b.laune + (a.schoen.get(b.id) ?? 0) + wunsch - rauch) * (1 + ZEIT_STEUER * b.zeit);
     } else aus += BAU[b.art].unterhalt * (b.pause ? 0.4 : 1) * STUFE[w.schwere].unterhalt;
   }
   aus += w.schiffe.length * 6;
   if (hatWunder(w, 'schloss')) ein *= 1.06;
+  w.haende.da = haende; w.haende.will = w.bauten.reduce((s, b) => s + (BAU[b.art].arbeit && !b.pause && a.tuer.has(b.id) ? HAENDE : 0), 0);
+  // Steuern zahlt erst, wer Münzen hat.
+  if (!gibtGeld(w.epoche)) ein = aus = 0;
   w.einnahmen = ein; w.ausgaben = aus;
   // Unter null geht es nie: Schulden wären für ein Kind eine Sackgasse.
   w.gold = Math.max(0, w.gold + (ein - aus) * min);
@@ -596,6 +614,8 @@ function leuteTakt(w: Welt, a: Abgeleitet, dt: number, e: Ereignis[]) {
   w.meiste = w.meiste.map((m, i) => Math.max(m, Math.floor(zahl[i]! + 0.05)));
   for (const q of ARTEN) if (!vorher.includes(q) && freigeschaltet(w, q)) e.push({ art: 'frei', text: q });
 }
+/** Vor dem ersten Handgriff: Soll die Stadt in der Steinzeit beginnen oder erst 1500? */
+export function anfangSetzen(w: Welt, e: Epoche) { if (w.zeit >= 1) return; w.anfang = w.epoche = w.ansicht = e; for (const b of w.bauten) b.zeit = e; }
 export const einwohner = (w: Welt) => Math.round(w.bauten.reduce((s, b) => s + b.leute, 0));
 
 // --- Schiffe ---
@@ -650,7 +670,7 @@ export const marktlage = (w: Welt, k: Ware) => (w.markt[k] ?? 1) * (KNAPP.has(k)
 export const coinKurs = (w: Welt) => (w.epoche === 3 ? 1 + 0.08 * Math.sin(w.zeit / 61) + 0.04 * Math.sin(w.zeit / 23 + 1) : 1);
 export const geldName = (w: Welt) => GELD[w.epoche]!.name;
 export const kurs = (w: Welt, k: Ware) => marktlage(w, k) * (gefragt(w, k) ? MODE : 1) * coinKurs(w);
-export const gefragt = (w: Welt, k: Ware) => GEFRAGT[w.epoche]!.includes(k);
+export const gefragt = (w: Welt, k: Ware) => GEFRAGT[w.epoche].includes(k);
 /** Wie viel der Händler je Ware mitnimmt. Mit jedem Zeitalter werden seine Schiffe größer. */
 export const handelMenge = (w: Welt) => (w.bauten.some((b) => b.art === 'station') ? 36 : 20) + w.epoche * 4;
 export const kaufPreis = (w: Welt, k: Ware) => Math.round(WARE[k].preis * kurs(w, k));
@@ -668,6 +688,7 @@ function haendlerTakt(w: Welt, dt: number, e: Ereignis[]) {
   h.geschaeft = [];
   for (const k of Object.keys(w.markt) as Ware[]) { w.markt[k] = 1 + (w.markt[k]! - 1) * 0.7; if (Math.abs(w.markt[k]! - 1) < 0.02) delete w.markt[k]; }
   const l = w.lager[0]!;
+  if (!gibtGeld(w.epoche)) { for (const t of w.tausch) { const q = tauschRechnen(w, t); if (!q) continue; l[t.gibt] -= q.gibt; l[t.nimmt] += q.nimmt; kursAendern(w, t.gibt, -q.gibt); w.verkauft += q.gibt; w.verkauftJe[t.gibt] = (w.verkauftJe[t.gibt] ?? 0) + q.gibt; h.geschaeft.push({ ware: t.gibt, menge: -q.gibt, gold: 0 }, { ware: t.nimmt, menge: q.nimmt, gold: 0 }); } e.push({ art: 'haendler' }); return; }
   // Erst verkaufen, dann einkaufen: So reicht das Gold.
   for (const art of ['verkauf', 'kauf'] as const) for (const k of WAREN) {
     const r = w.regeln[k];
@@ -683,6 +704,18 @@ function haendlerTakt(w: Welt, dt: number, e: Ereignis[]) {
     h.geschaeft.push({ ware: k, menge: art === 'verkauf' ? -m : m, gold });
   }
   e.push({ art: 'haendler' });
+}
+
+/** So viel bleibt beim Tauschen immer im Lager: Niemand gibt sein letztes Essen her. */
+export const TAUSCH_REST = 10;
+export const MAX_TAUSCH = 3;
+/** Was bei einem Tausch heute herauskäme, `null`, wenn gerade nichts geht. Gerechnet wird in ganzen Stücken und nie zu Gunsten beider: Der Händler will auch leben. */
+export function tauschRechnen(w: Welt, t: Tausch): { gibt: number; nimmt: number } | null {
+  const l = w.lager[0]!;
+  if (t.gibt === t.nimmt) return null;
+  const [hat, wert, preis] = [Math.min(handelMenge(w), Math.floor(l[t.gibt] - TAUSCH_REST)), verkaufPreis(w, t.gibt), kaufPreis(w, t.nimmt)];
+  const nimmt = Math.min(handelMenge(w), Math.floor((hat * wert) / preis), Math.floor(deckel(w, 0) - l[t.nimmt]));
+  return hat > 0 && nimmt > 0 ? { gibt: Math.ceil((nimmt * preis) / wert), nimmt } : null;
 }
 
 // --- Treibgut: kleine Funde am Ufer ---
@@ -701,6 +734,8 @@ export function treibgutHolen(w: Welt): string | null {
   if (!t) return null;
   w.treibgut = null;
   const was = t.nr % 4;
+  // In der Steinzeit spült das Meer Bernstein an, wie wirklich an der Ostsee.
+  if (!gibtGeld(w.epoche)) { const [k, m] = ([['bernstein', 3], ['holz', 8], ['bernstein', 2], ['stein', 6]] as const)[was]!; return `${einlagern(w, 0, k, m)} ${WARE[k].name}`; }
   if (was === 0) { const n = einlagern(w, 0, 'holz', 8); return `${n} Holz`; }
   if (was === 1) { const n = einlagern(w, 0, 'werkzeug', 4); return `${n} Werkzeug`; }
   if (was === 2) { const n = einlagern(w, 0, 'tuch', 4); return `${n} Tuch`; }

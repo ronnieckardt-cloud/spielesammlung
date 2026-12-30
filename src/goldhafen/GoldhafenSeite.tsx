@@ -12,19 +12,19 @@ import { FEST, LAUNEN, STAUNEN, festFeiern, festPlatz, launeStufe, staunen, walO
 import { LauneTafel } from './LauneTafel';
 import { Insel, InselweltTafel, type WeltTun } from './Inselwelt';
 import { ausladen, lageLesen, postLesen, sendungText, verbuendete, verladen, type HafenLage } from './nachbarn';
-import { SEITEN, antworten, buchTakt } from './wissen';
+import { SEITEN, antworten, buchTakt, seitenVon } from './wissen';
 import { spritzen } from './feinde';
 import { NOT, STUFE, flicken, loeschen, notHelfen, notText, schwereSetzen } from './gefahr';
-import { KAPITEL, aufgabe, aufgabePruefen, type Wohin } from './aufgaben';
-import { bitteAblehnen, bitteErfuellen, bitteTakt, bitteText } from './bitten';
+import { aufgabe, aufgabePruefen, kapitelNr, kapitelVon, type Wohin } from './aufgaben';
+import { bitteAblehnen, bitteErfuellen, bittePerlen, bitteTakt, bitteText } from './bitten';
 import { INSELN, N, inselAn, nr } from './karte';
-import { START_KONTOR, abreissen, ableiten, aufruesten, ausbauen, bauen, bereit, darfBauen, darfVersetzen, einlagern, einwohner, epocheHindernis, epocheStarten, freigeschaltet, geldName, gueteFuer, leeresAbgeleitet, linieSetzen, mitte, neueWelt, rand, saft, schiffKaufen, strassenVorschlag, takt, treibgutHolen, turmLiefern, veraltet, versetzen, wegeBauen, wunderFertig, type Bau, type Ereignis, type Welt } from './logik';
+import { START_KONTOR, abreissen, ableiten, aufruesten, ausbauen, bauen, bereit, darfBauen, darfVersetzen, einlagern, einwohner, epocheHindernis, epocheStarten, freigeschaltet, geldName, gueteFuer, leeresAbgeleitet, linieSetzen, mitte, naechsteEpoche, neueWelt, rand, saft, schiffKaufen, strassenVorschlag, takt, treibgutHolen, turmLiefern, veraltet, versetzen, wegeBauen, wunderFertig, type Bau, type Ereignis, type Welt } from './logik';
 import { auspacken, einpacken, type Gespeichert } from './stand';
-import { sicherungBauen, type Lage } from './sicherung';
+import { alteStaedte, sicherungBauen, type Lage } from './sicherung';
 import type { Blick, Geist, Szene } from './szene';
 import { AufgabenTafel, BauInfo, BauTafel, BitteTafel, BuchTafel, HandelTafel, KNOPF, LagerTafel, NotTafel, Preis, SchiffTafel, StufeTafel, Tafel, ZeitTafel } from './Tafeln';
 import type { Rat } from './rat';
-import { BAU, EPOCHEN, GELD, WARE, WAREN, nameVon, type Art, type Epoche } from './waren';
+import { BAU, EPOCHEN, GELD, WARE, WAREN, ZEITEN, gibtGeld, nameVon, type Art, type Epoche } from './waren';
 import { Bild, Gesicht, Jule, WarenBild, Zeitgeld, type Knopfbild } from './Zeichen';
 
 /**
@@ -47,18 +47,20 @@ const istNacht = (zeit: number) => Math.abs(((zeit / 480 + 0.12) % 1) - 0.5) < 0
 const begrenzen = (b: Blick) => { b.x = Math.max(12 * FELD, Math.min(94 * FELD, b.x)); b.z = Math.max(12 * FELD, Math.min(90 * FELD, b.z)); b.weit = Math.max(26, Math.min(170, b.weit)); };
 const nachZeit = (g: unknown) => ((g as Gespeichert | null)?.welt?.['zeit'] as number | undefined) ?? -1;
 
+const zeitAus = (g: Gespeichert): Epoche => { const e = g.welt['epoche']; return ZEITEN.find((q) => q === e) ?? 0; };
 /** Höchstens sieben Waren oben: was die laufende Aufgabe und das Aufrüsten brauchen, zuerst. Alles andere steht im Lager. */
 function obenWaren(w: Welt, insel: number) {
   const da = (k: (typeof WAREN)[number]) => w.lager[insel]![k] > 0 || (w.gemacht[k] ?? 0) > 0;
   const neu = (['energie', 'kristall', 'technik', 'plastik', 'stahl', 'glas', 'schoko'] as const).filter(da).slice(0, 3).reverse();
   const alt = (['fisch', 'tuch', 'brot'] as const).filter((k) => k === 'fisch' || da(k));
+  if (w.epoche < 0) return ([...(w.epoche === -2 ? ['holz', 'stein', 'werkzeug', 'fisch', 'fell', 'korn', 'bernstein'] : ['holz', 'stein', 'werkzeug', 'fisch', 'tuch', 'krug', 'oliven'])] as (typeof WAREN)[number][]).filter((k) => k === 'holz' || k === 'werkzeug' || k === 'fisch' || da(k));
   const grund = (['holz', 'werkzeug', 'stein', 'ziegel'] as const).filter((k) => k !== 'stein' || da(k));
   return [...grund, ...alt.slice(-Math.max(0, 7 - grund.length - neu.length)), ...neu].slice(0, 7);
 }
 
 export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Einstellungen; onZurueck: () => void }) {
   const haken = useRef((globalThis as { __goldStart?: Haken }).__goldStart).current;
-  const [welt] = useState<{ w: Welt; a: ReturnType<typeof leeresAbgeleitet> }>(() => { const w = auspacken(haken?.stand ?? goldhafenLesen()) ?? neueWelt(Date.now()); return { w, a: ableiten(w, leeresAbgeleitet()) }; });
+  const [welt] = useState<{ w: Welt; a: ReturnType<typeof leeresAbgeleitet> }>(() => { const w = auspacken(haken?.stand ?? goldhafenLesen()) ?? neueWelt(Date.now(), [], -2); return { w, a: ableiten(w, leeresAbgeleitet()) }; });
   const { a } = welt;
   const buehne = useRef<HTMLDivElement>(null);
   const leinwand = useRef<HTMLCanvasElement>(null);
@@ -78,6 +80,8 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   useEffect(() => () => { musik.current?.weg(); musik.current = null; }, []);
   /** Der Ton darf erst nach einer Berührung beginnen. */
   const musikAn = () => { if (!klingt) return; musik.current ??= musikBauen(); musik.current.lage(welt.w.ansicht, istNacht(welt.w.zeit)); musik.current.an(); };
+  const [alte, setAlte] = useState<Gespeichert[]>([]);
+  const [tauscht, setTauscht] = useState<number | null>(null);
   const [, malen] = useState(0);
   const neu = useCallback(() => malen((n) => n + 1), []);
   const [offen, setOffenRoh] = useState<Offen>(haken?.tafel ?? (welt.w.zeit < 1 ? 'stufe' : null));
@@ -103,7 +107,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   const [nochmal, setNochmal] = useState(false);
   const ton = useCallback((n: Parameters<typeof sfx>[0], h = 0) => { if (einstellungen.sound) sfx(n, h); }, [einstellungen.sound]);
 
-  const setOffen = useCallback((o: Offen) => { offenRef.current = o; setOffenRoh(o); if (o !== 'info') gewaehlt.current = null; if (o !== 'bauen') setZeig(undefined); setNochmal(false); }, []);
+  const setOffen = useCallback((o: Offen) => { offenRef.current = o; setOffenRoh(o); if (o !== 'info') gewaehlt.current = null; if (o !== 'bauen') setZeig(undefined); setNochmal(false); setTauscht(null); if (o === 'menue') void alteStaedte().then(setAlte); }, []);
   const melden = useCallback((text: string, jule = false) => { const n = ++meldNr.current; setMeldung({ text, nr: n, jule }); window.setTimeout(() => setMeldung((m) => (m?.nr === n ? null : m)), jule ? 5200 : 2800); }, []);
   const [lage, setLage] = useState<Lage>('offen');
   const halter = useRef<ReturnType<typeof sicherungBauen> | null>(null);
@@ -116,7 +120,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
   const sichernRef = useRef(() => {});
   const ereignis = useCallback((e: Ereignis) => {
     const w = welt.w;
-    if (e.art === 'haendler') { const g = w.haendler.geschaeft; const summe = g.reduce((s, q) => s + q.gold, 0); if (g.length) { melden(summe >= 0 ? `Händler: +${summe} ${geldName(w)}` : `Händler: ${summe} ${geldName(w)} für neue Waren`); ton('gut'); } else if (aufgabe(w)?.tafel === 'handel') melden('Der Händler ist da. Unter Handel sagst du, was er kaufen soll.'); }
+    if (e.art === 'haendler') { const g = w.haendler.geschaeft; if (g.length && !gibtGeld(w.epoche)) { melden(`Getauscht: ${g.filter((q) => q.menge < 0).map((q, i) => `${-q.menge} ${WARE[q.ware].name} gegen ${g[i * 2 + 1]!.menge} ${WARE[g[i * 2 + 1]!.ware].name}`).join(', ')}`); ton('gut'); return; } const summe = g.reduce((s, q) => s + q.gold, 0); if (g.length) { melden(summe >= 0 ? `Händler: +${summe} ${geldName(w)}` : `Händler: ${summe} ${geldName(w)} für neue Waren`); ton('gut'); } else if (aufgabe(w)?.tafel === 'handel') melden(gibtGeld(w.epoche) ? 'Der Händler ist da. Unter Handel sagst du, was er kaufen soll.' : 'Der Händler ist da. Unter Tauschen sagst du, was du hergibst.'); }
     else if (e.art === 'frei') { melden(`Neu im Baumenü: ${nameVon(e.text as Art, w.epoche)}`); ton('gut', 4); }
     else if (e.art === 'not' && e.not) {
       const n = e.not;
@@ -128,7 +132,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
       sichernRef.current();
     } else if (e.art === 'staunen' && w.staunen) ton('gut', 9);
     else if (e.art === 'festaus') { melden('Was für ein Fest! Alle gehen vergnügt nach Hause.', true); sichernRef.current(); }
-    else if (e.art === 'hilfe') melden('Ein Paket vom Festland: Holz, Werkzeug und etwas zum Ausgeben', true);
+    else if (e.art === 'hilfe') melden(gibtGeld(w.epoche) ? 'Ein Paket vom Festland: Holz, Werkzeug und etwas zum Ausgeben' : 'Eine Sippe von nebenan hilft euch aus: Holz und Werkzeug', true);
   }, [melden, ton, welt]);
 
   /** Welche Straße gleich mitgebaut wird. Gerechnet wird nur, wenn sich etwas geändert hat. */
@@ -174,7 +178,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         const w = nachZeit(kopie) > welt.w.zeit + 1 ? auspacken(kopie) : null;
         if (w) { welt.w = w; ableiten(w, a); setOffen(null); }
         halter.current = sicherungBauen(() => einpacken(welt.w, Date.now()), (g) => {
-          const n = (g && auspacken(g)) ?? neueWelt(Date.now());
+          const n = (g && auspacken(g)) ?? neueWelt(Date.now(), [], -2);
           n.wer = kontoJetzt()?.benutzerId;
           welt.w = n; ableiten(n, a);
           gewaehlt.current = null; werkzeug.current = null; strasse.current = null;
@@ -234,9 +238,9 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
               s.feuerwerk(); setOffen(null); werkzeug.current = null;
               const t = w.bauten.filter((b) => wunderFertig(b)).pop();
               if (t) { const m = mitte(t); fahrt.current = { x: m.x * FELD, z: m.y * FELD, weit: 78 }; }
-              melden(KAPITEL[w.epoche]!.ende, true);
+              melden(kapitelVon(w).ende, true);
               window.setTimeout(() => { if (!offenRef.current && !werkzeug.current) setOffen(w.epoche < 4 ? 'zeit' : 'aufgabe'); }, 6500);
-            } else melden(`Geschafft! +${q.q.gold} ${geldName(w)}.${naechste ? ` Als Nächstes: ${naechste.titel}` : ''}`, true);
+            } else melden(`Geschafft!${q.q.gold ? ` +${q.q.gold} ${geldName(w)}.` : ''}${naechste ? ` Als Nächstes: ${naechste.titel}` : ''}`, true);
             sichern();
           }
         }
@@ -559,7 +563,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
     szene.current?.hervorheben(new Set());
     neu();
   };
-  const leiste: [Offen, string, Knopfbild][] = [['bauen', 'Bauen', 'hammer'], ['lager', 'Lager', 'lager'], ['handel', 'Handel', 'handel'], ['schiffe', 'Schiffe', 'schiff'], ['aufgabe', 'Aufgabe', 'liste']];
+  const leiste: [Offen, string, Knopfbild][] = [['bauen', 'Bauen', 'hammer'], ['lager', 'Lager', 'lager'], ['handel', gibtGeld(w.epoche) ? 'Handel' : 'Tauschen', 'handel'], ['schiffe', 'Schiffe', 'schiff'], ['aufgabe', 'Aufgabe', 'liste']];
   const GLAS = 'rounded-2xl border border-white/20 bg-[#12283a]/80 text-white shadow-lg';
 
   return (
@@ -580,7 +584,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         <div className="flex items-center gap-1.5">
           <button type="button" onClick={onZurueck} className={`${GLAS} pointer-events-auto h-11 touch-none shrink-0 px-3 text-sm font-bold`} aria-label="Zurück">←<span className="max-[380px]:hidden"> Zurück</span></button>
           <div className={`${GLAS} flex h-11 min-w-0 flex-1 items-center justify-center gap-2.5 px-1.5 font-black tabular-nums`}>
-            <span className="flex items-center gap-1"><Bild art="gold" gross={21} />{w.gold < 1e5 ? Math.floor(w.gold) : `${Math.floor(w.gold / 1000)} T`}<span className="text-xs" style={{ color: plus < 0 ? '#ff9d86' : '#a9e6a2' }}>{plus >= 0 ? `+${plus}` : `−${-plus}`}</span></span>
+            {!gibtGeld(w.epoche) ? <span className="flex items-center gap-1" aria-label={`${Math.floor(w.haende.da)} Hände, gebraucht werden ${w.haende.will}`} style={{ color: w.haende.da < w.haende.will * 0.98 ? '#ff9d86' : undefined }}><Bild art="hand" gross={22} />{Math.floor(w.haende.da)}<span className="text-xs opacity-80">/{w.haende.will}</span></span> : <span className="flex items-center gap-1"><Bild art="gold" gross={21} />{w.gold < 1e5 ? Math.floor(w.gold) : `${Math.floor(w.gold / 1000)} T`}<span className="text-xs" style={{ color: plus < 0 ? '#ff9d86' : '#a9e6a2' }}>{plus >= 0 ? `+${plus}` : `−${-plus}`}</span></span>}
             <button type="button" onClick={() => setOffen('laune')} aria-label={`${einwohner(w)} Leute, Laune: ${LAUNEN[launeStufe(w.moral)]}`} className="pointer-events-auto flex h-11 touch-none items-center gap-1"><Gesicht stufe={launeStufe(w.moral)} gross={25} />{einwohner(w)}</button>
           </div>
           <button type="button" aria-label={`Tempo ${tempo.current}-fach`} onClick={() => { tempo.current = tempo.current === 1 ? 3 : 1; neu(); }} className={`${GLAS} pointer-events-auto h-11 w-11 shrink-0 touch-none text-sm font-black`} style={tempo.current > 1 ? { background: '#e2ad3b', color: '#3b2a1a' } : undefined}>{tempo.current}×</button>
@@ -593,7 +597,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         <div className="flex items-start gap-1.5">
           {!z && <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:max-w-sm">{(auf || epocheHindernis(w)) && (
             <button type="button" onClick={() => setOffen(auf ? 'aufgabe' : 'zeit')} className={`${GLAS} pointer-events-auto flex w-full min-w-0 touch-none items-center gap-2 p-1.5 text-left`}>
-              <Jule gross={36} e={w.epoche} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-extrabold">{auf?.titel ?? (w.epoche < 4 ? `Spare fürs Kapitel ${w.epoche + 2}` : 'Alles geschafft')}</span><span className="mt-0.5 flex items-center gap-2"><span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/25"><span className="block h-full rounded-full bg-[#ffd35c]" style={{ width: `${(ist / soll) * 100}%` }} /></span><span className="text-[11px] font-bold tabular-nums">{ist}/{soll}</span></span></span>
+              <Jule gross={36} e={w.epoche} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-extrabold">{auf?.titel ?? (w.epoche < 4 ? `Spare fürs Kapitel ${kapitelNr(w, w.epoche + 1)}` : 'Alles geschafft')}</span><span className="mt-0.5 flex items-center gap-2"><span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/25"><span className="block h-full rounded-full bg-[#ffd35c]" style={{ width: `${(ist / soll) * 100}%` }} /></span><span className="text-[11px] font-bold tabular-nums">{ist}/{soll}</span></span></span>
             </button>
           )}
             {w.not && <button type="button" onClick={() => setOffen('not')} className={`${GLAS} pointer-events-auto flex max-w-full touch-none items-center gap-1.5 px-2.5 py-2.5 text-sm font-extrabold`} style={{ background: w.not.kommt > 0 ? 'rgba(181,122,22,.95)' : 'rgba(168,52,31,.95)' }}><Bild art={w.not.art === 'feuer' ? 'feuer' : w.not.art === 'sturm' ? 'tropfen' : 'achtung'} gross={18} /><span className="truncate">{notText(w.not.art, w.epoche).name}{w.not.kommt > 0 ? ` in ${Math.ceil(w.not.kommt)} s` : w.not.art === 'raub' && w.raub ? `: noch ${w.raub.leute.filter((r) => !r.weg_ && r.mut > 0).length}` : ` ${Math.ceil(w.not.rest)} s`}</span></button>}
@@ -627,7 +631,7 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
         </div>
       ) : (
         <nav aria-label="Goldhafen" className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))]">
-          {!epocheHindernis(w) && <button type="button" onClick={() => setOffen('zeit')} className={`${KNOPF} flex items-center gap-1.5 border-2 border-white bg-[#e2ad3b] px-4 py-2.5 text-sm text-[#3b2a1a] shadow-lg`}><Bild art="zeit" gross={19} />Kapitel {w.epoche + 2} beginnen: {EPOCHEN[w.epoche + 1]!.jahr}</button>}
+          {!epocheHindernis(w) && <button type="button" onClick={() => setOffen('zeit')} className={`${KNOPF} flex items-center gap-1.5 border-2 border-white bg-[#e2ad3b] px-4 py-2.5 text-sm text-[#3b2a1a] shadow-lg`}><Bild art="zeit" gross={19} />Kapitel {kapitelNr(w, w.epoche + 1)} beginnen: {naechsteEpoche(w)!.jahr}</button>}
           {fertigeHaeuser.length > 0 && w.meiste[0]! >= 24 && <button type="button" onClick={() => zeigeBau(fertigeHaeuser[0]!)} className={`${KNOPF} flex items-center gap-1.5 bg-[#ffd35c] px-4 py-2 text-sm text-[#3b2a1a] shadow-lg`}><Bild art="hoch" gross={18} />{fertigeHaeuser.length} {fertigeHaeuser.length === 1 ? 'Haus will' : 'Häuser wollen'} höher</button>}
           <div className="grid w-full max-w-lg grid-cols-5 gap-1.5">
             {leiste.map(([k, name, bild]) => <button key={name} type="button" onClick={() => setOffen(k)} className={`${KNOPF} flex h-16 flex-col items-center justify-center gap-0.5 text-xs shadow-lg`} style={k === 'bauen' ? { background: '#e2ad3b', color: '#3b2a1a' } : { background: '#12283a', color: '#fff' }}><Bild art={bild} gross={25} />{name}</button>)}
@@ -637,13 +641,13 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
 
       {offen === 'bauen' && <BauTafel w={w} insel={hier} bilder={bilder} zeig={zeig} onWahl={waehlen} onZu={() => setOffen(null)} />}
       {offen === 'lager' && <LagerTafel w={w} a={a} insel={w.lager[lager] ? lager : 0} onInsel={setLager} onZu={() => setOffen(null)} />}
-      {offen === 'handel' && <HandelTafel w={w} onRegel={(k, r) => { if (r) w.regeln[k] = r; else delete w.regeln[k]; ton('klick'); neu(); }} onZu={() => setOffen(null)} />}
+      {offen === 'handel' && <HandelTafel w={w} onRegel={(k, r) => { if (r) w.regeln[k] = r; else delete w.regeln[k]; ton('klick'); neu(); }} onTausch={(t) => { ton(t.length > w.tausch.length ? 'gut' : 'klick'); w.tausch = t; sichern(); neu(); }} onZu={() => setOffen(null)} />}
       {offen === 'schiffe' && <SchiffTafel w={w} onKaufen={() => { const n = schiffKaufen(w); if (n) melden(n.grund); else { ton('stufe'); sichern(); } neu(); }} onLinie={(s, q) => { linieSetzen(w, s, q); ton('klick'); neu(); }} onZu={() => setOffen(null)} />}
       {offen === 'aufgabe' && <AufgabenTafel w={w} a={a} onZu={() => setOffen(null)} onZeigen={zeigen} onRat={raten} />}
-      {offen === 'bitte' && <BitteTafel w={w} onZu={() => setOffen(null)} onNein={() => { bitteAblehnen(w); setOffen(null); }} onGeben={() => { const t = bitteText(w); const g = w.bitte?.gold; if (bitteErfuellen(w)) { melden(`${t?.dank} +${g} ${geldName(w)}`, true); ton('stufe', 1); haptik('jubel'); sichern(); } setOffen(null); }} />}
-      {offen === 'buch' && <BuchTafel key={seite ?? 'alle'} w={w} seite={seite} onSeite={setSeite} onZu={() => setOffen(null)} onAntwort={(id, t) => { const erst = !w.gewusst.includes(id); const gut = antworten(w, id, t); if (gut && erst) { ton('stufe', 3); haptik('jubel'); melden(w.gewusst.length === SEITEN.length ? 'Du weißt alles, was in meinem Buch steht!' : `Richtig! +40 ${geldName(w)}`, true); sichern(); } else if (!gut) { ton('klick', -5); haptik('fehler'); } neu(); return gut; }} />}
+      {offen === 'bitte' && <BitteTafel w={w} onZu={() => setOffen(null)} onNein={() => { bitteAblehnen(w); setOffen(null); }} onGeben={() => { const t = bitteText(w); const g = gibtGeld(w.epoche) ? `${w.bitte?.gold} ${geldName(w)}` : `${bittePerlen(w)} Bernstein`; if (bitteErfuellen(w)) { melden(`${t?.dank} +${g}`, true); ton('stufe', 1); haptik('jubel'); sichern(); } setOffen(null); }} />}
+      {offen === 'buch' && <BuchTafel key={seite ?? 'alle'} w={w} seite={seite} onSeite={setSeite} onZu={() => setOffen(null)} onAntwort={(id, t) => { const erst = !w.gewusst.includes(id); const gut = antworten(w, id, t); if (gut && erst) { ton('stufe', 3); haptik('jubel'); melden(w.gewusst.length === seitenVon(w).length ? 'Du weißt alles, was in meinem Buch steht!' : gibtGeld(w.epoche) ? `Richtig! +40 ${geldName(w)}` : 'Richtig! +1 Bernstein', true); sichern(); } else if (!gut) { ton('klick', -5); haptik('fehler'); } neu(); return gut; }} />}
       {offen === 'not' && w.not && <NotTafel w={w} onZu={() => setOffen(null)} onHin={zurNot} onTurm={() => gleichBauen('wachturm')} onHelfen={() => { const n = notHelfen(w); if (n) { melden(n.grund); ton('schlecht'); } else { ton('stufe'); haptik('jubel'); if (NOT[w.not!.art].hilfe?.bringt) melden('Ein Schiff voller Korn ist da', true); sichern(); setOffen(null); } neu(); }} />}
-      {offen === 'stufe' && <StufeTafel w={w} onZu={w.zeit < 1 ? undefined : () => setOffen(null)} onWahl={(s) => { const neueStadt = w.zeit < 1; schwereSetzen(w, s); ton('gut'); sichern(); setOffen(neueStadt ? 'aufgabe' : null); if (!neueStadt) melden(`Ab jetzt: ${STUFE[s].name}`); }} />}
+      {offen === 'stufe' && <StufeTafel w={w} onZu={w.zeit < 1 ? undefined : () => setOffen(null)} onWahl={(s) => { const neueStadt = w.zeit < 1; schwereSetzen(w, s); ton('gut'); sichern(); if (neueStadt) reisen(w.epoche); setOffen(neueStadt ? 'aufgabe' : null); if (!neueStadt) melden(`Ab jetzt: ${STUFE[s].name}`); }} />}
       {offen === 'info' && b && <BauInfo key={b.id} w={w} a={a} b={b} bild={bilder[b.art]} onZu={() => setOffen(null)} tun={{
         ausbauen: () => { const n = ausbauen(w, a, b); if (n) { melden(n.grund); ton('schlecht'); } else { ton('stufe'); haptik('gut'); sichern(); } neu(); },
         alle: () => alleAusbauen(b.stufe),
@@ -663,15 +667,17 @@ export function GoldhafenSeite({ einstellungen, onZurueck }: { einstellungen: Ei
       {offen === 'menue' && (
         <Tafel titel="Goldhafen" onZu={() => setOffen(null)}>
           <div className="grid grid-cols-2 gap-2"><button type="button" aria-pressed={geraet.musik} disabled={!einstellungen.sound} onClick={() => setGeraet({ ...geraet, musik: !geraet.musik })} className={`${KNOPF} p-3 text-base`} style={geraet.musik && einstellungen.sound ? { background: '#2f7d5b', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{einstellungen.sound ? (geraet.musik ? 'Musik ist an' : 'Musik ist aus') : 'Ton ist aus'}</button><button type="button" onClick={() => { setOffen(null); setFilm(true); }} className={`${KNOPF} bg-[#24405e] p-3 text-base text-white`}>Vorspann ansehen</button></div>
-          <button type="button" onClick={() => { setSeite(null); setNeueSeite(null); setOffen('buch'); }} className={`${KNOPF} mt-2 flex w-full items-center justify-center gap-2 bg-[#2f6f5d] p-3 text-base text-white`}><Bild art="buch" gross={22} />Jules Buch <span className="text-sm tabular-nums">{w.buch.length}/{SEITEN.length}</span></button>
+          <button type="button" onClick={() => { setSeite(null); setNeueSeite(null); setOffen('buch'); }} className={`${KNOPF} mt-2 flex w-full items-center justify-center gap-2 bg-[#2f6f5d] p-3 text-base text-white`}><Bild art="buch" gross={22} />Jules Buch <span className="text-sm tabular-nums">{w.buch.length}/{seitenVon(w).length}</span></button>
           <button type="button" onClick={() => setOffen('stufe')} className={`${KNOPF} mt-2 w-full bg-[#3b2a1a]/10 p-3 text-base`}>Schwierigkeit: {STUFE[w.schwere].name}</button>
-          <button type="button" onClick={() => { if (!nochmal) { setNochmal(true); return; } halter.current?.neuanfang(); welt.w = neueWelt(Date.now(), [w.stadt, ...w.ersetzt].slice(0, 20)); welt.w.wer = w.wer; szene.current?.hervorheben(new Set()); ableiten(welt.w, a); sichern(); void halter.current?.jetzt(); hin(0); setOffen('stufe'); }} className={`${KNOPF} mt-2 w-full p-3 text-base`} style={nochmal ? { background: '#c9402e', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{nochmal ? 'Ja, die Stadt aufgeben und neu anfangen' : 'Neue Stadt anfangen'}</button>
+          <button type="button" onClick={() => { if (!nochmal) { setNochmal(true); return; } halter.current?.neuanfang(); welt.w = neueWelt(Date.now(), [w.stadt, ...w.ersetzt].slice(0, 20), -2); welt.w.wer = w.wer; szene.current?.hervorheben(new Set()); ableiten(welt.w, a); sichern(); void halter.current?.jetzt(); hin(0); setOffen('stufe'); }} className={`${KNOPF} mt-2 w-full p-3 text-base`} style={nochmal ? { background: '#c9402e', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{nochmal ? 'Ja, die Stadt aufgeben und neu anfangen' : 'Neue Stadt anfangen'}</button>
+          {alte.length > 0 && <section className="mt-3 rounded-2xl bg-white/55 p-3"><h3 className="text-base font-black">Deine anderen Städte</h3><p className="text-sm font-semibold">Hol eine zurück, dann wartet dafür die jetzige hier.</p>
+            <ul className="mt-2 flex flex-col gap-1.5">{alte.map((g) => { const e = zeitAus(g); const sicher = tauscht === g.stadt; return <li key={g.stadt}><button type="button" onClick={() => { if (!sicher) { setTauscht(g.stadt); return; } setTauscht(null); setOffen(null); void halter.current?.zurueckholen(g).then(() => { hin(0); melden('Deine andere Stadt ist wieder da', true); }); }} className={`${KNOPF} flex w-full items-center gap-2 p-2.5 text-left text-[15px]`} style={sicher ? { background: '#2f7d5b', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}><Insel gross={24} /><span className="min-w-0 flex-1">{EPOCHEN[e].jahr}, {Math.round(g.bauten.reduce((s, q) => s + (q[0] === 'haus' ? Number(q[4]) || 0 : 0), 0))} Leute</span><span className="text-sm">{sicher ? 'Ja, tauschen' : 'Zurückholen'}</span></button></li>; })}</ul></section>}
           <ul className="mt-4 flex flex-col gap-1.5 text-sm font-semibold"><li>Ein Finger schiebt die Karte, zwei Finger zoomen.</li><li>Beim Bauen kommt die Straße von selbst dazu. Umziehen kostet nichts.</li><li>Tippe ein Haus an, dann siehst du, was den Leuten fehlt.</li><li>Rotes Ausrufezeichen: Hier fehlt eine Straße. Goldener Pfeil: Dieses Haus kannst du ausbauen. Blauer Pfeil: Dieses Gebäude kannst du in die neue Zeit holen.</li><li>Eine Kiste im Meer kannst du antippen und behalten.</li><li>Deine Stadt wird von selbst gespeichert, {lage === 'gesichert' ? 'auch in deinem Konto.' : lage === 'laeuft' ? 'gerade geht sie ins Konto.' : 'ins Konto kommt sie, sobald Netz da ist.'}</li></ul>
         </Tafel>
       )}
 
       {laedt && !fehler && !film && <div className="absolute inset-0 z-30 grid place-items-start justify-center bg-cover bg-center pt-[16%]" style={{ background: `url(/film/goldhafen-${window.innerHeight >= window.innerWidth ? 'hoch' : 'quer'}.jpg) center/cover, linear-gradient(180deg,#2c6f8a,#7fb9bd 60%,#e6d2a0)` }}><div className="text-center text-white [text-shadow:0_2px_14px_rgba(10,30,45,.7)]"><p className="text-5xl font-black drop-shadow-[0_3px_8px_rgba(0,0,0,.4)]">Goldhafen</p><p className="mt-2 text-lg font-bold">Die Segel werden gesetzt …</p></div></div>}
-      {film && !fehler && <div className="absolute inset-0 z-30"><Vorspann datei="goldhafen" beschreibung="Vorspann: Ein Schiff erreicht eine Insel, und aus einem Fischerdorf wächst über fünf Zeitalter eine Stadt" textBei={textBei} titel={<span style={{ fontSize: '.8em' }}>GOLD<span style={{ color: '#ffcf5c' }}>HAFEN</span></span>} farbe="#ffcf5c" baut="Die Segel werden gesetzt" los="Stadt gründen" fertig={!laedt} ton={einstellungen.sound} onEnde={(geschafft) => { setFilm(false); if (geschafft && !geraet.film) setGeraet({ ...geraet, film: true }); }} /></div>}
+      {film && !fehler && <div className="absolute inset-0 z-30"><Vorspann datei="goldhafen" beschreibung="Vorspann: Ein Schiff erreicht eine Insel, und aus einem Fischerdorf wächst durch die Zeitalter eine Stadt" textBei={textBei} titel={<span style={{ fontSize: '.8em' }}>GOLD<span style={{ color: '#ffcf5c' }}>HAFEN</span></span>} farbe="#ffcf5c" baut="Die Segel werden gesetzt" los="Stadt gründen" fertig={!laedt} ton={einstellungen.sound} onEnde={(geschafft) => { setFilm(false); if (geschafft && !geraet.film) setGeraet({ ...geraet, film: true }); }} /></div>}
       {fehler && <div className="absolute inset-0 z-30 grid place-items-center bg-[#12283a] p-6 text-center text-white"><div><p className="text-lg font-bold">Die 3-D-Ansicht lässt sich hier nicht starten.</p><button type="button" onClick={onZurueck} className="spielknopf mt-4">← Zurück</button></div></div>}
       <span className="sr-only">{WAREN.length} Waren, {INSELN.length} Inseln</span>
     </div>

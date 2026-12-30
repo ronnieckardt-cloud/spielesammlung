@@ -5,11 +5,11 @@ import type { Epoche } from './waren';
  * Cembalo und Geige, einen Ragtime mit Klavier und Horn, ein Poplied mit E-Piano und Schlagzeug, eine weite Sternenmusik mit Glas und Synthesizer. Dazwischen kommt das
  * Hafenlied, das durch alle Zeiten dasselbe bleibt und nur die Instrumente wechselt, und nachts ein Walzer.
  */
-export type Instrument = 'laute' | 'floete' | 'cembalo' | 'geige' | 'klavier' | 'horn' | 'epiano' | 'leit' | 'synth' | 'glas' | 'flaeche' | 'bass' | 'trommel' | 'schelle' | 'kick' | 'snare' | 'hat';
+export type Instrument = 'rahmentrommel' | 'rassel' | 'knochenfloete' | 'leier' | 'laute' | 'floete' | 'cembalo' | 'geige' | 'klavier' | 'horn' | 'epiano' | 'leit' | 'synth' | 'glas' | 'flaeche' | 'bass' | 'trommel' | 'schelle' | 'kick' | 'snare' | 'hat';
 /** `s` und `d` in Schlägen ab Taktanfang, `n` als MIDI-Nummer, `l` Lautstärke 0 bis 1. */
 export type Note = { s: number; i: Instrument; n: number; d: number; l: number };
 export const TAKTE = 16;
-export type Stueck = 'hafen' | 'abend' | 'see' | 'menuett' | 'dampf' | 'heute' | 'sterne';
+export type Stueck = 'hafen' | 'abend' | 'feuer' | 'saeulen' | 'see' | 'menuett' | 'dampf' | 'heute' | 'sterne';
 /** Melodie je Takt als Tonhöhe und Länge, null ist eine Pause. Akkord je Takt: Bass und drei Töne darüber. */
 type Lied = { name: string; schlaege: 3 | 4; bpm: number; melodie: readonly (readonly (readonly [number, number])[])[]; akkorde: readonly (readonly [number, number, number, number])[] };
 const MELODIE: Lied['melodie'] = [
@@ -25,6 +25,25 @@ const AKKORDE: Lied['akkorde'] = [
 const [DM, C, AM, F, B, G, EM, GH, A, BM, D7, D] = [[38, 57, 62, 65], [36, 60, 64, 67], [45, 57, 60, 64], [41, 57, 60, 65], [46, 58, 62, 65], [43, 59, 62, 67], [40, 59, 64, 67], [47, 59, 62, 67], [45, 57, 61, 64], [47, 59, 62, 66], [38, 57, 60, 66], [38, 57, 62, 66]] as const;
 export const LIEDER: Record<Stueck, Lied> = {
   hafen: { name: 'Das Hafenlied', schlaege: 4, bpm: 84, melodie: MELODIE, akkorde: AKKORDE },
+  // Fünf Töne reichen (D, F, G, A, C): Mehr hatte eine Flöte aus einem Vogelknochen nicht.
+  feuer: {
+    name: 'Am ersten Feuer', schlaege: 4, bpm: 88, akkorde: [DM, DM, C, DM, F, C, G, DM, DM, F, G, DM, F, C, G, DM],
+    melodie: [
+      [[74, 1.5], [77, 0.5], [79, 1], [77, 1]], [[74, 3], [0, 1]], [[72, 1.5], [74, 0.5], [77, 1], [74, 1]], [[69, 3], [0, 1]],
+      [[77, 1], [79, 0.5], [81, 1.5], [79, 1]], [[79, 1], [77, 0.5], [74, 0.5], [72, 2]], [[74, 1], [79, 1], [77, 0.5], [74, 0.5], [72, 1]], [[74, 3], [0, 1]],
+      [[81, 1.5], [84, 0.5], [81, 1], [79, 1]], [[81, 2], [77, 1], [0, 1]], [[79, 1.5], [81, 0.5], [79, 1], [77, 1]], [[74, 3], [0, 1]],
+      [[81, 0.5], [79, 0.5], [77, 1], [81, 1], [84, 1]], [[84, 1], [81, 0.5], [79, 0.5], [77, 1], [79, 1]], [[77, 1], [74, 1], [72, 1], [74, 1]], [[74, 4]],
+    ],
+  },
+  saeulen: {
+    name: 'Unter weißen Säulen', schlaege: 4, bpm: 80, akkorde: [EM, D, C, D, EM, D, C, EM, G, D, C, G, EM, D, C, EM],
+    melodie: [
+      [[76, 1], [79, 1], [83, 1.5], [81, 0.5]], [[81, 1], [78, 1], [74, 2]], [[76, 1], [79, 0.5], [78, 0.5], [76, 1], [72, 1]], [[74, 2], [78, 2]],
+      [[76, 1], [79, 1], [83, 1.5], [84, 0.5]], [[86, 1], [83, 0.5], [81, 0.5], [78, 2]], [[79, 1], [78, 0.5], [76, 0.5], [79, 1], [78, 1]], [[76, 3], [0, 1]],
+      [[83, 1.5], [81, 0.5], [79, 1], [83, 1]], [[81, 1.5], [83, 0.5], [81, 2]], [[84, 1], [83, 0.5], [81, 0.5], [79, 1], [76, 1]], [[79, 3], [0, 1]],
+      [[83, 1], [88, 1.5], [86, 0.5], [83, 1]], [[81, 1], [83, 0.5], [81, 0.5], [78, 2]], [[76, 0.5], [78, 0.5], [79, 1], [81, 1], [78, 1]], [[76, 4]],
+    ],
+  },
   see: {
     name: 'Alle Mann an Deck', schlaege: 4, bpm: 96, akkorde: [DM, C, DM, AM, DM, C, F, DM, F, C, DM, AM, B, C, A, DM],
     melodie: [
@@ -78,7 +97,7 @@ export const LIEDER: Record<Stueck, Lied> = {
     ],
   },
 };
-const STIMME: Record<Epoche, Instrument> = { 0: 'floete', 1: 'geige', 2: 'horn', 3: 'leit', 4: 'glas' };
+const STIMME: Record<Epoche, Instrument> = { [-2]: 'knochenfloete', [-1]: 'leier', 0: 'floete', 1: 'geige', 2: 'horn', 3: 'leit', 4: 'glas' };
 
 /** Die Noten eines Takts. `voll` 0 bis 1: Im Spiel ist es meist ruhig, und die Melodie setzt auch einmal aus. */
 export function noten(e: Epoche, nr: number, voll = 1, stueck: Stueck = 'hafen'): Note[] {
@@ -88,10 +107,28 @@ export function noten(e: Epoche, nr: number, voll = 1, stueck: Stueck = 'hafen')
   const [bass, a, b, c] = lied.akkorde[t]!;
   const l: Note[] = [];
   const n = (i: Instrument, s: number, ton: number, d: number, laut: number) => { if (s < S) l.push({ s, i, n: ton, d: Math.min(d, S - s + 0.6), l: laut }); };
-  if (voll > 0.4) { let s = 0; for (const [ton, d] of lied.melodie[t]!) { if (ton) n(STIMME[e], s, ton - (e === 2 ? 12 : 0), d * 0.94, s % 2 ? 0.46 : 0.56); s += d; } }
+  if (voll > 0.4) { let s = 0; for (const [ton, d] of lied.melodie[t]!) { if (ton) n(STIMME[e], s, ton - (e === 2 || e === -1 ? 12 : 0), d * 0.94, s % 2 ? 0.46 : 0.56); s += d; } }
   // Der Walzer trägt sich selbst: Bass auf der Eins, Akkord auf zwei und drei. Schlagzeug bekommt er nie.
   const walzer = S === 3;
   switch (e) {
+    case -2: {
+      // Nur Trommel, Rassel und Knochenflöte. Akkorde kannte die Steinzeit nicht: Ein tiefer Ton summt mit, mehr nicht.
+      for (const [s, h] of (walzer ? [[0, 0.7], [1.5, 0.34], [2, 0.4]] : [[0, 0.8], [1.5, 0.4], [2, 0.6], [3, 0.34], [3.5, 0.42]]) as [number, number][]) n('rahmentrommel', s, s ? 47 : 41, 0.6, h * (0.5 + voll * 0.5));
+      if (voll > 0.5) for (let i = 0; i < S * 2; i++) n('rassel', i / 2, 90, 0.1, i % 2 ? 0.2 : 0.1);
+      if (t % 4 === 0) n('flaeche', 0, bass + 12, S * 0.95, 0.13);
+      if (voll > 0.8 && t % 4 === 3) for (let i = 0; i < 4; i++) n('rahmentrommel', S - 1 + i / 4, 50, 0.2, 0.3 + i * 0.1);
+      break;
+    }
+    case -1: {
+      // Leier in gebrochenen Quinten, dazu Handtrommel und kleine Becken.
+      const auf = walzer ? [a, c, b + 12, c, b, c] : [a, c, b + 12, c, a + 12, c, b, c];
+      auf.forEach((q, i) => n('leier', i / 2, q, 1.6, i ? 0.24 : 0.38));
+      n('leier', 0, bass + 12, 2.6, 0.4);
+      if (voll > 0.5) { n('rahmentrommel', 0, 45, 0.5, 0.42); if (!walzer) { n('rahmentrommel', 1.5, 52, 0.3, 0.24); n('rahmentrommel', 2.5, 45, 0.4, 0.34); } }
+      if (voll > 0.7) for (const s of walzer ? [1, 2] : [1, 3]) n('schelle', s, 84, 0.3, 0.16);
+      if (voll > 0.8 && !walzer) n('floete', 0, c + 12, S - 0.2, 0.12);
+      break;
+    }
     case 0: {
       if (walzer) { n('laute', 0, bass + 12, 2.4, 0.5); [a, b, c, b].forEach((q, i) => n('laute', 1 + i / 2, q, 1, 0.3)); break; }
       [bass + 12, a, b, c, b, a, c, b].forEach((q, i) => n('laute', i / 2, q, 1.2, i ? 0.32 : 0.46));
@@ -128,7 +165,7 @@ export function noten(e: Epoche, nr: number, voll = 1, stueck: Stueck = 'hafen')
 }
 
 /** Das Lied des Zeitalters. */
-export const EIGENES: Record<Epoche, Stueck> = { 0: 'see', 1: 'menuett', 2: 'dampf', 3: 'heute', 4: 'sterne' };
+export const EIGENES: Record<Epoche, Stueck> = { [-2]: 'feuer', [-1]: 'saeulen', 0: 'see', 1: 'menuett', 2: 'dampf', 3: 'heute', 4: 'sterne' };
 /** Was als Nächstes kommt: am Tag meist das eigene Lied, dazwischen Hafenlied und Walzer. Nachts nur der Walzer. */
 export const naechstesStueck = (nr: number, nacht: boolean, e: Epoche): Stueck => (nacht ? 'abend' : nr % 4 === 1 ? 'hafen' : nr % 4 === 3 ? 'abend' : EIGENES[e]);
 /** Wie voll der Takt klingt: Vorspiel, Melodie, die zweite Hälfte mit allen, Nachspiel. Danach ist Pause, nur das Meer rauscht. */

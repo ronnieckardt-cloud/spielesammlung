@@ -1,8 +1,8 @@
 import { KARTE, MEER, N, hoehe, inselAn, nr } from './karte';
-import { einlagern, mitte, type Abgeleitet, type Bau, type Welt } from './logik';
+import { einlagern, geldWeg, mitte, type Abgeleitet, type Bau, type Welt } from './logik';
 import { reichweite } from './gefahr';
 import { eimerPause, freuen } from './laune';
-import { BAU, WAREN, type Lager, type Ware } from './waren';
+import { BAU, WAREN, gibtGeld, type Lager, type Ware } from './waren';
 
 /**
  * Räuber und Wachtürme — rein. Räuber kommen mit dem Boot, laufen zum nächsten Lager, packen ein, was am meisten daliegt, und rennen zurück. Wachtürme und der eigene
@@ -66,7 +66,7 @@ export function landungSuchen(w: Welt, a: Abgeleitet): { land: number; boot: { x
   }
   return null;
 }
-export const bandengroesse = (w: Welt) => Math.min(4 + w.epoche * 2, 2 + w.schwere + Math.floor(w.raubNr / 2) + w.epoche);
+export const bandengroesse = (w: Welt) => Math.max(2, Math.min(4 + Math.max(0, w.epoche) * 2, 2 + w.schwere + Math.floor(w.raubNr / 2) + w.epoche));
 
 export function ueberfallBeginnen(w: Welt, a: Abgeleitet) {
   const o = landungSuchen(w, a);
@@ -74,7 +74,7 @@ export function ueberfallBeginnen(w: Welt, a: Abgeleitet) {
   const her = wegeAb(a, o.land);
   const ziele = lagerhaeuser(w).map((b) => tuerVon(her, b)).filter((l): l is number[] => !!l).sort((p, q) => p.length - q.length).slice(0, 3);
   const [x, y] = [(o.land % N) + 0.5, Math.floor(o.land / N) + 0.5];
-  w.raub = { ...o, strahlen: [], laden: {}, beute: {}, verjagt: 0, leute: Array.from({ length: bandengroesse(w) }, (_, i) => ({ x: x + ((i % 3) - 1) * 0.35, y: y + Math.floor(i / 3) * 0.35, mut: 2 + Math.floor((w.epoche + w.schwere) / 2), weg: ziele[i % ziele.length]!, schritt: -i * 0.9, heim: false, ware: null, menge: 0, nass: 0, weg_: false })) };
+  w.raub = { ...o, strahlen: [], laden: {}, beute: {}, verjagt: 0, leute: Array.from({ length: bandengroesse(w) }, (_, i) => ({ x: x + ((i % 3) - 1) * 0.35, y: y + Math.floor(i / 3) * 0.35, mut: Math.max(1, 2 + Math.floor((w.epoche + w.schwere) / 2)), weg: ziele[i % ziele.length]!, schritt: -i * 0.9, heim: false, ware: null, menge: 0, nass: 0, weg_: false })) };
   w.raubNr++;
 }
 
@@ -168,7 +168,7 @@ export function ueberfallTakt(w: Welt, a: Abgeleitet, dt: number): Lager | null 
   if (z.leute.some((r) => !r.weg_)) return null;
   const beute = z.beute;
   // Wer sie mit leeren Händen heimschickt, bekommt etwas aus der Räuberkasse.
-  if (!Object.keys(beute).length) { w.gold += 80 + z.leute.length * 25; freuen(w, 9, 'Räuber verjagt'); }
+  if (!Object.keys(beute).length) { geldWeg(w, -80 - z.leute.length * 25); if (!gibtGeld(w.epoche)) einlagern(w, 0, 'bernstein', 2 + z.leute.length); freuen(w, 9, 'Räuber verjagt'); }
   w.raub = null;
   return beute;
 }
