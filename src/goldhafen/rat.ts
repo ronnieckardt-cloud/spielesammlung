@@ -1,3 +1,4 @@
+import { festHindernis, festOffen } from './laune';
 import { beduerfnisse, deckel, fleiss, freigeschaltet, liefert, saft, veraltet, type Abgeleitet, type Bau, type Welt } from './logik';
 import { ARTEN, BAU, STUFEN, WARE, WUENSCHE, bedarfBis, nameVon, type Art, type Stufe, type Ware } from './waren';
 
@@ -24,7 +25,7 @@ export function bilanz(w: Welt, a: Abgeleitet, insel: number): Partial<Record<Wa
 
 /** Wer stellt das her? */
 export const herstellerVon = (k: Ware): Art | undefined => ARTEN.find((q) => BAU[q].arbeit?.raus === k);
-export type Rat = { sagt: string; bau?: Art; haus?: Bau; tafel?: 'handel' | 'schiffe' };
+export type Rat = { sagt: string; bau?: Art; haus?: Bau; tafel?: 'handel' | 'schiffe' | 'laune' };
 /** Jules Rat: das eine, was der Stadt gerade am meisten fehlt. `null`, wenn alles läuft. */
 export function ratschlag(w: Welt, a: Abgeleitet): Rat | null {
   const ab = w.bauten.find((b) => !a.tuer.has(b.id) && !BAU[b.art].ohneWeg);
@@ -58,6 +59,7 @@ export function ratschlag(w: Welt, a: Abgeleitet): Rat | null {
   }
   const voll = w.bauten.filter((b) => { const k = BAU[b.art].arbeit?.raus; return k && b.fertig >= 5 && w.lager[b.insel]![k] >= deckel(w, b.insel) - 1; });
   if (voll.length > 3) { const k = BAU[voll[0]!.art].arbeit!.raus!; return { sagt: `Das Lager ist voll mit ${WARE[k].name}. Verkauf etwas an den Händler!`, tafel: 'handel' }; }
+  if (w.moral < 52 && !w.fest && festOffen(w).some((f) => !festHindernis(w, f.id))) return { sagt: 'Die Leute könnten eine Aufmunterung gebrauchen. Feiert doch ein Fest!', tafel: 'laune' };
   const alt = w.bauten.filter((b) => veraltet(w, b));
   if (alt.length > 3 && w.gold > 1500) return { sagt: `${alt.length} Gebäude stammen aus früheren Zeiten. Rüste sie auf, dann zahlen die Leute mehr und die Arbeit geht schneller.`, haus: alt[0] };
   if (haeuser.length < 45 && w.gold > 800 && haeuser.every((h) => h.leute > STUFEN[h.stufe]!.platz - 1)) return { sagt: 'Alle Häuser sind voll. Platz für neue Leute wäre schön.', bau: 'haus' };

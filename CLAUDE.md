@@ -3472,6 +3472,8 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 | `waren.ts` | Waren, Gebäude, Bedürfnisse, Wunderwerke: **alle Zahlen des Spiels** — rein |
 | `logik.ts`, `aufgaben.ts`, `bitten.ts`, `rat.ts`, `stand.ts`, `bot.ts` | Regeln, 62 Aufgaben in fünf Kapiteln, Bitten der Leute, Jules Rat, Spielstand, Testspieler — rein, getestet |
 | `gefahr.ts`, `feinde.ts` | drei Schwierigkeiten, Nöte, Räuber und Wachtürme — rein, getestet |
+| `laune.ts`, `nachbarn.ts` | Laune der Stadt, Feste, Naturwunder; Freunde, Ladung, Angebote — rein, getestet |
+| `fest3d.ts`, `LauneTafel.tsx`, `Inselwelt.tsx` | Festplatz je Zeitalter, Wal; die Tafeln dazu |
 | `sicherung.ts` | Gerät, Tresor und Konto; `besserer` entscheidet, welche Stadt gilt (getestet) |
 | `modelle3d.ts`, `epochen3d.ts`, `wunder3d.ts`, `schiffe3d.ts`, `natur3d.ts`, `gelaende3d.ts`, `szene.ts` | three.js, benutzt `Bauer` und Oberflächen aus Florianville |
 | `blatt.ts`, `gruen3d.ts`, `feld3d.ts` | alle Blätter und Halme (eine gemalte Tafel, im Wind), Bäume, Blumen, Getreide in vier Reifestufen, Zäune |
@@ -3503,6 +3505,12 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 - Im Bild-Prüfstand sind Bodenplatten schwarz, weil dort `uBoden` fehlt. In der Stadt stimmt es.
 - Ab `weit` 62 gibt es einfachere Figuren (`inGrob`), und Bewegtes wird nur gebaut, wenn es im Bild ist. Rund 0,9 bis 2,3 Millionen Dreiecke auf Stufe 3.
 - **Preise folgen dem Markt** (`kurs`): Wer viel von einer Ware verkauft, drückt ihren Preis, mit der Zeit erholt er sich. Genau das erklärt Jules Buch.
+- **Laune** (`moral`, 0 bis 100) macht alle bis 15 Prozent schneller oder 6 langsamer, auf Gemütlich nie langsamer. Was sie hebt oder drückt, steht mit Zahl in der Tafel. Dasselbe Fest gleich noch einmal zählt halb.
+- **Freunde** laufen über das Konto (`spiel_hafen_*`, für niemanden direkt lesbar) und nacheinander: Wer schickt, gibt die Ware sofort ab, `spiel_hafen_post` liefert jede Sendung genau einmal. Übertragen werden nur
+  Kennungen und Mengen, kein Text. Beim Besuch (`besuch` in der Seite) steht die eigene Stadt still, und nichts lässt sich ändern.
+- **Geld** heißt je Zeitalter anders (`GELD`, `geldName`, `Zeitgeld` tauscht das Bild), gerechnet wird mit derselben Zahl. Nur der Hafencoin schwankt (`coinKurs`, höchstens 12 Prozent). `verkaufPreis` bleibt immer unter
+  `kaufPreis`, auch mit Mode (`GEFRAGT`) und Kurs (Test).
+- **Ein Viereck, dessen erste und letzte Ecke zusammenfallen, wird schwarz.** Die doppelte Ecke gehört ans Ende.
 - Städte von vor den Kapiteln rücken beim Laden dorthin vor, wo sie hingehören (`vorspulen`).
 - **Drei Schwierigkeiten** (`STUFE`): Gemütlich kennt keine Nöte, Normal und Stürmisch schon. Alte Städte stehen auf Gemütlich. Alles, was schiefgeht, hängt an **einer** Uhr (`gefahrTakt`), kündigt sich 30 s vorher an und
   zerstört nie etwas: Beschädigtes steht still, bis man es repariert oder 150 s vergehen. Missernte, Sturm, Feuer, Schnupfen, Stromausfall, und jedes zweite Mal Räuber.

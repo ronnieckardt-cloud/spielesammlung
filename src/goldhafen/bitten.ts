@@ -1,3 +1,4 @@
+import { freuen } from './laune';
 import { type Welt } from './logik';
 import { WARE, type Epoche, type Ware } from './waren';
 
@@ -64,7 +65,7 @@ export function bitteErfuellen(w: Welt): boolean {
   const q = w.bitte;
   const l = w.lager[0]!;
   if (!q || l[q.ware] < q.menge) return false;
-  l[q.ware] -= q.menge; w.gold += q.gold; w.bitte = null; w.bitteZeit = BITTE_PAUSE;
+  l[q.ware] -= q.menge; w.gold += q.gold; freuen(w, 5, 'Du hast geholfen'); w.bitte = null; w.bitteZeit = BITTE_PAUSE;
   return true;
 }
 export function bitteAblehnen(w: Welt) { w.bitte = null; w.bitteZeit = BITTE_PAUSE; }

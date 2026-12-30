@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import type { Epoche, Ware } from './waren';
+import { createContext, useContext, type ReactNode } from 'react';
+import type { Epoche, Geldart, Ware } from './waren';
 
 /** Kleine Bilder für Waren und Knöpfe. Jede Ware hat ihre eigene Form, nicht nur ihre Farbe. */
 const W: Record<Ware, ReactNode> = {
@@ -31,6 +31,9 @@ const W: Record<Ware, ReactNode> = {
 export const WarenBild = ({ ware, gross = 22 }: { ware: Ware; gross?: number }) => <svg viewBox="0 0 24 24" width={gross} height={gross} aria-hidden="true" className="shrink-0">{W[ware]}</svg>;
 
 const K = {
+  schein: <><rect x="2" y="6" width="20" height="12.500" rx="1.500" fill="#5f9a6c" /><rect x="3.700" y="7.700" width="16.600" height="9.100" rx="1" fill="#d9ead0" /><circle cx="12" cy="12.200" r="3.300" fill="#5f9a6c" /><path d="M12 9.800v4.800M10.500 14h3" stroke="#fff" strokeWidth="1.500" strokeLinecap="round" /><path d="M5.500 9.700h2M16.500 14.800h2" stroke="#5f9a6c" strokeWidth="1.500" strokeLinecap="round" /></>,
+  coin: <><path d="M12 2l8.700 5v10L12 22l-8.700-5V7z" fill="#2f7fd0" /><path d="M12 4.400l6.600 3.800v7.600L12 19.600l-6.600-3.800V8.200z" fill="#8fd0ff" /><path d="M12 7v9.500M9.200 9.500h5.600M8 13.500q.500 3.300 4 3.300t4-3.300" stroke="#16406e" strokeWidth="1.800" fill="none" strokeLinecap="round" /><circle cx="12" cy="7.400" r="1.300" fill="#16406e" /></>,
+  sterncoin: <><circle cx="12" cy="12" r="9.500" fill="#5a4fb0" /><circle cx="12" cy="12" r="7.500" fill="#8ff0ea" /><path d="M12 5.500l1.800 4.300 4.700.4-3.600 3 1.100 4.600-4-2.500-4 2.500 1.100-4.600-3.600-3 4.700-.4z" fill="#5a4fb0" /></>,
   gold: <><circle cx="12" cy="12" r="9" fill="#e0a52e" /><circle cx="12" cy="12" r="6.500" fill="#ffd86b" /><path d="M12 8l1.200 2.600 2.800.3-2.100 1.900.6 2.800-2.500-1.400-2.500 1.400.6-2.800L8 10.900l2.800-.3z" fill="#c98a1c" /></>,
   leute: <g fill="currentColor"><circle cx="9" cy="8" r="3.500" /><path d="M2.500 20q0-7 6.500-7t6.500 7z" /><circle cx="17" cy="9" r="2.700" /><path d="M16.500 13.200q5 0 5 6.800h-4.500q0-4-2.500-6z" /></g>,
   hammer: <><path d="M5 20L15 9" stroke="currentColor" strokeWidth="3.200" strokeLinecap="round" /><path d="M10 6l3.500-3.500L21 10l-3.500 3.500z" fill="currentColor" /></>,
@@ -56,7 +59,9 @@ const K = {
   hoch: <path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor" />,
 };
 export type Knopfbild = keyof typeof K;
-export const Bild = ({ art, gross = 24 }: { art: Knopfbild; gross?: number }) => <svg viewBox="0 0 24 24" width={gross} height={gross} aria-hidden="true" className="shrink-0">{K[art]}</svg>;
+/** Womit in dieser Zeit bezahlt wird. Wer `gold` malen lässt, bekommt die Münze, den Schein oder den Coin der Zeit. */
+export const Zeitgeld = createContext<Geldart>('gold');
+export function Bild({ art, gross = 24 }: { art: Knopfbild; gross?: number }) { const geld = useContext(Zeitgeld); return <svg viewBox="0 0 24 24" width={gross} height={gross} aria-hidden="true" className="shrink-0">{K[art === 'gold' ? geld : art]}</svg>; }
 
 /** Jule begleitet durch alle Zeitalter, jedes Mal eine andere Jule mit einem anderen Hut. */
 const HUT: Record<0 | 1 | 2 | 3 | 4, { grund: string; kleid: string; kragen: ReactNode; hut: ReactNode }> = {
@@ -79,5 +84,14 @@ export const Jule = ({ gross = 52, e = 0 }: { gross?: number; e?: Epoche }) => (
       <path d="M27 38.500q5 4.500 10 0z" fill="#fff" stroke="#a8543c" strokeWidth="1.200" strokeLinejoin="round" /><circle cx="24" cy="37" r="2" fill="#e08a72" opacity=".6" /><circle cx="40" cy="37" r="2" fill="#e08a72" opacity=".6" />
       {HUT[e].hut}
     </g>
+  </svg>
+);
+
+/** Fünf Gesichter, von grummelig bis begeistert. Der Mund sagt es, nicht nur die Farbe. */
+export const Gesicht = ({ stufe, gross = 24 }: { stufe: 0 | 1 | 2 | 3 | 4; gross?: number }) => (
+  <svg viewBox="0 0 24 24" width={gross} height={gross} aria-hidden="true" className="shrink-0"><circle cx="12" cy="12" r="10" fill={['#e07a5a', '#eeb45a', '#f6d46a', '#ffd84e', '#ffd02e'][stufe]} stroke="#3b2a1a" strokeWidth="1.300" />
+    {stufe === 4 ? <path d="M6 10.500q2-3 4 0M14 10.500q2-3 4 0" stroke="#3b2a1a" strokeWidth="1.700" fill="none" strokeLinecap="round" /> : <><circle cx="8.300" cy="10" r="1.500" fill="#3b2a1a" /><circle cx="15.700" cy="10" r="1.500" fill="#3b2a1a" /></>}
+    {stufe === 0 && <path d="M6 7l4 1.500M18 7l-4 1.500" stroke="#3b2a1a" strokeWidth="1.500" strokeLinecap="round" />}
+    {stufe >= 3 ? <path d={stufe === 4 ? 'M6 13h12q-.500 6-6 6t-6-6z' : 'M7 14h10q-1 4.500-5 4.500T7 14z'} fill="#7a2f22" stroke="#3b2a1a" strokeWidth="1.200" strokeLinejoin="round" /> : <path d={['M7.500 17.500q4.500-4 9 0', 'M8 16h8', 'M7.500 14.800q4.500 3 9 0'][stufe]} stroke="#3b2a1a" strokeWidth="1.700" fill="none" strokeLinecap="round" />}
   </svg>
 );

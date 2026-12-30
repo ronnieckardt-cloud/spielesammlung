@@ -2,6 +2,8 @@ import { INSELN, N } from './karte';
 import { ableiten, leeresAbgeleitet, neueWelt, type Bau, type Welt } from './logik';
 import type { Schwere } from './gefahr';
 import { SEITE } from './wissen';
+import { FEST } from './laune';
+import { HELFER_MAX } from './nachbarn';
 import { KAPITEL, vorspulen } from './aufgaben';
 import { BAU, EPOCHEN, WAREN, WUNDER, type Art, type Epoche, type Lager, type Ware } from './waren';
 
@@ -60,6 +62,10 @@ export function auspacken(roh: unknown): Welt | null {
   w.schiffe = (Array.isArray(q.schiffe) ? q.schiffe : []).slice(0, 4).map((s) => ({ name: String(s.name ?? 'Schiff').slice(0, 20), von: 0, nach: Math.floor(z(s.nach, -1, INSELN.length - 1, -1)), hin: liste(s.hin), zurueck: liste(s.zurueck), ladung: waren(s.ladung, 60), weit: z(s.weit, 0, 500, 0), heim: s.heim === true, liegt: z(s.liegt, 0, 10, 0), laeuft: s.laeuft === true }));
   w.bitteZeit = z(q.bitteZeit, 0, 400, 120); w.bitteNr = Math.floor(z(q.bitteNr, 0, 1e6, 0));
   // Wer seine Stadt vor den Schwierigkeiten begonnen hat, soll nicht plötzlich überfallen werden. Umstellen kann man jederzeit.
+  w.moral = z(q.moral, 0, 100, 55); w.freude = z(q.freude, 0, 34, 0); w.freudeVon = typeof q.freudeVon === 'string' ? q.freudeVon.slice(0, 40) : '';
+  w.festZeit = z(q.festZeit, 0, 400, 0); w.festAlt = Array.isArray(q.festAlt) ? [...new Set(q.festAlt.filter((s): s is string => typeof s === 'string' && FEST.has(s)))] : [];
+  w.staunZeit = z(q.staunZeit, 5, 400, 150); w.staunNr = Math.floor(z(q.staunNr, 0, 1e6, 0));
+  w.freunde = Array.isArray(q.freunde) ? q.freunde.filter((s): s is string => typeof s === 'string' && s.length <= 24).slice(0, HELFER_MAX) : [];
   w.schwere = Math.floor(z(q.schwere, 0, 2, 0)) as Schwere;
   for (const k of WAREN) { const m = z((q.markt as Partial<Record<string, number>> | undefined)?.[k], 0.6, 1.5, 1); if (m !== 1) w.markt[k] = m; }
   const seiten = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((s): s is string => typeof s === 'string' && SEITE.has(s)))] : []);

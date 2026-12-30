@@ -8,6 +8,7 @@ import * as Fe from './feld3d';
 import * as L from './leute3d';
 import { brocken, fels, felsberg } from './fels3d';
 import * as Fn from './feinheiten3d';
+import * as Fz from './fest3d';
 import * as Ti from './tiere3d';
 import * as Vo from './voegel3d';
 import { maschine, stoffbahnen } from './maschinen3d';
@@ -414,6 +415,7 @@ const LEBT = {
   axt: (b: Bauer, e: Epoche) => L.arbeiter(b, e, 'axt', null), hacke: (b: Bauer, e: Epoche) => L.arbeiter(b, e, 'hacke', null),
   raeuber0: (b: Bauer, e: Epoche) => F.raeuber(b, e, false, null), raeuber1: (b: Bauer, e: Epoche) => F.raeuber(b, e, true, null),
   karren: (b: Bauer, e: Epoche) => Fa.karren(b, e, null), pkw0: (b: Bauer, e: Epoche) => Fa.gefaehrt(b, e, 0, null), pkw1: (b: Bauer, e: Epoche) => Fa.gefaehrt(b, e, 1, null), pkw2: (b: Bauer, e: Epoche) => Fa.gefaehrt(b, e, 2, null), pkw3: (b: Bauer, e: Epoche) => Fa.gefaehrt(b, e, 3, null), pflug: (b: Bauer, e: Epoche) => Fa.pflug(b, e, null), ladung: Fa.ladung,
+  wimpel: Fz.wimpel, festmitte: Fz.festmitte, wal: Fz.wal,
   schaf: Ti.schaf, schafFrisst: Ti.schafFrisst, lamm: Ti.lamm,
 };
 const BAUPLAENE = {
@@ -435,7 +437,7 @@ export type Modell = keyof typeof BAUPLAENE | keyof typeof LEBT | GruenModell;
 const lebt = (m: Modell): m is keyof typeof LEBT => Object.hasOwn(LEBT, m);
 export const MODELLE = [...Object.keys(BAUPLAENE), ...Object.keys(LEBT), ...Object.keys(GRUEN)] as Modell[];
 /** Was sich dreht oder fährt, braucht alle Seiten. Häuser stehen immer gleich zur Kamera, ihre Rückwand sieht nie jemand. */
-const RUNDUM = new Set<Modell>(['feldzaun', 'vogelscheuche', 'erntehaufen', 'raubboot', 'beutesack', 'fluegel', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'totholz', 'reh0', 'reh1', 'stumpf', 'zeitpfeil', 'schaf', 'schafFrisst', 'lamm', 'zier0', 'zier1', 'zier2', 'zier3', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'pilz', 'flieger', 'brocken', 'moewe', 'taube', 'taubeWeiss', 'laterne']);
+const RUNDUM = new Set<Modell>(['wimpel', 'festmitte', 'wal', 'feldzaun', 'vogelscheuche', 'erntehaufen', 'raubboot', 'beutesack', 'fluegel', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'totholz', 'reh0', 'reh1', 'stumpf', 'zeitpfeil', 'schaf', 'schafFrisst', 'lamm', 'zier0', 'zier1', 'zier2', 'zier3', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'pilz', 'flieger', 'brocken', 'moewe', 'taube', 'taubeWeiss', 'laterne']);
 /** Ab 1700 sieht dasselbe Ding anders aus. Was hier fehlt (Bäume, Felder, Schafe, der Leuchtturm), bleibt in jeder Zeit gleich. */
 const SPAETER: Partial<Record<Modell, (b: Bauer, e: Epoche) => void>> = {
   feldzaun: Fe.feldzaun, erntehaufen: Fe.erntehaufen, zier0: (b, e) => Fn.zier(b, e, 0), zier1: (b, e) => Fn.zier(b, e, 1), zier2: (b, e) => Fn.zier(b, e, 2), zier3: (b, e) => Fn.zier(b, e, 3), fluegel: E.fluegelAb1700, laterne: E.laterne, flieger: E.flieger,
