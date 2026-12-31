@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { GEMACH, HELFER_JE_FREUND, INSELKRAFT, KANN, REIHE, SORTEN, beuteText, erobert, festung, inselHindernis, mannschaftMax, mutVon, naechsteInsel, vorschlag, wachenZahl, zahlVon, zugHindernis, zugKosten, ZEITLIMIT, trocken, type Beute, type Gefecht, type Sorte, type Trupp } from './eroberung';
+import { GEMACH, HELFER_JE_FREUND, INSELKRAFT, KANN, REIHE, SORTEN, beuteText, erobert, festung, inselHindernis, mannschaftMax, mutVon, naechsteInsel, vorschlag, wachenZahl, zahlVon, zugHindernis, zugKosten, ZEITLIMIT, trocken, type Beute, type Gefecht, type Sorte, type Strand, type Trupp } from './eroberung';
 import { INSELN } from './karte';
 import { geldName, type Welt } from './logik';
 import { KNOPF, Preis, Tafel } from './Tafeln';
@@ -20,6 +20,28 @@ export function Sortenbild({ s, gross = 30 }: { s: Sorte; gross?: number }) {
 export const Bombenbild = ({ gross = 26 }: { gross?: number }) => <svg viewBox="0 0 24 24" width={gross} height={gross} aria-hidden="true" className="shrink-0"><path d="M10 3.500h4l-1 3h-2z" fill="#3f93c4" /><path d="M12 6q7.500 4 7.500 9.500a7.500 7 0 01-15 0Q4.500 10 12 6z" fill="#6fd0f2" stroke="#2f6f94" strokeWidth="1.200" /><path d="M8 15.500q.3 3 3 3.700" stroke="#fff" strokeWidth="1.700" fill="none" strokeLinecap="round" /></svg>;
 export const Kraehenbild = ({ gross = 30 }: { gross?: number }) => <svg viewBox="0 0 32 32" width={gross} height={gross} aria-hidden="true" className="shrink-0"><rect x="1" y="1" width="30" height="30" rx="8" fill="#4a3468" /><path d="M16 9q3 0 3 2.500l3 .6-2.800 1L19.500 15 29 12q-1 7-9 8l-2 5h-4l-2-5q-8-1-9-8l9.500 3 .5-3.500Q13 9 16 9z" fill="#f2c23c" /><circle cx="16.800" cy="11.300" r=".8" fill="#2a2433" /></svg>;
 const Staerke = ({ k }: { k: number }) => <span className="inline-flex gap-0.5" aria-label={`Stärke ${k} von 4`}>{[1, 2, 3, 4].map((i) => <span key={i} className="block h-3 w-2 rounded-[2px]" style={{ background: i <= k ? '#6a4a8f' : 'rgba(59,42,26,.18)', height: 6 + i * 3 }} />)}</span>;
+
+/** Wer mitkommt: drei Zeilen mit Plus und Minus. */
+export function Truppwahl({ t, max, setzen }: { t: Trupp; max: number; setzen: (t: Trupp) => void }) {
+  const n = zahlVon(t);
+  const stell = (s: Sorte, d: number) => setzen({ ...t, [s]: Math.max(0, t[s] + d) });
+  return (
+    <>
+      <h3 className="mt-3 flex items-center justify-between text-sm font-black">Wer kommt mit?<span className="tabular-nums">{n} von {max}</span></h3>
+      <ul className="mt-1.5 flex flex-col gap-1.5">{SORTEN.map((s) => <li key={s} className="flex items-center gap-2 rounded-2xl bg-white/60 p-2">
+        <Sortenbild s={s} gross={38} /><span className="min-w-0 flex-1"><span className="block text-base max-[350px]:text-[13px] leading-tight font-black">{KANN[s].name}</span><span className="block text-xs max-[350px]:hidden leading-snug font-semibold">{KANN[s].sagt}</span></span>
+        <button type="button" aria-label={`Ein ${KANN[s].einer} weniger`} disabled={t[s] < 1} onClick={() => stell(s, -1)} className={`${KNOPF} size-11 shrink-0 bg-[#3b2a1a]/10 text-xl font-black`}>−</button><span className="w-6 text-center text-lg font-black tabular-nums">{t[s]}</span><button type="button" aria-label={`Ein ${KANN[s].einer} mehr`} disabled={n >= max} onClick={() => stell(s, 1)} className={`${KNOPF} size-11 shrink-0 bg-[#3b2a1a]/10 text-xl font-black`}>+</button>
+      </li>)}</ul>
+    </>
+  );
+}
+export const Beistand = ({ w }: { w: Welt }) => { const mut = mutVon(w); return w.freunde.length > 0 || mut > 0 ? <p className="mt-2 flex items-center gap-1.5 text-sm font-bold"><span style={{ color: '#a8472c' }}><Bild art="herz" gross={16} /></span>{[w.freunde.length ? `${w.freunde.slice(0, 2).join(' und ')} ${w.freunde.length > 1 ? 'schicken' : 'schickt'} ${w.freunde.length * HELFER_JE_FREUND} Leute mit` : '', mut ? 'Gute Laune macht alle mutiger' : ''].filter(Boolean).join('. ')}.</p> : null; };
+export const Strandwahl = ({ straende, strand, onWahl }: { straende: readonly Strand[]; strand: number; onWahl: (i: number) => void }) => (
+  <>
+    <h3 className="mt-3 text-sm font-black">Wo landet ihr?</h3>
+    <div className="mt-1.5 grid grid-cols-2 gap-2">{straende.map((r, i) => <button key={r.name} type="button" aria-pressed={strand === i} onClick={() => onWahl(i)} className={`${KNOPF} p-2.5 text-left`} style={strand === i ? { background: '#24405e', color: '#fff' } : { background: 'rgba(255,255,255,.6)' }}><span className="block text-sm leading-tight font-black">{r.name}</span><span className="block text-xs leading-snug font-semibold">{r.sagt}</span></button>)}</div>
+  </>
+);
 
 export function Eroberungstafel({ w, start, onZeigen, onLos, onZu }: { w: Welt; start?: number; onZeigen: (insel: number, strand?: number) => void; onLos: (insel: number, strand: number, t: Trupp) => void; onZu: () => void }) {
   const [wahl, setWahl] = useState<number | undefined>(start);
@@ -43,22 +65,14 @@ export function Eroberungstafel({ w, start, onZeigen, onLos, onZu }: { w: Welt; 
   const f = festung(wahl);
   const hier = inselHindernis(w, wahl);
   const nein = zugHindernis(w, wahl, t);
-  const n = zahlVon(t);
   const preis = zugKosten(w, t);
-  const mut = mutVon(w);
-  const stell = (s: Sorte, d: number) => setT({ ...t, [s]: Math.max(0, t[s] + d) });
   return (
     <Tafel titel={q.name} onZu={onZu} kopf={<Staerke k={q.kraehe!} />}>
       <p className="text-[15px] leading-snug font-semibold">{q.sagt}. Hier warten {wachenZahl(q.kraehe!, w.schwere)} Wachen{q.kraehe === 4 ? ', ' : ' und '}{f.tuerme.length === 1 ? 'ein Wasserturm' : `${f.tuerme.length} Wassertürme`}{q.kraehe === 4 ? ' und Käpt’n Krähe selbst' : ''}.</p>
       {hier ? <p className="mt-3 rounded-2xl bg-white/60 p-3 text-base font-extrabold">{hier.grund}.</p> : <>
-        <h3 className="mt-3 flex items-center justify-between text-sm font-black">Wer kommt mit?<span className="tabular-nums">{n} von {max}</span></h3>
-        <ul className="mt-1.5 flex flex-col gap-1.5">{SORTEN.map((s) => <li key={s} className="flex items-center gap-2 rounded-2xl bg-white/60 p-2">
-          <Sortenbild s={s} gross={38} /><span className="min-w-0 flex-1"><span className="block text-base leading-tight font-black">{KANN[s].name}</span><span className="block text-xs max-[350px]:hidden leading-snug font-semibold">{KANN[s].sagt}</span></span>
-          <button type="button" aria-label={`Ein ${KANN[s].einer} weniger`} disabled={t[s] < 1} onClick={() => stell(s, -1)} className={`${KNOPF} size-11 shrink-0 bg-[#3b2a1a]/10 text-xl font-black`}>−</button><span className="w-6 text-center text-lg font-black tabular-nums">{t[s]}</span><button type="button" aria-label={`Ein ${KANN[s].einer} mehr`} disabled={n >= max} onClick={() => stell(s, 1)} className={`${KNOPF} size-11 shrink-0 bg-[#3b2a1a]/10 text-xl font-black`}>+</button>
-        </li>)}</ul>
-        {(w.freunde.length > 0 || mut > 0) && <p className="mt-2 flex items-center gap-1.5 text-sm font-bold"><span style={{ color: '#a8472c' }}><Bild art="herz" gross={16} /></span>{[w.freunde.length ? `${w.freunde.slice(0, 2).join(' und ')} ${w.freunde.length > 1 ? 'schicken' : 'schickt'} ${w.freunde.length * HELFER_JE_FREUND} Leute mit` : '', mut ? 'Gute Laune macht alle mutiger' : ''].filter(Boolean).join('. ')}.</p>}
-        <h3 className="mt-3 text-sm font-black">Wo landet ihr?</h3>
-        <div className="mt-1.5 grid grid-cols-2 gap-2">{f.straende.map((r, i) => <button key={r.name} type="button" aria-pressed={strand === i} onClick={() => { setStrand(i); onZeigen(wahl, i); }} className={`${KNOPF} p-2.5 text-left`} style={strand === i ? { background: '#24405e', color: '#fff' } : { background: 'rgba(255,255,255,.6)' }}><span className="block text-sm leading-tight font-black">{r.name}</span><span className="block text-xs leading-snug font-semibold">{r.sagt}</span></button>)}</div>
+        <Truppwahl t={t} max={max} setzen={setT} />
+        <Beistand w={w} />
+        <Strandwahl straende={f.straende} strand={strand} onWahl={(i) => { setStrand(i); onZeigen(wahl, i); }} />
         {nein && <p className="mt-2 text-sm font-bold text-[#a8341f]">{nein.grund}</p>}
         <div className="sticky -bottom-4 z-10 -mx-4 mt-2 flex gap-2 bg-[#efe2c0] px-4 pt-2 pb-3"><button type="button" onClick={() => setWahl(undefined)} className={`${KNOPF} flex-1 bg-[#3b2a1a]/10 p-3 text-base`}>Zurück</button>
           <button type="button" disabled={!!nein} onClick={() => onLos(wahl, strand, t)} className={`${KNOPF} flex flex-[2] flex-col items-center justify-center gap-0.5 bg-[#e2ad3b] p-2 text-base`}><span className="flex items-center gap-2"><Bild art="schiff" gross={20} />Leinen los!</span><Preis w={w} insel={0} gold={preis.gold} braucht={preis.braucht} klein /></button></div>
@@ -71,6 +85,9 @@ export function Eroberungstafel({ w, start, onZeigen, onLos, onZu }: { w: Welt; 
 const GLAS = 'rounded-2xl border border-white/20 bg-[#12283a]/85 text-white shadow-lg';
 /** Was gerade zu tun ist, in einem Satz. */
 export function satz(g: Gefecht): string {
+  const stadt = g.gegen;
+  if (stadt && g.phase === 'fahrt') return stadt.art === 'frei' ? 'Holt euch eure Stadt zurück!' : `Kurs auf ${g.insel === 0 ? `die Stadt von ${stadt.name}` : `die ${INSELN[g.insel]!.name}`}`;
+  if (stadt && g.phase === 'gewonnen') return stadt.art === 'frei' ? 'Ihr seid wieder frei!' : 'Die Fahne gehört euch!';
   if (g.phase === 'fahrt') return `Kurs auf die ${INSELN[g.insel]!.name}`;
   if (g.phase === 'gewonnen') return `Die ${INSELN[g.insel]!.name} gehört euch!`;
   if (g.phase === 'verloren') return 'Zurück zum Schiff!';

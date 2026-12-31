@@ -1,6 +1,6 @@
 import { INSELN, KARTE, N, drin, inselAn, nr } from './karte';
-import { ableiten, darfStehen, einlagern, einwohner, geldWeg, hafenSuchen, kosten, platzGeht, seeweg, leer, setzen, streckeLang, type Abgeleitet, type Nein, type Welt } from './logik';
-import { WARE, gibtGeld, type Lager, type Ware } from './waren';
+import { ableiten, darfStehen, einlagern, einwohner, geldWeg, hafenSuchen, kosten, platzGeht, seeweg, leer, setzen, streckeLang, besatzer, type Abgeleitet, type Nein, type Welt } from './logik';
+import { WARE, gibtGeld, type Epoche, type Lager, type Ware } from './waren';
 
 /**
  * Käpt’n Krähes Inseln erobern — rein, ohne Bild und ohne Uhr.
@@ -14,7 +14,7 @@ export type Trupp = Record<Sorte, number>;
 type Werte = { name: string; einer: string; sagt: string; tempo: number; mut: number; /** Mit der Fahne in der Hand. */ traegt: number; kostet: Lager };
 export const KANN: Record<Sorte, Werte> = {
   spritzer: { name: 'Spritzer', einer: 'Spritzer', sagt: 'Spritzen von selbst, sobald sie stehen.', tempo: 0.85, mut: 5, traegt: 0.65, kostet: { fisch: 1, holz: 1 } },
-  schild: { name: 'Schildträger', einer: 'Schildträger', sagt: 'Halten viel aus. Krähes Leute zielen zuerst auf sie.', tempo: 0.75, mut: 18, traegt: 0.65, kostet: { fisch: 1, holz: 2 } },
+  schild: { name: 'Schildträger', einer: 'Schildträger', sagt: 'Halten viel aus. Die Wachen zielen zuerst auf sie.', tempo: 0.75, mut: 18, traegt: 0.65, kostet: { fisch: 1, holz: 2 } },
   laeufer: { name: 'Läufer', einer: 'Läufer', sagt: 'Sehr schnell. Holen die Fahne und drehen Wassertürme zu.', tempo: 1.45, mut: 4, traegt: 0.8, kostet: { fisch: 2 } },
 };
 const SPRITZT = { reich: 2.9, pause: 1.5 };
@@ -39,11 +39,11 @@ export type Festung = { /** Felder mit Zelten. */ zelte: number[];
 };
 export type Strand = { land: number; boot: { x: number; y: number }; name: string; sagt: string };
 const HALB = 3;
-const NACHBARN = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
-const xy = (i: number): [number, number] => [i % N, Math.floor(i / N)];
-const fest = (i: number, insel: number) => KARTE.insel[i] === insel && KARTE.feld[i] !== 'wasser' && KARTE.feld[i] !== 'berg';
+export const NACHBARN = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export const xy = (i: number): [number, number] => [i % N, Math.floor(i / N)];
+export const fest = (i: number, insel: number) => KARTE.insel[i] === insel && KARTE.feld[i] !== 'wasser' && KARTE.feld[i] !== 'berg';
 
-function bootBei(land: number): { x: number; y: number } | null {
+export function bootBei(land: number): { x: number; y: number } | null {
   const [x, y] = xy(land);
   let [best, weit] = [null as { x: number; y: number } | null, 7];
   for (let b = -6; b <= 6; b++) for (let a = -6; a <= 6; a++) { const [u, v] = [x + a, y + b]; const d = Math.hypot(a, b); if (drin(u, v) && d < weit && KARTE.tiefe[nr(u, v)]! < -1.5) { best = { x: u + 0.5, y: v + 0.5 }; weit = d; } }
@@ -129,6 +129,7 @@ export function inselHindernis(w: Welt, insel: number): Nein {
   if (vor !== undefined) return { grund: `Zuerst die ${INSELN[vor]!.name}` };
   if (einwohner(w) < LEUTE_AB[k]!) return { grund: `Dafür braucht die Stadt ${LEUTE_AB[k]} Leute, jetzt sind es ${einwohner(w)}` };
   if (w.not) return { grund: 'Erst muss daheim alles in Ordnung sein' };
+  if (besatzer(w, 0)) return { grund: 'Erst müsst ihr eure eigene Stadt befreien' };
   return null;
 }
 /** Wie viele mitkommen dürfen. Eine größere Stadt hat mehr Freiwillige. */
@@ -164,39 +165,43 @@ export type Bombe = { x: number; y: number; rest: number; dauer: number; freund:
 export type Gefecht = {
   insel: number; strand: number; f: Festung; phase: 'fahrt' | 'kampf' | 'gewonnen' | 'verloren'; zeit: number; /** Seeweg von daheim, für die Fahrt. */ route: number[];
   leute: Kaempfer[]; wachen: Wache[]; tuerme: Turm[]; fahne: { x: number; y: number; /** Nummer des Trägers. */ bei: number | null; amMast: boolean; /** 0 bis 1: wie weit sie schon eingeholt ist. */ unten: number };
-  wasser: Wasser[]; bomben: Bombe[]; vorrat: number; frei: Uint8Array; wege: Map<number, Int16Array>; bezahlt: { gold: number; braucht: Lager }; warum?: 'nass' | 'zeit' | 'heim';
+  wasser: Wasser[]; bomben: Bombe[]; vorrat: number; frei: Uint8Array; wege: Map<number, Int16Array>; bezahlt: { gold: number; braucht: Lager }; /** Kein Lager von Krähe, sondern eine Stadt: überfallen oder zurückgeholt (`fehde.ts`). */ gegen: Gegen | null; warum?: 'nass' | 'zeit' | 'heim';
 };
+/** `wir` und `sie` sind Zeitalter: Jeder kämpft mit dem, was er hat. */
+export type Gegen = { art: 'stadt' | 'frei'; name: string; wir: Epoche; sie: Epoche };
+/** Ein Schlachtfeld, das nicht aus der Karte allein folgt. */
+export type Platz = { f: Festung; frei: Uint8Array; wachen: number; mut: number; gegen: Gegen };
 export type Ruf = 'nass' | 'raus' | 'vertrieben' | 'turmzu' | 'fahne' | 'faellt' | 'zurueck' | 'platsch' | 'gewonnen' | 'verloren' | 'land' | 'trocken' | 'wieder';
 
 const figur = (x: number, y: number, mut: number): Figur => ({ x, y, dreh: 0, mut, max: mut, nass: 0, lade: 0, geht: false, weg: 0, raus: false, trocknet: 0 });
 /** So viele Wachen stehen auf einer Insel. */
 export const wachenZahl = (stark: number, schwere: number) => Math.round([0, 5, 8, 11, 14][stark]! * (schwere === 0 ? 0.7 : schwere === 2 ? 1.12 : 1));
 
-export function gefechtBauen(o: { insel: number; strand: number; trupp: Trupp; mut?: number; helfer?: number; schwere?: number; hafen?: number | null; bezahlt?: Gefecht['bezahlt'] }): Gefecht {
-  const f = festung(o.insel);
+export function gefechtBauen(o: { insel: number; strand: number; trupp: Trupp; mut?: number; helfer?: number; schwere?: number; hafen?: number | null; bezahlt?: Gefecht['bezahlt']; platz?: Platz }): Gefecht {
+  const f = o.platz?.f ?? festung(o.insel);
   const s = f.straende[o.strand]!;
-  const stark = INSELN[o.insel]!.kraehe!;
+  const stark = o.platz ? 1 : INSELN[o.insel]!.kraehe!;
   const schwere = o.schwere ?? 1;
-  const frei = new Uint8Array(N * N);
-  for (let i = 0; i < N * N; i++) if (fest(i, o.insel)) frei[i] = 1;
+  const frei = o.platz ? new Uint8Array(o.platz.frei) : new Uint8Array(N * N);
+  if (!o.platz) for (let i = 0; i < N * N; i++) if (fest(i, o.insel)) frei[i] = 1;
   for (const w of f.wand) frei[w.feld] = 0;
   for (const t of [...f.tuerme, ...f.zelte]) frei[t] = 0;
   const g: Gefecht = {
     insel: o.insel, strand: o.strand, f, phase: 'fahrt', zeit: 0, route: o.hafen != null ? seeweg(o.hafen, nr(Math.floor(s.boot.x), Math.floor(s.boot.y))) : [],
     leute: [], wachen: [], tuerme: f.tuerme.map((i) => ({ feld: i, x: (i % N) + 0.5, y: Math.floor(i / N) + 0.5, lade: 0.4, zu: 0 })),
-    fahne: { ...f.mast, bei: null, amMast: true, unten: 0 }, wasser: [], bomben: [], vorrat: 2, frei, wege: new Map(), bezahlt: o.bezahlt ?? { gold: 0, braucht: {} },
+    fahne: { ...f.mast, bei: null, amMast: true, unten: 0 }, wasser: [], bomben: [], vorrat: 2, frei, wege: new Map(), bezahlt: o.bezahlt ?? { gold: 0, braucht: {} }, gegen: o.platz?.gegen ?? null,
   };
   const [lx, ly] = xy(s.land);
   const reihe: [Sorte, boolean][] = [...(['schild', 'spritzer', 'laeufer'] as const).flatMap((k) => Array.from({ length: o.trupp[k] }, (): [Sorte, boolean] => [k, false])), ...Array.from({ length: (o.helfer ?? 0) * HELFER_JE_FREUND }, (): [Sorte, boolean] => ['spritzer', true])];
   for (const [k, hilft] of reihe) { const p = { ...figur(lx + 0.5, ly + 0.5, KANN[k].mut + (k === 'laeufer' ? Math.min(1, o.mut ?? 0) : (o.mut ?? 0))), sorte: k, ziel: { x: lx + 0.5, y: ly + 0.5 }, laeuft: false, fahne: false, hilft, warNass: false }; g.leute.push(p); }
   aufstellen(g, g.leute, lx + 0.5, ly + 0.5);
   for (const p of g.leute) { p.x = p.ziel.x; p.y = p.ziel.y; p.laeuft = false; }
-  const n = Math.min(wachenZahl(stark, schwere), f.posten.length * 2);
+  const n = Math.min(o.platz?.wachen ?? wachenZahl(stark, schwere), f.posten.length * 2);
   for (let i = 0; i < n; i++) {
     const [x, y] = xy(f.posten[i % f.posten.length]!);
     const chef = stark === 4 && i === 2;
     const heim = { x: x + (i >= f.posten.length ? 0.75 : 0.35), y: y + (i >= f.posten.length ? 0.7 : 0.35) };
-    g.wachen.push({ ...figur(heim.x, heim.y, chef ? 24 : [0, 5, 5, 7, 6][stark]! + (schwere === 2 ? 1 : 0)), art: chef ? 'kapitaen' : 'wache', heim, wach: false, wurf: 5 });
+    g.wachen.push({ ...figur(heim.x, heim.y, chef ? 24 : o.platz ? o.platz.mut : [0, 5, 5, 7, 6][stark]! + (schwere === 2 ? 1 : 0)), art: chef ? 'kapitaen' : 'wache', heim, wach: false, wurf: 5 });
   }
   return g;
 }
@@ -456,13 +461,16 @@ export function zugGewonnen(w: Welt, a: Abgeleitet, g: Gefecht): Beute {
     w.lager[g.insel] = leer();
     ableiten(w, a);
   }
-  // Wer trocken geblieben ist, bringt seine Ausrüstung wieder mit.
-  const anteil = trocken(g) / Math.max(1, g.leute.filter((q) => !q.hilft).length);
-  for (const [k, m] of Object.entries(g.bezahlt.braucht) as [Ware, number][]) if (k !== 'fisch') einlagern(w, 0, k, Math.floor(m * anteil));
+  ausruestungHeim(w, g);
   geldWeg(w, -b.gold);
   for (const [k, m] of Object.entries(b.waren) as [Ware, number][]) b.waren[k] = Math.floor(einlagern(w, 0, k, m));
   w.freude = Math.min(34, w.freude + 14); w.freudeVon = `${INSELN[g.insel]!.name} erobert`;
   return b;
+}
+/** Wer trocken geblieben ist, bringt seine Ausrüstung wieder mit. */
+export function ausruestungHeim(w: Welt, g: Gefecht) {
+  const anteil = trocken(g) / Math.max(1, g.leute.filter((q) => !q.hilft).length);
+  for (const [k, m] of Object.entries(g.bezahlt.braucht) as [Ware, number][]) if (k !== 'fisch') einlagern(w, 0, k, Math.floor(m * anteil));
 }
 export function zugVerloren(w: Welt, g: Gefecht) {
   w.unterwegs = null;

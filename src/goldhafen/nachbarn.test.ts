@@ -4,11 +4,11 @@ import { deckel, neueWelt } from './logik';
 import { NOT, type NotArt } from './gefahr';
 import { bekannteWaren } from './waren';
 
-const mia: Nachbar = { name: 'Mia', am: '', epoche: 1, leute: 80, da: false, bund: null, not: null };
+const mia: Nachbar = { name: 'Mia', am: '', epoche: 1, leute: 80, da: false, bund: null, friede: null, not: null };
 describe('Nachbarn', () => {
   it('nimmt vom Server nur, was stimmt', () => {
     const l = lageLesen({ nachbarn: [{ name: 'Mia', epoche: 9, leute: '12', da: 1, bund: 'quatsch', not: 'raub' }, { name: '' }, null, 5], angebote: [{ id: 'a', name: 'Mia', ware: 'holz', menge: 5, will: 'fisch', willMenge: 7 }, { id: 'b', name: 'Mia', ware: 'gold', menge: 5, will: 'fisch', willMenge: 7 }, { id: 'c', name: 'Mia', ware: 'holz', menge: 500, will: 'fisch', willMenge: 7 }] });
-    expect(l.nachbarn).toEqual([{ name: 'Mia', am: '', epoche: 4, leute: 12, da: false, bund: null, not: 'raub' }]);
+    expect(l.nachbarn).toEqual([{ name: 'Mia', am: '', epoche: 4, leute: 12, da: false, bund: null, friede: null, not: 'raub' }]);
     expect(l.angebote.map((q) => q.id)).toEqual(['a']);
     expect(lageLesen(null)).toEqual({ nachbarn: [], angebote: [], meine: [] });
     expect(postLesen([{ name: 'Mia', art: 'geschenk', ware: 'holz', menge: 3 }, { name: 'Mia', art: 'geschenk', ware: 'constructor', menge: 3 }, 'x'])).toHaveLength(1);

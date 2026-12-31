@@ -3,7 +3,7 @@ import { MAX_TAUSCH, ableiten, leeresAbgeleitet, neueWelt, type Bau, type Welt }
 import type { Schwere } from './gefahr';
 import { SEITE } from './wissen';
 import { FEST } from './laune';
-import { HELFER_MAX } from './nachbarn';
+import { ERTRAG_MAX, HELFER_MAX } from './nachbarn';
 import { kapitelVon, vorspulen } from './aufgaben';
 import { BAU, WAREN, WUNDER, stufeAb, type Art, type Epoche, type Lager, type Ware } from './waren';
 
@@ -74,6 +74,8 @@ export function auspacken(roh: unknown): Welt | null {
   w.festZeit = z(q.festZeit, 0, 400, 0); w.festAlt = Array.isArray(q.festAlt) ? [...new Set(q.festAlt.filter((s): s is string => typeof s === 'string' && FEST.has(s)))] : [];
   w.staunZeit = z(q.staunZeit, 5, 400, 150); w.staunNr = Math.floor(z(q.staunNr, 0, 1e6, 0));
   w.freunde = Array.isArray(q.freunde) ? q.freunde.filter((s): s is string => typeof s === 'string' && s.length <= 24).slice(0, HELFER_MAX) : [];
+  w.besetzt = (Array.isArray(q.besetzt) ? q.besetzt : []).filter((s) => s && typeof s.von === 'string' && Number.isInteger(s.insel) && w.lager[s.insel]).slice(0, INSELN.length).map((s) => ({ insel: s.insel, von: s.von.slice(0, 24), wache: Math.floor(z(s.wache, 2, 20, 6)), versuche: Math.floor(z(s.versuche, 0, 20, 0)), frei: s.frei === true }));
+  w.tribut = (Array.isArray(q.tribut) ? q.tribut : []).filter((s) => s && typeof s.name === 'string' && Number.isInteger(s.insel) && !!INSELN[s.insel]).slice(0, 40).map((s) => ({ name: s.name.slice(0, 24), insel: s.insel, gold: z(s.gold, 0, ERTRAG_MAX.gold, 0), waren: waren(s.waren, ERTRAG_MAX.ware) }));
   w.schwere = Math.floor(z(q.schwere, 0, 2, 0)) as Schwere;
   for (const k of WAREN) { const m = z((q.markt as Partial<Record<string, number>> | undefined)?.[k], 0.6, 1.5, 1); if (m !== 1) w.markt[k] = m; }
   const seiten = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((s): s is string => typeof s === 'string' && SEITE.has(s)))] : []);

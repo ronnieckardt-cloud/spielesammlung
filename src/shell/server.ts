@@ -482,3 +482,10 @@ export const hafenBesuch = (s: Sitzung, name: string) => hafen(s, 'besuch', { p_
 export const hafenSchicken = (s: Sitzung, name: string, ware: string, menge: number, will: string | null, willMenge: number | null) => hafen(s, 'schicken', { p_name: name, p_ware: ware, p_menge: menge, p_will: will, p_will_menge: willMenge });
 export const hafenAntworten = (s: Sitzung, id: string, ja: boolean) => hafen(s, 'antworten', { p_id: id, p_ja: ja });
 export const hafenBund = (s: Sitzung, name: string, ja: boolean) => hafen(s, 'bund', { p_name: name, p_ja: ja });
+/** Streit unter früheren Verbündeten. Ob ein Angriff erlaubt ist und was es zu holen gibt, entscheidet der Server. Neuigkeiten kommen genau einmal. */
+export const hafenFehde = (s: Sitzung) => hafen(s, 'fehde');
+export const hafenAngriff = async (s: Sitzung, name: string, insel: number) => (await hafen(s, 'angriff', { p_name: name, p_insel: insel })) as string;
+export type HafenAusgang = { art: 'verloren' } | { art: 'geraubt'; kennt: readonly string[]; geld: boolean } | { art: 'besetzt'; wache: number; gold: number; waren: Record<string, number> };
+export const hafenAusgang = (s: Sitzung, id: string, q: HafenAusgang) => hafen(s, 'ausgang', { p_id: id, p_art: q.art, ...(q.art === 'geraubt' ? { p_kennt: q.kennt, p_geld: q.geld } : q.art === 'besetzt' ? { p_wache: q.wache, p_gold: q.gold, p_waren: q.waren } : {}) });
+export const hafenBefreit = (s: Sitzung, insel: number) => hafen(s, 'befreit', { p_insel: insel });
+export const hafenAbzug = (s: Sitzung, name: string, insel: number) => hafen(s, 'abzug', { p_name: name, p_insel: insel });

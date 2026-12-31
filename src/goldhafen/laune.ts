@@ -1,4 +1,4 @@
-import { einwohner, geldWeg, kosten, saft, wuensche, wunderFertig, type Abgeleitet, type Welt } from './logik';
+import { besatzer, einwohner, geldWeg, kosten, saft, wuensche, wunderFertig, type Abgeleitet, type Welt } from './logik';
 import { INSELN, KARTE, N, drin, nr } from './karte';
 import { BAU, nameVon, type Art, type Epoche, type Lager, type Ware } from './waren';
 
@@ -75,6 +75,7 @@ export function launeGruende(w: Welt, a: Abgeleitet): Grund[] {
   dazu('Rauch über den Häusern', -teil((b) => (a.rauch.has(b.id) ? 1 : 0)) * 10);
   dazu(w.fest ? `${FEST.get(w.fest.id)?.name ?? 'Fest'}: Alle feiern` : `Freude: ${w.freudeVon || 'Schönes erlebt'}`, w.freude);
   if (w.not && w.not.kommt <= 0) dazu('Sorgen in der Not', -12);
+  if (besatzer(w, 0)) dazu('Fremde haben die Stadt besetzt', -14);
   dazu('Beschädigte Gebäude', -Math.min(8, w.bauten.filter((b) => b.kaputt).length * 2));
   if (w.strom.will > 0 && saft(w) < 0.7) dazu('Zu wenig Strom', -5);
   return r;
