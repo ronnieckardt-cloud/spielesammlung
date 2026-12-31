@@ -12,12 +12,13 @@ import { Bild, Jule, WarenBild } from './Zeichen';
 
 /** Alles, was sich von unten hereinschiebt. Kennt nur die Welt und meldet Wünsche zurück. */
 export const KNOPF = 'druckbar touch-none rounded-2xl font-extrabold select-none disabled:opacity-40';
-export function Tafel({ titel, onZu, kopf, children }: { titel: string; onZu: () => void; kopf?: ReactNode; children: ReactNode }) {
+/** Ohne `onZu` gibt es kein Kreuz: Hier muss man sich entscheiden. */
+export function Tafel({ titel, onZu, kopf, children }: { titel: string; onZu?: () => void; kopf?: ReactNode; children: ReactNode }) {
   return (
     <section role="dialog" aria-label={titel} className="rein-von-unten pointer-events-auto absolute inset-x-0 bottom-0 z-20 mx-auto flex max-h-[68%] w-full max-w-2xl flex-col rounded-t-3xl border-t-2 border-[#e2ad3b] text-[#3b2a1a] shadow-[0_-10px_40px_rgba(0,0,0,.45)]" style={{ background: 'linear-gradient(180deg,#fbf3df,#ecdcb6)' }}>
       <header className="flex items-center gap-2 px-4 pt-3 pb-2">
         <h2 className="min-w-0 flex-1 truncate text-xl font-black">{titel}</h2>{kopf}
-        <button type="button" onClick={onZu} aria-label="Schließen" className={`${KNOPF} grid size-11 place-items-center bg-[#3b2a1a]/10`}><Bild art="kreuz" gross={18} /></button>
+        {onZu && <button type="button" onClick={onZu} aria-label="Schließen" className={`${KNOPF} grid size-11 place-items-center bg-[#3b2a1a]/10`}><Bild art="kreuz" gross={18} /></button>}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{children}</div>
     </section>

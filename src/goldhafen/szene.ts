@@ -10,7 +10,7 @@ import { helferPlatz } from './feinde';
 import { REIHE, erobert, festung, type Gefecht } from './eroberung';
 import { schlachtBauen, type Befehl } from './schlacht3d';
 import { blattstoff } from './blatt';
-import { gehstoff } from './gelenk3d';
+import { gehstoff, durchscheinstoff } from './gelenk3d';
 import type { GruenModell } from './gruen3d';
 import { SCHAF_TAKT } from './tiere3d';
 import { ortVon, unterwegs, verkehrTakt, type Fahrt } from './verkehr';
@@ -126,6 +126,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   const w3 = werkstoffeBauen();
   const gruenstoff = blattstoff(w3.uni);
   const lebt = gehstoff(w3.ding);
+  const durch = durchscheinstoff(w3.ding);
   const stoffVon = (g: THREE.BufferGeometry) => (g.userData['blatt'] ? gruenstoff : g.userData['geht'] ? lebt : w3.ding);
   {
     // Helle und warme Flecken auf dem Boden, damit die Wiese nicht wie ein Teppich aussieht.
@@ -313,7 +314,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   let hausWege: number[][] = [];
   const fahrten: Fahrt[] = []; let laufVor = 0;
   const furche = new Map<number, { von: number; n: number; quer: boolean }>();
-  const beweglich = new Set<Modell>(['spritzer', 'schild', 'laeufer', 'kraehentuch', 'fahnenlast', 'turmbanner', 'turmzu', 'wasserbombe', 'raeuber0', 'raeuber1', 'pflug', 'raubboot', 'beutesack', 'fluegel', 'mensch0', 'mensch1', 'mensch2', 'mensch3', 'mensch4', 'mensch5', 'mensch6', 'mensch7', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'schaf', 'schafFrisst', 'lamm', 'reh0', 'reh1', 'pkw0', 'pkw1', 'pkw2', 'pkw3', 'flieger', 'moewe', 'taube', 'taubeWeiss', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt', 'hacke', 'faellbaum', 'stumpf', 'zeitpfeil', 'wimpel', 'festmitte', 'wal']);
+  const beweglich = new Set<Modell>(['spritzer', 'schild', 'laeufer', 'kraehentuch', 'fahnenlast', 'turmbanner', 'stadttuch', 'stadtlast', 'stadtbanner', 'turmzu', 'wasserbombe', 'raeuber0', 'raeuber1', 'pflug', 'raubboot', 'beutesack', 'fluegel', 'mensch0', 'mensch1', 'mensch2', 'mensch3', 'mensch4', 'mensch5', 'mensch6', 'mensch7', 'karren', 'ladung', 'schiff', 'haendlerschiff', 'boot', 'treibgut', 'pfeil', 'ruf', 'schaf', 'schafFrisst', 'lamm', 'reh0', 'reh1', 'pkw0', 'pkw1', 'pkw2', 'pkw3', 'flieger', 'moewe', 'taube', 'taubeWeiss', 'rad', 'gondel', 'rotor', 'pumpe', 'kabine', 'axt', 'hacke', 'faellbaum', 'stumpf', 'zeitpfeil', 'wimpel', 'festmitte', 'wal']);
   /** Weit herausgezoomt laufen einfachere Figuren herum. Bei rund sechzig Metern sieht man keinen Unterschied mehr. */
   let fern = false;
   const L = (m: Modell, e: Epoche = 0) => S(m, e, fern);
@@ -463,6 +464,21 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
   const kielwasser = (x: number, y: number, dreh: number, lang: number, breit: number) => { if (wellen >= 40) return; const z = lang * 1.7; gischt.setMatrixAt(wellen++, M.compose(P.set(x * FELD + Math.sin(dreh) * (lang * 0.5 - z / 2), MEER + 0.09, y * FELD + Math.cos(dreh) * (lang * 0.5 - z / 2)), Q.setFromAxisAngle(HOCH, dreh), G.set(breit * (1 + (ruhig ? 0 : Math.sin(zeit * 2.3 + x) * 0.05)), 1, z))); };
   const AXT = new THREE.Euler();
   let laeuftGerade: Gefecht | null = null; let befehl: Befehl = { wer: 'alle', ziel: null };
+  /** In den Gassen einer Stadt stehen die Leute oft hinter Häusern. Beim Gefecht sieht man sie dort trotzdem. */
+  const schatten = new Map<Schwarm, THREE.InstancedMesh>();
+  const KAEMPFT = /^(spritzer|schild|laeufer|stadttuch|stadtlast)/;
+  const durchscheinen = (an: boolean) => {
+    if (!an) { for (const n of schatten.values()) n.visible = false; return; }
+    for (const [k, q] of schwarm) {
+      if (!KAEMPFT.test(k)) continue;
+      let n = schatten.get(q);
+      if (!n || n.instanceMatrix !== q.netz.instanceMatrix) {
+        if (n) szene.remove(n);
+        n = new THREE.InstancedMesh(q.netz.geometry, durch, 0); n.instanceMatrix = q.netz.instanceMatrix; n.frustumCulled = false; n.renderOrder = 3; szene.add(n); schatten.set(q, n);
+      }
+      n.instanceColor = q.netz.instanceColor; n.count = q.netz.count; n.visible = q.netz.visible;
+    }
+  };
   const schlacht = schlachtBauen({ szene, kamera, tropfen, S, L, stell, sichtbar, schaukeln, kielwasser, seePos });
   /**
    * Ein Schaf läuft ein Stück, bleibt stehen, rupft Gras, schaut auf und läuft weiter. Wohin, steht schon fest: Jeder Abschnitt hat seinen Platz auf der Wiese,
@@ -689,7 +705,7 @@ export function szeneBauen(leinwand: HTMLCanvasElement, ruhig: boolean): Szene {
     const ze = zeitalter;
     wellen = 0; rauch.beginne();
     gefahr(w, a, dt);
-    schlacht.bewegen(w, laeuftGerade, befehl, zeitalter, zeit, dt, ruhig);
+    schlacht.bewegen(w, a, laeuftGerade, befehl, zeitalter, zeit, dt, ruhig);
     schoenes(w, a, b, dt);
     for (const b of w.bauten) {
       const m = mitte(b);
@@ -735,7 +751,9 @@ if (!imBild(i)) return;
     for (const i of rehe) if (imBild(i) && !gerodet.has(i) && !a.belegt[i] && !w.wege.has(i) && ![1, -1, N, -N].some((d) => w.wege.has(i + d) || a.belegt[i + d])) for (let k = 0; k < 1 + (i % 2); k++) { const t = (ruhig ? 0 : zeit * 0.11) + i * 0.7 + k * 2.3; S(Math.sin(t * 5) > 0.35 ? 'reh1' : 'reh0').dazu(stell(((i % N) + 0.5 + Math.sin(t * 0.5) * 0.25 + k * 0.35) * FELD, 0, (Math.floor(i / N) + 0.5 + Math.cos(t * 0.4) * 0.25) * FELD, i + k * 2 + Math.sin(t * 0.5) * 0.6, k ? 0.8 : 1)); }
     // Leute: aus dem Haus zum Markt und wieder heim.
     // Bei Sturm, Schnupfen und wenn Räuber da sind, bleiben die meisten daheim.
-    const leute = Math.floor(Math.min(70, Math.floor(hausWege.length * 1.6)) * (w.not && w.not.kommt <= 0 && w.not.art !== 'ernte' && w.not.art !== 'strom' ? 0.35 : 1));
+    // Wird in der Stadt gekämpft, sind alle drinnen.
+    const leer = !!laeuftGerade?.gegen;
+    const leute = leer ? 0 : Math.floor(Math.min(70, Math.floor(hausWege.length * 1.6)) * (w.not && w.not.kommt <= 0 && w.not.art !== 'ernte' && w.not.art !== 'strom' ? 0.35 : 1));
     for (let i = 0; i < leute; i++) {
       const weg = hausWege[i % hausWege.length]!;
       const lang = weg.length - 1;
@@ -768,7 +786,7 @@ if (!imBild(i)) return;
     }
     if (w.treibgut) { const i = w.treibgut.feld; S('treibgut').dazu(schaukeln('gut', (i % N) + 0.5, Math.floor(i / N) + 0.5, zeit * 0.3, dt, 1.7)); S('pfeil').dazu(stell(((i % N) + 0.5) * FELD, 3.2 + (ruhig ? 0 : Math.sin(zeit * 3) * 0.2), (Math.floor(i / N) + 0.5) * FELD, 0.67, 0.95)); M.compose(P.set(((i % N) + 0.5) * FELD, 3.4, (Math.floor(i / N) + 0.5) * FELD), Q.setFromEuler(new THREE.Euler(Math.PI, 0, 0)), G.set(1, 1, 1)); }
     // Verkehr: ein paar Wagen auf denselben Wegen, immer auf ihrer Seite.
-    const wagen = Math.min(26, Math.floor(hausWege.length * WAGEN[ze]));
+    const wagen = leer ? 0 : Math.min(26, Math.floor(hausWege.length * WAGEN[ze]));
     fahrten.length = Math.min(fahrten.length, wagen);
     for (let i = 0; i < wagen; i++) {
       const weg = hausWege[(i * 5 + 2) % hausWege.length]!;
@@ -804,6 +822,7 @@ if (!imBild(i)) return;
       if (ze > 0) for (let i = 0; i < [0, 2, 1, 1, 6][ze]!; i++) { const u = t * [0, 0.018, 0.035, 0.11, 0.1][ze]! * (1 + i * 0.13) + i * 2.1 + 0.6; const r = [0, 62, 70, 85, 40][ze]! + i * 9; const hoch = [0, 24, 26, 27, 19][ze]! + (i % 3) * 2.5; Q.setFromEuler(new THREE.Euler(0, ze === 1 ? 0.6 : Math.atan2(-Math.sin(u), Math.cos(u) * 0.7), ze === 3 ? 0.22 : 0, 'YXZ')); S('flieger', ze).dazu(M.compose(P.set(fx + Math.cos(u) * r, hoch + Math.sin(t * 0.5 + i) * 0.7, fy + Math.sin(u) * r * 0.7), Q, G.setScalar(ze === 4 ? 1.05 : 1.3))); }
     }
     for (const [k, q] of schwarm) if (istBewegt(k)) q.fertig();
+    durchscheinen(!!laeuftGerade?.gegen);
     rauch.fertig(sonne, grund);
     gischt.count = wellen; gischt.instanceMatrix.needsUpdate = true;
   }
@@ -994,7 +1013,7 @@ if (!imBild(i)) return;
       for (const g of koerper.values()) { (g.userData['gruen'] as THREE.BufferGeometry | undefined)?.dispose(); g.dispose(); }
       saumBild.dispose(); gischtBild.dispose(); gischt.dispose(); scheinBild.dispose(); saum.dispose(); schein.dispose(); scheinStoff.dispose();
       for (const s of [...schwarm.values(), ...wald.values()]) s.ablegen();
-      for (const s of [w3.haus, w3.ding, w3.laub, w3.gras, gruenstoff, lebt]) s.dispose();
+      for (const s of [w3.haus, w3.ding, w3.laub, w3.gras, gruenstoff, lebt, durch]) s.dispose();
       gruenstoff.map?.dispose();
       himmel?.geometry.dispose(); himmel?.material.dispose();
       for (const q of [blatt, wurm, bogen]) { q.geometry.dispose(); q.material.dispose(); }

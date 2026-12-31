@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BOMBE, JE_SCHIFF, REIHE, TROCKNET, TURM, erobert, fahrtAnteil, festung, wachenZahl, type Festung, type Gefecht, type Kaempfer, type Wache } from './eroberung';
 import { INSELN, N, hoehe } from './karte';
 import type { Abgeleitet, Welt } from './logik';
+import { besatzung, stadtFeld } from './fehde';
 import { MAST_HOCH } from './kraehe3d';
 import { FELD, type Modell } from './modelle3d';
 import { SCHAF_TAKT } from './tiere3d';
@@ -21,6 +22,8 @@ export type Hilfen = {
 /** Was die Anzeige weiß: wen man gerade befehligt und wohin zuletzt geschickt wurde. */
 export type Befehl = { wer: Kaempfer['sorte'] | 'alle'; ziel: { x: number; y: number; alter: number } | null };
 const GR = 1.5;
+/** Wer nicht zu Krähe gehört, trägt Rot: die Verteidiger einer fremden Stadt und Besatzer in der eigenen. */
+const [ANDERE, KREIS_ANDERE] = [new THREE.Color('#d8452e'), new THREE.Color('#ff9a4a')];
 const [BLAU, GRUEN, NASS, BANDE] = ['#2f74b8', '#3a9a5c', '#7f95a3', '#4a3a5c'].map((f) => new THREE.Color(f)) as [THREE.Color, THREE.Color, THREE.Color, THREE.Color];
 const [KREIS, KREIS_AN, KREIS_ER, ROT, HELL] = ['#8fd0ff', '#ffe27a', '#b48ae0', '#ff5a3c', '#ffffff'].map((f) => new THREE.Color(f)) as [THREE.Color, THREE.Color, THREE.Color, THREE.Color, THREE.Color];
 const [GUT, MITTEL, SCHLECHT, DUNKEL, LILATON] = ['#5fd06a', '#ffc93c', '#ff6a4a', '#1c2530', '#c2a2ee'].map((f) => new THREE.Color(f)) as [THREE.Color, THREE.Color, THREE.Color, THREE.Color, THREE.Color];
@@ -88,6 +91,20 @@ export function schlachtBauen(h: Hilfen) {
       h.L(stark === 4 && i === 2 ? 'raeuber1' : 'raeuber0', e).dazu(h.stell(px * FELD, boden(px, py) + 0.04, py * FELD, raus + Math.sin(t * 0.5 + i * 2) * 0.7 * Math.sin(t * 0.13 + i), GR), BANDE, 0);
     }
   }
+  /** Fremde Leute auf der eigenen Insel: ihre Fahne in der Mitte und Wachen ringsum. */
+  const felder = new Map<string, ReturnType<typeof stadtFeld>>();
+  function besatzer3d(w: Welt, a: Abgeleitet, e: Epoche, t: number, jetzt: Gefecht | null) {
+    for (const q of w.besetzt) {
+      if (q.frei || (jetzt?.gegen?.art === 'frei' && jetzt.insel === q.insel)) continue;
+      const k = `${w.stadt},${q.insel},${a.fassung},${w.bauten.length}`;
+      if (!felder.has(k)) { if (felder.size > 6) felder.clear(); felder.set(k, stadtFeld(w, a, q.insel, false)); }
+      const f = felder.get(k)?.f;
+      if (!f || !h.sichtbar(f.mast.x * FELD, f.mast.y * FELD, 14)) continue;
+      h.L('kraehenmast', e).dazu(h.stell(f.mast.x * FELD, 0, f.mast.y * FELD)); h.S('stadttuch').dazu(h.stell(f.mast.x * FELD, MAST_HOCH, f.mast.y * FELD), ANDERE);
+      const n = Math.min(f.posten.length, besatzung(w, q));
+      for (let i = 0; i < n; i++) { const [px, py] = [(f.posten[i]! % N) + 0.4, Math.floor(f.posten[i]! / N) + 0.4]; h.L('spritzer', e).dazu(h.stell(px * FELD, boden(px, py) + 0.04, py * FELD, Math.atan2(px - f.mast.x, py - f.mast.y) + Math.sin(t * 0.5 + i * 2) * 0.6, GR), ANDERE, 0); ring(px, py, 0.9, KREIS_ANDERE); }
+    }
+  }
   function schiffe(g: Gefecht, e: Epoche, dt: number, ruhig: boolean) {
     const s = g.f.straende[g.strand]!;
     const [lx, ly] = [(s.land % N) + 0.5, Math.floor(s.land / N) + 0.5];
@@ -108,21 +125,26 @@ export function schlachtBauen(h: Hilfen) {
       if (k < 0.97 && !ruhig) h.kielwasser(x, y, w, 10, 6);
     }
   }
-  function kampf(g: Gefecht, b: Befehl, e: Epoche, t: number, dt: number, ruhig: boolean) {
+  function kampf(g: Gefecht, b: Befehl, jetzt: Epoche, t: number, dt: number, ruhig: boolean) {
     const f = g.f;
+    // Jeder kommt aus seinem Zeitalter, auch wenn die Städte weit auseinander sind.
+    const [e, dort] = g.gegen ? [g.gegen.wir, g.gegen.sie] : [jetzt, jetzt];
+    const stadt = !!g.gegen;
+    const [lila, bande] = stadt ? [KREIS_ANDERE, ANDERE] : [KREIS_ER, BANDE];
     schiffe(g, e, dt, ruhig);
+    if (stadt) h.L('kraehenmast', dort).dazu(h.stell(f.mast.x * FELD, 0, f.mast.y * FELD));
     const zittert = (p: { nass: number }, i: number) => (p.nass > 0 && !ruhig ? Math.sin(t * 26 + i) * 0.3 : 0);
     // --- Fahne und Türme ---
-    if (g.fahne.amMast) { h.S('kraehentuch').dazu(h.stell(f.mast.x * FELD, MAST_HOCH - g.fahne.unten * 5.2, f.mast.y * FELD)); if (g.fahne.unten > 0.01) leiste(f.mast.x, MAST_HOCH + 1.2, f.mast.y, g.fahne.unten, HELL, 2.6); }
-    else if (g.fahne.bei === null) { const [x, y] = [g.fahne.x, g.fahne.y]; h.S('fahnenlast').dazu(h.stell(x * FELD, boden(x, y) - 0.4, y * FELD, 0.7, 1.3)); ring(x, y, 1.5 + (ruhig ? 0 : Math.sin(t * 5) * 0.2), KREIS_AN); }
-    for (const q of g.tuerme) { h.S(q.zu >= 1 ? 'turmzu' : 'turmbanner').dazu(h.stell(q.x * FELD, 0, q.y * FELD)); if (q.zu > 0 && q.zu < 1) leiste(q.x, 9.6, q.y, q.zu, KREIS, 2.4); if (q.zu < 1) { if (we < 6) lege(weiten, we++, q.x, q.y, TURM.reich * FELD, KREIS_ER, 0.22); } }
+    if (g.fahne.amMast) { h.S(stadt ? 'stadttuch' : 'kraehentuch').dazu(h.stell(f.mast.x * FELD, MAST_HOCH - g.fahne.unten * 5.2, f.mast.y * FELD), stadt ? ANDERE : undefined); if (g.fahne.unten > 0.01) leiste(f.mast.x, MAST_HOCH + 1.2, f.mast.y, g.fahne.unten, HELL, 2.6); }
+    else if (g.fahne.bei === null) { const [x, y] = [g.fahne.x, g.fahne.y]; h.S(stadt ? 'stadtlast' : 'fahnenlast').dazu(h.stell(x * FELD, boden(x, y) - 0.4, y * FELD, 0.7, 1.3), stadt ? ANDERE : undefined); ring(x, y, 1.5 + (ruhig ? 0 : Math.sin(t * 5) * 0.2), KREIS_AN); }
+    for (const q of g.tuerme) { h.S(q.zu >= 1 ? 'turmzu' : stadt ? 'stadtbanner' : 'turmbanner').dazu(h.stell(q.x * FELD, 0, q.y * FELD), q.zu < 1 && stadt ? ANDERE : undefined); if (q.zu > 0 && q.zu < 1) leiste(q.x, 9.6, q.y, q.zu, KREIS, 2.4); if (q.zu < 1) { if (we < 6) lege(weiten, we++, q.x, q.y, TURM.reich * FELD, lila, 0.22); } }
     if (g.phase !== 'fahrt') g.leute.forEach((p, i) => {
       const [x, y] = [p.x, p.y];
       const tritt = schritt(p);
       const hub = p.geht ? Math.abs(Math.cos(tritt * 4.2)) * 0.05 : 0;
       const m = h.stell(x * FELD, boden(x, y) + 0.04 + hub, y * FELD, gedreht(p, dt) + zittert(p, i), GR);
       h.L(p.sorte, e).dazu(m, p.raus ? NASS : p.hilft ? GRUEN : BLAU, tritt);
-      if (p.fahne) { h.S('fahnenlast').dazu(m); ring(x, y, 1.5 + (ruhig ? 0 : Math.sin(t * 6) * 0.2), KREIS_AN); } else if (!p.raus) ring(x, y, 0.95, b.wer === 'alle' || b.wer === p.sorte ? KREIS_AN : KREIS);
+      if (p.fahne) { h.S(stadt ? 'stadtlast' : 'fahnenlast').dazu(m, stadt ? ANDERE : undefined); ring(x, y, 1.5 + (ruhig ? 0 : Math.sin(t * 6) * 0.2), KREIS_AN); } else if (!p.raus) ring(x, y, 0.95, b.wer === 'alle' || b.wer === p.sorte ? KREIS_AN : KREIS);
       if (p.nass > 0) platsch(x * FELD, 1.7, y * FELD, 1 - p.nass / 0.4, 6);
       if (p.raus) { leiste(x, 3.7, y, 1 - p.trocknet / TROCKNET.wir, HELL, 1.3); if (!ruhig) for (let k = 0; k < 2; k++) { const u = (t * 1.6 + i * 0.37 + k * 0.5) % 1; tropf(x * FELD + Math.sin(i * 3 + k * 4) * 0.5, 2 - u * 1.9, y * FELD + Math.cos(i * 5 + k * 3) * 0.5, 0.1); } }
       else if (p.mut < p.max) { const k = p.mut / p.max; leiste(x, 3.7, y, k, k > 0.6 ? GUT : k > 0.3 ? MITTEL : SCHLECHT, 1.3); }
@@ -137,11 +159,11 @@ export function schlachtBauen(h: Hilfen) {
         if (!chef) { hub = Math.sin(u * Math.PI) * 1.6; gr *= Math.max(0.05, 1 - u * u); platsch(q.x * FELD, 1.2, q.y * FELD, u, 12, 1.4); }
       }
       const tritt = schritt(q);
-      h.L(chef ? 'raeuber1' : 'raeuber0', e).dazu(h.stell(q.x * FELD, boden(q.x, q.y) + 0.04 + hub, q.y * FELD, gedreht(q, dt) + zittert(q, i) + (chef && q.raus ? Math.sin(t * 3) * 0.3 : 0), gr), BANDE, tritt);
+      h.L(stadt ? (i % 4 === 2 ? 'schild' : 'spritzer') : chef ? 'raeuber1' : 'raeuber0', dort).dazu(h.stell(q.x * FELD, boden(q.x, q.y) + 0.04 + hub, q.y * FELD, gedreht(q, dt) + zittert(q, i) + (chef && q.raus ? Math.sin(t * 3) * 0.3 : 0), gr), bande, tritt);
       if (q.raus) return;
-      ring(q.x, q.y, chef ? 1.25 : 0.9, KREIS_ER);
+      ring(q.x, q.y, chef ? 1.25 : 0.9, lila);
       if (q.nass > 0) platsch(q.x * FELD, 1.7, q.y * FELD, 1 - q.nass / 0.4, 6);
-      if (q.mut < q.max) leiste(q.x, chef ? 4.6 : 3.7, q.y, q.mut / q.max, KREIS_ER, chef ? 2.2 : 1.3);
+      if (q.mut < q.max) leiste(q.x, chef ? 4.6 : 3.7, q.y, q.mut / q.max, lila, chef ? 2.2 : 1.3);
     });
     // --- Wasser ---
     for (const s of g.wasser) {
@@ -170,10 +192,11 @@ export function schlachtBauen(h: Hilfen) {
   }
   return {
     lager,
-    bewegen(w: Welt, g: Gefecht | null, b: Befehl, e: Epoche, t: number, dt: number, ruhig: boolean) {
+    bewegen(w: Welt, a: Abgeleitet, g: Gefecht | null, b: Befehl, e: Epoche, t: number, dt: number, ruhig: boolean) {
       [ri, sch, bal, we] = [0, 0, 0, 0]; nass = h.tropfen.count;
       rechts.set(1, 0, 0).applyQuaternion(h.kamera.quaternion); vor.set(0, 0, 1).applyQuaternion(h.kamera.quaternion);
       for (const i of REIHE) { if (erobert(w, i) || g?.insel === i) continue; const f = festung(i); if (h.sichtbar(f.mast.x * FELD, f.mast.y * FELD, 14)) ruhe(w, f, i, e, ruhig ? 0 : t); }
+      if (w.besetzt.length) besatzer3d(w, a, e, ruhig ? 0 : t, g);
       if (g) kampf(g, b, e, t, dt, ruhig); else { vorige = []; platzer.length = 0; }
       for (const [m, n] of [[ringe, ri], [scheiben, sch], [weiten, we], [balken, bal], [h.tropfen, nass]] as const) { m.count = n; if (!n) continue; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     },

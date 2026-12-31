@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { HILFT, MENGE_MAX, fairFuer, herIst, tauschWert, tauschbar, uebrig, type Angebot, type HafenLage, type Nachbar } from './nachbarn';
 import { notText } from './gefahr';
-import type { Welt } from './logik';
+import { geldName, type Tribut, type Welt } from './logik';
+import { ladungText, ueberfallHindernis } from './fehde';
+import { INSELN } from './karte';
 import { KNOPF, Tafel } from './Tafeln';
 import { EPOCHEN, GEFRAGT, WARE, type Ware } from './waren';
 import { Bild, WarenBild } from './Zeichen';
 
 /** Die Inseln der Freunde: besuchen, schenken, tauschen, sich verbünden. Kennt kein Netz, alles geht über `tun`. */
-export type WeltTun = { besuchen: (n: Nachbar) => void; schicken: (n: Nachbar, ware: Ware, menge: number, will?: Ware, willMenge?: number) => Promise<boolean>; antworten: (q: Angebot, ja: boolean) => void; bund: (n: Nachbar, ja: boolean) => void; neu: () => void };
+export type WeltTun = { besuchen: (n: Nachbar) => void; schicken: (n: Nachbar, ware: Ware, menge: number, will?: Ware, willMenge?: number) => Promise<boolean>; antworten: (q: Angebot, ja: boolean) => void; bund: (n: Nachbar, ja: boolean) => void; angreifen: (n: Nachbar) => void; abziehen: (q: Tribut) => void; neu: () => void };
 
 const Stueck = ({ k, m }: { k: Ware; m: number }) => <span className="inline-flex items-center gap-1 font-black tabular-nums"><WarenBild ware={k} gross={24} />{m} {WARE[k].name}</span>;
 function Menge({ wert, max, setzen, name }: { wert: number; max: number; setzen: (n: number) => void; name: string }) {
@@ -46,6 +48,22 @@ function Ladung({ w, n, tun, onFertig, start }: { w: Welt; n: Nachbar; tun: Welt
   );
 }
 
+/** Nach einem beendeten Bündnis: angreifen oder wieder Frieden schließen. */
+function Streit({ w, n, tun }: { w: Welt; n: Nachbar; tun: WeltTun }) {
+  const nein = ueberfallHindernis(w);
+  const haelt = w.tribut.filter((q) => q.name === n.name);
+  return (
+    <section className="mt-3 rounded-2xl border-2 border-[#a8341f] bg-white/60 p-3">
+      <h3 className="text-base font-black">Ihr habt Streit</h3>
+      <p className="mt-0.5 text-sm leading-snug font-semibold">Ihr seid keine Verbündeten mehr. Jetzt darf jeder die Stadt des anderen angreifen.{haelt.length > 0 && ` Ihr haltet dort schon ${haelt.length === 1 ? 'eine Insel' : `${haelt.length} Inseln`}.`}</p>
+      <button type="button" disabled={!!nein} onClick={() => tun.angreifen(n)} className={`${KNOPF} mt-2 flex w-full items-center justify-center gap-2 bg-[#a8341f] p-3 text-base text-white`}><Bild art="schiff" gross={22} />Angreifen</button>
+      {nein && <p className="mt-1 text-sm font-bold text-[#a8341f]">{nein.grund}</p>}
+      <p className="mt-3 text-sm leading-snug font-semibold">{n.friede === 'er' ? `${n.name} bietet Frieden an! Dann seid ihr wieder Verbündete, und jeder gibt zurück, was er besetzt hat.` : n.friede === 'ich' ? `Du hast Frieden angeboten. Jetzt muss ${n.name} noch Ja sagen.` : 'Oder ihr vertragt euch wieder:'}</p>
+      <div className="mt-1.5 flex gap-2">{n.friede === 'er' && <button type="button" onClick={() => tun.bund(n, false)} className={`${KNOPF} flex-1 bg-[#3b2a1a]/10 p-2.5 text-sm`}>Nein, danke</button>}<button type="button" onClick={() => tun.bund(n, n.friede !== 'ich')} className={`${KNOPF} flex-[1.500] p-2.5 text-sm`} style={n.friede === 'ich' ? { background: 'rgba(59,42,26,.1)' } : { background: '#2f7d5b', color: '#fff' }}>{n.friede === 'er' ? 'Ja, Frieden!' : n.friede === 'ich' ? 'Doch nicht' : 'Frieden anbieten'}</button></div>
+    </section>
+  );
+}
+
 export function InselweltTafel({ w, lage, fehler, jetzt, wahl, tun, onZu }: { w: Welt; lage: HafenLage | null; fehler: string | null; jetzt: number; wahl?: string | null; tun: WeltTun; onZu: () => void }) {
   const [name, setName] = useState<string | null>(wahl ?? null);
   const [laden, setLaden] = useState<{ ware: Ware; menge: number } | true | null>(null);
@@ -62,12 +80,13 @@ export function InselweltTafel({ w, lage, fehler, jetzt, wahl, tun, onZu }: { w:
           <button type="button" onClick={() => tun.besuchen(n)} className={`${KNOPF} flex flex-col items-center gap-1 bg-[#e2ad3b] p-3 text-base`}><Bild art="schiff" gross={26} />Hinfahren</button>
           <button type="button" onClick={() => setLaden(true)} className={`${KNOPF} flex flex-col items-center gap-1 bg-[#24405e] p-3 text-base text-white`}><Bild art="handel" gross={26} />Schenken, tauschen</button>
         </div>
-        <section className="mt-3 rounded-2xl bg-white/60 p-3">
+        {n.bund === 'streit' ? <Streit w={w} n={n} tun={tun} /> : <section className="mt-3 rounded-2xl bg-white/60 p-3">
           <h3 className="flex items-center gap-1.5 text-base font-black"><span style={{ color: '#a8472c' }}><Bild art="herz" gross={18} /></span>{n.bund === 'bund' ? `${n.name} und du seid verbündet` : 'Verbündet sein'}</h3>
           <p className="mt-0.5 text-sm leading-snug font-semibold">{n.bund === 'bund' ? 'Kommen Räuber zu dir, schickt die Insel ein Schiff und spritzt mit. Umgekehrt genauso.' : n.bund === 'gefragt' ? `Du hast gefragt. Jetzt muss ${n.name} noch Ja sagen.` : n.bund === 'fragt' ? `${n.name} möchte sich mit dir verbünden!` : 'Verbündete helfen einander gegen Räuber. Beide müssen Ja sagen.'}</p>
-          {n.bund === 'bund' ? <button type="button" onClick={() => { if (!frei) setFrei(true); else { setFrei(false); tun.bund(n, false); } }} className={`${KNOPF} mt-2 w-full p-2.5 text-sm`} style={frei ? { background: '#c9402e', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{frei ? 'Ja, Bündnis beenden' : 'Bündnis beenden'}</button>
+          {n.bund === 'bund' ? <button type="button" onClick={() => { if (!frei) setFrei(true); else { setFrei(false); tun.bund(n, false); } }} className={`${KNOPF} mt-2 w-full p-2.5 text-sm`} style={frei ? { background: '#c9402e', color: '#fff' } : { background: 'rgba(59,42,26,.1)' }}>{frei ? 'Ja, wirklich beenden' : 'Bündnis beenden'}</button>
             : <div className="mt-2 flex gap-2">{n.bund === 'fragt' && <button type="button" onClick={() => tun.bund(n, false)} className={`${KNOPF} flex-1 bg-[#3b2a1a]/10 p-2.5 text-sm`}>Nein, danke</button>}<button type="button" onClick={() => tun.bund(n, n.bund !== 'gefragt')} className={`${KNOPF} flex-[1.500] bg-[#2f7d5b] p-2.5 text-sm text-white`} style={n.bund === 'gefragt' ? { background: 'rgba(59,42,26,.1)', color: '#3b2a1a' } : undefined}>{n.bund === 'fragt' ? 'Ja, wir sind Verbündete!' : n.bund === 'gefragt' ? 'Frage zurücknehmen' : 'Fragen'}</button></div>}
-        </section>
+          {n.bund === 'bund' && frei && <p className="mt-2 text-sm leading-snug font-bold text-[#a8341f]">Danach könnt ihr einander angreifen: Lager ausrauben oder die ganze Stadt besetzen. Das gilt für beide!</p>}
+        </section>}
         <button type="button" onClick={() => setName(null)} className={`${KNOPF} mt-3 w-full bg-[#3b2a1a]/10 p-3 text-base`}>Alle Inseln</button>
       </Tafel>
     );
@@ -83,8 +102,9 @@ export function InselweltTafel({ w, lage, fehler, jetzt, wahl, tun, onZu }: { w:
       {lage && !lage.nachbarn.length && <p className="rounded-2xl bg-white/70 p-3 text-base leading-snug font-semibold">Noch wohnt hier niemand außer dir. Sobald ein Freund mit seinem eigenen Konto eine Stadt gründet, taucht seine Insel hier auf.</p>}
       <ul className="grid gap-2 sm:grid-cols-2">{lage?.nachbarn.map((q) => <li key={q.name}><button type="button" onClick={() => setName(q.name)} className={`${KNOPF} flex w-full items-center gap-3 bg-white/70 p-2.5 text-left`}>
         <span className="grid size-12 shrink-0 place-items-center rounded-full text-white" style={{ background: ['#8a6a3f', '#b0563f', '#4f8a5a', '#a87a3a', '#7a5a4a', '#3f7fa5', '#5a4fa8'][q.epoche + 2] }}><Insel gross={34} /></span>
-        <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5 text-base leading-tight"><span className="truncate">{q.name}</span>{q.bund === 'bund' && <span style={{ color: '#a8472c' }}><Bild art="herz" gross={15} /></span>}</span><span className="block text-xs font-bold opacity-80">{EPOCHEN[q.epoche]!.jahr} · {q.leute} Leute · {q.da ? 'online' : herIst(q.am, jetzt)}</span>
-          {(q.not || q.bund === 'fragt') && <span className="mt-0.5 block text-xs font-black text-[#a8341f]">{q.not ? `Braucht Hilfe: ${notText(q.not, q.epoche).name}` : 'Möchte sich verbünden'}</span>}</span></button></li>)}</ul>
+        <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5 text-base leading-tight"><span className="truncate">{q.name}</span>{q.bund === 'bund' && <span style={{ color: '#a8472c' }}><Bild art="herz" gross={15} /></span>}{q.bund === 'streit' && <span className="rounded-md bg-[#a8341f] px-1.5 text-xs font-black text-white">Streit</span>}</span><span className="block text-xs font-bold opacity-80">{EPOCHEN[q.epoche]!.jahr} · {q.leute} Leute · {q.da ? 'online' : herIst(q.am, jetzt)}</span>
+          {(q.not || q.bund === 'fragt' || q.friede === 'er') && <span className="mt-0.5 block text-xs font-black text-[#a8341f]">{q.not ? `Braucht Hilfe: ${notText(q.not, q.epoche).name}` : q.friede === 'er' ? 'Bietet Frieden an' : 'Möchte sich verbünden'}</span>}</span></button></li>)}</ul>
+      {!!w.tribut.length && <section className="mt-3"><h3 className="text-sm font-black">Von euch besetzt</h3><ul className="mt-1 flex flex-col gap-1">{w.tribut.map((q) => <li key={`${q.name}${q.insel}`} className="flex items-center gap-2 rounded-xl bg-white/50 px-2.5 py-1.5 text-sm font-bold"><span className="min-w-0 flex-1">{q.insel === 0 ? `Stadt von ${q.name}` : `${INSELN[q.insel]!.name} von ${q.name}`}<span className="block text-xs font-semibold">Jede Minute: {ladungText(q, geldName(w), 3) || 'nichts'}</span></span><button type="button" onClick={() => tun.abziehen(q)} className={`${KNOPF} min-h-11 bg-[#3b2a1a]/10 px-3 text-xs`}>Zurückgeben</button></li>)}</ul></section>}
       {!!lage?.meine.length && <section className="mt-3"><h3 className="text-sm font-black">Deine offenen Angebote</h3><ul className="mt-1 flex flex-col gap-1">{lage.meine.map((q) => <li key={q.id} className="flex items-center gap-2 rounded-xl bg-white/50 px-2.5 py-1.5 text-sm font-bold"><span className="min-w-0 flex-1">{q.name}: {q.menge} {WARE[q.ware].name} gegen {q.willMenge} {WARE[q.will].name}</span><button type="button" onClick={() => tun.antworten(q, false)} className={`${KNOPF} min-h-11 bg-[#3b2a1a]/10 px-3 text-xs`}>Zurückholen</button></li>)}</ul></section>}
       <p className="mt-3 flex flex-wrap items-center gap-1.5 text-sm font-semibold">Im Zeitalter {EPOCHEN[w.epoche]!.jahr} ist gefragt: {GEFRAGT[w.epoche]!.map((k) => <span key={k} className="inline-flex items-center gap-1 font-extrabold"><WarenBild ware={k} gross={20} />{WARE[k].name}</span>)}</p>
     </Tafel>

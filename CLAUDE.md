@@ -3474,6 +3474,7 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 | `gefahr.ts`, `feinde.ts` | drei Schwierigkeiten, Nöte, Räuber und Wachtürme — rein, getestet |
 | `laune.ts`, `nachbarn.ts` | Laune der Stadt, Feste, Naturwunder; Freunde, Ladung, Angebote — rein, getestet |
 | `eroberung.ts`, `feldherr.ts` | Krähes Lager, Mannschaft und Gefecht; ein Feldherr, der sie prüft — rein, getestet |
+| `fehde.ts`, `Fehdetafel.tsx` | Streit unter früheren Verbündeten: angreifen, ausrauben, besetzen, befreien — `fehde.ts` rein, getestet |
 | `kraehe3d.ts`, `schlacht3d.ts`, `Eroberungstafel.tsx` | Palisade, Tor, Zelte, Mannschaft je Zeitalter; das Gefecht im Bild; Fenster und Befehlsleiste |
 | `fest3d.ts`, `LauneTafel.tsx`, `Inselwelt.tsx` | Festplatz je Zeitalter, Wal; die Tafeln dazu |
 | `sicherung.ts` | Gerät, Tresor und Konto; `besserer` entscheidet, welche Stadt gilt (getestet) |
@@ -3541,6 +3542,12 @@ Gebäude und Figuren, ohne Kampf und ohne Alkohol. Eigener Bereich (`#/goldhafen
 - Ein Gefecht rechnet unabhängig von der Stadt (`Gefecht`), die solange steht. Bezahlt wird beim Ablegen und in `w.unterwegs` gemerkt: Schließt jemand mittendrin die App, liegt alles wieder im Lager.
 - **Im Spiel läuft die Uhr des Gefechts langsamer (`GEMACH`)** als in den Tests. Der Feldherr gewinnt in 20 bis 40 Sekunden, ein Mensch will zwischendurch nachdenken.
 - Läufer allein konnten anfangs die Fahne stehlen, darum der Mast. Stur draufrennen scheitert auf der Kräheninsel auch mit zwanzig Leuten, mit nur Schilden oder nur Läufern schon ab der zweiten Insel (Test).
+- **Streit** (`fehde.ts`): Erst wenn ein Bündnis **beendet** wurde (`bund: 'streit'`), darf man angreifen, dann aber auch die Heimatstadt. `stadtFeld` macht aus jeder Stadt einen Kampfplatz:
+  Mast am offensten Platz, zwei Strände, Wachen ringsum. Wer gewinnt, raubt aus oder besetzt.
+- **Besetzt heißt eingefroren:** `takt` lässt die Insel ganz stehen, nichts geht kaputt, nichts wird mehr oder weniger. Der andere bekommt je Minute, was `ertragVon` an einer Abschrift gemessen hat (`tribut`).
+- **Kein Kind soll in der Falle sitzen:** Befreien ist umsonst, jeder Versuch nimmt zwei Wachen weg (Test: gelingt immer), Frieden gibt alles zurück. Noch einmal angreifen geht erst, wenn der andere es
+  gesehen hat und 20 Minuten Ruhe waren. Das alles prüft der Server (`spiel_hafen_angriff`, `_ausgang`, `_fehde`, `_befreit`, `_abzug`), auch die Beute rechnet er selbst aus dem Stand des anderen.
+- Beim Gefecht in einer Stadt sind alle Bewohner drinnen, und wer hinter einem Haus kämpft, scheint hindurch (`durchscheinstoff`).
 - Prüfhaken: `__goldStart = { stand, tafel, blick, tempo, zug: { insel, strand, trupp } }` (mit `stand` wird nichts gespeichert), `__goldStand()`, `__goldTag` (0…1, 0,5 = Nacht), `__goldQualitaet`, `__goldInfo = {}`.
 - **Nicht geprüft:** Bildrate auf einem echten iPad, und hören kann ich die Musik nicht.
 

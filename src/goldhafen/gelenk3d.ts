@@ -176,3 +176,15 @@ else if (color.g > .995 && color.r + color.b < .01) { float h = fract(wurf * 7.)
   s.customProgramCacheKey = () => 'goldhafen-geht';
   return s;
 }
+/** Wer in einer Gasse hinter einem Haus steht, scheint hindurch: Gemalt wird nur, was mindestens zwei Meter hinter etwas anderem liegt. */
+export function durchscheinstoff(vorlage: THREE.MeshLambertMaterial): THREE.MeshLambertMaterial {
+  const s = gehstoff(vorlage);
+  const alt = s.onBeforeCompile;
+  s.onBeforeCompile = (p, r) => {
+    alt.call(s, p, r);
+    p.vertexShader = p.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n{ vec4 q = projectionMatrix * (mvPosition + vec4(0., 0., 2., 0.)); gl_Position.z = q.z / q.w * gl_Position.w; }');
+  };
+  s.customProgramCacheKey = () => 'goldhafen-durch';
+  s.transparent = true; s.opacity = 0.62; s.depthWrite = false; s.depthFunc = THREE.GreaterDepth;
+  return s;
+}

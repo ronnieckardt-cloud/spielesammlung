@@ -98,12 +98,22 @@ function kraehe(b: Bauer, x: number, y: number, z: number, s: number) {
   }
 }
 /** Das Tuch von Krähes Fahne. Die Stange steht bei x = 0, die Oberkante liegt auf y = 0: So lässt es sich am Mast herablassen. */
-export function kraehentuch(b: Bauer) {
+export const kraehentuch = (b: Bauer) => tuch(b, LILA, DUNKEL, (z) => kraehe(b, 1.45, -0.86, z, 0.92));
+/** Die Fahne einer Stadt: ihre Farbe, weiß gestreift, darauf ein Anker. */
+export const stadttuch = (b: Bauer) => tuch(b, '#f6f1e2', EIGEN, (z) => anker(b, 1.4, -0.87, z, 0.62));
+function anker(b: Bauer, x: number, y: number, z: number, s: number) {
+  for (const u of [1, -1]) {
+    const q = (p: readonly [number, number][]) => { const e = (u > 0 ? p : [...p].reverse()).map(([i, j]): P => [x + i * s, y + j * s, z + u * 0.015]); b.viereck(e[0]!, e[1]!, e[2]!, e[3]!, '#24405e', 'stoff'); };
+    q([[-0.09, -0.85], [0.09, -0.85], [0.09, 0.6], [-0.09, 0.6]]); q([[-0.38, 0.22], [0.38, 0.22], [0.38, 0.38], [-0.38, 0.38]]); q([[-0.2, 0.6], [0.2, 0.6], [0.2, 0.92], [-0.2, 0.92]]);
+    q([[-0.75, -0.3], [-0.05, -0.92], [0, -0.68], [-0.55, -0.2]]); q([[0.05, -0.92], [0.75, -0.3], [0.55, -0.2], [0, -0.68]]);
+  }
+}
+function tuch(b: Bauer, mitte: string, rand: string, zeichen: (z: number) => void) {
   const [B, T] = [2.9, 1.75];
   bewegt(b, { art: 'fahne', p: [0, 0], tempo: 4.2, weite: 0.1 }, () => {
     const n = 8;
-    for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) { const [x, x2] = [0.05 + (i / n) * B, 0.05 + ((i + 1) / n) * B]; const [y, y2] = [-T + (j / 3) * T, -T + ((j + 1) / 3) * T]; const zack = (q: number, o: number) => (o < -T + 0.01 ? o + (q % 2 ? 0.14 : 0) : o); const f = j === 1 ? LILA : DUNKEL; const e: P[] = [[x, zack(i, y), 0], [x2, zack(i + 1, y), 0], [x2, y2, 0], [x, y2, 0]]; b.viereck(e[0]!, e[1]!, e[2]!, e[3]!, f, 'stoff'); b.viereck(e[1]!, e[0]!, e[3]!, e[2]!, ton(f, 0.85), 'stoff'); }
-    kraehe(b, 1.45, -0.86, 0, 0.92);
+    for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) { const [x, x2] = [0.05 + (i / n) * B, 0.05 + ((i + 1) / n) * B]; const [y, y2] = [-T + (j / 3) * T, -T + ((j + 1) / 3) * T]; const zack = (q: number, o: number) => (o < -T + 0.01 ? o + (q % 2 ? 0.14 : 0) : o); const f = j === 1 ? mitte : rand; const e: P[] = [[x, zack(i, y), 0], [x2, zack(i + 1, y), 0], [x2, y2, 0], [x, y2, 0]]; b.viereck(e[0]!, e[1]!, e[2]!, e[3]!, f, 'stoff'); b.viereck(e[1]!, e[0]!, e[3]!, e[2]!, f === EIGEN ? f : ton(f, 0.85), 'stoff'); }
+    zeichen(0);
   });
 }
 export const MAST_HOCH = 7.4;
@@ -114,7 +124,9 @@ export function kraehenmast(b: Bauer, e: Epoche) {
   strich(b, [0.09, 0.9, 0.05], [0.09, MAST_HOCH, 0.05], 0.014, '#e8dcc0', 'stoff', 3); b.kasten(0.12, 1, 0.05, 0.06, 0.2, 0.06, '#4c4640', 'lack');
 }
 /** Die erbeutete Fahne auf dem Rücken des Trägers. */
-export function fahnenlast(b: Bauer) { strich(b, [0.18, 0.75, 0.1], [0.1, 3.5, -0.4], 0.035, '#6e4a2c', 'holz', 6); const m = b; bewegt(m, { art: 'wimpel', p: [0.12, -0.38], tempo: 6, weite: 0.12 }, () => { const n = 5; for (let i = 0; i < n; i++) { const [z, z2] = [-0.38 - (i / n) * 1.5, -0.38 - ((i + 1) / n) * 1.5]; const f = i % 2 ? DUNKEL : LILA; b.viereck([0.11, 2.45, z], [0.11, 2.4, z2], [0.11, 3.35, z2], [0.11, 3.4, z], f, 'stoff'); b.viereck([0.11, 2.4, z2], [0.11, 2.45, z], [0.11, 3.4, z], [0.11, 3.35, z2], f, 'stoff'); } for (const s of [-1, 1]) b.rein(new THREE.SphereGeometry(0.24, 9, 6), GELB, 'stoff', [0.11 + s * 0.02, 2.92, -1.1], [0, 0, 0], [0.08, 0.8, 1.5]); }); }
+export const fahnenlast = (b: Bauer) => last(b, LILA, DUNKEL, GELB);
+export const stadtlast = (b: Bauer) => last(b, '#f6f1e2', EIGEN, null);
+function last(b: Bauer, f1: string, f2: string, zeichen: string | null) { strich(b, [0.18, 0.75, 0.1], [0.1, 3.5, -0.4], 0.035, '#6e4a2c', 'holz', 6); const m = b; bewegt(m, { art: 'wimpel', p: [0.12, -0.38], tempo: 6, weite: 0.12 }, () => { const n = 5; for (let i = 0; i < n; i++) { const [z, z2] = [-0.38 - (i / n) * 1.5, -0.38 - ((i + 1) / n) * 1.5]; const f = i % 2 ? f2 : f1; b.viereck([0.11, 2.45, z], [0.11, 2.4, z2], [0.11, 3.35, z2], [0.11, 3.4, z], f, 'stoff'); b.viereck([0.11, 2.4, z2], [0.11, 2.45, z], [0.11, 3.4, z], [0.11, 3.35, z2], f, 'stoff'); } if (zeichen) for (const s of [-1, 1]) b.rein(new THREE.SphereGeometry(0.24, 9, 6), zeichen, 'stoff', [0.11 + s * 0.02, 2.92, -1.1], [0, 0, 0], [0.08, 0.8, 1.5]); }); }
 export function stadtmast(b: Bauer, e: Epoche) { fahne(b, 0, 0, 5.4, e); for (let i = 0; i < 6; i++) b.rein(new THREE.DodecahedronGeometry(0.2), '#a39a8a', 'stein', [Math.sin(i * 1.05) * 0.3, 0.1, Math.cos(i * 1.05) * 0.3], [i, i, 0]); }
 
 /** Ein Stück Palisade, drei Meter in x-Richtung. */
@@ -188,5 +200,6 @@ const banner = (b: Bauer, f: string, f2: string, zeichen: boolean) => {
   b.kasten(0, 4.62, 1.34, 1.2, 0.07, 0.07, '#5a3f28', 'holz'); b.kasten(1.34, 4.62, 0, 0.07, 0.07, 1.2, '#5a3f28', 'holz');
 };
 export const turmbanner = (b: Bauer) => banner(b, LILA, DUNKEL, true);
+export const stadtbanner = (b: Bauer) => banner(b, EIGEN, '#f6f1e2', false);
 export function turmzu(b: Bauer) { banner(b, BLAU, '#f6f1e2', false); b.rein(RING(0.34, 0.06, 16), '#d8402f', 'lack', [0, 3.75, 1.42]); for (let i = 0; i < 2; i++) b.rein(K(0.62, 0.07, 0.05), '#d8402f', 'lack', [0, 3.75, 1.42], [0, 0, i * H]); b.kugel(0.08, '#f6f1e2', 'lack', [0, 3.75, 1.45]); }
 export function wasserbombe(b: Bauer, _: Epoche) { b.rein(new THREE.SphereGeometry(0.5, 14, 10), '#5fc3ea', 'glas'); b.rein(new THREE.ConeGeometry(0.14, 0.2, 8), '#3f93c4', 'glatt', [0, 0.55, 0], [Math.PI, 0, 0]); b.kugel(0.13, '#e8f8ff', 'lack', [-0.2, 0.22, 0.32]); }

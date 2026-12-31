@@ -335,3 +335,8 @@ export const hafenBesuch = (name: string) => mitSitzung((s) => server.hafenBesuc
 export const hafenSchicken = (name: string, ware: string, menge: number, will: string | null = null, willMenge: number | null = null) => mitSitzung((s) => server.hafenSchicken(s, name, ware, menge, will, willMenge));
 export const hafenAntworten = (id: string, ja: boolean) => mitSitzung((s) => server.hafenAntworten(s, id, ja));
 export const hafenBund = (name: string, ja: boolean) => mitSitzung((s) => server.hafenBund(s, name, ja));
+export const hafenFehde = () => mitSitzung(server.hafenFehde);
+export const hafenAngriff = (name: string, insel: number) => mitSitzung((s) => server.hafenAngriff(s, name, insel));
+export const hafenAusgang = (id: string, q: server.HafenAusgang) => mitSitzung((s) => server.hafenAusgang(s, id, q));
+export const hafenBefreit = (insel: number) => mitSitzung((s) => server.hafenBefreit(s, insel));
+export const hafenAbzug = (name: string, insel: number) => mitSitzung((s) => server.hafenAbzug(s, name, insel));

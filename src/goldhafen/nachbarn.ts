@@ -6,14 +6,17 @@ import { WARE, WAREN, bekannteWaren, type Epoche, type Ware } from './waren';
  * Freunde in derselben Inselwelt — rein. Jeder hat seine eigene Insel, besucht wird die zuletzt gesicherte Stadt. Was man verschickt, geht sofort aus dem eigenen Lager,
  * und der Server liefert jede Sendung genau einmal aus. Freien Text gibt es nirgends.
  */
-export type Bund = 'bund' | 'gefragt' | 'fragt' | null;
-export type Nachbar = { name: string; am: string; epoche: Epoche; leute: number; da: boolean; bund: Bund; not: NotArt | null };
+/** `streit`: Das Bündnis wurde beendet. Erst dann darf man einander angreifen (`fehde.ts`). */
+export type Bund = 'bund' | 'gefragt' | 'fragt' | 'streit' | null;
+export type Nachbar = { name: string; am: string; epoche: Epoche; leute: number; da: boolean; bund: Bund; /** Wer im Streit Frieden angeboten hat. */ friede: 'ich' | 'er' | null; not: NotArt | null };
 export type Angebot = { id: string; name: string; ware: Ware; menge: number; will: Ware; willMenge: number };
 export type HafenLage = { nachbarn: Nachbar[]; angebote: Angebot[]; meine: Angebot[] };
 export type Sendung = { name: string; art: 'geschenk' | 'tausch' | 'zurueck'; ware: Ware; menge: number };
 export const MENGE_MAX = 40;
 /** So viele Verbündete schicken bei einem Überfall ein Schiff. */
 export const HELFER_MAX = 2;
+/** Mehr gibt eine besetzte Insel je Minute nie her. Dieselben Grenzen stehen im Server. */
+export const ERTRAG_MAX = { gold: 3000, ware: 60 } as const;
 
 const istWare = (k: unknown): k is Ware => typeof k === 'string' && WAREN.includes(k as Ware);
 const text = (v: unknown) => (typeof v === 'string' && v.length > 0 && v.length <= 24 ? v : null);
@@ -29,7 +32,7 @@ export function lageLesen(roh: unknown): HafenLage {
       const n = text(z['name']);
       if (!n) return [];
       const bund = z['bund'];
-      return [{ name: n, am: String(z['am'] ?? ''), epoche: Math.max(-2, Math.min(4, Math.floor(Number(z['epoche']) || 0))) as Epoche, leute: Math.max(0, Math.round(Number(z['leute']) || 0)), da: z['da'] === true, bund: bund === 'bund' || bund === 'gefragt' || bund === 'fragt' ? bund : null, not: NOETE.find((k) => k === z['not']) ?? null }];
+      return [{ name: n, am: String(z['am'] ?? ''), epoche: Math.max(-2, Math.min(4, Math.floor(Number(z['epoche']) || 0))) as Epoche, leute: Math.max(0, Math.round(Number(z['leute']) || 0)), da: z['da'] === true, bund: bund === 'bund' || bund === 'gefragt' || bund === 'fragt' || bund === 'streit' ? bund : null, friede: z['friede'] === 'ich' || z['friede'] === 'er' ? z['friede'] : null, not: NOETE.find((k) => k === z['not']) ?? null }];
     }),
     angebote: liste(q['angebote']).flatMap(angebot), meine: liste(q['meine']).flatMap(angebot),
   };
